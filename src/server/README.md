@@ -1,11 +1,12 @@
 # src/server/ — hosting the protocol
 
 ```sh
-grep -rn 'socket\|poll(\|read(\|write(' src/server/*.c
-make test    # tests/t_replay.c drives every file here with no network at all
+grep -rln 'wire/net.h' src/server/*.c        # -> conn.c and serve.c, and nothing else
+make test                                    # t_replay.c and t_conn.c: no network at all
 ```
 
-Today the first command prints nothing, and that is the point of this phase.
+Eight source files, and the first command is the reason they are in one
+directory: two of them speak to a socket and six of them cannot.
 
 `src/proto/` is a pure function from one frame to one frame. This directory is
 what turns that into a program, and it does it in two layers that are worth
@@ -18,12 +19,18 @@ keeping apart in your head:
   the four functions `include/openenv/embed.h` exports, and
   `tests/t_replay.c` replays the entire captured reference corpus through them
   with no network, no port and no Python.
-- **The loop** — the poll loop, the connection buffers, the signal handling and
-  `main`. That is where the syscalls are, and it arrives with the next phase.
+- **The loop** — `conn.c`, `serve.c`, `main.c`. That is where the syscalls are,
+  and it is where every question the seam refuses to answer gets answered: when
+  a byte moves, which descriptor it moves on, what happens when there are
+  sixty-five peers and eight session slots, and what a termination signal means.
 
 The split is not decoration. Everything in the first layer can be embedded in
 somebody else's event loop, fuzzed without a socket, and diffed against captured
-bytes; nothing in the second can.
+bytes; nothing in the second can. And the second layer is split again along the
+same line — `oe__conn_advance` decides and makes no system call, while
+`oe__conn_recv` and `oe__conn_send` make system calls and decide nothing — which
+is why `tests/t_conn.c` can drive all five connection states, the capacity
+refusal and the handshake deadline without opening a port.
 
 ## The files
 
@@ -35,6 +42,25 @@ bytes; nothing in the second can.
 | `http_stateless.c` | `/reset`, `/step`, `/state` — construct, run, destroy. The filename is the lesson: an episode cannot exist here. |
 | `http_const.c` | `/health`, `/metadata`, `/schema`, `/openapi.json`, and the Task API's two refusals in the order the reference makes them. |
 | `handlers.h` | The one handler shape those last three share, and why its return value is narrow. |
+| `conn.h`/`conn.c` | One connection: the fixed-capacity buffer invariant, the two framing predicates, and five states drawn as a diagram in the header. |
+| `serve.c` | The `poll()` loop: accept, dispatch, capacity, the signal self-pipe, and a shutdown that finishes inside two seconds. |
+| `main.c` | `oe_main()` — four flags and the `healthcheck` subcommand, so `envs/echo.c` can end in one line. |
+
+## One thread, and what that costs
+
+There is no thread pool, no `fork` and no prefork, and the reason is on the wire
+rather than in a benchmark: `max_sessions` is a number the server **puts in a
+frame**, so four workers holding two sessions each would tell a refused client
+`2/2` while eight sessions ran. That is the server lying about itself to a peer.
+OpenEnv's own answer to parallelism is one container per environment.
+
+The cost, stated where it cannot be missed: an environment's `step()` runs
+inside the loop, so a slow step blocks every other session and `GET /health`
+with it. That matches the reference under a synchronous environment, where
+`timeout_s` is validated and then never enforced — but it makes this server the
+wrong host for an environment whose step makes a network call of its own.
+Everything else is non-blocking: reads, writes, and a parser that is only ever
+handed a complete, resident message.
 
 ## Marker polarity
 

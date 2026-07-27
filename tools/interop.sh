@@ -1,0 +1,328 @@
+#!/bin/sh
+# =============================================================================
+# tools/interop.sh — the half of correctness `make test` deliberately cannot
+# reach: a second implementation.
+#
+# WHAT THIS IS      Three oracles, none of them ours. The reference project's
+#                   own conformance validator, the genuine upstream Python
+#                   client driving our server, and our client driving the
+#                   genuine upstream Python server. Between them they close
+#                   both directions of the protocol.
+# WHAT THIS IS NOT  Part of `make test`. `make test` is hermetic on purpose —
+#                   no Python, no network, no clock — so it can run anywhere and
+#                   never flake. This target is the opposite by design: it needs
+#                   a checked-out reference tree and a working virtualenv, and
+#                   it SKIPS cleanly when they are absent rather than failing a
+#                   build for a dependency this project does not ship.
+#
+# WHY A SECOND IMPLEMENTATION IS THE POINT. tests/t_replay.c replays 79 captured
+# exchanges byte for byte, which proves we still agree with what the reference
+# said in the past. It cannot prove we agree with what the reference DOES —
+# a capture is a fossil, and a fossil cannot be asked a new question. Only a
+# live peer can. Oracle 3 especially: nothing else in this tree ever puts our
+# client in front of a server we did not write, and a client tested only against
+# its own server is a mirror, not a measurement.
+#
+# POSIX sh only, same as tools/check.sh.
+#
+# Exit status: 0 if every oracle passes or is cleanly skipped, 1 otherwise.
+# =============================================================================
+
+set -u
+
+cd "$(dirname "$0")/.." || exit 1
+ROOT=$(pwd)
+
+# Overridable so the skip path below can actually be exercised, and so a
+# reference tree checked out somewhere else still works.
+REF=${REF:-$ROOT/reference/OpenEnv}
+PY=${PY:-$REF/.venv-oe/bin/python}
+BIN=${BIN:-$ROOT/build/rel/bin}
+
+FAILED=0
+PIDS=''
+
+# Ports. Overridable because a developer running two copies of this at once
+# should not have to edit the script.
+PORT_COUNTER=${PORT_COUNTER:-8960}
+PORT_REWARDS=${PORT_REWARDS:-8961}
+PORT_PYTHON=${PORT_PYTHON:-8901}
+
+TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oeinterop.XXXXXX") || exit 1
+
+# Kill every server we started, whatever happens. A trap and not a tidy exit
+# path: the interesting failures here are the ones that leave a socket bound.
+cleanup() {
+    for p in $PIDS; do kill "$p" 2>/dev/null; done
+    for p in $PIDS; do wait "$p" 2>/dev/null; done
+    rm -rf "$TMPD"
+}
+trap cleanup EXIT HUP INT TERM
+
+ok()   { printf 'ok    %s\n' "$1"; }
+skip() { printf 'skip  %s  (%s)\n' "$1" "$2"; }
+fail() {
+    printf 'FAIL  %s\n' "$1"
+    printf '      why: %s\n' "$2"
+    [ -n "${3:-}" ] && printf '%s\n' "$3" | sed 's/^/      /'
+    FAILED=$((FAILED + 1))
+}
+
+# =============================================================================
+# ARE WE TALKING TO THE PROCESS WE STARTED?
+#
+# THIS SECTION EXISTS BECAUSE THE ANSWER USED TO BE "NOBODY CHECKED", AND THE
+# CONSEQUENCE WAS THAT EVERY ORACLE BELOW COULD PASS WITHOUT TESTING ANYTHING.
+# Each server is launched on a hardcoded port. If something is already bound
+# there, the launch dies of EADDRINUSE — and `wait_health` proves only that
+# SOMETHING answers GET /health on that port, so the whole file then interrogates
+# the squatter and exits 0.
+#
+# Reproduced twice, from a clean tree, with no edits to this script:
+#   - squat 8901 with our own build/rel/bin/counter, and oracle 3b prints
+#     "same client, both servers — 5 replies identical byte for byte" having
+#     just diffed our C server against our C server;
+#   - squat 8960 with genuine uvicorn, and oracle 1 prints "reference validator
+#     — 6/6" having just validated the reference against the reference, while
+#     build/rel/bin/counter had already exited 1 with "cannot bind".
+#
+# Three assertions close it, and any one of them would have caught both
+# imposters. Refuse a busy port before starting anything; prove the process we
+# started is still alive after health says yes; and prove it is the IMPLEMENTA-
+# TION we meant, which is free — real uvicorn sends `server: uvicorn` and ours
+# sends no Server header at all.
+# =============================================================================
+
+# A port nothing is listening on. Called before the first server starts.
+require_free_port() {                     # require_free_port PORT WHAT
+    if curl -fsS -m 1 "http://127.0.0.1:$1/health" >/dev/null 2>&1; then
+        fail "port $1 is free for $2" \
+             "something already answers GET /health on port $1 — a leftover server from an" \
+             "earlier session will silently replace $2 and every oracle below will grade it instead.
+Set PORT_COUNTER / PORT_REWARDS / PORT_PYTHON to unused ports, or kill it."
+        return 1
+    fi
+    return 0
+}
+
+# Wait for a server to answer GET /health. Polling and not `sleep 2`: uvicorn's
+# start-up time is not a constant, and a fixed sleep is either flaky or slow.
+#
+# It also proves the PID we recorded is still running. A server that died of
+# EADDRINUSE cannot be the thing answering, and this is the cheapest place to
+# notice.
+wait_health() {                           # wait_health PORT NAME PID
+    i=0
+    while [ "$i" -lt 100 ]; do
+        if curl -fsS -m 2 "http://127.0.0.1:$1/health" >/dev/null 2>&1; then
+            if ! kill -0 "$3" 2>/dev/null; then
+                fail "$2 is the process we started" \
+                     "port $1 answers 200 but our pid $3 is gone — we are grading somebody else's server" \
+                     "$(tail -5 "$TMPD/$2.log" 2>/dev/null)"
+                return 1
+            fi
+            return 0
+        fi
+        if ! kill -0 "$3" 2>/dev/null; then
+            fail "$2 came up" "our pid $3 exited before answering GET /health on port $1" \
+                 "$(tail -5 "$TMPD/$2.log" 2>/dev/null)"
+            return 1
+        fi
+        i=$((i + 1))
+        sleep 0.1
+    done
+    fail "$2 came up" "no 200 from GET /health on port $1 after 10s" \
+         "$(tail -5 "$TMPD/$2.log" 2>/dev/null)"
+    return 1
+}
+
+# The identity assertion, and it is the one that survives a PID being recycled.
+# `want` is `uvicorn` for the reference and `none` for ours.
+require_server_header() {                 # require_server_header PORT WANT NAME
+    # -D - dumps the response head of a GET. Not -I: that sends HEAD, which is a
+    # method neither server supports on this route, and asking the identity
+    # question with a request the peer refuses is asking a different question.
+    h=$(curl -s -m 2 -D - -o /dev/null "http://127.0.0.1:$1/health" 2>/dev/null \
+        | grep -i '^server:' | tr -d '\r')
+    case "$2:$h" in
+        uvicorn:*[Uu][Vv][Ii][Cc][Oo][Rr][Nn]*) return 0;;
+        none:) return 0;;
+    esac
+    fail "$3 on port $1 is the implementation we meant" \
+         "the Server header says the peer is not what this oracle is about to grade" \
+         "wanted: $2
+saw:    ${h:-<no Server header>}"
+    return 1
+}
+
+printf 'interop.sh — %s\n\n' "$ROOT"
+
+# --- preconditions -----------------------------------------------------------
+# Every one of these is a SKIP and not a FAIL. The reference tree is a research
+# artifact this project reads; it is not a build dependency, and a clone without
+# it must still be able to run every other target.
+
+if [ ! -x "$PY" ]; then
+    skip 'all three oracles' "no reference venv at $PY"
+    printf '\ninterop.sh: skipped — see reference/notes/WIRE-CAPTURE.md to set one up\n'
+    exit 0
+fi
+if ! command -v curl >/dev/null 2>&1; then
+    skip 'all three oracles' 'curl is not installed'
+    exit 0
+fi
+for b in counter rewards oe_agent oe_probe; do
+    if [ ! -x "$BIN/$b" ]; then
+        fail 'our binaries exist' "$BIN/$b is missing — run make first" ''
+        exit 1
+    fi
+done
+
+# --- our servers -------------------------------------------------------------
+# Every port is proved free BEFORE anything is started, so a leftover server
+# cannot be mistaken for one of ours.
+
+require_free_port "$PORT_COUNTER" counter || exit 1
+require_free_port "$PORT_REWARDS" rewards || exit 1
+require_free_port "$PORT_PYTHON"  python  || exit 1
+
+"$BIN/counter" --host 127.0.0.1 --port "$PORT_COUNTER" >"$TMPD/counter.log" 2>&1 &
+PID_COUNTER=$!
+PIDS="$PIDS $PID_COUNTER"
+"$BIN/rewards" --host 127.0.0.1 --port "$PORT_REWARDS" >"$TMPD/rewards.log" 2>&1 &
+PID_REWARDS=$!
+PIDS="$PIDS $PID_REWARDS"
+wait_health "$PORT_COUNTER" counter "$PID_COUNTER" || exit 1
+wait_health "$PORT_REWARDS" rewards "$PID_REWARDS" || exit 1
+require_server_header "$PORT_COUNTER" none 'envs/counter.c' || exit 1
+require_server_header "$PORT_REWARDS" none 'envs/rewards.c' || exit 1
+
+# =============================================================================
+# ORACLE 1 — the reference project's own conformance validator.
+#
+# `openenv.cli validate` is upstream's answer to "is this thing an OpenEnv
+# environment?". It is the only judge in this file we did not write a single
+# line of, and it grades six required criteria.
+# =============================================================================
+
+out=$(cd "$REF" && PYTHONPATH=src "$PY" -m openenv.cli validate \
+      --url "http://127.0.0.1:$PORT_COUNTER" 2>&1)
+printf '%s\n' "$out" >"$TMPD/validate.json"
+
+# Parse without jq: it is not installed everywhere and this is two fields.
+req_pass=$(printf '%s\n' "$out" | sed -n 's/.*"required_passed_count": *\([0-9]*\).*/\1/p')
+req_total=$(printf '%s\n' "$out" | sed -n 's/.*"required_total_count": *\([0-9]*\).*/\1/p')
+
+if [ "${req_pass:-x}" = "${req_total:-y}" ] && [ -n "${req_pass:-}" ] && [ "$req_pass" -gt 0 ]; then
+    ok "oracle 1: reference validator — $req_pass/$req_total required criteria"
+else
+    fail 'oracle 1: reference validator' \
+         "required_passed_count=${req_pass:-?} of ${req_total:-?}" "$out"
+fi
+
+# =============================================================================
+# ORACLE 2 — the genuine upstream Python EnvClient driving OUR server.
+#
+# Not a client we wrote to match our server: `openenv.core.env_client.EnvClient`
+# out of the reference tree, with its own WebSocket library, its own pydantic
+# models and its own opinions about the envelope.
+# =============================================================================
+
+if out=$(cd "$REF" && PYTHONPATH=src "$PY" "$ROOT/interop/interop_client.py" \
+         "http://127.0.0.1:$PORT_COUNTER" 2>&1) \
+   && printf '%s\n' "$out" | grep -q '^INTEROP OK$'; then
+    ok 'oracle 2a: upstream EnvClient drove envs/counter.c to done'
+else
+    fail 'oracle 2a: upstream EnvClient -> envs/counter.c' 'no INTEROP OK' "$out"
+fi
+
+# The rewards half. This is the one that would catch a reward encoder that
+# collapsed true, 1 and 1.0 — the script pins the Python TYPE of every reward,
+# because `True == 1 == 1.0` and a value-only assertion proves nothing here.
+if out=$(cd "$REF" && PYTHONPATH=src "$PY" "$ROOT/interop/interop_rewards.py" \
+         "http://127.0.0.1:$PORT_REWARDS" 2>&1) \
+   && printf '%s\n' "$out" | grep -q '^INTEROP REWARDS OK$'; then
+    ok 'oracle 2b: upstream EnvClient read bool/int/float rewards back as themselves'
+else
+    fail 'oracle 2b: upstream EnvClient -> envs/rewards.c' 'no INTEROP REWARDS OK' "$out"
+fi
+
+# 2c: WHERE OUR FRAME CAP ACTUALLY BITES, measured against the real client
+# rather than argued from a capture.
+#
+# src/wire/limits.h caps one inbound frame at a server at 256 KiB, against the
+# reference's 16 MiB, and the genuine upstream EnvClient does not fragment — so
+# a large enough action loses the message AND the connection. That is a real
+# cost of a real decision, and pinning it here means the day somebody raises
+# OE_WS_MAX_FRAME the suite says what changed instead of going quiet.
+#
+# The assertion is deliberately about the SHAPE of the result and not about an
+# exact byte count: 100 KB must work and 300 KB must not.
+if out=$(cd "$REF" && PYTHONPATH=src "$PY" "$ROOT/interop/interop_bigframe.py" \
+         "http://127.0.0.1:$PORT_COUNTER" 100 300 2>&1); then
+    small=$(printf '%s\n' "$out" | grep '^100KB ' | awk '{print $2}')
+    large=$(printf '%s\n' "$out" | grep '^300KB ' | awk '{print $2}')
+    if [ "${small:-x}" = ok ] && [ "${large:-x}" = closed ]; then
+        ok 'oracle 2c: our frame cap costs the real client a 300 KB action, exactly as limits.h says'
+    else
+        fail 'oracle 2c: the frame cap is not where wire/limits.h says it is' \
+             "expected 100KB ok and 300KB closed; got 100KB=${small:-?} 300KB=${large:-?}" "$out"
+    fi
+else
+    fail 'oracle 2c: frame-cap measurement' 'the measuring script itself failed' "$out"
+fi
+
+# =============================================================================
+# ORACLE 3 — OUR client driving the genuine upstream Python server.
+#
+# The reverse direction, and the only test in this project that puts our client
+# in front of a server we did not write. Everything else about the client is
+# self-consistency; this is the measurement.
+# =============================================================================
+
+(cd "$REF" && PYTHONPATH=src:"$ROOT/interop" exec "$PY" -m uvicorn probe_env:app \
+    --host 127.0.0.1 --port "$PORT_PYTHON" --log-level warning) \
+    >"$TMPD/python.log" 2>&1 &
+PID_PYTHON=$!
+PIDS="$PIDS $PID_PYTHON"
+
+if wait_health "$PORT_PYTHON" python "$PID_PYTHON" \
+   && require_server_header "$PORT_PYTHON" uvicorn 'the reference server'; then
+    # 3a: the schema-driven agent, which contains no field name for any
+    # environment — it reads GET /schema and invents actions from it.
+    if out=$("$BIN/oe_agent" "http://127.0.0.1:$PORT_PYTHON" \
+             --episodes 2 --max-steps 20 2>&1) \
+       && printf '%s\n' "$out" | grep -q 'done=true'; then
+        ok 'oracle 3a: examples/oe_agent drove the real Python server to done'
+    else
+        fail 'oracle 3a: our client -> real Python server' 'no episode reached done' "$out"
+    fi
+
+    # 3b: the strongest form of the claim. Run the SAME client, with the same
+    # action, against the real Python server and against ours, and compare every
+    # JSON payload of the episode. Identical output means the two servers are
+    # indistinguishable to a client that reads bytes — which is the only
+    # definition of protocol compatibility that means anything.
+    for pair in "python:$PORT_PYTHON" "c:$PORT_COUNTER"; do
+        "$BIN/oe_probe" "http://127.0.0.1:${pair##*:}" --episode --steps 4 \
+            --action '{"amount":1,"note":"hello"}' 2>&1 \
+            | grep -E '^(>>|<<) \{' >"$TMPD/wire-${pair%%:*}.txt"
+    done
+    if d=$(diff "$TMPD/wire-python.txt" "$TMPD/wire-c.txt" 2>&1); then
+        n=$(grep -c '^<<' "$TMPD/wire-python.txt")
+        ok "oracle 3b: same client, both servers — $n replies identical byte for byte"
+    else
+        fail 'oracle 3b: our server and the Python server differ on the wire' \
+             'the same client saw different payloads' "$d"
+    fi
+fi
+
+# --- verdict -----------------------------------------------------------------
+
+printf '\n'
+if [ "$FAILED" -eq 0 ]; then
+    printf 'interop.sh: every oracle passed\n'
+    exit 0
+fi
+printf 'interop.sh: %d oracle(s) failed\n' "$FAILED"
+exit 1

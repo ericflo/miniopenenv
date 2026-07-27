@@ -165,6 +165,20 @@ static oe_err oe_prepare_stream(int fd)
      * to 40 ms waiting for company that never comes. A failure here costs
      * latency and nothing else, so it is not worth refusing the connection. */
     (void) setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, (socklen_t) sizeof on);
+
+    /* THE OTHER HALF OF "HOW DOES A CONNECTION END", and the half nothing above
+     * this layer can supply. A peer that closes politely sends FIN and every
+     * timeout in this program is about a peer that is merely SLOW. A peer whose
+     * machine loses power, or whose NAT entry is dropped, sends nothing at all
+     * — and to TCP a silent connection is indistinguishable from a healthy idle
+     * one, so without this the kernel holds the socket open forever and the
+     * slot with it. The application-level deadlines in src/server/conn.c cover a
+     * server; a client blocked in oe_net_read_some has only this. Best effort:
+     * the intervals are the system's (Linux defaults to two hours before the
+     * first probe), which is why it is a backstop and not the mechanism. */
+#if defined(SO_KEEPALIVE)
+    (void) setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, (socklen_t) sizeof on);
+#endif
     return OE_OK;
 }
 
@@ -585,6 +599,43 @@ void oe_net_close(int fd)
 
 /* --- waiting ------------------------------------------------------------- */
 
+/* The two translations, written once and used three times: twice by the loop
+ * below, and once by a caller that runs its own loop and therefore needs the
+ * platform's own bits. Keeping them here is what lets docs/PORTING.md say that
+ * moving this program means rewriting one file. */
+int oe_net_poll_events(int oe_flags)
+{
+    int ev = 0;
+
+    if ((oe_flags & OE_POLL_IN) != 0) {
+        ev |= POLLIN;
+    }
+    if ((oe_flags & OE_POLL_OUT) != 0) {
+        ev |= POLLOUT;
+    }
+    return ev;
+}
+
+int oe_net_poll_revents(int platform_bits)
+{
+    int rv = 0;
+
+    if ((platform_bits & POLLIN) != 0) {
+        rv |= OE_POLL_IN;
+    }
+    if ((platform_bits & POLLOUT) != 0) {
+        rv |= OE_POLL_OUT;
+    }
+    /* POLLNVAL means the descriptor is not open — a mistake on our side,
+     * reported as an error on that slot rather than quietly ignored, because a
+     * closed descriptor that keeps being polled is a loop that never makes
+     * progress. */
+    if ((platform_bits & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
+        rv |= OE_POLL_ERR;
+    }
+    return rv;
+}
+
 oe_err oe_net_poll(oe_pollfd *fds, int n, int timeout_ms, int *out_ready)
 {
     /* Fixed size, on the stack, checked against n below: the number of sockets
@@ -599,16 +650,9 @@ oe_err oe_net_poll(oe_pollfd *fds, int n, int timeout_ms, int *out_ready)
         return OE_EUSAGE;
     }
     for (i = 0; i < n; i++) {
-        short ev = 0;
-        if ((fds[i].events & OE_POLL_IN) != 0) {
-            ev = (short) (ev | POLLIN);
-        }
-        if ((fds[i].events & OE_POLL_OUT) != 0) {
-            ev = (short) (ev | POLLOUT);
-        }
-        p[i].fd      = fds[i].fd;
-        p[i].events  = ev;
-        p[i].revents = 0;
+        p[i].fd        = fds[i].fd;
+        p[i].events    = (short) oe_net_poll_events(fds[i].events);
+        p[i].revents   = 0;
         fds[i].revents = 0;
     }
 
@@ -628,24 +672,44 @@ oe_err oe_net_poll(oe_pollfd *fds, int n, int timeout_ms, int *out_ready)
             return OE_EIO;
         }
         for (i = 0; i < n; i++) {
-            int rv = 0;
-            if ((p[i].revents & POLLIN) != 0) {
-                rv |= OE_POLL_IN;
-            }
-            if ((p[i].revents & POLLOUT) != 0) {
-                rv |= OE_POLL_OUT;
-            }
-            /* POLLNVAL means the descriptor is not open — a bug on our side,
-             * reported to the caller as an error on that slot rather than
-             * quietly ignored, because a closed descriptor that keeps being
-             * polled is a loop that never makes progress. */
-            if ((p[i].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
-                rv |= OE_POLL_ERR;
-            }
-            fds[i].revents = rv;
+            fds[i].revents = oe_net_poll_revents(p[i].revents);
         }
         *out_ready = r;
         return OE_OK;
+    }
+}
+
+oe_err oe_net_sleep_ms(int ms)
+{
+    struct timespec want;
+
+    if (ms <= 0) {
+        return OE_OK;
+    }
+    want.tv_sec  = (time_t) (ms / 1000);
+    want.tv_nsec = (long) (ms % 1000) * 1000000L;
+
+    for (;;) {
+        struct timespec left;
+
+        /* EINTR hands back the REMAINDER, and sleeping it out is what makes
+         * this a sleep rather than a suggestion: a caller using it to pace a
+         * retry loop must not have its pause silently deleted by an unrelated
+         * signal. Every other errno is EINVAL on a nanosecond field this
+         * function computed itself, so it cannot happen and is still reported
+         * rather than looped on. */
+        left.tv_sec  = 0;
+        left.tv_nsec = 0;
+        if (nanosleep(&want, &left) == 0) {
+            return OE_OK;
+        }
+        if (errno != EINTR) {
+            return OE_EIO;
+        }
+        want = left;
+        if (want.tv_sec == 0 && want.tv_nsec == 0) {
+            return OE_OK;
+        }
     }
 }
 
@@ -790,6 +854,19 @@ oe_err oe_net_signal_wake(int signo, const oe_net_wake *w)
     int              slot = -1;
 
     if (w == NULL || w->wr < 0) {
+        return OE_EUSAGE;
+    }
+    /* SAFETY: ONE ARMED PIPE PER PROCESS, AND THE SECOND CALLER IS REFUSED
+     * RATHER THAN QUIETLY SERVED. A signal handler takes no argument, so there
+     * is exactly one `oe_wake_fd` and whichever server armed last would own
+     * every SIGTERM — the first server would then never learn it had been asked
+     * to stop, and worse, freeing either one restores every disposition and
+     * disarms the other. Refusing here is what makes that visible: oe_server_new
+     * treats a failed install as non-fatal, so a second server in the same
+     * process simply runs without handlers and its embedder can still call
+     * oe_serve_stop(), which needs no signal at all. The alternative — taking
+     * over silently — is a program that appears to work and ignores a signal. */
+    if (oe_wake_fd >= 0 && (int) oe_wake_fd != w->wr) {
         return OE_EUSAGE;
     }
     for (i = 0; i < OE_NET_MAX_SIGNALS; i++) {

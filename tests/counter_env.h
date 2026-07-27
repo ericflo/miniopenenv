@@ -25,11 +25,12 @@
  * on both transports; `last_note` is `"reset"` after a reset and the action's
  * note after a step. Each of those is a byte in the fixtures.
  *
- * WHY IT IS A HEADER IN tests/ AND NOT envs/counter.c. A file in envs/ is a
- * PROGRAM: it ends in `oe_main`, which is the socket-owning entry point that
- * arrives with the server loop. This environment is needed one task earlier, by
- * a test that must not link a socket at all, so it is a header the test
- * includes. When envs/counter.c lands it is this table plus a main.
+ * ONE ENVIRONMENT, TWO FILES. envs/counter.c is this same table plus an
+ * `oe_main`, and it is the copy a reader is sent to (docs/TOUR.md step 5) and
+ * the one that owns a socket. This one exists because a file in envs/ is a
+ * PROGRAM, and the corpus replay must link no socket, no port and no `main` at
+ * all. They are a pair: change one, change the other, or the program and the
+ * oracle stop describing the same environment.
  */
 #ifndef OE_TESTS_COUNTER_ENV_H
 #define OE_TESTS_COUNTER_ENV_H

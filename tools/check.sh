@@ -323,13 +323,13 @@ fi
 # =============================================================================
 # 10. The author API stays free of ceremony.
 #
-# envs/echo.c is printed whole in the README as the answer to "what must an
+# envs/echo.c is step 4 of docs/TOUR.md and the answer to "what must an
 # environment author write". If it ever needs to name an arena, take an error
-# branch, or free anything, the claim is false and the README is lying.
+# branch, or free anything, the claim is false and its own banner is lying.
 # =============================================================================
 if [ -f envs/echo.c ]; then
     check 'envs/echo.c has zero allocator and zero arena tokens' \
-          'it is the proof, printed whole in the README, that authoring costs no memory management' \
+          'it is the proof, and docs/TOUR.md step 4, that authoring costs no memory management' \
           -nE '(oe_arena|malloc|free|oe_err_name)' \
           envs/echo.c
 else
@@ -653,11 +653,12 @@ fi
 # and is still listed here is also a failure, so the list cannot go stale in the
 # other direction either.
 # =============================================================================
-NOT_YET='oe_serve oe_serve_stop oe_main'
-NOT_YET="$NOT_YET oe_server_new oe_server_free oe_server_fds oe_server_poll oe_server_tick"
-NOT_YET="$NOT_YET oe_client_open oe_client_close oe_client_reset oe_client_step"
-NOT_YET="$NOT_YET oe_client_reset_raw oe_client_step_raw oe_client_state oe_client_get"
-NOT_YET="$NOT_YET oe_client_arena oe_client_error oe_client_wait_healthy"
+# EMPTY, AND THAT IS THE POINT. It held the eight serving names and then the
+# eleven oe_client_* ones, from the day the installed header declared them until
+# the day each layer landed. The rule's other half — a name that resolves and is
+# still listed here is ALSO a failure — is what made emptying this line part of
+# finishing the work rather than a tidy-up nobody was owed.
+NOT_YET=''
 
 if [ -z "$LIBS" ]; then
     skip 'every declared public function links' 'no libopenenv.a built yet — run make first'
@@ -748,6 +749,46 @@ else
     else
         ok "README's line-count transcript is current (within 10%)"
     fi
+fi
+
+# =============================================================================
+# 20. Every cap wire/limits.h defines is a cap something enforces.
+#
+# THE DEFECT THIS EXISTS TO CATCH IS PROSE DRIFTING AWAY FROM CODE, and it was
+# a real one: OE_MSG_ARENA_FACTOR and OE_MSG_ARENA_SLACK were defined, were
+# described in the present tense as the formula the server derived every message
+# budget from, and were referenced by NOTHING. `grep -rn OE_MSG_ARENA_FACTOR
+# src/server/` returned nothing at all, which is the mechanical signal that a
+# documented defence is absent — and no other rule in this file could see it,
+# because a comment that is merely false compiles perfectly.
+#
+# A constant used only inside limits.h (to build another constant) passes: that
+# is a real use, and it is how the derived budget is spelled today. A constant
+# used NOWHERE does not.
+# =============================================================================
+if [ -f src/wire/limits.h ]; then
+    unused=''
+    # The include guard is not a cap. Everything else on a `#define OE_...` line
+    # in this file is.
+    for name in $(sed -n 's/^#define \(OE_[A-Z0-9_]*\).*/\1/p' src/wire/limits.h \
+                  | grep -v '^OE_WIRE_LIMITS_H$'); do
+        # One use is the definition itself; anything past that is a reference.
+        n=$(grep -rlF "$name" src include envs tour examples tests 2>/dev/null | wc -l)
+        uses=$(grep -rhoF "$name" src include envs tour examples tests 2>/dev/null | wc -l)
+        if [ "$n" -le 1 ] && [ "$uses" -le 1 ]; then
+            unused="$unused$name is defined in wire/limits.h and referenced nowhere
+"
+        fi
+    done
+    if [ -n "$unused" ]; then
+        fail 'every cap in wire/limits.h is enforced by something' \
+             'a constant nothing reads is a defence the comment beside it claims and the code does not implement' \
+             "$unused"
+    else
+        ok 'every cap in wire/limits.h is enforced by something'
+    fi
+else
+    skip 'every cap in wire/limits.h is enforced by something' 'no wire/limits.h'
 fi
 
 # --- variable-length arrays --------------------------------------------------

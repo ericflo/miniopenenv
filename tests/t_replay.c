@@ -1,7 +1,7 @@
 /* t_replay.c — the whole captured reference corpus, through pure functions,
  * with no socket. Not protocol; see docs/TOUR.md.
  *
- * WHAT THIS IS. Seventy-one exchanges recorded byte for byte from a real
+ * WHAT THIS IS. Seventy-nine cases recorded byte for byte from a real
  * OpenEnv server — a Python process running interop/probe_env.py behind uvicorn
  * — fed back into the four functions of <openenv/embed.h> (`oe_session_open`,
  * `oe_session_frame`, `oe_ws_mcp_frame`, `oe_http_handle`) and diffed against
@@ -25,7 +25,7 @@
  *      is the protocol fact — that the session appends no text frame at all and
  *      asks to be closed.
  *
- * AND THE THIRD THING, WHICH IS NOT A NORMALISATION. Nine of the seventy-one
+ * AND THE THIRD THING, WHICH IS NOT A NORMALISATION. Nine of the seventy-nine
  * cases are not replayable here, and every one of them is PRINTED with its
  * reason whether it passed or not. A skip you cannot see is the one thing that
  * would make this file worthless.

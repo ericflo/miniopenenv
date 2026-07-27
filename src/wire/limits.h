@@ -22,7 +22,16 @@
 
 /* --- WebSocket ------------------------------------------------------------ */
 
-/* THE NUMBER THIS IS CHOSEN AGAINST IS THE PRODUCT, NOT THE VALUE:
+/* ONE FIELD, TWO CAPS, AND THE ASYMMETRY IS THE WHOLE LESSON.
+ *
+ *     A SERVER CHOOSES WHAT IT WILL ACCEPT.
+ *     A CLIENT MUST ACCEPT WHAT THE PEER SENDS.
+ *
+ * Those are different sentences, so they get different numbers, and
+ * wire/ws.c picks between them by the role of the side doing the READING —
+ * rule 7 in validate_frame, the only place either constant is used.
+ *
+ * THE SERVER'S NUMBER IS CHOSEN AGAINST A PRODUCT, NOT A VALUE:
  *
  *     OE_WS_MAX_FRAME x OE_MAX_CONNECTIONS = 256 KiB x 64 = 16 MiB
  *
@@ -34,22 +43,117 @@
  * At the reference's own 16 MiB that product is about two gigabytes, which is
  * a memory-exhaustion primitive with a documented reason for its size.
  *
- * DIVERGENCE, chosen. Uvicorn's `ws_max_size` default is 16 MiB
- * (REFERENCE-NOTES.md 5.4), so the reference accepts a single frame this
- * refuses with 1009. Nothing loses a message over it: OE_WS_MAX_MESSAGE stays
- * at 16 MiB, so a large message is still carried — it simply has to arrive as
- * continuation fragments, which is what fragmentation is for and what every
- * client library does above its own write buffer anyway. The largest frame this
- * protocol has ever been observed to carry is under four kilobytes. */
-#define OE_WS_MAX_FRAME           ((size_t) 262144)     /* 256 KiB */
+ * DIVERGENCE, CHOSEN, SCOPED TO THE SERVER, AND IT COSTS SOMETHING. Uvicorn's
+ * `ws_max_size` default is 16 MiB (REFERENCE-NOTES.md 5.4), so a reference
+ * SERVER accepts a single inbound frame that ours refuses.
+ *
+ * A MESSAGE IS LOST OVER IT, AND SO IS THE CONNECTION. An earlier version of
+ * this note said otherwise — "a large message is still carried, it simply has
+ * to arrive as continuation fragments" — and that mitigation depends on a
+ * behaviour no real sender has. The paragraph about OE_WS_MAX_FRAME_CLIENT
+ * twenty lines below says so about uvicorn, and it is just as true of the
+ * genuine upstream `EnvClient`, which is `websockets` and does not fragment
+ * either. MEASURED, both servers, same script, one `note` string per step:
+ *
+ *     100 KB   ours: accepted        reference: accepted
+ *     300 KB   ours: closed, 1009    reference: accepted
+ *     600 KB   ours: closed, 1009    reference: accepted
+ *
+ * So the honest statement is: a peer that puts more than 256 KiB in ONE inbound
+ * frame loses that message and the socket with it, the reference client is such
+ * a peer, and the threshold is somewhere between 100 KB and 300 KB of action
+ * payload. tools/interop.sh oracle 2c measures it against a live upstream
+ * client, so the day somebody raises this number the test says what changed.
+ *
+ * The trade is still worth making — the product above is the argument, and an
+ * action of a third of a megabyte is not a shape this protocol has ever been
+ * observed to carry — but it is a trade, not a free lunch. The largest frame
+ * this layer has been observed to carry INBOUND at a server in the captured
+ * corpus is under four kilobytes; a capture is a fossil, and the numbers above
+ * are what a live peer answered when it was asked. */
+#define OE_WS_MAX_FRAME           ((size_t) 262144)     /* 256 KiB, inbound at a server */
+
+/* THE CLIENT'S NUMBER, AND WHY IT IS SIXTY-FOUR TIMES LARGER.
+ *
+ * The same reasoning applied to a client gives the opposite answer, and
+ * applying the server's number there would be an interop break rather than a
+ * conservative choice:
+ *
+ *   - The direction a client reads is the LARGE one. One application above
+ *     this layer ships 100,800 integers in a single message
+ *     (REFERENCE-NOTES.md 9.1), which is well over 256 KiB once rendered as
+ *     JSON, and it is not an unusual one.
+ *   - Uvicorn sends a response as ONE UNFRAGMENTED FRAME. Nothing in the
+ *     protocol asks a sender to fragment, and the reference sender does not —
+ *     so "a large message can still arrive as continuation fragments" is a
+ *     mitigation that depends on a behaviour no server has.
+ *   - The reference CLIENT raised its own inbound limit a hundredfold above
+ *     its library's default for exactly this reason: `max_message_size_mb`
+ *     defaults to 100.0 in `env_client.py:284`, against `websockets`' own
+ *     `max_size=2**20`. A client that refuses what every real peer sends is
+ *     not hardened; it is broken against the protocol.
+ *
+ * So a C client capped at the server's 256 KiB would close 1009 on the FIRST
+ * message a real deployment sends it. The exposure is also not the same
+ * shape: a server is dialled by strangers, sixty-four at a time, while a
+ * client dialled OUT to one address its operator chose, and it holds exactly
+ * one peer. Committing sixteen megabytes to that peer is a deliberate act.
+ *
+ * The value is the same number as OE_WS_MAX_MESSAGE below, deliberately: on
+ * the receiving side of a client there is nothing a per-FRAME cap under the
+ * per-MESSAGE cap can protect, since one 16 MiB frame and sixteen 1 MiB
+ * fragments cost the same residency. It is still four hundred times smaller
+ * than the amount the reference client will read, so this remains the stricter
+ * of the two implementations — it is simply strict at a number no real peer
+ * crosses instead of one the first message crosses.
+ *
+ * This resolves CARRYOVER.md section 1.
+ *
+ * AND IT IS NOT THE LIMIT A CLIENT ACTUALLY MEETS, WHICH IS WORTH KNOWING
+ * BEFORE YOU BELIEVE THE HEADLINE. A frame of this size arrives; the DOCUMENT
+ * inside it then meets two smaller caps, and one of them is always the first to
+ * bite:
+ *
+ *   OE_JSON_MAX_STRING       4 MiB per string value, so a message carrying
+ *                            one long string stops at ~4 MB (OE_EJSON)
+ *   OE_CLIENT_MSG_ARENA_MAX  64 MiB divided by the 56-byte JSON node, so a
+ *                            DENSE array stops at ~1.1M values — measured, a
+ *                            document of 1.5M integers (6 MB of JSON) is
+ *                            OE_ENOMEM while 500,000 (2 MB) is fine
+ *
+ * Measured against a `websockets` server sending one unfragmented frame per
+ * step: 4 MB of string ok, 6 MB refused; 2.0 MB of dense array ok, 6.0 MB
+ * refused. The motivating case works — atari_env's 100,800 integers is 403 KB
+ * and arrives whole — so the decision achieved what it was made for. But 16 MiB
+ * is the frame cap and not a promise about documents, and a reader deriving a
+ * budget from this line alone would be out by three to four times. */
+#define OE_WS_MAX_FRAME_CLIENT    ((size_t) 16777216)   /* 16 MiB, inbound at a client */
 
 /* The REASSEMBLED total across continuation frames, checked against the running
  * total before every append. A per-frame cap alone lets a thousand maximal
  * continuation frames accumulate sixteen gigabytes; this cap alone lets one
  * frame demand its whole value be resident at once, which is the other half of
  * the same problem and why both numbers exist. Kept at the reference's size so
- * that no MESSAGE a peer can send to the reference is refused here. */
-#define OE_WS_MAX_MESSAGE         ((size_t) 16777216)   /* 16 MiB */
+ * that no MESSAGE a peer can send to the reference is refused HERE — at a
+ * CLIENT, which is the side that does not choose its message sizes. */
+#define OE_WS_MAX_MESSAGE         ((size_t) 16777216)   /* 16 MiB, at a client */
+
+/* THE SAME FIELD, SPLIT BY THE READER'S ROLE, FOR THE SAME REASON THE FRAME CAP
+ * IS SPLIT — and it is the second half of a defect worth naming, because the
+ * per-frame cap alone did not bound a server at all. A peer that opens a
+ * fragmented message and never sends FIN keeps the reassembly buffer live for
+ * as long as the socket does, so before this constant existed one silent socket
+ * could park OE_WS_MAX_MESSAGE (16 MiB, doubled to ~32 MiB by the growth of the
+ * buffer it accumulates in) times OE_MAX_CONNECTIONS. Measured on envs/echo:
+ * 40 sockets sending 8 MB of continuation frames each and then going quiet held
+ * 620 MB, indefinitely.
+ *
+ * The value is OE_HTTP_MAX_BODY deliberately, and the symmetry is the lesson:
+ * the same action document meets the same ceiling whichever transport carries
+ * it. Over this, 1009 — and src/server/conn.c also arms a deadline on a message
+ * that has begun and not finished, because a cap bounds the SIZE of a hold and
+ * only a clock bounds its DURATION. */
+#define OE_WS_MAX_MESSAGE_SERVER  (OE_HTTP_MAX_BODY)    /* 1 MiB, at a server */
 
 /* RFC 6455 5.5: "All control frames MUST have a payload length of 125 bytes or
  * less and MUST NOT be fragmented." Not our choice; the RFC's. */
@@ -127,10 +231,39 @@
 /* --- Time ----------------------------------------------------------------- */
 
 /* A connection that has neither completed a request nor upgraded within this
- * window is closed. It applies to the PRE-upgrade phase only: an idle upgraded
- * connection is normal and is never reaped (the reference does not reap either;
- * its idle timeout defaults to off). */
+ * window is closed. */
 #define OE_HANDSHAKE_TIMEOUT_MS   5000
+
+/* AND THE WINDOW AFTER THE UPGRADE, WHICH USED TO BE INFINITE. An earlier
+ * version disarmed the deadline at the 101 on the reasoning that an idle
+ * WebSocket is a client between calls; that is true of /ws, which is capped
+ * by max_sessions, and false of /mcp, which holds no session and so was bounded
+ * by nothing at all. Measured: 64 plain `GET /mcp` upgrades that then sent
+ * nothing held every connection slot permanently, and GET /health stopped
+ * answering for the life of the process.
+ *
+ * Twenty seconds is `websockets`' own ping interval, which is where the
+ * reference's equivalent protection comes from: it pings at 20 s and drops a
+ * peer that has not ponged 20 s later. We do not send the ping — a server that
+ * heartbeats is a server with a timer per connection — so this is the whole
+ * mechanism rather than half of it, and a client that means to stay must call
+ * something inside the window. It is re-armed by EVERY inbound frame, a Ping
+ * included, so a client with its own heartbeat keeps its socket for free.
+ * src/client/client.c states the caller's half of this in the same words. */
+#define OE_WS_IDLE_MS             20000
+
+/* The tighter window for a message that has BEGUN and not finished. A peer part
+ * way through a fragmented message is not idle — it is holding a reassembly
+ * buffer — so it gets the handshake's five seconds and not the idle twenty. */
+#define OE_WS_ASSEMBLY_MS         (OE_HANDSHAKE_TIMEOUT_MS)
+
+/* How long a connection that has said its last word waits for the peer to say
+ * its own before the descriptor is released. Closing a socket while unread
+ * bytes are still in its receive queue sends a reset, and a reset can discard
+ * data we have already written — so the goodbye is waited for, briefly, rather
+ * than assumed. It bounds the closing handshake too: a peer that stops reading
+ * gets its slot back in a second instead of holding it forever. */
+#define OE_CONN_LINGER_MS         1000
 
 /* Time budget for a clean shutdown after a termination signal. `docker stop`
  * allows ten seconds before SIGKILL, so exiting in two is the difference
@@ -143,6 +276,13 @@
 #define OE_CLIENT_CALL_MS         60000
 #define OE_CLIENT_HEALTH_WAIT_MS  30000
 
+/* How long to wait between two GET /health attempts. The reference's provider
+ * sleeps 0.5 s (`providers.py:291`); this number is not on any wire and is
+ * ours. A shorter interval costs a container nothing — it is answering 200 as
+ * soon as it can either way — and it is what keeps a test that starts a server
+ * and immediately drives it from spending half a second in a sleep. */
+#define OE_CLIENT_HEALTH_POLL_MS  100
+
 /* --- Memory budgets ------------------------------------------------------- */
 /* Three arenas, strictly nested, each with a MANDATORY hard budget supplied at
  * construction. That budget is the single choke point where an attacker-derived
@@ -154,21 +294,31 @@
 /* One connection's lifetime: the zeroed per-connection state block. */
 #define OE_SESSION_ARENA_MAX      ((size_t) 1048576)    /* 1 MiB */
 
-/* One message. The ceiling, not the budget: a legal 16 MiB array of ones is
- * about eight million nodes, so a flat ceiling would let one frame reserve
- * hundreds of megabytes. The actual budget is derived from the input,
+/* One message. THE ABSOLUTE CEILING, and the only place it is still the budget
+ * anything is built with is the CLIENT (OE_CLIENT_MSG_ARENA_MAX below), which
+ * holds one peer its operator chose. A server does not get to use it: a legal
+ * 1 MiB array of zeroes is about half a million JSON nodes, and 56 bytes each
+ * plus the arena's chunk doubling is ~56 MB — so sixty-four connections at this
+ * ceiling is four gigabytes, which was measured and is what
+ * OE_CONN_MSG_MAX below exists to stop.
+ *
+ * The budget a message SHOULD get is a function of the message:
  *
  *     min(OE_MSG_ARENA_MAX, OE_MSG_ARENA_FACTOR * msg_len + OE_MSG_ARENA_SLACK)
  *
- * so a small message can only ever cost a small arena, and exhaustion is one
- * clean error response rather than an OOM kill.
+ * and the honest status of that formula is: the server evaluates it ONCE, at
+ * the largest input it will accept, because an arena's budget is fixed at
+ * construction and a connection's arena is built before any message length is
+ * known. That is OE_CONN_MSG_MAX. A true per-message budget needs one more
+ * function on the arena and is recorded as open in reference/notes/CARRYOVER.md
+ * rather than described here as though it shipped.
  *
- * `msg_len` IS THE REASSEMBLED MESSAGE'S LENGTH, NOT THE FIRST FRAME'S. Sizing
- * from the first frame looks equivalent and is not: a legitimate 16 MiB message
- * delivered as many small continuation frames would get a 64 KiB budget from
- * its first fragment and be refused with 1011 — our own budget, blamed on the
- * peer. The length is known before the parse begins because reassembly finishes
- * first. */
+ * WHY THE LENGTH WOULD HAVE TO BE THE REASSEMBLED MESSAGE'S AND NOT THE FIRST
+ * FRAME'S, for whoever implements it: sizing from the first frame looks
+ * equivalent and is not. A legitimate 1 MiB message delivered as many small
+ * continuation frames would get a 64 KiB budget from its first fragment and be
+ * refused with 1011 — our own budget, blamed on the peer. The length is known
+ * before the parse begins because reassembly finishes first. */
 #define OE_MSG_ARENA_MAX          ((size_t) 67108864)   /* 64 MiB */
 #define OE_MSG_ARENA_FACTOR       ((size_t) 8)
 #define OE_MSG_ARENA_SLACK        ((size_t) 65536)      /* 64 KiB */
@@ -178,6 +328,147 @@
  * serving tree nodes and byte strings exactly nothing. */
 #define OE_ARENA_ALIGN            ((size_t) 16)
 #define OE_ARENA_CHUNK_MIN        ((size_t) 4096)
+
+/* --- One connection's buffers --------------------------------------------- */
+/* The layer above reads into a FIXED-CAPACITY span and hands a parser a
+ * complete, resident message; these are the capacities that span can have.
+ * Fixed is the whole point: a buffer that moves while a slice into it is live
+ * is the use-after-free the zero-copy design exists to make impossible. The
+ * invariant is stated in full at the top of src/server/conn.h. */
+
+/* Enough for the largest head, which is all a connection needs to read before
+ * it can know how long the whole message is. */
+#define OE_CONN_HEAD_CAP          (OE_HTTP_MAX_HEADER_BYTES)
+
+/* One whole frame, header included. Fourteen bytes is the largest header the
+ * framing layer can produce (two bytes, an eight-byte length, a four-byte mask
+ * key); sixteen makes the arithmetic obviously safe rather than exactly safe. */
+#define OE_CONN_WS_CAP            (OE_WS_MAX_FRAME + 16)
+
+/* The largest legal request: the head cap plus the body cap. A connection that
+ * meets a declared body grows its buffer to exactly this ONCE and never again,
+ * at a moment when no slice into it exists — which is what makes that one
+ * growth legal rather than an exception to the invariant. */
+#define OE_CONN_REQ_CAP           (OE_HTTP_MAX_HEADER_BYTES + OE_HTTP_MAX_BODY)
+
+/* One connection's whole budget: the head buffer, the one buffer it may grow
+ * into, the caller's per-connection state block, and slack for chunk headers.
+ * A CEILING and not a reservation — a connection that only ever reads request
+ * heads costs about forty kilobytes, and this is the number an attacker cannot
+ * get past.
+ *
+ * "COSTS FORTY KILOBYTES" IS TRUE OF A CONNECTION AND WAS NOT TRUE OF A SLOT,
+ * and the difference is the whole reason src/server/conn.c recycles. An arena
+ * that is RESET keeps every chunk it ever took (arena.h says so out loud), the
+ * slots are reused, and this server has no keep-alive — so one 1 MiB body left
+ * a slot holding OE_CONN_REQ_CAP for the life of the process, sixty-four times
+ * over. Measured: 72 MB of steady state after a burst that had long since hung
+ * up. The fix is four lines in oe__conn_close and the constant below. */
+#define OE_CONN_ARENA_MAX         (OE_CONN_HEAD_CAP + OE_CONN_REQ_CAP           \
+                                   + OE_SESSION_ARENA_MAX + ((size_t) 65536))
+
+/* THE PER-CONNECTION MESSAGE BUDGET, AND THE ONE NUMBER THIS FILE ASKS YOU TO
+ * MULTIPLY OUT. It is the formula at OE_MSG_ARENA_MAX evaluated at the largest
+ * input a SERVER will accept — OE_CONN_REQ_CAP, which is also comfortably above
+ * OE_WS_MAX_MESSAGE_SERVER, so one number covers both transports:
+ *
+ *     8 x (32 KiB + 1 MiB) + 64 KiB  =  8.31 MiB
+ *
+ * THE PRODUCT THIS PROGRAM ENFORCES, stated once so nobody has to derive it:
+ *
+ *     worst-case resident = OE_MAX_CONNECTIONS x (OE_CONN_MSG_MAX + OE_CONN_ARENA_MAX)
+ *                         = 64 x (8.31 MiB + 2.09 MiB)
+ *                         = 666 MiB
+ *
+ * and it is TRANSIENT, because both arenas are recycled when the connection
+ * closes rather than merely reset. Before that recycle existed the same attack
+ * measured 3.69 GB, retained after every peer had disconnected, from 63 MiB of
+ * traffic. Neither number is a guess; both came off /proc/self/status.
+ *
+ * What it costs: a request whose PARSE TREE needs more than this is refused
+ * with a 500 (HTTP) or 1011 (WebSocket) rather than answered. At 56 bytes per
+ * JSON node that is a dense numeric array of roughly 290 KB of source text —
+ * far above any action shape this protocol has been observed to carry, and far
+ * below what one stranger may command. That is the trade, and it is the reason
+ * the factor is a named constant rather than a literal. */
+#define OE_CONN_MSG_MAX           (OE_MSG_ARENA_FACTOR * OE_CONN_REQ_CAP        \
+                                   + OE_MSG_ARENA_SLACK)
+
+/* --- one client's buffers ---------------------------------------------------
+ * The mirror of the block above, and it is a different shape for one reason:
+ * a client reads what a server WRITES, and that is the large direction. So
+ * where the connection layer sizes its buffer once and never moves it, the
+ * client starts small and grows to fit a frame it did not choose the size of —
+ * up to OE_WS_MAX_FRAME_CLIENT, which is the number the asymmetry note at the
+ * top of this file argues for. */
+
+/* What a client's read buffer costs when nothing unusual has happened. Every
+ * frame this protocol has ever been observed to carry fits, so the growth path
+ * below is for real environments rather than for the common case. */
+#define OE_CLIENT_IN_START        ((size_t) 65536)      /* 64 KiB */
+
+/* And the ceiling it may double up to: one whole maximal frame, header
+ * included. Sixteen bytes for the header makes the arithmetic obviously safe
+ * rather than exactly safe, exactly as OE_CONN_WS_CAP does. */
+#define OE_CLIENT_IN_MAX          (OE_WS_MAX_FRAME_CLIENT + 16)
+
+/* The arena that buffer grows in. An arena cannot release a block, so doubling
+ * from OE_CLIENT_IN_START to OE_CLIENT_IN_MAX abandons every intermediate size
+ * on the way, and the sum of those is under twice the last one — hence the
+ * factor of two. The waste is transient by construction: the client releases
+ * the whole arena and starts small again the moment its buffer is empty, which
+ * is the same reasoning as OE_CONN_MSG_KEEP below applied to a client. */
+#define OE_CLIENT_SOCK_ARENA_MAX  (2 * OE_CLIENT_IN_MAX + ((size_t) 65536))
+
+/* The other direction a client reads, and it has nothing to do with frames: an
+ * HTTP response to one of the thirteen describing routes. It starts at
+ * OE_CLIENT_IN_START like everything else here and grows to fit a declared
+ * length, up to this. The number is the server's own two caps added together,
+ * deliberately: a client that refused a response its peer was entitled to send
+ * would be refusing bytes this very program will emit. */
+#define OE_CLIENT_HTTP_MAX        (OE_HTTP_MAX_HEADER_BYTES + OE_HTTP_MAX_BODY)
+
+/* The scratch arena oe_client_pump uses, and it is deliberately tiny: that call
+ * reads CONTROL frames only, a control payload is at most 125 bytes (§5.5), and
+ * a Pong is that plus a four-byte mask and a header. It is separate from the
+ * message arena for one reason — a keepalive that invalidated the values the
+ * caller is still reading would be unusable in the loop it exists for. */
+#define OE_CLIENT_PUMP_ARENA_MAX  ((size_t) 4096)
+
+/* One call's arena: the outbound frame, the reassembled inbound message, the
+ * parse tree over it, and everything oe_result points at. A CEILING and not a
+ * reservation — an ordinary exchange costs a few kilobytes — and it is
+ * deliberately larger than a maximal message, because a 16 MiB document parses
+ * into considerably more than 16 MiB of nodes. Past this, the answer is one
+ * OE_ENOMEM from the call rather than an OOM kill. */
+#define OE_CLIENT_MSG_ARENA_MAX   (OE_MSG_ARENA_MAX)    /* 64 MiB */
+
+/* THE RECYCLE THRESHOLD, AND WHERE IT IS APPLIED — the second half matters,
+ * because it was wrong.
+ *
+ * A reset keeps every chunk the arena has already taken from the allocator,
+ * which is what makes a reset cheap and what makes a high-water mark
+ * PERMANENT: one maximal message leaves that connection holding its peak for as
+ * long as the SLOT lives, times the connection cap. So an arena that grew past
+ * this is freed and re-created instead of reset, and the next round starts from
+ * a fresh small one.
+ *
+ * It is applied at TWO moments and both are necessary. At the top of each
+ * message, which is what bounds a long-lived WebSocket that once received
+ * something large. And at CLOSE — which is the one this constant used to miss
+ * entirely, because the HTTP path never reaches a second message: every
+ * response says `connection: close` and means it, so an HTTP connection is
+ * exactly one message and a recycle that only fires at the start of the NEXT
+ * one never fires at all. Both call sites are the same four-line helper in
+ * src/server/conn.c, which is the only way to keep them from drifting apart
+ * again. */
+#define OE_CONN_MSG_KEEP          ((size_t) 262144)     /* 256 KiB */
+
+/* The same threshold for the connection-lifetime arena, which holds the input
+ * buffer. A connection that only ever read request heads is under it and is
+ * reset; one that grew its buffer to meet a declared body or an upgrade is over
+ * it and is returned to the allocator when the peer hangs up. */
+#define OE_CONN_ARENA_KEEP        (OE_CONN_HEAD_CAP + ((size_t) 65536))
 
 /* --- Diagnostics ---------------------------------------------------------- */
 /* The structured-error report is caller-owned and stack-allocated, so that

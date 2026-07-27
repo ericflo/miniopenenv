@@ -60,6 +60,12 @@ typedef enum {
 
 const char *oe_ws_opcode_name(oe_ws_opcode op); /* for logs and frame dumps */
 
+/* §5.6: the high bit of the opcode is the control bit — which is why CLOSE,
+ * PING and PONG are 0x8, 0x9 and 0xA and not 0x3, 0x4 and 0x5. Public because a
+ * caller that wants to treat control frames differently from data frames must
+ * not re-derive that rule; this file is the one place it is written down. */
+bool oe_ws_opcode_is_control(oe_ws_opcode op);
+
 /* --- close codes (RFC 6455 §7.4.1) ----------------------------------------------
  * A close code is a number, not a status: it says why the transport is ending,
  * never what an application thought of a message. Two of the constants below
@@ -233,11 +239,15 @@ typedef struct {
  *               p[0 .. header_len + payload_len)
  *   OE_EAGAIN   fewer bytes than that; come back with more. *out is zeroed
  *   OE_EPROTO   a framing rule was broken; *fail carries the close code
- *   OE_ETOOBIG  the declared length is over OE_WS_FRAME cap; *fail says 1009
+ *   OE_ETOOBIG  the declared length is over this reader's cap; *fail says 1009
  *
- * `reader_role` is the role of the side CALLING this, because the masking rule
- * runs the opposite way for each: a server rejects an unmasked frame and a
- * client rejects a masked one. */
+ * `reader_role` is the role of the side CALLING this, and it decides two
+ * things rather than one. The masking rule runs the opposite way for each — a
+ * server rejects an unmasked frame and a client rejects a masked one — and so
+ * does the size cap: a server accepts OE_WS_MAX_FRAME and a client accepts
+ * OE_WS_MAX_FRAME_CLIENT, which is sixty-four times larger. A server chooses
+ * what it will accept; a client must accept what the peer sends. The argument
+ * is at the top of wire/limits.h and the branch is rule 7 in ws.c. */
 oe_err oe_ws_frame_parse(const char *p, size_t n, oe_ws_role reader_role,
                          oe_ws_frame *out, oe_ws_fail *fail);
 
@@ -324,6 +334,22 @@ typedef struct {
 } oe_ws_reader;
 
 void oe_ws_reader_init(oe_ws_reader *r, oe_ws_role role, oe_buf *msg, oe_buf *out);
+
+/* Tell the reader that a Close it did not write has gone into `out` anyway.
+ *
+ * WHY THIS EXISTS, WHICH IS ALSO WHY IT IS ONE LINE. `sent_close` guards two
+ * obligations of §5.5.1: nothing is written after our Close, and a Close is
+ * echoed at most once. A caller that composes its own Close — a server saying
+ * 1000 to a `close` message, or 1001 on shutdown — bypasses the reader and
+ * leaves the flag false, and the reader then cheerfully appends a Pong AFTER
+ * our goodbye the moment the peer pipelines a Ping behind its data frame. That
+ * is us being the non-conforming party in our own closing handshake, and it is
+ * a ~1:1 amplifier besides: a buffer of two-byte Pings produces a comparable
+ * volume of Pongs.
+ *
+ * So every oe_ws_send_close() a caller writes by hand is followed by this call,
+ * and src/server/conn.c has exactly three of them. */
+void oe_ws_note_close_sent(oe_ws_reader *r);
 
 /* Consume AT MOST ONE frame from p[0..n) and report what it meant.
  *

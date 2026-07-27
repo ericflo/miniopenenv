@@ -47,14 +47,26 @@ the closing `} name;` of a tagged aggregate, or the declarator otherwise.
 | `oe_err` | `include/openenv/openenv.h:439` |  |
 | `oe_err` | `include/openenv/openenv.h:441` | YOU write episode_id and step_count here; they are base `State` |
 | `last_error` | `include/openenv/openenv.h:450` | Set this before returning non-OK from a callback. It goes on the |
-| `max_sessions` | `include/openenv/openenv.h:490` | 0 => 8. It is not merely a budget: the number is interpolated into |
-| `oe_result` | `include/openenv/openenv.h:557` |  |
-| `oe_client_wait_healthy` | `include/openenv/openenv.h:570` | Poll GET {base}/health until it answers 200. The body is NOT |
-| `oe_client_open` | `include/openenv/openenv.h:576` | base -> ws: strip trailing '/', http->ws, https->wss, a bare host |
-| `oe_client_reset` | `include/openenv/openenv.h:580` |  |
-| `oe_client_step` | `include/openenv/openenv.h:581` |  |
-| `oe_client_state` | `include/openenv/openenv.h:584` |  |
-| `oe_client_close` | `include/openenv/openenv.h:587` | Sends {"type":"close"} and awaits nothing: it is the single message |
+| `max_sessions` | `include/openenv/openenv.h:489` | 0 => 8. It is not merely a budget: the number is interpolated into |
+| `oe_result` | `include/openenv/openenv.h:596` |  |
+| `oe_client_wait_healthy` | `include/openenv/openenv.h:609` | Poll GET {base}/health until it answers 200. The body is NOT |
+| `oe_client_open` | `include/openenv/openenv.h:615` | base -> ws: strip trailing '/', http->ws, https->wss, a bare host |
+| `oe_client_reset` | `include/openenv/openenv.h:633` |  |
+| `oe_client_step` | `include/openenv/openenv.h:634` |  |
+| `oe_client_state` | `include/openenv/openenv.h:638` | `{"type":"state"}` — no data key, and the WebSocket answers the FULL |
+| `oe_client_pump` | `include/openenv/openenv.h:649` | Answer the peer's heartbeat without making a call. Wait up to |
+| `oe_client_close` | `include/openenv/openenv.h:665` | Sends {"type":"close"} and awaits nothing: it is the single message |
+| `authority` | `src/client/client.h:41` | The authority exactly as it was written, brackets and port |
+| `path` | `src/client/client.h:49` | The request target for the upgrade — always ending in the literal |
+| `base` | `src/client/client.h:53` | The same path without that trailing `/ws`: the prefix every HTTP |
+| `oe__client_encode` | `src/proto/client_codec.h:82` | Append one complete client frame's JSON to `out`, compact. |
+| `kind` | `src/proto/client_codec.h:108` | which of the four response types this frame was. |
+| `data` | `src/proto/client_codec.h:111` | the whole `data` value: the four-key envelope for an observation, |
+| `result` | `src/proto/client_codec.h:116` | the envelope, read the way MUST 8.B.12-15 say to read it. Filled |
+| `oe__client_decode` | `src/proto/client_codec.h:121` | Decode one text frame from WS /ws. |
+| `oe__reward_of` | `src/proto/client_codec.h:139` | The four JSON shapes `reward` arrives in, as the tagged union that |
+| `oe__wserr_of_name` | `src/proto/client_codec.h:145` | The seven WSErrorCode strings, read rather than written. |
+| `oe__client_ws_url` | `src/proto/client_codec.h:174` | base URL -> the WebSocket URL to dial, allocated in `a`. |
 | `oe_msg_kind_name` | `src/proto/decode.c:101` | The five wire spellings. Declared in proto/types.h; defined here |
 | `oe_msg_kind_of` | `src/proto/decode.c:118` | The reverse. An EXACT byte comparison: the reference compares Python |
 | `oe__decode_ws` | `src/proto/decode.h:118` | Decode one text frame from WS /ws. |
@@ -209,20 +221,25 @@ the closing `} name;` of a tagged aggregate, or the declarator otherwise.
 | `state_size` | `include/openenv/openenv.h:435` | zeroed per session; may be 0 |
 | `oe_err` | `include/openenv/openenv.h:437` | optional |
 | `void` | `include/openenv/openenv.h:448` | optional |
-| `oe_client_opts` | `include/openenv/openenv.h:515` |  |
-| `oe_serve` | `include/openenv/openenv.h:517` | blocks |
-| `oe_serve_stop` | `include/openenv/openenv.h:519` | Async-signal-safe. It takes the handle rather than nothing, because a |
-| `oe_server_new` | `include/openenv/openenv.h:528` | Build a server without running it. One of the three things you own. |
-| `oe_server_fds` | `include/openenv/openenv.h:530` |  |
-| `oe_server_tick` | `include/openenv/openenv.h:531` | Advance the server by whatever the descriptors above just reported. |
-| `oe_server_poll` | `include/openenv/openenv.h:533` | polls internally |
-| `oe_server_free` | `include/openenv/openenv.h:534` |  |
-| `oe_main` | `include/openenv/openenv.h:536` | main() for an environment binary: four flags plus a `healthcheck` |
-| `oe_client_opts` | `include/openenv/openenv.h:549` |  |
-| `oe_client_reset_raw` | `include/openenv/openenv.h:582` |  |
-| `oe_client_step_raw` | `include/openenv/openenv.h:583` |  |
-| `oe_client_get` | `include/openenv/openenv.h:585` |  |
-| `oe_client_arena` | `include/openenv/openenv.h:591` | Results are borrowed and die at your next call on this handle. Strings |
+| `oe_client_opts` | `include/openenv/openenv.h:529` |  |
+| `oe_serve` | `include/openenv/openenv.h:531` | blocks |
+| `oe_serve_stop` | `include/openenv/openenv.h:533` | Async-signal-safe. It takes the handle rather than nothing, because a |
+| `oe_server_new` | `include/openenv/openenv.h:542` | Build a server without running it. One of the three things you own. |
+| `oe_server_fds` | `include/openenv/openenv.h:544` |  |
+| `oe_server_tick` | `include/openenv/openenv.h:545` | Advance the server by whatever the descriptors above just reported. |
+| `oe_server_poll` | `include/openenv/openenv.h:547` | polls internally |
+| `oe_server_free` | `include/openenv/openenv.h:548` |  |
+| `oe_main` | `include/openenv/openenv.h:550` | main() for an environment binary: four flags plus a `healthcheck` |
+| `oe_client_opts` | `include/openenv/openenv.h:588` |  |
+| `oe_client_reset_raw` | `include/openenv/openenv.h:635` |  |
+| `oe_client_step_raw` | `include/openenv/openenv.h:636` |  |
+| `oe_client_get` | `include/openenv/openenv.h:643` | One of the thirteen HTTP routes, on a connection of its own — the |
+| `oe_client_arena` | `include/openenv/openenv.h:669` | Results are borrowed and die at your next call on this handle. Strings |
+| `host` | `src/client/client.h:35` | The name or numeric address to resolve: no brackets, no port, and |
+| `port` | `src/client/client.h:59` | The TCP port: the one in the URL, or the scheme's default (80 for |
+| `tls` | `src/client/client.h:63` | The URL said `wss://`. This client speaks no TLS, so this is a |
+| `oe__client_dial_parse` | `src/client/client.h:71` | A `ws://` or `wss://` URL — the output of oe__client_ws_url — into the |
+| `oe_res_msg` | `src/proto/client_codec.h:107` |  |
 | `oe_ws_decoded` | `src/proto/decode.h:90` |  |
 | `oe_http_decoded` | `src/proto/decode.h:162` |  |
 | `oe_diag` | `src/proto/errors.h:253` | The report. Declare one on the stack, initialise it with the origin, |
@@ -248,6 +265,29 @@ the closing `} name;` of a tagged aggregate, or the declarator otherwise.
 | `oe__verr_add` | `src/proto/validate.h:119` | Append one item to a report and stamp its `type` and `msg` from the |
 | `oe__validate_check_defaults` | `src/proto/validate.h:181` | Parse every json_default in a table and coerce it to its declared kind. |
 | `oe_version` | `src/proto/value.c:56` | OUR version, and not the protocol's — there is no protocol version |
+| `oe_framing` | `src/server/conn.h:131` | Three answers, and the third one is the interesting one: REFUSED does |
+| `oe_framing` | `src/server/conn.h:136` |  |
+| `oe_req_scan` | `src/server/conn.h:142` | The cursor the HTTP predicate carries between calls. Initialise it to |
+| `oe_req_scan` | `src/server/conn.h:151` |  |
+| `oe__request_complete` | `src/server/conn.h:157` | Is one whole HTTP request resident in p[0..n)? |
+| `oe__ws_frame_complete` | `src/server/conn.h:160` | Is one whole WebSocket frame resident in p[0..n)? On COMPLETE, |
+| `oe_conn_state` | `src/server/conn.h:177` |  |
+| `oe_conn_cfg` | `src/server/conn.h:191` | Everything a connection needs to know about the server it belongs to, |
+| `oe_conn_cfg` | `src/server/conn.h:198` |  |
+| `oe_conn` | `src/server/conn.h:207` | One connection. The struct is visible because a reader following the |
+| `oe_conn` | `src/server/conn.h:220` |  |
+| `oe__conn_open` | `src/server/conn.h:281` | Take an accepted descriptor. `now_ms` is oe_net_now_ms(); it is passed |
+| `oe__conn_close` | `src/server/conn.h:287` | Release the session (running the environment's `fini`), close the |
+| `oe__conn_release` | `src/server/conn.h:292` | Free the two arenas. Called once per slot, when the server itself is |
+| `oe__conn_events` | `src/server/conn.h:296` | Which readiness this connection is waiting for, as OE_POLL_* flags. |
+| `oe__conn_finished` | `src/server/conn.h:300` | True once the connection has said everything it had to say. |
+| `oe__conn_expired` | `src/server/conn.h:303` | True when the pre-upgrade deadline has passed. |
+| `oe__conn_recv` | `src/server/conn.h:306` | The socket half: read what is available into the input buffer, write |
+| `oe__conn_advance` | `src/server/conn.h:312` | The state machine half: consume every complete message the input buffer |
+| `oe__conn_feed` | `src/server/conn.h:318` | Push bytes into the input buffer as though they had arrived on the |
+| `oe__conn_pending` | `src/server/conn.h:324` | The outbound half of the same pair: what the connection still owes the |
+| `oe__conn_going_away` | `src/server/conn.h:334` | Begin a graceful shutdown of this connection: an open WebSocket is told |
+| `oe__log` | `src/server/conn.h:341` | One diagnostic line. `detail` may be empty; it is escaped and capped |
 | `oe__srv_const_route` | `src/server/handlers.h:36` | The constant surface: /health, /metadata, /schema, /openapi.json, and |
 | `oe__srv_stateless_route` | `src/server/handlers.h:51` | The stateless mirror: POST /reset, POST /step, GET /state. Each one |
 | `oe__srv_mcp_route` | `src/server/handlers.h:58` | POST /mcp. Not a fourth handler shape: it is the same JSON-RPC |
@@ -258,15 +298,17 @@ the closing `} name;` of a tagged aggregate, or the declarator otherwise.
 
 | Symbol | Where | Note |
 |---|---|---|
-| `void` | `include/openenv/openenv.h:474` | Where our diagnostics go. Levels are ours; nothing here is on the |
-| `port` | `include/openenv/openenv.h:483` | 0 => 8000. Every container provider maps the container side to |
-| `host` | `include/openenv/openenv.h:488` | NULL => "0.0.0.0" (the observed value) |
-| `max_connections` | `include/openenv/openenv.h:496` | 0 => 64. Deliberately distinct from and larger than |
-| `trace` | `include/openenv/openenv.h:501` | dump every frame, both directions |
-| `log` | `include/openenv/openenv.h:502` | NULL means silence |
-| `log_ctx` | `include/openenv/openenv.h:503` | handed back to `log` untouched |
-| `install_signals` | `include/openenv/openenv.h:505` | default true for the shipped binaries; false leaves |
-| `stop` | `include/openenv/openenv.h:509` | NULL => we use our own self-pipe. A plain int and not |
-| `oe_client_opts` | `include/openenv/openenv.h:551` |  |
+| `void` | `include/openenv/openenv.h:473` | Where our diagnostics go. Levels are ours; nothing here is on the |
+| `port` | `include/openenv/openenv.h:482` | 0 => 8000. Every container provider maps the container side to |
+| `host` | `include/openenv/openenv.h:487` | NULL => "0.0.0.0" (the observed value) |
+| `max_connections` | `include/openenv/openenv.h:495` | 0 => 64. Deliberately distinct from and larger than |
+| `trace` | `include/openenv/openenv.h:500` | dump every frame, both directions |
+| `log` | `include/openenv/openenv.h:501` | NULL means silence |
+| `log_ctx` | `include/openenv/openenv.h:502` | handed back to `log` untouched |
+| `install_signals` | `include/openenv/openenv.h:504` | default true for the shipped binaries; false leaves |
+| `stop` | `include/openenv/openenv.h:515` | NULL => we use our own self-pipe. A plain int and not |
+| `oe_client_opts` | `include/openenv/openenv.h:590` |  |
 | `OE_RPC_MSG_MAX` | `src/proto/jsonrpc.h:98` | The longest `message` this file will compose, in bytes. |
+| `oe__serve_log_stderr` | `src/server/serve.h:21` | The log sink the shipped binaries install: one line per record on |
+| `oe__serve_probe_health` | `src/server/serve.h:27` | One HTTP request against a running server, for the `healthcheck` |
 

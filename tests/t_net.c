@@ -505,6 +505,56 @@ static void the_clock_only_moves_forwards(void)
 
 /* --- 9. the wait itself ---------------------------------------------------------------- */
 
+/* A sleep that is a sleep, and reports whether it was one.
+ *
+ * It exists because the obvious spelling in a program that already has poll()
+ * is `poll(NULL, 0, ms)` with the result thrown away — which is the one poll()
+ * usage the BSDs have historically been unreliable about, and which turns a
+ * refused sleep into a busy spin nobody notices. src/client/client.c used to
+ * pace its readiness poll that way, for up to thirty seconds. */
+static void a_sleep_sleeps_and_says_whether_it_did(void)
+{
+    int64_t t0 = oe_net_now_ms();
+
+    T_EQ_INT(oe_net_sleep_ms(30), OE_OK);
+    T_TRUE(oe_net_now_ms() - t0 >= 25);
+
+    /* Zero and negative return immediately rather than being a synonym for
+     * "forever", which is what a negative timeout means to poll() one function
+     * above and is exactly the confusion worth closing. */
+    t0 = oe_net_now_ms();
+    T_EQ_INT(oe_net_sleep_ms(0), OE_OK);
+    T_EQ_INT(oe_net_sleep_ms(-1), OE_OK);
+    T_TRUE(oe_net_now_ms() - t0 < 20);
+}
+
+static void two_servers_cannot_both_own_the_signal_handlers(void)
+{
+    oe_net_wake first;
+    oe_net_wake second;
+
+    T_EQ_INT(oe_net_wake_open(&first), OE_OK);
+    T_EQ_INT(oe_net_wake_open(&second), OE_OK);
+
+    /* SIGURG: harmless if it ever arrives, and not one this program otherwise
+     * touches. Arming the SAME pipe twice is a re-registration and is allowed —
+     * that is how one server arms both SIGTERM and SIGINT. */
+    T_EQ_INT(oe_net_signal_wake(SIGURG, &first), OE_OK);
+    T_EQ_INT(oe_net_signal_wake(SIGURG, &first), OE_OK);
+
+    /* A DIFFERENT pipe is REFUSED. The handler takes no argument, so there is
+     * one file-scope descriptor for it to find; letting a second owner take it
+     * over would silently stop the first server from ever learning it had been
+     * asked to stop, and freeing either would disarm the other. Refusing is
+     * what makes that visible — oe_server_new treats a failed install as
+     * non-fatal and runs without handlers, and oe_serve_stop needs none. */
+    T_EQ_INT(oe_net_signal_wake(SIGURG, &second), OE_EUSAGE);
+
+    oe_net_wake_close(&second);
+    oe_net_wake_close(&first);
+    oe_net_signal_restore_all();
+}
+
 static void a_wait_with_nothing_to_wait_for_is_a_timeout_and_not_an_error(void)
 {
     oe_pollfd fds[2];
@@ -545,6 +595,8 @@ int main(void)
     T_RUN(the_reserve_holds_a_descriptor_and_gives_it_back);
     T_RUN(entropy_comes_from_the_kernel);
     T_RUN(the_clock_only_moves_forwards);
+    T_RUN(a_sleep_sleeps_and_says_whether_it_did);
+    T_RUN(two_servers_cannot_both_own_the_signal_handlers);
     T_RUN(a_wait_with_nothing_to_wait_for_is_a_timeout_and_not_an_error);
     return T_SUMMARY("t_net");
 }

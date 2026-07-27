@@ -43,6 +43,12 @@
  * differently and a naive encoder collapses them. `float_int` exists because
  * 2.0 must not print as `2` — the forced trailing `.0` in json_write.c is the
  * only reason that row is not a divergence too.
+ *
+ * ONE ENVIRONMENT, TWO FILES. envs/rewards.c is this same table plus an
+ * `oe_main`, and its banner carries the shell recipe that reproduces the table
+ * above against a running server in about thirty seconds. This copy exists
+ * because the replay must link no socket and no `main`. Change one, change the
+ * other.
  */
 #ifndef OE_TESTS_REWARD_ENV_H
 #define OE_TESTS_REWARD_ENV_H

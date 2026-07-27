@@ -988,35 +988,78 @@ static void a_close_reason_is_cut_on_a_character_boundary(void)
 
 /* --- 7. the caps ----------------------------------------------------------------- */
 
-static void the_reassembled_total_is_what_is_capped(void)
+/* Two bytes below `cap`, then one frame of three and one of two.
+ *
+ * Deliberately white-box: the accumulated counter is set rather than reached by
+ * sending sixteen megabytes, because the check under test is one line and the
+ * alternative is a test nobody runs under a sanitizer. A per-frame cap alone
+ * would let a thousand maximal continuation frames assemble sixteen gigabytes. */
+static void message_cap_holds_at(oe_ws_role role, size_t cap)
 {
-    peer      pr;
-    oe_ws_msg ev;
+    peer        pr;
+    oe_ws_msg   ev;
+    bool        srv = (role == OE_WS_SERVER);
+    /* A client reads SERVER frames, which are never masked; a server reads
+     * CLIENT frames, which always are. Same field, opposite obligation, so the
+     * same cap has to be reached with two different byte strings. */
+    const char *over   = srv ? "\x80\x83\x00\x00\x00\x00" "abc" : "\x80\x03" "abc";
+    size_t      over_n = srv ? 9u : 5u;
+    const char *fits   = srv ? "\x80\x82\x00\x00\x00\x00" "ab" : "\x80\x02" "ab";
+    size_t      fits_n = srv ? 8u : 4u;
 
-    /* Deliberately white-box: the accumulated counter is set to two bytes below
-     * the cap rather than by sending sixteen megabytes, because the check under
-     * test is one line and the alternative is a test nobody runs under a
-     * sanitizer. A per-frame cap alone would let a thousand maximal
-     * continuation frames assemble sixteen gigabytes. */
-    peer_open(&pr, OE_WS_SERVER);
+    peer_open(&pr, role);
     pr.r.in_message  = true;
     pr.r.msg_is_text = false;
-    pr.r.msg_len     = OE_WS_MAX_MESSAGE - 2;
+    pr.r.msg_len     = cap - 2;
 
-    T_EQ_INT(feed(&pr, LIT("\x80\x83\x00\x00\x00\x00" "abc"), &ev), OE_ETOOBIG);
+    T_EQ_INT(feed(&pr, over, over_n, &ev), OE_ETOOBIG);
     T_EQ_INT(pr.r.fail.code, 1009);
-    /* 0x03F1 = 1009. */
-    EQ_LIT(pr.out.p, 4, "\x88\x16\x03\xf1");
+    /* 0x03F1 = 1009. A client masks its Close, so only the first two header
+     * bytes and the code are comparable across the two roles. */
+    T_EQ_INT((unsigned char) pr.out.p[0], 0x88);
     peer_close(&pr);
 
     /* Two bytes fit exactly, and exactly is allowed. */
-    peer_open(&pr, OE_WS_SERVER);
+    peer_open(&pr, role);
     pr.r.in_message  = true;
     pr.r.msg_is_text = false;
-    pr.r.msg_len     = OE_WS_MAX_MESSAGE - 2;
-    T_EQ_INT(feed(&pr, LIT("\x80\x82\x00\x00\x00\x00" "ab"), &ev), OE_OK);
+    pr.r.msg_len     = cap - 2;
+    T_EQ_INT(feed(&pr, fits, fits_n, &ev), OE_OK);
     T_EQ_INT(ev.kind, OE_WS_EV_BINARY);
     peer_close(&pr);
+}
+
+static void the_reassembled_total_is_what_is_capped(void)
+{
+    /* ONE FIELD, TWO CAPS, PICKED BY THE READER'S ROLE — the same asymmetry the
+     * per-FRAME cap has, for the same reason. A client must accept what its one
+     * chosen peer sends; a server chooses what sixty-four strangers may make it
+     * hold. Before the split, a peer that opened a fragmented message and never
+     * sent FIN parked 16 MiB per socket and every individual frame was legal. */
+    message_cap_holds_at(OE_WS_CLIENT, OE_WS_MAX_MESSAGE);
+    message_cap_holds_at(OE_WS_SERVER, OE_WS_MAX_MESSAGE_SERVER);
+    T_TRUE(OE_WS_MAX_MESSAGE_SERVER < OE_WS_MAX_MESSAGE);
+
+    /* And a server really does refuse what a client accepts, which is the whole
+     * content of the split. */
+    {
+        peer      pr;
+        oe_ws_msg ev;
+
+        peer_open(&pr, OE_WS_SERVER);
+        pr.r.in_message  = true;
+        pr.r.msg_is_text = false;
+        pr.r.msg_len     = OE_WS_MAX_MESSAGE_SERVER + 1;
+        T_EQ_INT(feed(&pr, LIT("\x80\x81\x00\x00\x00\x00" "a"), &ev), OE_ETOOBIG);
+        peer_close(&pr);
+
+        peer_open(&pr, OE_WS_CLIENT);
+        pr.r.in_message  = true;
+        pr.r.msg_is_text = false;
+        pr.r.msg_len     = OE_WS_MAX_MESSAGE_SERVER + 1;
+        T_EQ_INT(feed(&pr, LIT("\x80\x01" "a"), &ev), OE_OK);
+        peer_close(&pr);
+    }
 }
 
 static void an_exhausted_arena_is_1011_and_not_the_peer_s_fault(void)

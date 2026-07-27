@@ -457,18 +457,17 @@ typedef struct {                                                  /* [SDK] */
 /* =============================================================================
  * 7. Serving
  *
- * NOT YET LINKABLE. Sections 7 and 8 are declared in full and implemented in
- * the phase that adds the socket layer, so a program that calls any of the
- * nineteen names below gets a LINK error today. That is stated here rather than
- * discovered at link time, and tools/check.sh rule 18 holds the list: every
- * declared function must either resolve against libopenenv.a or be on an
- * explicit not-yet list, and a name that starts resolving while still on that
- * list fails the build too. So the promise cannot go stale in either direction,
- * and the list shrinks visibly as the phases land.
+ * EVERY NAME IN SECTIONS 7 AND 8 LINKS. It did not always, and how that was
+ * kept honest is worth a paragraph: both sections were declared in full one
+ * phase before the socket layer existed, and tools/check.sh rule 18 held the
+ * list of names that were declared and not yet defined. Every declared function
+ * must either resolve against libopenenv.a or be on that explicit list — and a
+ * name that starts resolving while still ON the list fails the build too, so
+ * the promise could not go stale in either direction. The list is empty today,
+ * which is a line `make check` prints rather than a claim this comment makes.
  *
- * Everything in sections 1 to 6 links today, and <openenv/embed.h> is the
- * protocol as pure functions with no serving layer at all — which is what
- * tests/t_replay.c drives the whole captured corpus through.
+ * <openenv/embed.h> is the same protocol with no serving layer at all — which
+ * is what tests/t_replay.c drives the whole captured corpus through.
  * ========================================================================== */
 
 /* [POLICY] Where our diagnostics go. Levels are ours; nothing here is on the
@@ -503,12 +502,27 @@ typedef struct {
     void       *log_ctx; /* [POLICY] handed back to `log` untouched          */
 
     /* [POLICY] default true for the shipped binaries; false leaves
-     * SIGTERM/SIGINT/SIGPIPE untouched, which an embedder needs. */
+     * SIGTERM/SIGINT/SIGPIPE untouched, which an embedder needs.
+     *
+     * AT MOST ONE SERVER PER PROCESS MAY ARM THE HANDLERS. A signal handler
+     * takes no argument, so the pipe it writes to is a single file-scope
+     * descriptor; a second server asking for handlers is REFUSED rather than
+     * quietly taking them over, and simply runs without them. oe_serve_stop()
+     * needs no signal and works for every server in the process, so that is the
+     * portable way to stop the second one. */
     bool        install_signals;
 
     /* [POLICY] NULL => we use our own self-pipe. A plain int and not
      * sig_atomic_t, because that type needs <signal.h> and an installed header
-     * may not include one. */
+     * may not include one.
+     *
+     * SO IT IS POLLED, NOT SIGNALLED, and the type is the reason: C99 7.14.1.1
+     * permits a signal handler to assign only to a `volatile sig_atomic_t`, and
+     * this is not one. Set it from the thread that calls oe_server_poll — it is
+     * read once per loop pass, and the loop wakes at least every 200 ms while
+     * this is non-NULL so that it is noticed promptly. To stop the server FROM
+     * a signal handler, call oe_serve_stop(), which is async-signal-safe and
+     * exists for exactly that. */
     const volatile int *stop;
 } oe_serve_opts;
 
@@ -544,7 +558,32 @@ int oe_main(int argc, char **argv, const oe_env *env);
  * Deliberately a mirror of section 4: oe_result is oe_obs with const pointers,
  * the same four keys read instead of written.
  *
- * NOT YET LINKABLE — see the note at the top of section 7.
+ * STRICT LOCK-STEP, which is the whole shape of it: one request frame, then
+ * exactly one response frame. There is no pipelining, no correlation id and no
+ * server-initiated message in OpenEnv, so there is nothing here to poll, no
+ * callback to register and no state machine to drive. Every call below is that
+ * one sentence with a different `type` in it, and it blocks until the answer
+ * arrives or the deadline in oe_client_opts expires.
+ *
+ * AN ERROR FRAME IS NOT A FAILED CALL. The server answered, so the return is
+ * OE_OK and `out->error` is which of the seven codes it said. Branch on that
+ * code, never on the message, and treat CAPACITY_REACHED, FACTORY_ERROR and
+ * SESSION_ERROR as terminal: the socket is already closing, and every later
+ * call on this handle answers OE_EOF rather than dialling again behind your
+ * back. src/client/README.md is the two-page version.
+ *
+ * A HANDLE LEFT IDLE IS DROPPED, AND THIS IS THE FAILURE YOU WILL ACTUALLY HIT.
+ * The reference server pings at 20 s and closes at 40 s (uvicorn's stock
+ * `ws_ping_interval` and `ws_ping_timeout`; measured against it — a step at 30 s
+ * idle is OE_OK, the same step at 42 s is OE_EOF with "keepalive ping timeout").
+ * The Pong this client owes is written only while a call is in flight, because
+ * lock-step means there is no background task to write it. And OpenEnv has no
+ * session id, so a reconnect is a NEW environment instance: the rollout is lost,
+ * not delayed.
+ *
+ * So call something inside forty seconds. If your think time is longer than
+ * that — an LLM in the loop, an optimiser step between episodes — put
+ * oe_client_pump() in it; that is the whole of what it is for.
  * ========================================================================== */
 typedef struct oe_client oe_client;                               /* [SDK] */
 
@@ -574,15 +613,54 @@ typedef struct {                /* [WIRE] */
 oe_err oe_client_wait_healthy(const char *base_url, int timeout_ms);
 
 /* [WIRE] base -> ws: strip trailing '/', http->ws, https->wss, a bare host
- * becomes ws://, then append the literal "/ws". No query parameters, ever. */
+ * becomes ws://, then append the literal "/ws". No query parameters, ever.
+ *
+ * On failure *out is NULL and everything the attempt allocated is already
+ * released, so `if (e != OE_OK) return;` leaks nothing — which also means there
+ * is no handle to carry a sentence, and the return value is the whole
+ * diagnosis: OE_EUSAGE for a base URL this client will not dial (a bad URL, a
+ * query string, credentials, or `wss://`, which needs TLS this client does not
+ * implement), OE_EIO for a connection that failed, OE_ETIMEDOUT for a peer that
+ * did not finish the handshake, OE_EPROTO for an answer that was not a valid
+ * 101. */
 oe_err oe_client_open(const char *base_url, const oe_client_opts *opts, oe_client **out);
 
+/* The four episode calls. An ERROR FRAME IS NOT A FAILED CALL: the return is
+ * OE_OK and `out->error` says which of the seven codes arrived. A non-OK return
+ * means no answer arrived at all, and oe_client_error() carries the sentence.
+ * The two `_raw` forms take the `data` object as JSON text; it is parsed and
+ * re-encoded, so it must be valid JSON. */
 oe_err oe_client_reset(oe_client *c, const oe_json *params, oe_result *out); /* [WIRE] */
 oe_err oe_client_step(oe_client *c, const oe_json *action, oe_result *out);  /* [WIRE] */
 oe_err oe_client_reset_raw(oe_client *c, const char *json, oe_result *out);  /* [SDK] */
 oe_err oe_client_step_raw(oe_client *c, const char *json, oe_result *out);   /* [SDK] */
-oe_err oe_client_state(oe_client *c, const oe_json **out);                   /* [WIRE] */
-oe_err oe_client_get(oe_client *c, const char *path, const oe_json **out);   /* [SDK] */
+
+/* [WIRE] `{"type":"state"}` — no data key, and the WebSocket answers the FULL
+ * state dump where GET /state whitelists two fields (WART-05). These two have
+ * no oe_result to report a code in, so a server that answers with an error
+ * frame is OE_EVALID with the code and message in oe_client_error(). */
+oe_err oe_client_state(oe_client *c, const oe_json **out);
+/* [SDK] One of the thirteen HTTP routes, on a connection of its own — the
+ * WebSocket is upgraded and is no longer an HTTP connection. Only a 200 is
+ * parsed: a non-2xx is not assumed to be JSON (MUST 8.B.19) and is OE_EVALID
+ * with the status in oe_client_error(). */
+oe_err oe_client_get(oe_client *c, const char *path, const oe_json **out);
+
+/* [WIRE] Answer the peer's heartbeat without making a call. Wait up to
+ * `timeout_ms` for an inbound frame (0 = look at what has already arrived and
+ * return), reply to every Ping in it, and return.
+ *
+ *   OE_OK      nothing was owed, or everything owed has been said
+ *   OE_EOF     the peer closed while we were idle; the handle is finished
+ *   OE_EPROTO  the peer sent a DATA frame, which in a lock-step protocol with
+ *              no server-initiated messages means this is not an OpenEnv server
+ *   OE_EIO / OE_ETIMEDOUT / OE_ENOMEM as everywhere else
+ *
+ * IT IS THE ONE CALL THAT DOES NOT OBEY THE MEMORY RULE, deliberately: the last
+ * result is still live afterwards, because a keepalive that invalidated the
+ * observation you are thinking about would be unusable in the loop it exists
+ * for. See the idle paragraph in this section's banner for why you need it. */
+oe_err oe_client_pump(oe_client *c, int timeout_ms);
 
 /* [WIRE] Sends {"type":"close"} and awaits nothing: it is the single message
  * the reference answers with silence. */
@@ -590,7 +668,19 @@ void oe_client_close(oe_client *c);
 
 /* [SDK] Results are borrowed and die at your next call on this handle. Strings
  * are copied out of the socket buffer at parse time, so holding this arena is
- * enough to hold a result. */
+ * enough to hold a result.
+ *
+ * IT IS ALSO WHERE YOU MAY BUILD THE NEXT REQUEST. A request is composed and
+ * sent before this arena is reclaimed, so
+ *
+ *     oe_json *a = oe_json_obj(oe_client_arena(c));
+ *     oe_obj_set_int(a, "amount", 1);
+ *     oe_client_step(c, a, &res);
+ *
+ * is correct, and so is passing part of the last observation straight back. The
+ * value dies with everything else the moment the answer arrives — which is the
+ * memory rule, unchanged: everything this library hands you dies at your next
+ * call on that handle. Need it to outlive that? oe_json_dup(v, your_arena). */
 oe_arena   *oe_client_arena(oe_client *c);
 const char *oe_client_error(const oe_client *c);
 

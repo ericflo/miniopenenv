@@ -21,15 +21,15 @@ re-derived from observed bytes.
 
 ## Status
 
-**Milestones 1 and 2 of 3 are done.**
+**All three milestones are done.**
 
 **1.** The genuine upstream Python `EnvClient` completes a full episode against
 `tour/01_minimal.c`, using an interop harness byte-identical to the one that drives the
 real Python server.
 
-**2.** The entire captured reference corpus — 79 exchanges — replays **byte for byte**
-through two pure functions, with no socket, no network and no Python, in under a
-millisecond.
+**2.** Seventy of the seventy-nine captured reference cases — every one in scope — replay
+**byte for byte** through two pure functions, with no socket, no network and no Python, in
+under a millisecond. The other nine are printed by name with the reason they are not.
 
 | | |
 |---|---|
@@ -37,10 +37,8 @@ millisecond.
 | ✅ `tour/01_minimal.c` | the protocol as string literals; drives the real Python client |
 | ✅ `src/proto/` | the pure protocol layer — encoders, validation, schema, JSON-RPC |
 | ✅ `include/openenv/embed.h` | `oe_session_frame()` and `oe_http_handle()` — every byte, no I/O |
-| 🚧 `src/server/`, `src/client/` | the I/O hosts |
-| 🚧 `envs/` | example environments |
-
-Not usable as a library yet. Usable as a **reading** already.
+| ✅ `src/server/`, `src/client/` | the I/O hosts — one `poll()` loop, one lock-step client |
+| ✅ `envs/`, `examples/` | three environments, a wire probe and a schema-driven agent |
 
 ### The protocol is a pure function
 
@@ -105,13 +103,13 @@ Don't take a paragraph's word for it. The measurement is a build target:
 $ make lines
 GROUP / DIRECTORY              CODE   TOTAL
 -----------------------------------------------
-proto  (THE PROTOCOL)          3709    8428
+proto  (THE PROTOCOL)          3921    8960
 -----------------------------------------------
-wire   (RFC plumbing)          4667    8812     <- HTTP, WebSocket, JSON, UTF-8, SHA-1...
-server (I/O)                   1047    1863
-client (I/O)                      0       0
+wire   (RFC plumbing)          4693    8999     <- HTTP, WebSocket, JSON, UTF-8, SHA-1...
+server (I/O)                   2368    4078
+client (I/O)                    807    1359
 -----------------------------------------------
-envs   (YOURS)                    0       0
+envs   (YOURS)                  206     455
 tour                            254     440
   of which: THE PROTOCOL         64     <- *** this number ***
   of which: the socket          177
@@ -120,14 +118,14 @@ tour                            254     440
 ```
 
 **64 lines of C against 78 lines of Python.** That is the honest comparison, and it is
-the sharpest fact this project has. The 4,667 lines beside it are RFC 6455, RFC 8259
+the sharpest fact this project has. The 4,693 lines beside it are RFC 6455, RFC 8259
 and HTTP/1.1 — work that `import fastapi` hides from you, and none of it is OpenEnv.
 
 **Two columns, because there are two honest numbers.** CODE excludes comment and
 blank lines; TOTAL does not. The protocol layer is ~3,700 lines of code and ~4,700 lines
 of explanation, and that ratio is deliberate: `src/proto/types.h` is 80% comment
 because the comment *is* the specification — there is no other written statement of
-what OpenEnv puts on a wire. Compare the two columns for `wire/` (4,667 / 8,812) and
+what OpenEnv puts on a wire. Compare the two columns for `wire/` (4,693 / 8,999) and
 you are comparing comment density, which is why `make lines` prints both and subtotals
 on the first.
 
@@ -214,15 +212,26 @@ reading the bytes.
 This is a cleanroom implementation. **No upstream code is vendored here** — not a line.
 The protocol was re-derived by booting the reference implementation and recording what
 came out of the socket. That corpus is checked in at
-[`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json): 71
-byte-exact exchanges including status lines, headers and the RFC 6455 handshake, captured
+[`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json): 79
+byte-exact cases including status lines, headers and the RFC 6455 handshake, captured
 at revision `60ecc7b7`. [`interop/recapture.py`](interop/recapture.py) regenerates it.
 
-Three oracles grade this implementation, in increasing order of meaning:
+A corpus is a fossil, though, and a fossil cannot be asked a new question. So four
+oracles grade this implementation, in increasing order of meaning:
 
-1. `openenv validate --url` — the reference project's own conformance suite, six required criteria.
-2. Byte-diff against the captured corpus.
-3. **The genuine upstream Python client completing an episode.** This is the one that counts.
+1. Byte-diff against the captured corpus — `make test`, no network, 70 of the 79 cases
+   replayed exactly and the other nine printed with the reason they are not.
+2. `openenv validate --url` — the reference project's own conformance suite, six
+   required criteria, all six passing.
+3. **The genuine upstream Python client completing an episode against our server.**
+4. **Our client completing an episode against the genuine upstream Python server.**
+   The reverse direction, and the only test in the tree that puts our client in front
+   of a server we did not write. A client tested only against its own server is a
+   mirror, not a measurement.
+
+The last three are live — they need a second implementation running — so they are
+`make interop` rather than part of `make check`, and they skip cleanly on a clone
+that has no reference tree checked out.
 
 ---
 
@@ -234,6 +243,7 @@ No dependencies. No autotools, no CMake, no package manager.
 $ make          # build
 $ make test     # unit tests, also under ASan + UBSan
 $ make check    # the boundary rules, banned functions, portability
+$ make interop  # the three live oracles, both directions (needs the reference tree)
 ```
 
 C99, warning-clean under `-Wall -Wextra -Wpedantic -Wconversion -Wshadow`, and
@@ -246,10 +256,12 @@ C99, warning-clean under `-Wall -Wextra -Wpedantic -Wconversion -Wshadow`, and
 Start at [`docs/TOUR.md`](docs/TOUR.md), which walks the code in a deliberate order.
 The short version:
 
-1. **`tour/01_minimal.c`** — the protocol, hand-written, as string literals. *(exists)*
-2. **`src/wire/README.md`** — what the plumbing layer is, and why none of it is OpenEnv. *(exists)*
-3. **`include/openenv/openenv.h`** — the public API, every declaration tagged `[WIRE]`, `[SDK]` or `[POLICY]`. *(next)*
-4. **`src/proto/encode.c`** — the two observation encoders, side by side, with the divergence table between them. *(next)*
+1. **`tour/01_minimal.c`** — the protocol, hand-written, as string literals.
+2. **`src/wire/README.md`** — what the plumbing layer is, and why none of it is OpenEnv.
+3. **`include/openenv/openenv.h`** — the public API, every declaration tagged `[WIRE]`, `[SDK]` or `[POLICY]`.
+4. **`envs/echo.c`** — the whole of what an environment author writes: 45 statements, no allocator, no error branch. `make check` fails the build if that stops being true.
+5. **`src/proto/encode.c`** — the two observation encoders, side by side, with the divergence table between them.
+6. **`examples/oe_probe.c`** — run it. Every byte of a real session, with the rule behind each one printed beside it.
 
 Also: [`docs/MEMORY.md`](docs/MEMORY.md) (one rule: nothing you are handed needs
 freeing), [`docs/ERRORS.md`](docs/ERRORS.md), [`docs/SECURITY.md`](docs/SECURITY.md),

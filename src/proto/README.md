@@ -22,7 +22,7 @@ frame. That is not a metaphor about the design; it is the reason
 `tests/t_replay.c` can push the entire captured reference corpus through this
 code in about a millisecond with no socket, no port, no Python and no
 network — measured, not estimated: a hundred consecutive replays of all
-seventy-one cases take 0.10 s of wall clock — and therefore why it runs on every commit for every contributor
+seventy-nine cases take 0.12 s of wall clock — and therefore why it runs on every commit for every contributor
 instead of ceremonially, once, before a release.
 
 The purity rule is also what makes the protocol *embeddable*. A caller who

@@ -169,6 +169,28 @@ void oe_net_close(int fd);
  * still honours a five-second timeout. */
 oe_err oe_net_poll(oe_pollfd *fds, int n, int timeout_ms, int *out_ready);
 
+/* Sleep, and nothing else. It exists because the obvious spelling of a sleep in
+ * a program that already has poll() — `poll(NULL, 0, ms)` — is the one poll()
+ * usage the BSDs have historically been unreliable about, and because a caller
+ * that discards its result turns a refused sleep into a busy spin at the speed
+ * of the kernel's refusals. This one cannot be refused for that reason: it is
+ * nanosleep, it resumes across signals with the remainder the kernel hands
+ * back, and it returns OE_OK or OE_EIO and never silently returns early. A
+ * non-positive `ms` returns immediately. */
+oe_err oe_net_sleep_ms(int ms);
+
+/* The same three flags, translated to and from whatever the platform's own
+ * waiting primitive spells them as. They exist for a caller that owns its own
+ * loop and calls that primitive itself: it needs the platform's bits, and this
+ * is the only file allowed to know them. Without these two, the layer above
+ * would include the platform's header to name two constants, and the claim
+ * that porting this program means rewriting ONE file would stop being true.
+ *
+ * The value is an int in both directions and is narrowed by the caller, which
+ * is where the narrowing is visible. */
+int oe_net_poll_events(int oe_flags);      /* OE_POLL_* -> the platform's */
+int oe_net_poll_revents(int platform_bits); /* the platform's -> OE_POLL_* */
+
 /* Milliseconds from an arbitrary fixed point, never affected by the wall clock
  * being set. Only ever used as a difference; the absolute value means nothing. */
 int64_t oe_net_now_ms(void);

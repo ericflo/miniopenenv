@@ -411,7 +411,7 @@ bool oe_ws_close_code_valid(uint16_t code)
     return (code >= 1000u && code <= 1003u) || (code >= 1007u && code <= 1014u);
 }
 
-static bool opcode_is_control(oe_ws_opcode op)
+bool oe_ws_opcode_is_control(oe_ws_opcode op)
 {
     /* §5.6: the high bit of the opcode is the control bit. That is why CLOSE,
      * PING and PONG are 0x8, 0x9 and 0xA and not 0x3, 0x4 and 0x5. */
@@ -489,7 +489,7 @@ static oe_err validate_frame(const oe_ws_frame *f, uint64_t claimed_len,
      *    a fragmented Close has no code until the last fragment arrives, and a
      *    control frame over 125 bytes is how a fixed 125-byte reply buffer —
      *    like this file's — becomes a stack overflow somewhere else. */
-    if (opcode_is_control(f->opcode)) {
+    if (oe_ws_opcode_is_control(f->opcode)) {
         if (!f->fin) {
             return set_fail(fail, OE_WS_CLOSE_PROTOCOL,
                             OE_STR("fragmented control frame"), OE_EPROTO);
@@ -555,8 +555,20 @@ static oe_err validate_frame(const oe_ws_frame *f, uint64_t claimed_len,
 
     /* 7. THE CAP (wire/limits.h). Compared as a 64-bit quantity, before any
      *    narrowing, so a 2^32 + 10 byte claim cannot become a 10-byte one on a
-     *    32-bit target. */
-    if (claimed_len > (uint64_t) OE_WS_MAX_FRAME) {
+     *    32-bit target.
+     *
+     *    AND IT IS THE ONLY RULE IN THIS LIST THAT IS NOT THE SAME RULE FOR
+     *    BOTH SIDES. Every rule above is RFC 6455 and applies to whoever reads
+     *    the frame; this one is a budget, and a budget is a property of the
+     *    reader rather than of the specification. A server is dialled by
+     *    strangers, sixty-four at a time, and chooses what it will accept; a
+     *    client dialled out to one address of its operator's choosing and must
+     *    accept what that peer sends, because what a real peer sends in this
+     *    direction is measured in megabytes. The two numbers and the argument
+     *    for their ratio are at the top of wire/limits.h. */
+    if (claimed_len > (uint64_t) ((reader_role == OE_WS_CLIENT)
+                                      ? OE_WS_MAX_FRAME_CLIENT
+                                      : OE_WS_MAX_FRAME)) {
         return set_fail(fail, OE_WS_CLOSE_TOO_BIG, OE_STR("frame over the cap"),
                         OE_ETOOBIG);
     }
@@ -796,6 +808,13 @@ void oe_ws_reader_init(oe_ws_reader *r, oe_ws_role role, oe_buf *msg, oe_buf *ou
     oe_utf8_init(&r->utf8);
 }
 
+void oe_ws_note_close_sent(oe_ws_reader *r)
+{
+    if (r != NULL) {
+        r->sent_close = true;
+    }
+}
+
 /* One exit for every violation: latch the diagnosis, write the Close the peer
  * is owed, return the error. At most one Close is ever written, so a second
  * failure cannot append a second one — and the FIRST diagnosis is the one kept,
@@ -934,8 +953,18 @@ static oe_err handle_data(oe_ws_reader *r, const oe_ws_frame *f,
 
     /* SAFETY: the cap is on the ACCUMULATED message, checked before every
      * append. A per-frame cap alone lets a thousand maximal continuation frames
-     * assemble sixteen gigabytes one legal frame at a time. */
-    if (!oe_room_ok(r->msg_len, (uint64_t) f->payload_len, OE_WS_MAX_MESSAGE)) {
+     * assemble sixteen gigabytes one legal frame at a time.
+     *
+     * AND IT PICKS ON THE READER'S ROLE, exactly as rule 7 does for the frame
+     * cap and for exactly the same reason: a client must accept what its one
+     * chosen peer sends, and a server chooses what sixty-four strangers may
+     * make it hold. Before this branch existed, a peer that opened a fragmented
+     * message and never sent FIN parked 16 MiB of reassembly per socket for as
+     * long as it kept the socket — the frame cap did not bound it, because
+     * every individual frame was legal. */
+    if (!oe_room_ok(r->msg_len, (uint64_t) f->payload_len,
+                    (r->role == OE_WS_CLIENT) ? OE_WS_MAX_MESSAGE
+                                              : OE_WS_MAX_MESSAGE_SERVER)) {
         return reader_fail(r, OE_WS_CLOSE_TOO_BIG,
                            OE_STR("message over the cap"), OE_ETOOBIG);
     }
@@ -1030,7 +1059,7 @@ oe_err oe_ws_read(oe_ws_reader *r, const char *p, size_t n, oe_ws_msg *ev,
     *consumed = f.header_len + f.payload_len;
     body      = (const unsigned char *) p + f.header_len;
 
-    if (!opcode_is_control(f.opcode)) {
+    if (!oe_ws_opcode_is_control(f.opcode)) {
         return handle_data(r, &f, body, ev);
     }
 

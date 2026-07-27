@@ -20,13 +20,13 @@ grep: a reader who wonders what happened to `WART-02` gets told.
 | # | Where |
 |---|---|
 | `WART-01` | `src/server/http_stateless.c:4` |
-| `WART-02` | *RESERVED — not yet placed* |
-| `WART-03` | `include/openenv/openenv.h:257` `src/proto/encode.c:151` |
+| `WART-02` | *RESERVED — cited but not placed:* `src/proto/client_codec.c:207` |
+| `WART-03` | `examples/oe_probe.c:991` `include/openenv/openenv.h:257` `src/proto/encode.c:151` |
 | `WART-04` | `src/proto/encode.c:201` |
-| `WART-05` | `src/proto/encode.c:413` `src/server/http_stateless.c:236` `src/server/session.c:306` |
+| `WART-05` | `examples/oe_probe.c:1045` `src/proto/encode.c:413` `src/server/http_stateless.c:236` `src/server/session.c:306` |
 | `WART-06` | `src/proto/schema.c:650` |
 | `WART-07` | `src/server/http_const.c:107` |
-| `WART-08` | `src/proto/decode.c:234` `src/server/session.c:226` |
+| `WART-08` | `envs/echo.c:67` `src/proto/decode.c:234` `src/server/session.c:226` |
 | `WART-09` | *RESERVED — not yet placed* |
 | `WART-10` | `src/proto/errors.c:186` `src/server/session.c:91` |
 | `WART-11` | `src/server/session.c:386` |
@@ -34,7 +34,7 @@ grep: a reader who wonders what happened to `WART-02` gets told.
 | `WART-13` | `src/proto/jsonrpc.c:776` `src/server/mcp.c:172` |
 | `WART-14` | *RESERVED — cited but not placed:* `src/proto/errors.c:151` |
 | `WART-15` | *RESERVED — not yet placed* |
-| `WART-16` | `src/proto/decode.c:419` `src/proto/decode.c:761` |
+| `WART-16` | `src/client/client.c:1264` `src/proto/client_codec.c:124` `src/proto/decode.c:419` `src/proto/decode.c:761` |
 | `WART-17` | *RESERVED — cited but not placed:* `src/server/mcp.c:37` |
 | `WART-18` | `src/proto/decode.c:461` |
 | `WART-19` | `src/proto/errors.c:381` |
@@ -57,7 +57,7 @@ grep: a reader who wonders what happened to `WART-02` gets told.
 | `GAP-05` | *RESERVED — not yet placed* |
 | `GAP-06` | `src/proto/decode.c:792` |
 | `GAP-07` | `src/proto/decode.c:810` |
-| `GAP-08` | *RESERVED — not yet placed* |
+| `GAP-08` | `src/server/conn.c:730` |
 | `GAP-09` | `src/proto/errors.c:519` |
 | `GAP-10` | `src/proto/errors.c:214` |
 | `GAP-11` | *RESERVED — cited but not placed:* `src/proto/value.c:30` `src/proto/value.c:391` `src/wire/json.h:335` |
@@ -75,7 +75,7 @@ grep: a reader who wonders what happened to `WART-02` gets told.
 
 | # | Where |
 |---|---|
-| `CONF-01` | *RESERVED — not yet placed* |
+| `CONF-01` | `src/server/serve.c:109` |
 | `CONF-02` | `src/server/http_const.c:518` |
 | `CONF-03` | `src/proto/openapi.c:137` |
 | `CONF-04` | *RESERVED — not yet placed* |
@@ -86,12 +86,16 @@ grep: a reader who wonders what happened to `WART-02` gets told.
 | `CONF-09` | *RESERVED — not yet placed* |
 | `CONF-10` | *RESERVED — not yet placed* |
 | `CONF-11` | `src/proto/errors.c:622` |
-| `CONF-12` | *RESERVED — not yet placed* |
+| `CONF-12` | `src/server/conn.c:609` |
 | `CONF-13` | *RESERVED — not yet placed* |
 | `CONF-14` | *RESERVED — not yet placed* |
 | `CONF-15` | *RESERVED — not yet placed* |
 | `CONF-16` | `src/proto/errors.c:76` |
-| `CONF-17` | `src/server/session.c:106` |
-| `CONF-18` | `src/server/session.c:384` |
+| `CONF-17` | `src/server/conn.c:653` `src/server/session.c:106` |
+| `CONF-18` | `src/server/conn.c:842` `src/server/session.c:384` |
 | `CONF-19` | `src/proto/jsonrpc.c:684` `src/server/mcp.c:158` |
+| `CONF-20` | *RESERVED — not yet placed* |
+| `CONF-21` | *RESERVED — not yet placed* |
+| `CONF-22` | *RESERVED — not yet placed* |
+| `CONF-23` | `src/server/serve.c:227` |
 

@@ -190,6 +190,16 @@ check-portability:
 	[ $$fail -eq 0 ] || { echo "check-portability: FAILED"; exit 1; }; \
 	echo "check-portability: ok"
 
+# --- Interop -----------------------------------------------------------------
+# The half of correctness `make test` cannot reach: a second implementation.
+# Three oracles, none of them ours — the reference project's own validator, the
+# upstream Python client against our server, and our client against the upstream
+# Python server. Deliberately NOT part of `check`: it needs a reference tree and
+# a virtualenv this project does not ship, and it skips cleanly without them.
+.PHONY: interop
+interop: all
+	@BIN='$(abspath $(OBJDIR)/bin)' sh tools/interop.sh
+
 # --- The size ledger ---------------------------------------------------------
 # "The protocol is N lines; the RFC plumbing beneath it is M; your environment
 # is 35." That is a teaching fact, so it is a build target and not a sentence in
@@ -303,9 +313,11 @@ help:
 	@echo '                      V=1 prints every case name — the wire spec, ~150 lines'
 	@echo '  check               tools/check.sh, then test'
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
+	@echo '  interop             three oracles against the real Python implementation,'
+	@echo '                      both directions; skips cleanly with no reference tree'
 	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'
 	@echo '  docs                regenerate docs/BOUNDARY.md and docs/WARTS.md from the tree'
 	@echo '  fmt                 clang-format -i (no-op if clang-format is absent)'
 	@echo '  clean               rm -rf build'
 	@echo 'knobs: DEBUG=1 SAN=1 WERROR=1 NOSAN=1 CC= PREFIX= DESTDIR='
-	@echo 'later phases add: demo-stateless autobahn fuzz interop install docker'
+	@echo 'later phases add: demo-stateless autobahn fuzz install docker'
