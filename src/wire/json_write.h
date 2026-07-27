@@ -93,11 +93,27 @@ typedef enum {
     OE_JSON_COMPACT_LEAN_EXP /* C: {"a":1,"b":[2,3]}      0.00001, 1e-6    */
 } oe_json_style;
 
+/* THE WRITER'S CAP IS NOT THE PARSER'S, AND THE DIFFERENCE IS DELIBERATE.
+ *
+ * A caller that has to re-emit a value it was GIVEN — an error report echoing
+ * the offending document back inside an envelope of its own — needs to write at
+ * a greater depth than that value was read at. If the two caps were equal, a
+ * document the parser accepted at exactly OE_JSON_MAX_DEPTH could not be
+ * written back inside so much as one wrapping object, and the failure would
+ * land on the party that did nothing wrong: the answer would be lost, not the
+ * input refused. So the writer gets OE_JSON_ECHO_HEADROOM extra levels, whose
+ * reason lives beside the number in wire/limits.h.
+ *
+ * Nothing about the input side changes. The parser still refuses past
+ * OE_JSON_MAX_DEPTH, so this cannot be used to get a deeper document accepted;
+ * it only makes an accepted one writable. */
+#define OE_JW_MAX_DEPTH (OE_JSON_MAX_DEPTH + OE_JSON_ECHO_HEADROOM)
+
 /* The open containers, innermost last. `kind` is what a close must match,
  * `started` is whether a comma is owed before the next item, and `keyed` is
  * whether an object is presently between its key and its value. Three bytes per
- * level and OE_JSON_MAX_DEPTH levels: the writer's whole memory, on the
- * caller's stack, so serialising cannot allocate. */
+ * level and OE_JW_MAX_DEPTH levels: the writer's whole memory, on the caller's
+ * stack, so serialising cannot allocate. */
 typedef struct {
     unsigned char kind;
     bool          started;
@@ -109,7 +125,7 @@ typedef struct {
     oe_json_style style;
     oe_err        err;   /* the FIRST failure, latched; OE_OK while healthy */
     int           depth; /* open containers; 0 is the top level            */
-    oe_jw_level   lv[OE_JSON_MAX_DEPTH + 1];
+    oe_jw_level   lv[OE_JW_MAX_DEPTH + 1];
 } oe_jw;
 
 void oe_jw_init(oe_jw *w, oe_buf *out, oe_json_style style);
@@ -121,7 +137,8 @@ bool oe_jw_ok(const oe_jw *w);
 
 /* The one check. OE_OK, or the first thing that went wrong:
  *   OE_ENOMEM  the arena behind the buffer refused, so the bytes are incomplete
- *   OE_EDEPTH  nesting past OE_JSON_MAX_DEPTH — the same cap the parser applies
+ *   OE_EDEPTH  nesting past OE_JW_MAX_DEPTH — the parser's cap plus the echo
+ *              headroom argued above
  *   OE_EUTF8   a string was not valid UTF-8 (see oe_jw_str)
  *   OE_EUSAGE  a structural misuse: a value with no key inside an object, a key
  *              outside one, a container closed with the wrong bracket, a

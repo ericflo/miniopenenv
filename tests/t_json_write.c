@@ -610,22 +610,26 @@ static void nesting_is_capped_on_the_way_out_too(void)
     oe_jw     w;
     int       i;
 
-    /* Exactly at the cap: accepted, and the brackets balance. */
+    /* Exactly at the cap: accepted, and the brackets balance. THE WRITER'S CAP
+     * IS NOT THE PARSER'S — it is the parser's plus OE_JSON_ECHO_HEADROOM, so
+     * that a document read at the parser's limit can still be written back
+     * inside an error envelope. See OE_JW_MAX_DEPTH in wire/json_write.h. */
+    T_EQ_INT(OE_JW_MAX_DEPTH, OE_JSON_MAX_DEPTH + OE_JSON_ECHO_HEADROOM);
     oe_jw_init(&w, b, OE_JSON_COMPACT);
-    for (i = 0; i < OE_JSON_MAX_DEPTH; i++) {
+    for (i = 0; i < OE_JW_MAX_DEPTH; i++) {
         oe_jw_arr_open(&w);
     }
-    for (i = 0; i < OE_JSON_MAX_DEPTH; i++) {
+    for (i = 0; i < OE_JW_MAX_DEPTH; i++) {
         oe_jw_arr_close(&w);
     }
     T_EQ_INT(oe_jw_finish(&w), OE_OK);
-    T_EQ_INT(oe_buf_len(b), (size_t) OE_JSON_MAX_DEPTH * 2);
+    T_EQ_INT(oe_buf_len(b), (size_t) OE_JW_MAX_DEPTH * 2);
 
     /* One over: refused, and nothing is emitted that would have to be closed
      * by a stack frame this program does not have. */
     b = oe_buf_new(a);
     oe_jw_init(&w, b, OE_JSON_COMPACT);
-    for (i = 0; i <= OE_JSON_MAX_DEPTH; i++) {
+    for (i = 0; i <= OE_JW_MAX_DEPTH; i++) {
         oe_jw_arr_open(&w);
     }
     T_EQ_INT(oe_jw_finish(&w), OE_EDEPTH);
@@ -633,7 +637,7 @@ static void nesting_is_capped_on_the_way_out_too(void)
     /* The same cap on the tree path, which is the one that matters: a tree
      * assembled in memory was never checked by the parser, and the writer
      * recurses once per level. */
-    for (i = 0; i < OE_JSON_MAX_DEPTH; i++) {
+    for (i = 0; i < OE_JW_MAX_DEPTH; i++) {
         oe_json *inner = oe__json_new(a, OE_ARR);
 
         T_TRUE(oe__json_push(cur, oe_str_empty(), inner));
@@ -761,7 +765,7 @@ static void misuse_is_reported_and_not_dereferenced(void)
     {
         int i;
 
-        for (i = 0; i <= OE_JSON_MAX_DEPTH; i++) {
+        for (i = 0; i <= OE_JW_MAX_DEPTH; i++) {
             oe_jw_arr_open(&w);
         }
     }

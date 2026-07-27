@@ -40,6 +40,11 @@ oe_json *oe__json_new(oe_arena *a, oe_kind kind)
     return v;
 }
 
+oe_arena *oe__json_arena(const oe_json *v)
+{
+    return (v != NULL) ? v->born_in : NULL;
+}
+
 bool oe__json_push(oe_json *c, oe_str key, oe_json *val)
 {
     oe_json_coll *k;

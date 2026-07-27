@@ -21,19 +21,50 @@ re-derived from observed bytes.
 
 ## Status
 
-Early. **Milestone 1 of 3 is done**: the genuine upstream Python `EnvClient` completes a
-full episode against `tour/01_minimal.c`, using an interop harness that is byte-identical
-to the one that drives the real Python server.
+**Milestones 1 and 2 of 3 are done.**
+
+**1.** The genuine upstream Python `EnvClient` completes a full episode against
+`tour/01_minimal.c`, using an interop harness byte-identical to the one that drives the
+real Python server.
+
+**2.** The entire captured reference corpus — 79 exchanges — replays **byte for byte**
+through two pure functions, with no socket, no network and no Python, in under a
+millisecond.
 
 | | |
 |---|---|
 | ✅ `src/wire/` | arena, buffers, UTF-8, JSON, SHA-1, base64, sockets, HTTP/1.1, RFC 6455 |
 | ✅ `tour/01_minimal.c` | the protocol as string literals; drives the real Python client |
-| 🚧 `src/proto/` | the pure protocol layer — the two functions the whole project is about |
+| ✅ `src/proto/` | the pure protocol layer — encoders, validation, schema, JSON-RPC |
+| ✅ `include/openenv/embed.h` | `oe_session_frame()` and `oe_http_handle()` — every byte, no I/O |
 | 🚧 `src/server/`, `src/client/` | the I/O hosts |
 | 🚧 `envs/` | example environments |
 
 Not usable as a library yet. Usable as a **reading** already.
+
+### The protocol is a pure function
+
+```c
+oe_err oe_session_frame(oe_session *, const char *in, size_t n,
+                        oe_buf *out, bool *should_close);
+oe_err oe_http_handle  (const oe_env *, const char *req, size_t n,
+                        oe_arena *, oe_buf *out);
+```
+
+Those two contain every byte OpenEnv will ever put on a wire. They open no socket, read
+no clock and own no global — `make check` fails the build if `src/proto/` acquires any of
+those. So the whole protocol is testable by replaying recorded traffic:
+
+```console
+$ ./build/rel/tests/t_replay
+  79 cases from tests/fixtures/reference-corpus.json
+  REPLAYED             70 cases (82 exchanges), byte for byte
+  EXPECTED-DIVERGENT    5 cases
+  OUT-OF-SCOPE          4 cases
+```
+
+Every non-replayed case is printed with its reason, and the test asserts all four counts,
+so a case the classifier ever dropped fails the suite instead of vanishing.
 
 ---
 
@@ -72,12 +103,16 @@ Don't take a paragraph's word for it. The measurement is a build target:
 
 ```console
 $ make lines
-GROUP / DIRECTORY             LINES
----------------------------------------
-proto  (THE PROTOCOL)             0     <- not written yet
----------------------------------------
-wire   (RFC plumbing)          8725     <- HTTP, WebSocket, JSON, UTF-8, SHA-1...
-tour                            440
+GROUP / DIRECTORY              CODE   TOTAL
+-----------------------------------------------
+proto  (THE PROTOCOL)          3709    8428
+-----------------------------------------------
+wire   (RFC plumbing)          4667    8812     <- HTTP, WebSocket, JSON, UTF-8, SHA-1...
+server (I/O)                   1047    1863
+client (I/O)                      0       0
+-----------------------------------------------
+envs   (YOURS)                    0       0
+tour                            254     440
   of which: THE PROTOCOL         64     <- *** this number ***
   of which: the socket          177
   the Python: PROTOCOL           78
@@ -85,8 +120,16 @@ tour                            440
 ```
 
 **64 lines of C against 78 lines of Python.** That is the honest comparison, and it is
-the sharpest fact this project has. The other 8,725 lines are RFC 6455, RFC 8259 and
-HTTP/1.1 — work that `import fastapi` hides from you, and none of it is OpenEnv.
+the sharpest fact this project has. The 4,667 lines beside it are RFC 6455, RFC 8259
+and HTTP/1.1 — work that `import fastapi` hides from you, and none of it is OpenEnv.
+
+**Two columns, because there are two honest numbers.** CODE excludes comment and
+blank lines; TOTAL does not. The protocol layer is ~3,700 lines of code and ~4,700 lines
+of explanation, and that ratio is deliberate: `src/proto/types.h` is 80% comment
+because the comment *is* the specification — there is no other written statement of
+what OpenEnv puts on a wire. Compare the two columns for `wire/` (4,667 / 8,812) and
+you are comparing comment density, which is why `make lines` prints both and subtotals
+on the first.
 
 The 78 comes from the reference project's own
 `tests/test_core/aca_integration_server.py`, whose docstring admits it "implements

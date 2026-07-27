@@ -13,9 +13,10 @@
  *
  * NOTHING HERE ALLOCATES AND NOTHING HERE RECURSES WITHOUT A BOUND. Every
  * scratch buffer is a fixed-size local whose size is a compile-time constant,
- * the only memory that grows is the caller's oe_buf, and the depth cap the
- * parser applies is applied again on the way out — a tree can be built by hand
- * deeper than any tree that ever arrived. */
+ * the only memory that grows is the caller's oe_buf, and a depth cap is applied
+ * again on the way out — a tree can be built by hand deeper than any tree that
+ * ever arrived. That cap is OE_JW_MAX_DEPTH, which is the parser's plus the
+ * echo headroom; wire/json_write.h argues why the two numbers differ. */
 
 #include "wire/json_write.h"
 
@@ -498,10 +499,12 @@ static void jw_open(oe_jw *w, unsigned char kind, char bracket)
     if (!jw_live(w)) {
         return;
     }
-    /* SAFETY: the same cap json_parse.c applies on the way in, applied again on
-     * the way out. A tree assembled in memory is not bounded by anything a
-     * parser checked, and oe_jw_json below recurses once per level. */
-    if (w->depth >= OE_JSON_MAX_DEPTH) {
+    /* SAFETY: the cap json_parse.c applies on the way in, PLUS the echo
+     * headroom argued at OE_JW_MAX_DEPTH, applied again on the way out. A tree
+     * assembled in memory is not bounded by anything a parser checked, and
+     * oe_jw_json below recurses once per level. The headroom is what lets a
+     * value read at the parser's limit be written back inside an envelope. */
+    if (w->depth >= OE_JW_MAX_DEPTH) {
         jw_fail(w, OE_EDEPTH);
         return;
     }

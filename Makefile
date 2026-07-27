@@ -115,21 +115,27 @@ $(OBJDIR)/libopenenv.a: $(LIB_OBJ)
 
 $(OBJDIR)/bin/%: envs/%.c $(LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) $< $(LIB) -o $@ $(LDFLAGS_ALL)
+	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
 $(OBJDIR)/bin/%: tour/%.c $(LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) $< $(LIB) -o $@ $(LDFLAGS_ALL)
+	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
 $(OBJDIR)/bin/%: examples/%.c $(LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) $< $(LIB) -o $@ $(LDFLAGS_ALL)
+	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
 $(OBJDIR)/tests/%: tests/%.c $(LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) $< $(LIB) -o $@ $(LDFLAGS_ALL)
+	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
+# The programs are compiled and linked in one command, so their dependency files
+# sit beside the BINARY and carry no .o suffix to strip. Including them matters
+# more here than for the library: a test binary that did not notice a header
+# change is a green suite reporting on code that is no longer there, and this
+# project's whole claim is a byte diff.
 -include $(LIB_OBJ:.o=.d)
+-include $(ENV_BIN:=.d) $(TOUR_BIN:=.d) $(EX_BIN:=.d) $(TEST_BIN:=.d)
 
 # --- Tests -------------------------------------------------------------------
 # `make test` is hermetic: no Python, no network for the protocol layer, and it
@@ -190,14 +196,14 @@ check-portability:
 # a README that nobody re-measures.
 .PHONY: lines
 lines:
-	@printf '%-28s %6s\n' 'GROUP / DIRECTORY' 'LINES'
-	@printf '%s\n' '---------------------------------------'
+	@printf '%-28s %6s %7s\n' 'GROUP / DIRECTORY' 'CODE' 'TOTAL'
+	@printf '%s\n' '-----------------------------------------------'
 	@$(MAKE) --no-print-directory -s lines-row DIR=src/proto           LABEL='proto  (THE PROTOCOL)'
-	@printf '%s\n' '---------------------------------------'
+	@printf '%s\n' '-----------------------------------------------'
 	@$(MAKE) --no-print-directory -s lines-row DIR=src/wire            LABEL='wire   (RFC plumbing)'
 	@$(MAKE) --no-print-directory -s lines-row DIR=src/server          LABEL='server (I/O)'
 	@$(MAKE) --no-print-directory -s lines-row DIR=src/client          LABEL='client (I/O)'
-	@printf '%s\n' '---------------------------------------'
+	@printf '%s\n' '-----------------------------------------------'
 	@$(MAKE) --no-print-directory -s lines-row DIR=envs                LABEL='envs   (YOURS)'
 	@$(MAKE) --no-print-directory -s lines-row DIR=tour                LABEL='tour'
 	@$(MAKE) --no-print-directory -s lines-tour
@@ -239,11 +245,39 @@ lines-tour:
 	printf '%-28s %6s\n' '  the Python: PROTOCOL'   '78'; \
 	printf '%-28s %6s\n' '  the Python: the socket' '0'
 
+# TWO COLUMNS, AND THE REASON IS THE WHOLE POINT OF THE TABLE.
+#
+# `lines-tour` above already excludes comment and blank lines from both sides
+# of its comparison, and says why: "a comparison of comment density is not the
+# comparison being made". This row used to do a raw `cat | wc -l`, so one table
+# printed two different measurements and the flagship rows used the wrong one —
+# which made the protocol layer look like it cost as much as RFC 6455, RFC 8259
+# and HTTP/1.1 combined, while what was actually being counted was that its
+# headers are 60-90% teaching comment. CODE is the comparison; TOTAL is the
+# other honest number, and printing both is cheaper than choosing.
 .PHONY: lines-row
 lines-row:
 	@files=`find $(DIR) -type f \( -name '*.c' -o -name '*.h' \) 2>/dev/null | sort`; \
-	if [ -z "$$files" ]; then n=0; else n=`cat $$files | wc -l | tr -d ' '`; fi; \
-	printf '%-28s %6s\n' '$(LABEL)' "$$n"
+	if [ -z "$$files" ]; then c=0; t=0; else \
+	    c=`cat $$files | grep -vcE '^[[:space:]]*(/\*|\*|//|$$)'`; \
+	    t=`cat $$files | wc -l | tr -d ' '`; \
+	fi; \
+	printf '%-28s %6s %7s\n' '$(LABEL)' "$$c" "$$t"
+
+# --- Generated documentation -------------------------------------------------
+# The installed header promises this ("`make docs` turns those tags into a
+# three-column table, so the index of what is and is not protocol cannot drift
+# from the code"), and a promise a build target does not keep is worse than no
+# promise. Two documents, both derived, neither hand-edited:
+#
+#   docs/BOUNDARY.md  every [WIRE]/[SDK]/[POLICY] tag, with its symbol and site
+#   docs/WARTS.md     every WART-/GAP-/CONF- marker, with its four lines verbatim
+#
+# tools/check.sh runs the same script with --check, so a stale document or a
+# malformed marker fails the build rather than waiting to be noticed.
+.PHONY: docs
+docs:
+	@sh tools/gendocs.sh
 
 # --- Housekeeping ------------------------------------------------------------
 .PHONY: clean
@@ -269,8 +303,9 @@ help:
 	@echo '                      V=1 prints every case name — the wire spec, ~150 lines'
 	@echo '  check               tools/check.sh, then test'
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
-	@echo '  lines               the size ledger, subtotalled, tour/ split at its fences'
+	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'
+	@echo '  docs                regenerate docs/BOUNDARY.md and docs/WARTS.md from the tree'
 	@echo '  fmt                 clang-format -i (no-op if clang-format is absent)'
 	@echo '  clean               rm -rf build'
 	@echo 'knobs: DEBUG=1 SAN=1 WERROR=1 NOSAN=1 CC= PREFIX= DESTDIR='
-	@echo 'later phases add: docs demo-stateless autobahn fuzz interop install docker'
+	@echo 'later phases add: demo-stateless autobahn fuzz interop install docker'

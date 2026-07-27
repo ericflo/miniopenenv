@@ -67,6 +67,7 @@ check() {
 
 ALL_SRC=$(sources src include envs tour examples tests)
 WIRE_SRC=$(sources src/wire)
+PROTO_SRC=$(sources src/proto)
 NONWIRE_SRC=$(sources src/proto src/server src/client include envs tour examples tests)
 PUBLIC_HDR=$(find include -type f -name '*.h' 2>/dev/null | sort)
 
@@ -231,7 +232,12 @@ if [ -n "$PUBLIC_HDR" ] && command -v c++ >/dev/null 2>&1; then
     bad=''
     for h in $PUBLIC_HDR; do
         printf '#include "%s"\nint main(){return 0;}\n' "$h" > "$TMPD/hdr.cpp"
-        out=$(c++ -x c++ -Wall -Wextra -Iinclude -fsyntax-only "$TMPD/hdr.cpp" 2>&1) || bad="$bad$h:
+        # -I. because $h is a path relative to the repository root and the
+        # probe is compiled from a temporary directory. -Iinclude, and
+        # deliberately NOT -Isrc: an installed header that needs src/ on the
+        # include path is not installable, and this is where that is caught.
+        out=$(c++ -x c++ -Wall -Wextra -I. -Iinclude -fsyntax-only "$TMPD/hdr.cpp" 2>&1) \
+            || bad="$bad$h:
 $out
 "
     done
@@ -289,8 +295,14 @@ fi
 # include the other (wire/ must not see application vocabulary; an installed
 # header must not reach into src/). So the text is compared instead.
 # =============================================================================
+# awk and not `sed -n '/OE_OK/,/oe_err;/p'`, because a sed range RESTARTS: the
+# next OE_OK after the enum opens a second range, and in wire/err.h that is the
+# OE_TRY macro, whose body then gets compared against nothing. awk stops at the
+# first close.
 enum_body() {                             # normalised text of the oe_err enum
-    sed -n '/OE_OK/,/oe_err;/p' "$1" \
+    awk '/OE_OK/ { inside = 1 }
+         inside { print }
+         inside && /oe_err;/ { exit }' "$1" \
     | sed -e 's|/\*.*||' -e 's|\*/||' -e 's|//.*||' -e 's|[[:space:]]||g' \
     | grep -v '^$'
 }
@@ -425,6 +437,316 @@ PROBE
              "$(printf 'without NDEBUG: %s\nwith    NDEBUG: %s\n' "$a" "$b")"
     else
         ok "no struct layout depends on NDEBUG  ($a)"
+    fi
+fi
+
+# =============================================================================
+# 14. src/proto/ makes no syscall.
+#
+# The companion to rule 5, and the other half of the repository's load-bearing
+# claim. Rule 5 says the plumbing cannot know what a byte MEANS; this one says
+# the protocol layer cannot decide WHEN a byte moves. What is left between them
+# is a pure function from one frame to one frame — which is why the whole
+# captured reference corpus can be replayed with no socket, no port, no clock
+# and no Python, and why the protocol can be embedded in somebody else's event
+# loop without inheriting ours.
+#
+# Three things are banned, and each one would break the claim differently:
+#
+#   (a) a header that reaches the operating system. Including one is how the
+#       next function on the list gets typed without anyone noticing.
+#   (b) I/O, the clock, the environment, the process. `time()` is on this list
+#       for the same reason `read()` is: a function that consults a clock is not
+#       a function of its arguments, and it cannot be replayed.
+#   (c) writable file-scope memory. A `static int` here is state two sessions
+#       share, and it would make the frame handler's answer depend on what some
+#       other connection did. Const tables are the point of this directory and
+#       are what the pattern below deliberately permits.
+#
+# The `free` in (b)'s list is already covered by rule 3; malloc is not repeated
+# here for the same reason.
+# =============================================================================
+if [ -z "$PROTO_SRC" ]; then
+    skip 'src/proto/ makes no syscall' 'src/proto/ has no files yet'
+else
+    # (a) headers. wire/net.h is included because it is the one header in this
+    # project that speaks to a socket; the rest are the C and POSIX surface.
+    PROTO_HDRS='sys/[a-z]*\.h|unistd\.h|poll\.h|signal\.h|fcntl\.h|pthread\.h'
+    PROTO_HDRS="$PROTO_HDRS|netinet/[a-z]*\.h|arpa/[a-z]*\.h|netdb\.h|dirent\.h"
+    PROTO_HDRS="$PROTO_HDRS|time\.h|stdio\.h|stdlib\.h|setjmp\.h|locale\.h"
+    check 'src/proto/ includes no header that reaches the OS' \
+          'the protocol is a pure function; a syscall in it cannot be replayed or embedded' \
+          -nE "#[[:space:]]*include[[:space:]]*[<\"]($PROTO_HDRS|wire/net\.h)[>\"]" \
+          $PROTO_SRC
+
+    # (b) the calls themselves, in case a declaration arrives some other way.
+    # Every name here is matched only as a CALL — preceded by a non-identifier
+    # byte and followed by '(' — so the JSON token "close" and a member named
+    # should_close are untouched, which they must be: they are protocol
+    # vocabulary this directory is supposed to contain.
+    PROTO_FNS='socket|bind|listen|accept|accept4|connect|shutdown|setsockopt|getsockopt'
+    PROTO_FNS="$PROTO_FNS|send|sendto|sendmsg|recv|recvfrom|recvmsg|select|poll|kqueue|epoll_wait"
+    PROTO_FNS="$PROTO_FNS|read|write|open|creat|close|dup|dup2|pipe|fcntl|ioctl|mmap|munmap"
+    PROTO_FNS="$PROTO_FNS|fopen|fclose|fread|fwrite|fgets|fputs|fprintf|printf|puts|putchar|perror"
+    PROTO_FNS="$PROTO_FNS|time|clock|clock_gettime|gettimeofday|localtime|gmtime|mktime|difftime"
+    PROTO_FNS="$PROTO_FNS|getenv|setenv|putenv|unsetenv|exit|_exit|abort|system|getpid"
+    PROTO_FNS="$PROTO_FNS|fork|execv|execve|waitpid|signal|sigaction|raise|kill"
+    PROTO_FNS="$PROTO_FNS|sleep|usleep|nanosleep|getaddrinfo|gethostbyname|inet_ntop|inet_pton"
+    check 'src/proto/ calls no syscall, clock, or process function' \
+          'a function that consults a clock or a socket is not a function of its arguments' \
+          -nE "(^|[^A-Za-z0-9_])($PROTO_FNS)[[:space:]]*\(" \
+          $PROTO_SRC
+
+    # (c) writable file-scope state. A file-scope declaration is a data
+    # declaration when it has no '(' on its line; if it also has no `const` it
+    # is writable, and this directory is not allowed to have any. Route tables,
+    # slug tables and message-format tables are all `static const` and are
+    # exactly what this rule is shaped to permit.
+    mutable=''
+    for f in $PROTO_SRC; do
+        [ -f "$f" ] || continue
+        m=$(grep -nE '^[[:space:]]*static[[:space:]]' /dev/null "$f" \
+            | grep -vE '\(' | grep -vE '[[:space:]]const[[:space:]]')
+        [ -n "$m" ] && mutable="$mutable$m
+"
+    done
+    if [ -n "$mutable" ]; then
+        fail 'src/proto/ owns no writable file-scope memory' \
+             'a static here is state two sessions share, and one frame handler could then depend on another connection' \
+             "$mutable"
+    else
+        ok 'src/proto/ owns no writable file-scope memory'
+    fi
+fi
+
+# =============================================================================
+# 15. Every path an INSTALLED HEADER cites resolves.
+#
+# The companion to rule 11, which does this for docs/. An installed header is
+# the first thing a reader opens and the sentences in it are the ones they act
+# on, so a citation to a file that does not exist is worse there than anywhere
+# else: it does not merely fail, it teaches the reader that this project's
+# pointers are decorative. The rule was written because
+# `include/openenv/openenv.h` said, in the present tense, that `envs/echo.c` is
+# thirty-five lines — of a file that did not exist, citing an enforcement that
+# was skipping.
+#
+# Only OUR directories are matched. A reference path like
+# `src/openenv/core/env_server/http_server.py` names a file in somebody else's
+# repository and is a citation of evidence, not of this tree.
+# =============================================================================
+if [ -z "$PUBLIC_HDR" ]; then
+    skip 'every path an installed header cites resolves' 'include/ has no headers yet'
+else
+    CITED=$(grep -rhoE '(src/(wire|proto|server|client)|envs|tour|examples|tests|tools)/[A-Za-z0-9/_.-]+\.[a-z]+' \
+            $PUBLIC_HDR 2>/dev/null | sort -u)
+    bad=''
+    for f in $CITED; do
+        [ -e "$f" ] || bad="$bad$f
+"
+    done
+    if [ -n "$bad" ]; then
+        fail 'every path an installed header cites resolves' \
+             'a header is the first thing a reader opens; a dead pointer there teaches them not to follow any' \
+             "$bad"
+    else
+        ok 'every path an installed header cites resolves'
+    fi
+fi
+
+# =============================================================================
+# 16. A half-tagged aggregate is not allowed.
+#
+# A struct may be tagged at the TYPE level, in which case the tag covers all of
+# it, or PER MEMBER, in which case every member says which side of the boundary
+# it is on. What it may not be is half of each, because then an untagged member
+# is ambiguous between "covered by the type's tag" and "nobody looked" — and
+# "nobody looked" is exactly how `oe_field` came to be tagged [SDK] with the
+# sentence "None of it is on the wire" while src/proto/schema.c copied three of
+# its four members onto the wire verbatim.
+#
+# So: once ANY member of an aggregate carries a tag, all of them must. A member
+# is tagged either on its own line or by the doc comment immediately above it,
+# which are the two placements CONVENTIONS.md section 5 allows.
+# =============================================================================
+bad=''
+for f in $ALL_SRC; do
+    [ -f "$f" ] || continue
+    m=$(awk -v F="$f" '
+        function tagged_line(t) { return (t ~ /\/\*[ \t]*\[(WIRE|SDK|POLICY)\]/) }
+        # A member declaration: has a semicolon, is not inside a comment, and is
+        # not a function prototype at file scope (we are inside a brace).
+        function is_member(t) {
+            if (t !~ /;/) { return 0 }
+            if (t ~ /^[ \t]*[*]/) { return 0 }
+            if (t ~ /^[ \t]*\/\*/ && t !~ /;[ \t]*(\/\*|$)/) { return 0 }
+            return 1
+        }
+        !open_at && (/typedef[ \t]+(struct|enum)[ \t]*\{/ || /^[ \t]*(struct|enum)[ \t]*\{[ \t]*$/) {
+            open_at = FNR; n = 0; tags = 0; pending = 0; untagged = ""
+            next
+        }
+        open_at && /^\}/ {
+            if (tags > 0 && tags < n) {
+                printf "%s:%d: %d of %d members tagged; untagged:%s\n",
+                       F, open_at, tags, n, untagged
+            }
+            open_at = 0
+            next
+        }
+        open_at {
+            line = $0
+            if (is_member(line)) {
+                n++
+                if (tagged_line(line) || pending) { tags++ }
+                else { untagged = untagged " " FNR }
+                pending = 0
+            } else if (tagged_line(line)) {
+                pending = 1
+            }
+        }
+    ' "$f")
+    [ -n "$m" ] && bad="$bad$m
+"
+done
+if [ -n "$bad" ]; then
+    fail 'an aggregate is tagged at the type level or at every member, never half' \
+         'an untagged member of a half-tagged struct is ambiguous, and that ambiguity is how a wrong tag survives' \
+         "$bad"
+else
+    ok 'an aggregate is tagged at the type level or at every member, never half'
+fi
+
+# =============================================================================
+# 17. The generated documents are current, and every marker is well formed.
+#
+# include/openenv/openenv.h promises that `make docs` turns the tags into an
+# index "so the index of what is and is not protocol cannot drift from the
+# code". A generator nobody runs is a promise nobody keeps, so the check is the
+# generator in --check mode: a stale docs/BOUNDARY.md or docs/WARTS.md fails
+# here, and so does a WART- or GAP- marker that has some of its fixed body and
+# not the rest.
+# =============================================================================
+if [ ! -f tools/gendocs.sh ]; then
+    skip 'generated docs are current' 'tools/gendocs.sh does not exist yet'
+else
+    out=$(sh tools/gendocs.sh --check 2>&1)
+    if [ $? -ne 0 ]; then
+        fail 'generated docs are current, and every marker is well formed' \
+             'a generator nobody runs is an index that has already drifted' "$out"
+    else
+        ok 'generated docs are current, and every marker is well formed'
+    fi
+fi
+
+# =============================================================================
+# 18. Every function an installed header declares can be LINKED.
+#
+# A consumer who includes <openenv/openenv.h> and calls something that is not in
+# libopenenv.a gets a link error, and the header gave them no warning. Phase
+# boundaries make that easy to do by accident: the serving and client sections
+# are declared in full and arrive later.
+#
+# So the rule is not "no unimplemented declarations" — it is "every one of them
+# is on THIS list". The allowlist is the honest form of the promise, it is
+# visible in one place, and it shrinks as the phases land. A name that resolves
+# and is still listed here is also a failure, so the list cannot go stale in the
+# other direction either.
+# =============================================================================
+NOT_YET='oe_serve oe_serve_stop oe_main'
+NOT_YET="$NOT_YET oe_server_new oe_server_free oe_server_fds oe_server_poll oe_server_tick"
+NOT_YET="$NOT_YET oe_client_open oe_client_close oe_client_reset oe_client_step"
+NOT_YET="$NOT_YET oe_client_reset_raw oe_client_step_raw oe_client_state oe_client_get"
+NOT_YET="$NOT_YET oe_client_arena oe_client_error oe_client_wait_healthy"
+
+if [ -z "$LIBS" ]; then
+    skip 'every declared public function links' 'no libopenenv.a built yet — run make first'
+elif ! command -v nm >/dev/null 2>&1; then
+    skip 'every declared public function links' 'nm not available'
+elif [ -z "$PUBLIC_HDR" ]; then
+    skip 'every declared public function links' 'include/ has no headers yet'
+else
+    # A prototype starts at column 0 and ends in a semicolon; the name is the
+    # first oe_-identifier immediately followed by `(`. That deliberately misses
+    # a function-POINTER member (indented) and a mention in prose (a comment).
+    grep -hE '^[A-Za-z_].*;[[:space:]]*(/\*.*)?$' $PUBLIC_HDR 2>/dev/null \
+    | grep -oE 'oe_[a-z0-9_]+[[:space:]]*\(' \
+    | sed -e 's/[[:space:]]*($//' -e 's/($//' -e 's/(//' \
+    | sort -u > "$TMPD/declared"
+    for lib in $LIBS; do
+        nm --defined-only "$lib" 2>/dev/null || nm -g "$lib" 2>/dev/null
+    done | awk 'NF >= 3 && $2 ~ /^[TDBR]$/ { print $3 }' \
+         | sed 's/^_//' | sort -u > "$TMPD/defined"
+
+    missing=$(comm -23 "$TMPD/declared" "$TMPD/defined")
+    bad=''
+    for n in $missing; do
+        case " $NOT_YET " in
+            *" $n "*) ;;
+            *) bad="$bad$n  declared in an installed header, defined nowhere
+";;
+        esac
+    done
+    for n in $NOT_YET; do
+        if grep -qx "$n" "$TMPD/defined" 2>/dev/null; then
+            bad="$bad$n  now links; remove it from the NOT_YET list in tools/check.sh
+"
+        fi
+    done
+    if [ -n "$bad" ]; then
+        fail 'every declared public function links (or is on the not-yet list)' \
+             'a consumer who calls a declared-but-absent function gets a link error and no warning' \
+             "$bad"
+    else
+        ok "every declared public function links ($(printf '%s' "$NOT_YET" | wc -w | tr -d ' ') awaiting a later phase)"
+    fi
+fi
+
+# =============================================================================
+# 19. The README's `make lines` transcript is not structurally stale.
+#
+# docs/TOUR.md tells every reader to run `make lines` before reading anything,
+# and README.md prints a recorded transcript of it as the project's sharpest
+# claim. Those two drifted until the transcript said the protocol layer was 0
+# lines while the target printed 7,719 — the exact opposite of the thesis,
+# published by the instrument itself.
+#
+# The check is a TOLERANCE and not an equality on purpose. A one-line edit must
+# not fail the build, and a transcript that has to be re-recorded on every
+# commit is a transcript people learn to regenerate without reading. Ten percent
+# catches the failure that actually happened — a whole layer appearing or
+# doubling — and ignores the drift that does not matter.
+# =============================================================================
+if [ ! -f README.md ] || [ ! -f Makefile ]; then
+    skip "README's line-count transcript is current" 'no README.md yet'
+else
+    bad=''
+    for row in 'proto  (THE PROTOCOL)' 'wire   (RFC plumbing)'; do
+        # The CODE column is the first bare integer on the row, in both the
+        # target's output and the README's transcript — which is what lets the
+        # transcript carry a trailing "<- ..." annotation and still be read.
+        first_int="{ for (i = 1; i <= NF; i++) if (\$i ~ /^[0-9]+\$/) { print \$i; exit } }"
+        real=$(make --no-print-directory -s lines-row \
+                    DIR=$(printf '%s' "$row" | awk '{print "src/" $1}') \
+                    LABEL="$row" 2>/dev/null | awk "$first_int")
+        shown=$(grep -F "$row" README.md | head -1 | awk "$first_int")
+        case "${real:-}${shown:-}" in
+            *[!0-9]*|'') bad="$bad$row: could not read both figures
+"; continue;;
+        esac
+        # |real - shown| * 10 > real  =>  more than ten percent adrift.
+        d=$((real - shown)); [ "$d" -lt 0 ] && d=$((-d))
+        if [ "$real" -eq 0 ] || [ $((d * 10)) -gt "$real" ]; then
+            bad="$bad$row: README says $shown, make lines says $real
+"
+        fi
+    done
+    if [ -n "$bad" ]; then
+        fail "README's line-count transcript is current" \
+             'the README prints a recorded run of `make lines`; a stale one publishes the opposite of the claim' \
+             "$bad"
+    else
+        ok "README's line-count transcript is current (within 10%)"
     fi
 fi
 

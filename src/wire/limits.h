@@ -86,8 +86,26 @@
  * remote SIGSEGV from one unauthenticated frame. The deepest payload observed
  * against the reference is 5 deep, so 64 is two orders of magnitude of slack
  * and still four orders of magnitude away from the stack.
- * Mirrored in the writer and in the deep-copy, not only in the parser. */
+ * Mirrored in the deep-copy, and mirrored in the writer PLUS the headroom
+ * below. */
 #define OE_JSON_MAX_DEPTH         64
+
+/* The writer gets more levels than the parser, and the difference is arithmetic
+ * rather than generosity.
+ *
+ * A validation failure ECHOES the offending value back inside an envelope of
+ * ours: three levels on HTTP (`{"detail":[{"input":<here>}]}`) and four on the
+ * WebSocket (`{"type":...,"data":{"errors":[{"input":<here>}]}}`). So a value
+ * the parser accepted at exactly OE_JSON_MAX_DEPTH has to be WRITTEN at
+ * OE_JSON_MAX_DEPTH + 4, and without this the peer's own legal document would
+ * cost it the answer — on the WebSocket, the whole session, because a writer
+ * that latches OE_EDEPTH mid-frame leaves no frame to send.
+ *
+ * Eight rather than four, because the deepest envelope is four today and a cap
+ * that is exactly the current shape is a cap that breaks on the next key. Three
+ * bytes per level: twenty-four bytes of one stack frame, and not one byte on
+ * any wire — the PARSER's cap is unchanged, so nothing newly deep is accepted. */
+#define OE_JSON_ECHO_HEADROOM     8
 
 /* A single string value. Bounded separately from the frame because an escaped
  * string can decode to fewer bytes than it occupies, never more. */
@@ -170,10 +188,41 @@
 #define OE_DIAG_MAX_LOC           3
 #define OE_DIAG_MSG_MAX           ((size_t) 256)
 
-/* An echoed path segment is capped before it is reflected into any response.
+/* An echoed path segment is capped before it is reflected into a SENTENCE.
  * Reflection is where an attacker writes into our output; the cap bounds how
  * much. (The reflected bytes still go out as a JSON string node, never as a
- * format argument — see the injection row in docs/SECURITY.md.) */
+ * format argument — see the injection row in docs/SECURITY.md.)
+ *
+ * A cut is always followed by a three-byte "..." so the receiver can tell a
+ * truncation from a peer that really did send sixty-four bytes; the reference
+ * emits these values uncapped, so the marker is the honest way to diverge. */
 #define OE_REFLECT_MAX            ((size_t) 64)
+
+/* The other reflection, and it is four orders of magnitude larger: the layer
+ * above echoes a WHOLE REQUEST BODY back as a diagnostic value when the body
+ * was never parsed, because the framework being reproduced hands the raw bytes
+ * to its validator and the validator reports what it was given.
+ *
+ * The cap is ours; the reference has none. It is on the INPUT rather than on
+ * the output because JSON escaping is an amplifier, not a mirror: a body of
+ * 0x01 bytes becomes six characters per byte, so 1 MiB in is 6 MiB out, in a
+ * message arena, on a route that needs no authentication and not even a valid
+ * content type. A kibibyte is generous — the captured case echoes two bytes. */
+#define OE_REFLECT_ECHO_MAX       ((size_t) 1024)
+
+/* The reference's validation library truncates the repr of an offending value
+ * inside its own error TEXT: over fifty bytes it emits repr[:25] + "..." +
+ * repr[-24:], each end moved back to a UTF-8 character boundary. Probed against
+ * the exact version the reference ran — 'A'*48 comes back whole and 'A'*49
+ * comes back cut. The layer above reproduces it; these are its three numbers. */
+#define OE_PYREPR_LIMIT           ((size_t) 50)
+#define OE_PYREPR_HEAD            ((size_t) 25)
+#define OE_PYREPR_TAIL            ((size_t) 24)
+
+/* The buffer those three are composed into. It has to hold 25 + 3 + 24 = 52,
+ * and it is STRICTLY GREATER than OE_REFLECT_MAX so that a caller which also
+ * applies the reflection cap can still see that its own cut fired: at exactly
+ * OE_REFLECT_MAX the two cuts are indistinguishable and the marker is lost. */
+#define OE_PYREPR_MAX             ((size_t) 96)
 
 #endif /* OE_WIRE_LIMITS_H */

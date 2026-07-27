@@ -12,17 +12,20 @@ with holes in it is still a map and a map with the destinations removed is not.
 
 | # | Read | What it answers |
 |---|------|-----------------|
-| 1 | `README.md` *(not written yet)* | What this is, and the two-column line count |
+| 1 | `README.md` | What this is, and the two-column line count |
 | 2 | `tour/01_minimal.c` (and its cited Python twin) | **The protocol, entire.** 64 statements of C beside 78 of Python. `make lines` prints the split |
-| 3 | `include/openenv/openenv.h` *(not written yet)* | The public API, five tags, no ceremony |
+| 3 | `include/openenv/openenv.h` | The public API, three tags, no ceremony |
 | 4 | `envs/echo.c` *(not written yet)* | What an environment author actually writes |
-| 5 | `envs/counter.c` *(not written yet)* | ... with state, and a `done` condition |
-| 6 | `src/proto/types.h` *(not written yet)* | The message vocabulary, named once |
-| 7 | `src/proto/encode.c` *(not written yet)* | The two encoders, and the diff between them |
+| 5 | `tests/counter_env.h` (`envs/counter.c` when it lands) | ... with state, and a `done` condition. A literal port of `interop/probe_env.py`, which is the environment the corpus was captured against |
+| 6 | `src/proto/types.h` | The message vocabulary, named once — five message types on one socket |
+| 6b | `src/proto/routes.h` | ... and the other half of it: sixteen routes, as a table |
+| 7 | `src/proto/encode.c` | The two encoders, and the diff between them |
+| 7b | `src/proto/errors.c` | What a refusal looks like, and the `url` rule that is not what it looks like |
+| 7c | `src/proto/validate.c` | Lax coercion, and why a strict validator fails the replay |
 | 8 | `tour/02_conformant.c` *(not written yet)* | The same program, hardened |
-| 9 | `src/embed.h` *(not written yet)* | Using the protocol without our main loop |
-| 10 | `src/server/session.c` *(not written yet)* | One episode, one arena |
-| 11 | `src/server/http_stateless.c` *(not written yet)* | The HTTP half, and why it validates differently |
+| 9 | `include/openenv/embed.h` | Using the protocol without our main loop — and the seam the corpus replays through |
+| 10 | `src/server/session.c` | One episode, one arena, five message types |
+| 11 | `src/server/http_stateless.c` | The HTTP half, and why it validates differently |
 | 12 | `src/wire/limits.h` | **Every hard cap, with its reason.** Read this one twice |
 | 13 | `src/wire/json_parse.c` | RFC 8259 by recursive descent, and CPython's diagnostics |
 | 14 | `src/wire/ws.c` | RFC 6455. Last, or never |
@@ -50,7 +53,16 @@ make lines
 ```
 
 which prints the claim step 2 exists to make, as a measurement rather than a
-paragraph.
+paragraph. And:
+
+```sh
+./build/rel/tests/t_replay
+```
+
+which replays all seventy-one captured reference exchanges through the four
+pure functions in `include/openenv/embed.h` — no socket, no port, no Python,
+under a millisecond — and prints, by name and with its reason, every case it did
+**not** replay.
 
 ## The directory READMEs
 

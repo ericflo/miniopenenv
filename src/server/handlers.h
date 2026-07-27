@@ -1,0 +1,96 @@
+/* handlers.h — the seam between the HTTP router and the four kinds of answer it
+ * can give. Not the protocol itself; see src/server/README.md.
+ *
+ * WHAT THIS IS. One function shape, implemented four times, so that
+ * `oe_http_handle` can be a router and nothing else: it decides WHICH row of the
+ * route table a request landed on, and one of these decides what that row says.
+ *
+ * THE SHAPE, AND WHY IT IS THE SAME FOR ALL OF THEM.
+ *   Every handler fills in an `oe_http_res` — status, content type, body — and
+ *   the router writes it. A handler that needs to build bytes builds them in the
+ *   message arena and points `res->body` at them, so the response struct stays a
+ *   description of an answer rather than a copy of one, and there is exactly one
+ *   place in the program that turns a description into a status line.
+ *
+ * THE RETURN VALUE IS NARROW ON PURPOSE.
+ *   OE_OK means `*res` is a complete answer, INCLUDING every 4xx a peer can
+ *   cause: a 422 carries the validator's own items, so the handler that owns
+ *   those items renders it and returns OE_OK. A non-OK return means the handler
+ *   could not compose an answer at all, and the router renders the row that
+ *   `oe__http_error` gives for it — which for an exhausted arena or a failed
+ *   environment is the 500 of WART-19, and is not JSON.
+ */
+#ifndef OE_SERVER_HANDLERS_H
+#define OE_SERVER_HANDLERS_H
+
+#include "openenv/openenv.h"
+#include "proto/jsonrpc.h"
+#include "proto/routes.h"
+#include "wire/arena.h"
+#include "wire/buf.h"
+#include "wire/err.h"
+#include "wire/http.h"
+#include "wire/json_write.h"
+#include "wire/str.h"
+
+/* [SDK] The constant surface: /health, /metadata, /schema, /openapi.json, and
+ * the six Task API rows. "Constant" is true of the first four — the answer is a
+ * function of the environment's const tables and cannot change while the process
+ * runs, which is why a real server builds them once at startup and memcpy's them
+ * forever. It is not true of the Task API, whose answer depends on the name in
+ * the path, and that row is here anyway because it is the same kind of answer:
+ * one this environment can give without being instantiated.
+ *
+ * `env_name` is the first path segment on a templated row and is ignored on
+ * every other. It is attacker-controlled and reaches the response only as a
+ * JSON string node handed to the writer. */
+oe_err oe__srv_const_route(const oe_env *env, const oe_route *row,
+                           oe_str env_name, const oe_http_req *req,
+                           oe_arena *a, oe_http_res *res);
+
+/* [SDK] The stateless mirror: POST /reset, POST /step, GET /state. Each one
+ * constructs an environment, runs one call and destroys it. See WART-01 at the
+ * top of http_stateless.c — the filename is the lesson. */
+oe_err oe__srv_stateless_route(const oe_env *env, const oe_route *row,
+                               const oe_http_req *req, oe_arena *a,
+                               oe_http_res *res);
+
+/* [SDK] POST /mcp. Not a fourth handler shape: it is the same JSON-RPC
+ * dispatcher WS /mcp and `{"type":"mcp"}` use, in the third of its three
+ * framings, so it lives in src/server/mcp.c beside the other two rather than
+ * with the routes it happens to share a table row with. */
+oe_err oe__srv_mcp_route(const oe_env *env, const oe_http_req *req, oe_arena *a,
+                         oe_http_res *res);
+
+/* [SDK] The JSON-RPC exchange itself, in whichever framing the caller arrived
+ * in. One complete response is appended to `out`; both forms return OE_OK for
+ * every outcome the dialect has a code for, and non-OK only when there was not
+ * enough memory to compose one.
+ *
+ * TWO ENTRY POINTS, BECAUSE THE THREE FRAMINGS DO NOT ALL ARRIVE THE SAME WAY.
+ * `POST /mcp` and `WS /mcp` receive BYTES, so an unparseable document is a
+ * -32700 they have to be able to produce; `{"type":"mcp"}` on `/ws` receives a
+ * VALUE that decode.c has already parsed and already refused if it was not an
+ * object. Handing the enveloped path a re-serialised document to re-parse would
+ * be inventing a second parse of bytes that were only ever parsed once.
+ *
+ * `env` is taken and not consulted, and the honest reason is the KEY FACT in
+ * src/proto/jsonrpc.h: every environment this project ships answers
+ * `tools/list` and `tools/call` with the same -32603, because our environment
+ * model has no tool concept and inventing one would be inventing protocol. */
+oe_err oe__srv_mcp_bytes(const oe_env *env, oe_str doc, oe_rpc_framing framing,
+                         oe_arena *a, oe_buf *out);
+oe_err oe__srv_mcp_value(const oe_env *env, const oe_json *req,
+                         oe_rpc_framing framing, oe_arena *a, oe_buf *out);
+
+/* [SDK] `{"detail":"<text>"}` — Starlette's shape for a plain HTTP error,
+ * inferred from the two the corpus pins (`{"detail":"Not Found"}` and
+ * `{"detail":"Method Not Allowed"}`) and applied to the three bodies this
+ * program composes: the reason phrase of a status the corpus does not contain,
+ * the Task API's second 404, and its 501.
+ *
+ * `text` reaches the output only as a JSON string node handed to the writer, so
+ * a reflected path segment cannot forge a key or a header. */
+void oe__srv_detail_body(oe_jw *w, oe_str text);
+
+#endif /* OE_SERVER_HANDLERS_H */

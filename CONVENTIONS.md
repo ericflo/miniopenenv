@@ -23,7 +23,7 @@ Three claims, each of which is checkable and each of which is checked:
 | Layer | The claim | How it is kept true |
 |---|---|---|
 | `src/wire/` | knows no application vocabulary | **[checked]** `check.sh` rule 5 |
-| `src/proto/` | makes no syscall, reads no clock, allocates nothing itself | **[checked]** (added in the task that creates the directory) |
+| `src/proto/` | makes no syscall, reads no clock, allocates nothing itself, owns no writable file-scope memory | **[checked]** `check.sh` rule 14 |
 | `src/server/`, `src/client/` | the only layers that touch a socket | by inspection; they are the only ones that include `wire/net.h` |
 
 `wire/` is generic plumbing: arenas, buffers, UTF-8, JSON, SHA-1, base64,
@@ -132,8 +132,18 @@ model paying for itself.
 | `oe_foo` | public: declared in an installed header **[checked: nothing else is exported]** |
 | `oe__foo` | internal, but visible across translation units |
 | anything else | `static`, and it stays that way |
-| `oe_*_new` | **the only suffix that transfers ownership.** There are three. |
+| `oe_*_new` | **the only suffix that transfers ownership.** There are three, plus one exception named below. |
 | `claimed_*` | a length that came off the wire and has **not yet been checked** |
+
+**The exception, named rather than hidden.** `oe_buf_new` carries the suffix and
+transfers nothing: the buffer header and its bytes both belong to the arena you
+passed, and there is no `oe_buf_free`. In `src/wire/buf.h` the suffix means only
+"the handle lives in the arena too" — the alternative, `oe_buf_init`, puts it on
+your stack — and that is a genuine second meaning the wire layer was written
+with. It is documented at the declaration in `include/openenv/embed.h` rather
+than renamed, because the rename is ninety call sites of churn against a
+paragraph, and the rule a reader must carry is unharmed: **three things you
+FREE**, and `oe_buf_new` is not one of them.
 
 `grep -rn claimed_ src/` is meant to enumerate every point where attacker
 arithmetic enters the program, so the prefix is dropped the moment the value is
@@ -149,7 +159,15 @@ not part of the library and pretending otherwise costs a reader a lookup.
 
 This project exists because its commissioner could not tell *built on the
 protocol* from *built into the protocol*. So **every declaration in an installed
-header carries exactly one tag**:
+header carries exactly one tag**, and `make docs` turns them into
+`docs/BOUNDARY.md` — a generated three-column index that `make check` refuses to
+let go stale. The tags are only worth having if a machine keeps them honest:
+
+- an aggregate is tagged **at the type level or at every member, never half**
+  **[checked]**. `oe_field` was once tagged `[SDK]` under the sentence "None of
+  it is on the wire" while three of its four members were copied onto the wire
+  verbatim; a half-tagged struct is where that kind of averaging hides.
+- every path an installed header cites must resolve **[checked]**.
 
 | Tag | Means | Test |
 |---|---|---|

@@ -159,8 +159,8 @@ struct oe_json {
      * union is the cheapest possible price for one ABI. The CHECKING is still
      * conditional — see OE_JSON_GUARD below — so a release build still pays
      * nothing at runtime. */
-    const oe_arena *born_in;
-    uint32_t        born_gen;
+    oe_arena *born_in;
+    uint32_t  born_gen;
     union {
         bool         b;
         int64_t      i;
@@ -351,6 +351,19 @@ bool oe_json_str_is_slice(const oe_json *v, const char *doc, size_t n);
  * ========================================================================== */
 oe_json *oe__json_new(oe_arena *a, oe_kind kind);
 bool     oe__json_push(oe_json *container, oe_str key, oe_json *val);
+
+/* The arena a value was born in, or NULL for a NULL value. Every node already
+ * carries it — the generation guard above needs it in every build — so this
+ * exposes a field rather than adding one.
+ *
+ * It exists for the ergonomic layer above: an accessor that must hand a caller
+ * a NUL-terminated C string cannot point into a tree, because a string in a
+ * tree is a slice of the document and the byte after it is a quotation mark.
+ * The copy has to live somewhere, the caller supplied no arena, and the VALUE
+ * knows one whose lifetime is exactly right — a copy taken here dies when the
+ * value does, which is what "everything dies at your next call" already
+ * promises. */
+oe_arena *oe__json_arena(const oe_json *v);
 
 /* Turning a tree back INTO bytes is wire/json_write.h — a separate header
  * because it is a separate translation unit, and because a reader following

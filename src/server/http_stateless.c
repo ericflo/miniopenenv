@@ -1,0 +1,331 @@
+/* http_stateless.c — POST /reset, POST /step, GET /state.
+ * The filename is the lesson; see src/server/README.md.
+ *
+ * WART-01: these three endpoints cannot hold an episode.
+ * claim:       /reset starts an episode and /step advances it, because that is
+ *              what the names mean and what every RL API does.
+ * reference:   each handler runs `env = self._env_factory()` and then
+ *              `finally: env.close()`, so the instance that served the request
+ *              is destroyed before the response is written.
+ * observed:    three identical POST /step calls with {"amount":2} against the
+ *              counter environment return `"total":2` three times, and the
+ *              nested metadata reads `{"steps":1}` every time. Over WS /ws the
+ *              same two steps reach 2 and then 7.
+ * honoured-by: `with_env` below, which constructs and destroys inside one call,
+ *              and by this file having no session type in it at all. WS /ws is
+ *              not the preferred transport for an episode; it is the only one.
+ *
+ * WHERE THE INTERESTING PART IS. `with_env` is four lines and is the wart.
+ * Everything else is the HTTP side of a divergence that has its own comment in
+ * src/proto/encode.c: this file calls oe__encode_obs_http and
+ * oe__encode_state_http, and src/server/session.c calls the other two.
+ */
+
+#include "openenv/openenv.h"
+#include "proto/decode.h"
+#include "proto/encode.h"
+#include "proto/errors.h"
+#include "proto/routes.h"
+#include "proto/types.h"
+#include "proto/validate.h"
+#include "server/handlers.h"
+#include "wire/arena.h"
+#include "wire/buf.h"
+#include "wire/err.h"
+#include "wire/http.h"
+#include "wire/json.h"
+#include "wire/json_write.h"
+#include "wire/str.h"
+
+#include <string.h>
+
+/* The environment, for the length of one request.
+ *
+ * `self` is `state_size` zeroed bytes out of the MESSAGE arena — not a session
+ * arena, because there is no session — so the instance dies when the caller
+ * resets that arena, whether or not anybody remembers to say so. Returning the
+ * pointer rather than a handle is the whole abstraction: there is nothing else
+ * to a stateless environment. */
+static oe_err with_env(const oe_env *env, oe_arena *a, void **out_self)
+{
+    void *self = NULL;
+
+    if (env->state_size > 0) {
+        self = oe_arena_alloc_zero(a, env->state_size);
+        if (self == NULL) {
+            return OE_ENOMEM;
+        }
+    }
+    if (env->init != NULL) {
+        oe_err e = env->init(self);
+        if (e != OE_OK) {
+            return e;
+        }
+    }
+    *out_self = self;
+    return OE_OK;
+}
+
+/* And the other half of the wart, one line later. `fini` is what an environment
+ * declared instead of `close()`, and it runs before the response is written for
+ * exactly the reason the reference's `finally` does. */
+static void without_env(const oe_env *env, void *self)
+{
+    if (env->fini != NULL) {
+        env->fini(self);
+    }
+}
+
+/* The 422 body, `{"detail":[ ...the validator's items... ]}`.
+ *
+ * The items are the same objects a WebSocket VALIDATION_ERROR frame carries,
+ * produced by the same validator and written by the same function. Two bytes of
+ * behaviour separate the two shapes — a `"body"` in front of every `loc`, and
+ * whether `url` is present — and both are decided by the report's ORIGIN, which
+ * was fixed when the report was initialised and is not inferred here. */
+static oe_err write_unprocessable(const oe_diag *d, oe_arena *a,
+                                  oe_http_res *res)
+{
+    oe_buf *body = oe_buf_new(a);
+    oe_jw   w;
+    oe_err  e;
+
+    if (body == NULL) {
+        return OE_ENOMEM;
+    }
+    oe_jw_init(&w, body, OE_JSON_COMPACT);
+    oe__diag_write_detail(&w, d);
+    e = oe_jw_finish(&w);
+    if (e != OE_OK) {
+        return e;
+    }
+    oe_http_res_json(res, 422, oe_buf_str(body));
+    return OE_OK;
+}
+
+/* An observation, in the HTTP encoding: `reward` coerced to a JSON float and
+ * `metadata` ALWAYS present, as null when it is empty. The WebSocket writes the
+ * same oe_obs with neither of those rules. */
+static oe_err write_observation(const oe_obs *obs, oe_arena *a,
+                                oe_http_res *res)
+{
+    oe_buf *body = oe_buf_new(a);
+    oe_jw   w;
+    oe_err  e;
+
+    if (body == NULL) {
+        return OE_ENOMEM;
+    }
+    oe__encode_begin_http(&w, body);
+    oe__encode_obs_http(&w, obs);
+    e = oe_jw_finish(&w);
+    if (e != OE_OK) {
+        return e;
+    }
+    oe_http_res_json(res, 200, oe_buf_str(body));
+    return OE_OK;
+}
+
+/* The envelope every environment callback writes into. Both objects are
+ * pre-created so an author's first line can be a set. */
+static bool obs_init(oe_obs *obs, oe_arena *a)
+{
+    memset(obs, 0, sizeof *obs);
+    obs->fields   = oe_json_obj(a);
+    obs->metadata = oe_json_obj(a);
+    return obs->fields != NULL && obs->metadata != NULL;
+}
+
+/* --- POST /reset ----------------------------------------------------------- */
+
+/* Validated here and NOT over the WebSocket: `seed` is declared `ge=0` on
+ * FastAPI's ResetRequest, which exists on this path and on no other. Corpus 17
+ * is this 422 and corpus 52 is the same value succeeding one transport away. */
+static oe_err do_reset(const oe_env *env, oe_str body, oe_str content_type,
+                       oe_arena *a, oe_http_res *res)
+{
+    oe_http_decoded dec;
+    oe_obs          obs;
+    void           *self = NULL;
+    oe_err          e;
+
+    e = oe__decode_reset_http(a, body, content_type, &dec);
+    if (e == OE_EVALID) {
+        return write_unprocessable(&dec.errors, a, res);
+    }
+    if (e != OE_OK) {
+        return e;
+    }
+    /* Checked BEFORE the environment is constructed, so that the one exit that
+     * skips `without_env` is the one where there is nothing to tear down. A
+     * missing callback is an author's mistake and the router renders it as the
+     * 500 of WART-19. */
+    if (env->reset == NULL) {
+        return OE_EUSAGE;
+    }
+    if (!obs_init(&obs, a)) {
+        return OE_ENOMEM;
+    }
+    e = with_env(env, a, &self);
+    if (e != OE_OK) {
+        return e;
+    }
+    e = env->reset(self, dec.body, &obs);
+    without_env(env, self);
+    if (e != OE_OK) {
+        return e;
+    }
+    return write_observation(&obs, a, res);
+}
+
+/* --- POST /step ------------------------------------------------------------ */
+
+/* TWO validators run here, in this order, and their outputs differ on the wire.
+ * The envelope's report was built with OE_ERRS_HTTP_ENVELOPE — `loc` prefixed
+ * with "body", no `url` — and the action's with OE_ERRS_PYDANTIC — no prefix,
+ * `url` present. Corpus cases 21 and 20 are one endpoint answering with both
+ * shapes, and getting that from the shape of `loc` instead of from the code
+ * path produces the wrong bytes for a WebSocket `loc:["data"]`. */
+static oe_err do_step(const oe_env *env, oe_str body, oe_str content_type,
+                      oe_arena *a, oe_http_res *res)
+{
+    const oe_json  *validated = NULL;
+    oe_http_decoded dec;
+    oe_diag         d;
+    oe_obs          obs;
+    void           *self = NULL;
+    oe_err          e;
+
+    e = oe__decode_step_http(a, body, content_type, &dec);
+    if (e == OE_EVALID) {
+        return write_unprocessable(&dec.errors, a, res);
+    }
+    if (e != OE_OK) {
+        return e;
+    }
+
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    e = oe__validate_action(a, dec.action, env->action_fields, &d, &validated);
+    if (e == OE_EVALID) {
+        return write_unprocessable(&d, a, res);
+    }
+    if (e != OE_OK) {
+        return e;
+    }
+
+    if (env->step == NULL) {
+        return OE_EUSAGE; /* before with_env; see the note in do_reset */
+    }
+    if (!obs_init(&obs, a)) {
+        return OE_ENOMEM;
+    }
+    e = with_env(env, a, &self);
+    if (e != OE_OK) {
+        return e;
+    }
+    e = env->step(self, validated, &obs);
+    without_env(env, self);
+    if (e != OE_OK) {
+        return e;
+    }
+    return write_observation(&obs, a, res);
+}
+
+/* --- GET /state ------------------------------------------------------------ */
+
+/* WART-05: this answer is truncated to the base State and the WebSocket's is
+ * not.
+ * claim:       /state describes the environment's state.
+ * reference:   the route declares `State` as its response_model, and FastAPI
+ *              serialises through the DECLARED model, so every field the base
+ *              class did not declare is dropped — including the ones the
+ *              environment's own State subclass exists to carry.
+ * observed:    {"episode_id":null,"step_count":0} from an environment whose
+ *              state object also holds `total`, against the WebSocket's
+ *              {"episode_id":"ep-fixed","step_count":2,"total":6}.
+ * honoured-by: oe__encode_state_http, called one line below, against
+ *              oe__encode_state_ws in src/server/session.c. Together with the
+ *              hardcoded base-State schema at GET /schema this is why a
+ *              non-Python client can drive an arbitrary environment's actions
+ *              and observations but not read its state. */
+static oe_err do_state(const oe_env *env, oe_arena *a, oe_http_res *res)
+{
+    oe_json *state = oe_json_obj(a);
+    oe_buf  *body  = oe_buf_new(a);
+    void    *self  = NULL;
+    oe_jw    w;
+    oe_err   e;
+
+    if (state == NULL || body == NULL) {
+        return OE_ENOMEM;
+    }
+    e = with_env(env, a, &self);
+    if (e != OE_OK) {
+        return e;
+    }
+    if (env->state != NULL) {
+        e = env->state(self, state);
+        if (e != OE_OK) {
+            without_env(env, self);
+            return e;
+        }
+    }
+    without_env(env, self);
+
+    oe__encode_begin_http(&w, body);
+    oe__encode_state_http(&w, state);
+    e = oe_jw_finish(&w);
+    if (e != OE_OK) {
+        return e;
+    }
+    oe_http_res_json(res, 200, oe_buf_str(body));
+    return OE_OK;
+}
+
+/* --- the three rows -------------------------------------------------------- */
+
+oe_err oe__srv_stateless_route(const oe_env *env, const oe_route *row,
+                               const oe_http_req *req, oe_arena *a,
+                               oe_http_res *res)
+{
+    oe_str content_type = oe_str_empty();
+
+    if (env == NULL || row == NULL || req == NULL || a == NULL || res == NULL) {
+        return OE_EUSAGE;
+    }
+    /* WART-18 lives in src/proto/decode.c and this line is what feeds it: the
+     * Content-Type decides whether the bytes in the body count as a body at
+     * all, so an absent header is a value the decoder must be given rather than
+     * a case it must guess. */
+    (void) oe_http_header_get(req, OE_STR("content-type"), &content_type);
+
+    switch (row->id) {
+    case OE_ROUTE_RESET:
+        return do_reset(env, req->body, content_type, a, res);
+    case OE_ROUTE_STEP:
+        return do_step(env, req->body, content_type, a, res);
+    case OE_ROUTE_STATE:
+        return do_state(env, a, res);
+
+    /* Every other row belongs to another file. Listing them is what
+     * -Wswitch-enum buys: a seventeenth route cannot be added to the table
+     * without every dispatcher in the program being made to say where it
+     * goes. */
+    case OE_ROUTE_NONE:
+    case OE_ROUTE_OPENAPI:
+    case OE_ROUTE_LIST_ENVIRONMENTS:
+    case OE_ROUTE_SPLITS:
+    case OE_ROUTE_TASKS:
+    case OE_ROUTE_NUM_TASKS:
+    case OE_ROUTE_TASK:
+    case OE_ROUTE_TASK_RANGE:
+    case OE_ROUTE_WS_MCP:
+    case OE_ROUTE_METADATA:
+    case OE_ROUTE_HEALTH:
+    case OE_ROUTE_SCHEMA:
+    case OE_ROUTE_MCP:
+    case OE_ROUTE_WS:
+        break;
+    }
+    return OE_EUSAGE;
+}

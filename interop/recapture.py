@@ -12,6 +12,10 @@ Servers expected (started separately):
   8901  counter_env  - a plain non-MCP environment (probe_env.py)
   8902  echo_env     - the real shipped MCP environment
   8903  counter_env  - the same env registered in PRODUCTION mode
+  8905  reward_env   - interop/reward_env.py, whose reward is bool/int/float/None
+                       by turn. It exists only to capture the HTTP-vs-WS reward
+                       divergence as observed bytes: the counter env always
+                       returns float(total) and so can never exhibit it.
 """
 
 import json
@@ -21,8 +25,9 @@ import ssl  # noqa: F401  (documents that we deliberately never use TLS)
 import subprocess
 import sys
 
-OUT = os.path.dirname(os.path.abspath(__file__))
-SIM, MCP, PROD = 8901, 8902, 8903
+# The corpus lives with the test that replays it, not with this script.
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "fixtures")
+SIM, MCP, PROD, RW = 8901, 8902, 8903, 8905
 
 cases = []
 
@@ -269,6 +274,22 @@ def main():
     http(PROD, "GET", "/health", label="production: GET /health -> 200")
     http(PROD, "GET", "/openapi.json", label="production: openapi (mode consistency)")
 
+    # --- reward typing: the HTTP/WS divergence, as observed bytes -----------
+    # HTTP coerces through StepResponse.reward: Optional[float] (types.py:162);
+    # WS passes Observation.reward: bool|int|float|None (types.py:82) straight
+    # through. Same environment, same step, different JSON.
+    for kind in ("null", "bool_true", "bool_false", "int", "int_zero",
+                 "float", "float_int"):
+        http(RW, "POST", "/step", {"action": {"kind": kind}},
+             label=f"reward({kind}): HTTP coerces to float",
+             note="compare with the ws case of the same name")
+    ws_session(RW, [{"type": "reset", "data": {}}] +
+                   [{"type": "step", "data": {"kind": k}} for k in
+                    ("null", "bool_true", "bool_false", "int", "int_zero",
+                     "float", "float_int")],
+               "reward: WS passes bool/int/float through raw",
+               note="true stays true, 3 stays 3 - HTTP would say 1.0 and 3.0")
+
     # --- WebSocket ----------------------------------------------------------
     ws_session(SIM, [
         {"type": "reset", "data": {}},
@@ -337,7 +358,7 @@ def main():
 
     # ------------------------------------------------------------------ write
     rev = subprocess.run(
-        ["git", "-C", os.path.join(OUT, "../../OpenEnv"), "rev-parse", "HEAD"],
+        ["git", "-C", os.path.join(OUT, "..", "..", "reference", "OpenEnv"), "rev-parse", "HEAD"],
         capture_output=True, text=True).stdout.strip()
     doc = {
         "captured_with": {
