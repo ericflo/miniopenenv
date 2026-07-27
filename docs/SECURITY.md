@@ -145,8 +145,8 @@ whose absence is a vulnerability.
 |---|---|
 | **Poisoned-arena heap overflow.** An allocator that hands back a small scratch page on exhaustion while callers write the size they asked for is a remote heap-corruption primitive with attacker-controlled length *and* contents | The arena returns **NULL** and latches `ok = false`; every builder tests the latch first and writes nothing. No scratch region exists. `src/wire/arena.h` |
 | **Slow loris, part 1: blocking.** One byte, then stall, so a blocking parser holds a single-threaded server for the whole deadline | **Parsers never touch a socket.** Non-blocking reads fill a per-connection buffer; a cheap framing predicate gates the parser, which then sees a complete resident unit with no partial-read cases at all. `src/server/conn.c` |
-| **Slow loris, part 2: slot exhaustion.** The same 64 sockets, sending `GET /hea` and reconnecting every 5.2 s, do not block anything — they simply hold every connection slot. MEASURED before this row had an answer: `legitimate GET /health over 12 s: ok=0 fail=12` | **A peer that has said something outranks a peer that has not.** When the table is full, `free_slot` in `src/server/serve.c` evicts the OLDEST connection still in `OE_CONN_READING_REQUEST` — one that has never completed a request — instead of refusing the newcomer. There is no arrow back to that state, so a peer that has finished even one exchange is never the victim. **Honest limit:** this makes a slot obtainable by a peer that talks; it does not make one reservable, and there is still no per-peer limit |
-| **A heartbeat that holds a session slot.** Eight `/ws` sockets and one 6-byte Ping every 15 s held all eight of `OE_MAX_SESSIONS` indefinitely at ~3 bytes/second each, and every honest client got `CAPACITY_REACHED` | A control frame **does not re-arm** the idle deadline; only a data frame does (`src/server/conn.c`, `advance_ws`). **The cost, stated:** a client must now send a data frame inside `OE_WS_IDLE_MS` — 20 s — and an agent that thinks for longer must raise that constant. A cap a heartbeat can hold open is not a cap |
+| **Slow loris, part 2: slot exhaustion.** The same 64 sockets, sending `GET /hea` and reconnecting every 5.2 s, do not block anything — they simply hold every connection slot. MEASURED before this row had an answer: `legitimate GET /health over 12 s: ok=0 fail=12` | **A peer that has said something outranks a peer that has not.** When the table is full, `free_slot` in `src/server/serve.c` evicts the OLDEST connection still in `OE_CONN_READING_REQUEST` — one that has never completed a request — instead of refusing the newcomer. There is no arrow back to that state, so a peer that has finished even one exchange is never the victim. **The same attack, re-measured after: `ok=12 fail=0`.** *Honest limit:* this makes a slot obtainable by a peer that talks; it does not make one reservable, and there is still no per-peer limit |
+| **A heartbeat that holds a session slot.** Eight `/ws` sockets and one 6-byte Ping every 15 s held all eight of `OE_MAX_SESSIONS` indefinitely at ~3 bytes/second each, and every honest client got `CAPACITY_REACHED` | A control frame **does not re-arm** the idle deadline; only a data frame does (`src/server/conn.c`, `advance_ws`). Re-measured after, against `build/rel/bin/counter` with eight `websockets` clients pinging: an honest client is still refused at `t=0` and `t=15 s` — the holders' twenty seconds have not run out — and at `t=30 s` it gets `type=observation`. Indefinite became bounded. **The cost, stated:** a client must now send a data frame inside `OE_WS_IDLE_MS` — 20 s — and an agent that thinks for longer must raise that constant. A cap a heartbeat can hold open is not a cap |
 | **Write-side stall.** Send `reset`, never read; the server blocks in the kernel send path | Per-connection outbound buffer drained on `POLLOUT`. `send()` is never blocking |
 | **SIGPIPE kill.** Connect, send, RST — the default disposition terminates the process, so one packet kills every concurrent session | `MSG_NOSIGNAL` / `SO_NOSIGPIPE` per send, in one helper. **Never a process-global `signal()` behind an embedder's back** |
 | **EMFILE accept-spin.** At the fd limit the listener stays readable and `accept()` fails instantly forever — permanent 100% CPU | A spare `/dev/null` fd opened at startup: on EMFILE/ENFILE, close it, accept, close the accepted socket, reopen |
@@ -218,7 +218,7 @@ case and the three places the oracle was wrong and the code was right.
 
 ## Honest residual risk
 
-Three, stated here rather than discovered.
+Five, stated here rather than discovered.
 
 1. **A slow environment `step()` blocks every other session, including
    `/health`.** The environment runs inside the `poll()` loop. This matches the
@@ -236,6 +236,20 @@ Three, stated here rather than discovered.
    the protocol's shape. It binds `127.0.0.1` where the library defaults to
    `0.0.0.0`, and nothing from `tour/` is installed by `make install` — the
    packaging test asserts that.
+4. **There is no per-peer limit anywhere.** The eviction rule above makes a
+   connection slot *obtainable* by a peer that talks; it does not make one
+   *reservable*, and the same is true of the eight session slots. One peer that
+   completes requests can still take every slot, because nothing here can tell
+   one peer from another — there is no authentication in OpenEnv to tell them
+   apart with. Isolation is the container's job; this is a case of the threat
+   model's first sentence, not an oversight inside it.
+5. **The accept path and the running server are exercised by nothing
+   automated.** `tests/t_conn.c` drives the state machine byte for byte with no
+   socket, and `make autobahn` drives the framing over a real one, but the
+   livelocks fixed in this phase were found with a hand-written network fuzzer
+   and an `LD_PRELOAD` errno shim, neither of which is in this tree.
+   [`FUZZING.md`](FUZZING.md#what-is-not-fuzzed-named-rather-than-left-to-be-discovered)
+   carries the same gap from the other side.
 
 ---
 
