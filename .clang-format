@@ -1,0 +1,64 @@
+# .clang-format — formatting is never a review topic. Run `make fmt`.
+#
+# 90 columns and four spaces, chosen so that two encoders can sit side by side
+# in a diff. Requires clang-format 9 or newer (AlignConsecutiveMacros).
+#
+# Two settings are load-bearing rather than cosmetic:
+#   ReflowComments: false  — the file banners and the WART/GAP marker blocks are
+#                            hand-set and must survive the formatter.
+#   SortIncludes:   false  — include order here is grouped by layer, deliberately.
+#
+# Hand-aligned tables (field tables, error tables, columns of prototypes) are
+# worth more than uniformity: wrap them in /* clang-format off */ ... on.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+
+ColumnLimit: 90
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ContinuationIndentWidth: 4
+MaxEmptyLinesToKeep: 1
+KeepEmptyLinesAtTheStartOfBlocks: false
+
+# K&R: the brace of a function definition goes on its own line, everything
+# else keeps it on the same line.
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterControlStatement: false
+  AfterEnum: false
+  AfterStruct: false
+  AfterUnion: false
+  BeforeElse: false
+  BeforeCatch: false
+  IndentBraces: false
+
+AlignAfterOpenBracket: Align
+AlignConsecutiveMacros: true
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+AlignEscapedNewlines: Left
+AlignOperands: true
+AlignTrailingComments: true
+
+AllowShortBlocksOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+
+AlwaysBreakAfterReturnType: None
+BinPackArguments: true
+BinPackParameters: true
+BreakStringLiterals: false
+Cpp11BracedListStyle: false
+DerivePointerAlignment: false
+IndentCaseLabels: false
+PointerAlignment: Right
+ReflowComments: false
+SortIncludes: false
+SpaceAfterCStyleCast: true
+SpaceBeforeParens: ControlStatements
+SpacesBeforeTrailingComments: 3

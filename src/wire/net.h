@@ -1,0 +1,219 @@
+/* net.h — the operating system, wrapped. Not protocol; see docs/PORTING.md.
+ *
+ * WHERE IT SITS. The floor of the wire layer, beside the arena and the byte
+ * helpers. It is the only piece of plumbing in this program that makes a system
+ * call, which is the other half of the claim that everything above it is a pure
+ * function of bytes and can therefore be tested with no socket at all.
+ *
+ * WHAT IT IS NOT. An event loop, a connection object, or a buffering layer.
+ * There are no callbacks to register and no hidden state beyond two small
+ * caller-owned structs. Which descriptors to watch, and what to do when one of
+ * them speaks, is policy, and policy lives one layer up.
+ *
+ * THE FIVE FACTS THIS FILE EXISTS TO KEEP TRUE
+ *   1. Nothing blocks. Every descriptor handed out here is non-blocking, so a
+ *      peer that sends one byte and stalls cannot park a single-threaded server
+ *      for the length of its patience.
+ *   2. Sending to a departed peer returns an error and never raises SIGPIPE,
+ *      whose default disposition is to terminate the process. It is suppressed
+ *      per-call or per-socket, never with a process-wide signal disposition:
+ *      that one is the embedder's, and we do not get to change it behind them.
+ *   3. EINTR is retried at every call site, and retrying never resets a
+ *      deadline the caller gave us.
+ *   4. Moving fewer bytes than asked is not an error and not an edge case; it
+ *      is the normal behaviour of a socket. Every function here reports how
+ *      many bytes actually moved and expects the caller to come back.
+ *   5. Randomness comes from the kernel, and when it cannot, that is a failure
+ *      and not an excuse to compute something predictable.
+ *
+ * PORTABILITY. Every platform conditional in this project lives in net.c, which
+ * is what lets docs/PORTING.md say: to move this somewhere else, rewrite one
+ * file. Nothing platform-specific appears in THIS file either — no ssize_t, no
+ * struct pollfd, no sigaction — because a header must compile standalone under
+ * a bare `-std=c99 -pedantic-errors` with no feature-test macros defined, and
+ * every one of those spellings fails that test.
+ */
+#ifndef OE_WIRE_NET_H
+#define OE_WIRE_NET_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#include "wire/err.h"
+#include "wire/limits.h"
+
+/* --- readiness ---------------------------------------------------------------
+ * Our own three flags and our own descriptor record, translated to and from the
+ * platform's inside net.c. Two reasons, and the second one is the interesting
+ * one:
+ *
+ *   - `struct pollfd` needs a feature-test macro to exist, and this header must
+ *     not define one (it would apply to whatever translation unit included us).
+ *   - poll's `events` field is a `short`. Combining two flags in C promotes the
+ *     result to `int`, so `ev = POLLIN | POLLOUT` is a narrowing assignment that
+ *     -Wconversion is right to complain about at every single call site. Making
+ *     the field an int moves that one narrowing into one line of net.c, where
+ *     the reader can see it happen.
+ *
+ * ERR and HUP are reported in `revents` whether or not they were requested,
+ * exactly as poll does it, so a caller that only asks for OUT still learns that
+ * the peer is gone. */
+#define OE_POLL_IN  0x01 /* readable, at end of file, or an error is pending */
+#define OE_POLL_OUT 0x02 /* writable without blocking                        */
+#define OE_POLL_ERR 0x04 /* error, hangup, or a descriptor that is not open  */
+
+typedef struct {
+    int fd;      /* negative: the slot is skipped, exactly as poll skips it */
+    int events;  /* OE_POLL_IN | OE_POLL_OUT                                */
+    int revents; /* what actually happened; written by oe_net_poll          */
+} oe_pollfd;
+
+/* The largest set oe_net_poll will accept. It is a fixed number because the
+ * translation buffer inside net.c is a plain array on the stack: a variable
+ * length there would be an attacker-influenced stack allocation, which is
+ * exactly what -Wvla exists to prevent. The four extra slots over the
+ * connection cap are the listening socket, the wakeup pipe, and slack. */
+#define OE_NET_MAX_POLL (OE_MAX_CONNECTIONS + 4)
+
+/* --- listening and connecting -------------------------------------------------
+ * Both return a non-blocking, close-on-exec descriptor, and both leave `errno`
+ * holding whatever the failing system call put there, so a caller that wants to
+ * tell a human "address already in use" still can. (A name that does not
+ * resolve is the exception: name resolution has an error channel of its own and
+ * does not go through errno.) Nothing else in this program reads errno.
+ *
+ * `host` is a name or a numeric address. It is a parameter rather than a
+ * constant because a program that is not meant to be reachable should be able
+ * to say so by binding the loopback address, and a program that must be
+ * reachable from outside its container has to say that too. NULL asks the
+ * resolver for the wildcard address; callers that care which one pass it.
+ *
+ * `backlog` of 0 or less means the connection cap from limits.h. */
+oe_err oe_net_listen(const char *host, uint16_t port, int backlog, int *out_fd);
+
+/* The port actually bound, which is the only way to learn it after asking for
+ * port 0. That is how the tests get a port nobody else is using instead of
+ * picking a number and hoping. */
+oe_err oe_net_local_port(int fd, uint16_t *out_port);
+
+/* timeout_ms < 0 waits indefinitely; otherwise the whole attempt, resolution
+ * included, is bounded and returns OE_ETIMEDOUT when the budget runs out. */
+oe_err oe_net_connect(const char *host, uint16_t port, int timeout_ms,
+                      int *out_fd);
+
+/* --- the descriptor reserve, for running out of descriptors -------------------
+ * A server that hits its descriptor limit finds that accept() fails instantly
+ * and forever while the listening socket stays readable: poll returns at once,
+ * accept fails at once, and the loop spins at 100% CPU without answering
+ * anybody. The pending connection is never taken off the queue, so it cannot be
+ * refused either — it just sits there. One remote peer holding descriptors open
+ * takes the whole server down, and nothing in the accept path looks wrong.
+ *
+ * The fix is to keep one descriptor in your pocket. It is opened at startup on
+ * a file nobody cares about, and when accept reports exhaustion it is closed to
+ * make room, spent immediately on accepting-and-closing the pending connection,
+ * and then reopened. The queue drains, the peer gets a clean refusal instead of
+ * a hang, the loop stops spinning, and the cost is one descriptor and about
+ * fifteen lines.
+ *
+ * Caller-owned, because nothing in this library allocates outside the arena. */
+typedef struct {
+    int fd; /* negative once spent, until it is reopened */
+} oe_net_reserve;
+
+oe_err oe_net_reserve_open(oe_net_reserve *r);
+void   oe_net_reserve_close(oe_net_reserve *r);
+
+/* Take one pending connection. OE_EAGAIN means there was nothing to take —
+ * which is also the answer under descriptor exhaustion, once the reserve has
+ * been spent draining the queue. `spare` may be NULL, and then exhaustion is
+ * merely survived rather than handled. */
+oe_err oe_net_accept(int listen_fd, oe_net_reserve *spare, int *out_fd);
+
+/* --- moving bytes -------------------------------------------------------------
+ * The contract that makes partial transfers unmissable: the count moved is an
+ * out-parameter, always written, including on failure, where it is zero.
+ *
+ *   oe_net_read   OE_OK        *out_n bytes, always at least one
+ *                 OE_EAGAIN    nothing available right now; come back on POLL_IN
+ *                 OE_EOF       the peer closed. No bytes, and none ever again.
+ *                 OE_EIO       the connection failed; which way does not matter
+ *
+ *   oe_net_write  OE_OK        *out_n bytes accepted, AND IT MAY BE FEWER THAN
+ *                              ASKED. Advance and come back on POLL_OUT.
+ *                 OE_EAGAIN    the send buffer is full; nothing was accepted
+ *                 OE_EIO       the peer is gone (this is where SIGPIPE would
+ *                              have been, and is not)
+ */
+oe_err oe_net_read(int fd, void *buf, size_t cap, size_t *out_n);
+oe_err oe_net_write(int fd, const void *buf, size_t n, size_t *out_n);
+
+/* Deadline-bounded convenience for the strictly-lock-step callers — a client
+ * waiting for the answer it just asked for, and the small standalone programs
+ * in tour/. A server never calls these: a server that waits for one peer is a
+ * server that is not answering the others. */
+oe_err oe_net_write_all(int fd, const void *buf, size_t n, int timeout_ms);
+oe_err oe_net_read_some(int fd, void *buf, size_t cap, int timeout_ms,
+                        size_t *out_n);
+
+/* Releases the descriptor. Never fails in any way a caller could act on, and
+ * never retries: on Linux the descriptor is already gone when close reports
+ * EINTR, so retrying closes whatever number was handed out next. */
+void oe_net_close(int fd);
+
+/* --- waiting -------------------------------------------------------------------
+ * `timeout_ms` < 0 waits indefinitely. *out_ready is the number of descriptors
+ * with something to report, and zero means the timeout expired — which is an
+ * ordinary outcome, not an error, so it is OE_OK. An interruption restarts the
+ * wait with the deadline recomputed, so a program taking one signal per second
+ * still honours a five-second timeout. */
+oe_err oe_net_poll(oe_pollfd *fds, int n, int timeout_ms, int *out_ready);
+
+/* Milliseconds from an arbitrary fixed point, never affected by the wall clock
+ * being set. Only ever used as a difference; the absolute value means nothing. */
+int64_t oe_net_now_ms(void);
+
+/* --- the wakeup pipe -----------------------------------------------------------
+ * A poll loop that is waiting for network traffic cannot be told anything by a
+ * signal handler: the handler may not touch the loop's data, and by the time it
+ * returns, poll is already back to sleep. The self-pipe is the standard answer.
+ * The handler writes one byte — write is on the short list of calls that are
+ * safe from a signal handler — the loop is watching the read end like any other
+ * descriptor, and the wakeup is delivered as an ordinary readable event with no
+ * data races and no re-entrancy at all.
+ *
+ * The same pipe serves an embedder who wants to stop a server from another part
+ * of their program: oe_net_wake_signal is safe to call from anywhere. */
+typedef struct {
+    int rd; /* watch this one for OE_POLL_IN */
+    int wr;
+} oe_net_wake;
+
+oe_err oe_net_wake_open(oe_net_wake *w);
+void   oe_net_wake_signal(const oe_net_wake *w); /* safe from a signal handler */
+void   oe_net_wake_drain(const oe_net_wake *w);  /* after a readable event     */
+void   oe_net_wake_close(oe_net_wake *w);
+
+/* Route a signal to a wakeup pipe and remember what the disposition used to be.
+ * `signo` is an int rather than a named constant because <signal.h> is one of
+ * the headers this file will not include; the caller who knows it wants
+ * termination is the one who knows what that signal is called.
+ *
+ * A signal disposition is process-wide by definition, so this is process-wide
+ * too: the most recently registered pipe is the one that gets the byte. It is
+ * therefore opt-in — a library that installs handlers behind its embedder's
+ * back has taken something that was not offered — and every disposition it
+ * replaced is restored by oe_net_signal_restore_all. */
+oe_err oe_net_signal_wake(int signo, const oe_net_wake *w);
+void   oe_net_signal_restore_all(void);
+
+/* --- entropy --------------------------------------------------------------------
+ * Bytes from the kernel's generator, all of them or an error. There is no
+ * fallback: a masking key or a nonce derived from the clock or from a seeded
+ * pseudo-random sequence is not one, it merely looks like one to whoever writes
+ * it. On failure the buffer is zeroed, so a caller who ignores the return value
+ * gets an obviously wrong answer rather than an interesting one made of
+ * whatever was on the stack. */
+oe_err oe_net_random(void *out, size_t n);
+
+#endif /* OE_WIRE_NET_H */

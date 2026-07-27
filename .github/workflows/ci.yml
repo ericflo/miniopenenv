@@ -1,0 +1,113 @@
+# CI — the rules in CONVENTIONS.md, run by a machine that has no opinions.
+#
+# Five jobs today:
+#   portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra,
+#                 with no -D flags from the Makefile. This is the job that makes
+#                 the "C99, no extensions" claim true rather than aspirational.
+#   build         {ubuntu, macos} x {gcc, clang}: make check (mechanical rules,
+#                 then the tests) with warnings as errors.
+#   sanitizers    the same suite under ASan + UBSan, with the arena switched to
+#                 one real malloc per allocation so a sanitizer sees genuine
+#                 use-after-reset rather than a bump pointer moving backwards.
+#   i386          the same suite on 32-bit x86. It is here for two reasons a
+#                 64-bit runner cannot cover: size_t is 32 bits, so the
+#                 SIZE_MAX-conditional branches in t_bytes and t_str actually
+#                 execute; and FLT_EVAL_METHOD is 2, so a floating CONSTANT is
+#                 evaluated at long double precision (C99 6.3.1.8) and
+#                 `computed_double == 3.7` is FALSE for the double that IS 3.7.
+#                 That second one produced nine failures blaming code that was
+#                 correct, and this is the cheapest coverage of it available.
+#   format        clang-format --dry-run --Werror, so the section dividers and
+#                 the column limit cannot drift the way src/wire/net.c's did.
+#
+# Later phases add: install-and-consume from a DESTDIR staging dir, the
+# docker-stop timing assertion, the RFC 6455 fuzzing client, and the pinned
+# Python interop oracles.
+#
+# macOS runs clang only: /usr/bin/gcc on a macOS runner IS clang, so a second
+# leg there would test the same compiler twice while claiming otherwise. The
+# real GCC coverage is the ubuntu leg.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  portability:
+    name: portability (c99, no -D)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make check-portability
+
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.cc }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cc: gcc }
+          - { os: ubuntu-latest, cc: clang }
+          - { os: macos-latest, cc: clang }
+    steps:
+      - uses: actions/checkout@v4
+      - name: compiler
+        run: ${{ matrix.cc }} --version
+      - name: check-portability
+        run: make CC=${{ matrix.cc }} check-portability
+      # `make check` is the gate: tools/check.sh, then the full test suite.
+      - name: check
+        run: make CC=${{ matrix.cc }} WERROR=1 check
+      - name: size ledger
+        run: make lines
+
+  i386:
+    name: i386 (32-bit, x87 excess precision)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 32-bit toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - name: check-portability
+        run: make CC="gcc -m32" check-portability
+      - name: check
+        run: make CC="gcc -m32" WERROR=1 check
+
+  # ADVISORY, not a gate — deliberately. `make fmt` has never been run on this
+  # tree (clang-format is not installed on the machine it was written on), so
+  # the first run will report differences that are formatting and not defects.
+  # Reporting them is the point; failing the build over them before anyone has
+  # looked would be the wrong order. Flip continue-on-error off in the same
+  # commit that runs `make fmt` for the first time.
+  format:
+    name: clang-format (advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: clang-format --dry-run --Werror
+        run: |
+          clang-format --version
+          clang-format --dry-run --Werror $(git ls-files '*.c' '*.h')
+
+  sanitizers:
+    name: asan + ubsan (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    env:
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      OE_ARENA_DEBUG_MALLOC: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: make CC=${{ matrix.cc }} SAN=1 WERROR=1 test

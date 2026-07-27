@@ -1,0 +1,12 @@
+# Reference material (not part of this repo)
+/reference/
+
+# Build output
+/build/
+*.o
+*.d
+*.a
+
+# Python bytecode
+__pycache__/
+*.pyc
