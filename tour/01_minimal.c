@@ -1,4 +1,4 @@
-/* 01_minimal.c — the OpenEnv protocol, hand-written, in one program: the C twin
+/* 01_minimal.c — READ:2 — the OpenEnv protocol, hand-written, in one program: the C twin
  * of a 109-line Python server that lives in the reference implementation, not
  * here. Same order, same behaviour: GET /health and WS /ws with
  * reset/step/state/close, every byte of it a string literal below.
@@ -26,12 +26,23 @@
  *
  *     THE PROTOCOL    64 lines   between the two ==== fences below
  *     the socket     177 lines   everything after the second fence
+ *     neither         13 lines   the twelve #includes and one #define above
+ *                                the first fence, which belong to both halves
+ *                                and are counted in neither
  *
  * The Python twin is 78 lines of protocol and ZERO lines of socket, because
- * uvicorn is its other 177. So the honest comparison
- * is 64 against 78 — which is the sharpest fact this project has, and it is
- * invisible if you compare 424 lines of C against 120 lines of Python and
- * conclude that C is verbose. Run `make lines` and see it.
+ * uvicorn is its other 177. So the comparison is 64 against 78 — which is the
+ * sharpest fact this project has, and it is invisible if you compare 449 lines
+ * of C against 109 lines of Python and conclude that C is verbose. Those two
+ * are the real whole-file counts (`wc -l` on this file, and the figure at the
+ * top of this banner), and they are the numbers a reader would reach for.
+ * Run `make lines` and see the split instead.
+ *
+ * BE PRECISE ABOUT WHAT IS AND IS NOT LIKE-FOR-LIKE. The Python's counted range
+ * includes its `from fastapi import ...` line; this file's thirteen include
+ * lines are in neither region. Counted symmetrically the two are near enough a
+ * dead heat, and the surviving claim is the one worth having: the protocol is
+ * tiny in BOTH languages, and everything else is plumbing somebody wrote once.
  *
  * It uses src/wire/ — sockets, HTTP, RFC 6455, JSON parsing — and NOTHING from
  * src/proto/. So when the genuine Python EnvClient completes an episode against
@@ -44,7 +55,12 @@
  * OE_HANDSHAKE_TIMEOUT_MS, so a silent peer cannot hold it forever. Every other
  * refusal it makes, wire/ makes on its behalf. Do not expose it. It binds
  * 127.0.0.1; the library binds 0.0.0.0, because that is the container contract
- * and this is not the library. */
+ * and this is not the library.
+ *
+ * NEXT: tour/02_conformant.c is THIS EXACT ENVIRONMENT written with the
+ * library — 77 statements, no socket half at all, sixteen routes, eight
+ * concurrent sessions, and the same five server frames byte for byte. Its
+ * banner carries the diff that proves the last of those. */
 
 #include "wire/arena.h"
 #include "wire/buf.h"
@@ -171,8 +187,12 @@ static bool on_message(oe_arena *a, oe_str text, oe_buf *reply)
          * That bounds one addition. What has to be bounded is the ACCUMULATOR:
          * `g_total` still grows without limit, so the clamp moved the overflow
          * about 9.2e12 steps away rather than removing it. The clamp is not the
-         * technique — bounding the running total is, and the library's answer
-         * bounds both at once with a declared field table carrying a range. */
+         * technique — bounding the running total is, and tour/02_conformant.c
+         * is this same environment doing exactly that in a four-line saturating
+         * add. The library does NOT do it for you: the field table it publishes
+         * carries a type and not a bound, so `{"amount": 9223372036854775807}`
+         * is a perfectly valid action there too and the accumulator stays the
+         * author's problem. */
         const oe_json *data = oe_json_get(root, OE_STR("data"));
         int64_t        amt  = oe_json_int(oe_json_get(data, OE_STR("amount")), 1);
 
@@ -429,7 +449,7 @@ int main(int argc, char **argv)
         if (oe_net_poll(&p, 1, -1, &ready) != OE_OK) {
             break;
         }
-        if (oe_net_accept(listen_fd, NULL, &fd) == OE_OK) {
+        if (oe_net_accept(listen_fd, NULL, &fd, NULL) == OE_OK) {
             serve(fd, a, in);
             oe_net_close(fd);
         }

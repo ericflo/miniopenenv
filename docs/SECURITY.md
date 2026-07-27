@@ -1,31 +1,256 @@
 # Security posture
 
-*Stub. The content this file will hold is spread across `src/wire/limits.h`
-(every cap, with its reason), the SMUGGLING RULES table in `src/wire/http.h`,
-and the rule list in `src/wire/ws.c`.*
+## The threat model, in one sentence
 
-The one principle: **a length field is a claim, not a fact.** Every claimed
-length is checked against a constant in `src/wire/limits.h` on the line after it
-is parsed, by subtraction (`claimed > limit - have`) so the check cannot itself
-overflow, and a wire-derived length is named `claimed_*` until it has been
-checked — so `grep -rn claimed_ src/` enumerates every point at which attacker
-arithmetic enters the program.
+**Every byte from the socket is hostile.**
 
-Four places to look:
+There is no authentication, no CORS and no TLS anywhere in OpenEnv — see
+[`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md#absent--there-is-nothing-there),
+where that absence is established from the captured header set rather than
+asserted. So anyone who can reach the port can reach the parser, with no
+credential and no warm-up. **Isolation is the container's job. Refusing to crash
+is ours.**
 
-- `src/wire/limits.h` — every hard cap, one `#define` per line, each with the
-  reason it has that value. None is settable at runtime, because a limit you can
-  raise from outside is a limit an attacker can raise from outside.
-- `src/wire/http.h` — THE SMUGGLING RULES, the complete list of constructs the
-  parser refuses and the status code each earns.
-- `src/wire/ws.c` — `validate_frame`, one numbered block per RFC 6455 framing
-  rule, each with the close code the peer has earned.
-- `src/wire/arena.h` — why an exhausted allocator returns NULL rather than a
-  scratch buffer.
+What is explicitly *not* in the model: confidentiality, integrity against a
+man-in-the-middle, and multi-tenancy. This server has no secrets to leak and no
+way to tell one peer from another. If those matter to you, they are somebody
+else's layer — a proxy, a mesh, a network policy — and pretending otherwise here
+would be the most dangerous thing this document could do.
 
-**Reflection** is where an attacker writes into our output. Two mechanisms bound
-it: `OE_REFLECT_MAX` caps how much is echoed, and every reflected span goes out
-either as a JSON string node (escaped by the writer, never as a format argument
-— there is no printf-style entry point in this codebase) or through
-`oe_http_res_write`, which re-checks the alphabet at the reflection site and
-refuses the whole response rather than sanitising a field.
+## The one principle
+
+> **A length field is a claim, not a fact.**
+
+Every claimed length is checked against a constant in
+[`../src/wire/limits.h`](../src/wire/limits.h) **on the line after it is
+parsed**, by subtraction (`claimed > limit - have`) so the comparison cannot
+itself overflow. A wire-derived length is named `claimed_*` until it has been
+checked, and the prefix is dropped the moment it is:
+
+```sh
+grep -rn claimed_ src/     # every point at which attacker arithmetic enters
+```
+
+A `claimed_len` that survives to the bottom of a function is a review finding.
+All narrowing goes through one audited `oe_size_from_u64()`.
+
+The complete index of the checks that exist *because* the input is hostile — as
+opposed to because a format requires them — is the `SAFETY:` table at the end of
+[`BOUNDARY.md`](BOUNDARY.md#the-other-boundary--safety), generated from the
+source. Forty-nine of them, each with its own sentence.
+
+---
+
+## The caps, and why each number
+
+None is settable at runtime. **A limit you can raise from outside is a limit an
+attacker can raise from outside**, and OpenEnv has no authentication to protect
+a control channel with. Changing one is a recompile, which is the only
+permission model available here.
+
+`src/wire/limits.h` carries the full argument at each `#define`; this table is
+the index.
+
+### The wire
+
+| Constant | Value | Why that number |
+|---|---|---|
+| `OE_WS_MAX_FRAME` | 256 KiB | inbound **at a server**. Chosen against its product with `OE_MAX_CONNECTIONS`: 64 × 16 MiB is a gigabyte of attacker-directed residency on a single-threaded process. Diverges from the reference, and the cost is **measured against a live upstream client** — [`NOT-THE-PROTOCOL.md` divergence 3](NOT-THE-PROTOCOL.md#3-oe_ws_max_frame--256-kib-against-the-references-16-mib) |
+| `OE_WS_MAX_FRAME_CLIENT` | 16 MiB | inbound **at a client**, 64× larger on purpose. A client does not choose what it is sent, uvicorn sends a response as one unfragmented frame, and one shipped upstream environment ships 100,800 integers in a single message |
+| `OE_WS_MAX_MESSAGE` | 16 MiB | the **reassembled** total at a client. A per-frame cap alone lets 1,000 maximal continuation frames accumulate 16 GB |
+| `OE_WS_MAX_MESSAGE_SERVER` | 1 MiB | the same, at a server, and deliberately equal to `OE_HTTP_MAX_BODY`: the same action document meets the same ceiling whichever transport carries it. [It used to not exist](#two-limits-that-were-wrong-and-what-they-cost) |
+| `OE_WS_MAX_CONTROL_PAYLOAD` | 125 | RFC 6455 §5.5. Not our choice |
+| `OE_HTTP_MAX_HEADER_BYTES` | 32 KiB | over → 431. The largest header block observed against the reference is under 400 bytes |
+| `OE_HTTP_MAX_HEADERS` | 64 | over → 431. A header block can be small in bytes and still be thousands of fields |
+| `OE_HTTP_MAX_TARGET` | 2 KiB | over → 414. The longest legitimate target here is a two-segment path |
+| `OE_HTTP_MAX_BODY` | 1 MiB | over → 413. The largest legitimate body is one JSON document describing one call |
+| `OE_JSON_MAX_DEPTH` | 64 | 16 MiB of `[` is ~8 M levels of recursion: a remote SIGSEGV from one unauthenticated frame. The deepest payload observed against the reference is **5** |
+| `OE_JSON_ECHO_HEADROOM` | 8 | the writer gets more levels than the parser, because a validation failure echoes the offending value inside four levels of our own envelope. Arithmetic, not generosity |
+| `OE_JSON_MAX_STRING` | 4 MiB | a single string value, bounded separately because an escaped string decodes to fewer bytes than it occupies, never more |
+
+### Concurrency and time
+
+| Constant | Value | Why that number |
+|---|---|---|
+| `OE_MAX_CONNECTIONS` | 64 | deliberately distinct from and larger than the session cap: **an idle socket that has not spoken is not a session and costs an attacker nothing**, so the two resources are budgeted separately. Over the cap: accept-then-close, so the kernel backlog drains instead of filling |
+| `OE_MAX_SESSIONS` | 8 | the number that appears **inside a capacity refusal frame**. That is why this program does not fork: a per-worker cap reported as a whole-server cap is the server lying about itself on the wire |
+| `OE_HANDSHAKE_TIMEOUT_MS` | 5000 | a connection that has neither completed a request nor upgraded is closed |
+| `OE_WS_IDLE_MS` | 20000 | **and this one used to be infinite.** [See below](#two-limits-that-were-wrong-and-what-they-cost) |
+| `OE_WS_ASSEMBLY_MS` | 5000 | a peer part-way through a fragmented message is not idle — it is holding a reassembly buffer — so it gets the handshake's window, not the idle one |
+| `OE_CONN_LINGER_MS` | 1000 | closing a socket with unread bytes in its receive queue sends a reset, and a reset can discard data already written. Also bounds the closing handshake |
+| `OE_SHUTDOWN_MS` | 2000 | `docker stop` allows ten seconds before `SIGKILL`. Exiting in two is the difference between a clean stop and a container that is always killed |
+
+### Memory
+
+Three arenas, strictly nested, **each with a mandatory hard byte budget supplied
+at construction**. That budget is the single choke point where an
+attacker-derived size is refused, which is why no individual call site needs a
+guard of its own. `OE_PERM_ARENA_MAX` and `OE_SESSION_ARENA_MAX` are 1 MiB each;
+the per-message budget is derived from the input — `min(64 MiB, 8 × frame_len +
+64 KiB)` — because a legal 1 MiB array of small integers is about half a million
+JSON nodes at 56 bytes each, and a fixed ceiling would have let one frame demand
+its whole value be resident. [`MEMORY.md`](MEMORY.md) is the model.
+
+---
+
+## Two limits that were wrong, and what they cost
+
+Both were found after the code was written and working, which is the honest
+reason they are in this document rather than in the design.
+
+### `OE_WS_IDLE_MS` — the deadline that used to be disarmed at the 101
+
+An earlier version dropped the handshake deadline at the upgrade, on the
+reasoning that an idle WebSocket is a client between calls. That is true of
+`/ws`, which is bounded by `max_sessions`. It is **false of `/mcp`, which holds
+no session and so was bounded by nothing at all.**
+
+Measured: **64 plain `GET /mcp` upgrades that then sent nothing held every
+connection slot permanently, and `GET /health` stopped answering for the life of
+the process.** Twenty seconds is `websockets`' own ping interval, which is where
+the reference's equivalent protection comes from. We do not send the ping — a
+server that heartbeats is a server with a timer per connection — so this is the
+whole mechanism rather than half of it.
+
+**And it was re-armed by every inbound frame, a Ping included, which was the
+second half of the same mistake.** A heartbeat is exactly what a peer holding a
+resource for nothing wants to send: eight `/ws` sockets pinging every fifteen
+seconds held all eight session slots indefinitely, and every honest client got
+`CAPACITY_REACHED`. Only a DATA frame re-arms it now. The cost is stated in the
+attack table above and again at the `#define`: a client must call something
+inside twenty seconds, and an agent whose think time is longer must raise the
+constant.
+
+### `OE_WS_MAX_MESSAGE_SERVER` — the per-frame cap that did not bound a server
+
+A peer that opens a fragmented message and never sends FIN keeps the reassembly
+buffer live for as long as the socket does. Before this constant existed, one
+silent socket could park `OE_WS_MAX_MESSAGE` — doubled to ~32 MiB by the growth
+of the buffer it accumulates in — times `OE_MAX_CONNECTIONS`.
+
+Measured on `envs/echo`: **40 sockets sending 8 MB of continuation frames each
+and then going quiet held 620 MB, indefinitely.** A cap bounds the *size* of a
+hold; only a clock bounds its *duration*, which is why `OE_WS_ASSEMBLY_MS`
+exists beside it.
+
+---
+
+## The attacks this design answers, and how
+
+The interesting half of a threat model is the attacks that a *plausible*
+implementation would have been open to. Each row below is a design decision
+whose absence is a vulnerability.
+
+| Attack | The mitigation, and where it lives |
+|---|---|
+| **Poisoned-arena heap overflow.** An allocator that hands back a small scratch page on exhaustion while callers write the size they asked for is a remote heap-corruption primitive with attacker-controlled length *and* contents | The arena returns **NULL** and latches `ok = false`; every builder tests the latch first and writes nothing. No scratch region exists. `src/wire/arena.h` |
+| **Slow loris, part 1: blocking.** One byte, then stall, so a blocking parser holds a single-threaded server for the whole deadline | **Parsers never touch a socket.** Non-blocking reads fill a per-connection buffer; a cheap framing predicate gates the parser, which then sees a complete resident unit with no partial-read cases at all. `src/server/conn.c` |
+| **Slow loris, part 2: slot exhaustion.** The same 64 sockets, sending `GET /hea` and reconnecting every 5.2 s, do not block anything — they simply hold every connection slot. MEASURED before this row had an answer: `legitimate GET /health over 12 s: ok=0 fail=12` | **A peer that has said something outranks a peer that has not.** When the table is full, `free_slot` in `src/server/serve.c` evicts the OLDEST connection still in `OE_CONN_READING_REQUEST` — one that has never completed a request — instead of refusing the newcomer. There is no arrow back to that state, so a peer that has finished even one exchange is never the victim. **Honest limit:** this makes a slot obtainable by a peer that talks; it does not make one reservable, and there is still no per-peer limit |
+| **A heartbeat that holds a session slot.** Eight `/ws` sockets and one 6-byte Ping every 15 s held all eight of `OE_MAX_SESSIONS` indefinitely at ~3 bytes/second each, and every honest client got `CAPACITY_REACHED` | A control frame **does not re-arm** the idle deadline; only a data frame does (`src/server/conn.c`, `advance_ws`). **The cost, stated:** a client must now send a data frame inside `OE_WS_IDLE_MS` — 20 s — and an agent that thinks for longer must raise that constant. A cap a heartbeat can hold open is not a cap |
+| **Write-side stall.** Send `reset`, never read; the server blocks in the kernel send path | Per-connection outbound buffer drained on `POLLOUT`. `send()` is never blocking |
+| **SIGPIPE kill.** Connect, send, RST — the default disposition terminates the process, so one packet kills every concurrent session | `MSG_NOSIGNAL` / `SO_NOSIGPIPE` per send, in one helper. **Never a process-global `signal()` behind an embedder's back** |
+| **EMFILE accept-spin.** At the fd limit the listener stays readable and `accept()` fails instantly forever — permanent 100% CPU | A spare `/dev/null` fd opened at startup: on EMFILE/ENFILE, close it, accept, close the accepted socket, reopen |
+| **The same spin with no spare to sell.** `/dev/null` exists in a scratch image only because the runtime bind-mounts `/dev`, and a seccomp profile that denies `open` has the same effect. MEASURED with the open denied: **398 CPU ticks over 4 s — one full core — and zero bytes of log** | Two answers, because one was not enough. The failure is now **logged at startup** (`no descriptor reserve`), and `oe_net_accept` reports `out_backoff` for every errno that dequeues nothing, on which `serve.c` stops polling the listener for `OE_ACCEPT_BACKOFF_MS` |
+| **An accept errno that dequeues nothing at all.** `ENOBUFS`, `ENOMEM` and `EPERM` leave the connection on the queue, so a loop that retries never returns. MEASURED with an `LD_PRELOAD` shim: **103% of a core, `GET /health` answered nothing whatsoever** (the loop never reaches `poll()`, so live WebSocket sessions freeze too), and the once-per-iteration log line grew stderr **560.9 MB in 4 s — 4.1 GB/minute** | The same back-off, plus two bounds that do not depend on getting the errno list right: `do_accept` returns after at most `max_conns + 1` iterations whatever happens, and the diagnostic is rate-limited to one line per second |
+| **JSON recursion.** 16 MiB of `[` is a remote SIGSEGV | `OE_JSON_MAX_DEPTH`, threaded through the parser and mirrored in the writer and in `oe_json_dup` |
+| **Unbounded length claims.** A 64-bit RFC 6455 length up to 2⁶⁴−1; non-minimal 126/127 forms; `size_t` truncation on 32-bit | Subtraction check before any narrowing; non-minimal forms and the MSB-set form rejected; one audited narrowing function |
+| **Node amplification.** A legal 16 MiB `[1,1,1,…]` is ~8 M nodes ≈ 380 MB of arena, times `max_sessions` | The message arena's budget is **derived from the input**. Exhaustion is one clean error frame, not a crash |
+| **Injection into our own error frames.** `extra_forbidden`'s `loc` is the *attacker's key*; a `%s` there lets them forge `"code":"CAPACITY_REACHED"` into our frame, and clients branch on `code` | See **Reflection**, below |
+| **UTF-8 truncation as a session kill.** A buffer that truncates mid-code-point emits an invalid text frame, and RFC 6455 §8.1 obliges the peer to close 1007 | `oe_utf8_truncate` on a code-point boundary |
+| **Lone surrogates.** `"\ud800"` encoded as WTF-8 and echoed is a one-frame session kill | Unpaired surrogates rejected at parse time. `GAP-12` |
+| **Interior NUL.** `{"cmd":"safe ; rm -rf /"}` — a `const char *` accessor shows `safe` while the validator saw the whole thing | `oe_str` carries length end to end; `oe_as_str` returns the caller's fallback, **never a truncated string**. `GAP-11` |
+| **Request smuggling.** Duplicate or conflicting `Content-Length`; `Transfer-Encoding` ignored while `CL` is honoured; `-1`; overflow; obs-fold; NUL in a header | THE SMUGGLING RULES, the complete table, at the top of `src/wire/http.h`. `tests/t_http.c` is a smuggling corpus and `fuzz_http.c` seeds from it |
+| **Use-after-free from a growing reader buffer.** Header slices dangle when the body read reallocates | Fixed-capacity-per-message invariant, stated at the top of `src/server/conn.h` |
+| **Cross-arena retention.** An environment stores a message-arena pointer in session state; the attacker controls the bytes it is refilled with | Generation tag asserted on every accessor in debug builds, ASan poisoning on reset, and `OE_ARENA_DEBUG_MALLOC=1` as a second full CI pass |
+| **Weak randomness.** `rand()`/`time()` for the client's `Sec-WebSocket-Key` and mask keys | One `oe_net_random()` reading `/dev/urandom`, with a **hard failure** if unavailable — never a fallback. `rand`/`random`/`srand` are banned and `make check` enforces it |
+| **`snprintf`-convention overread.** A `size_t f(v, char *out, size_t cap)` returning the *needed* size invites `send(fd, buf, n)` with `n > cap` | No fixed-buffer serialiser exists in the public API. Serialisation writes into an `oe_buf`, which owns its growth |
+| **Malformed `json_default` literals.** Copying an author's literal into the output as bytes and trusting it produces a **200 with broken JSON** at `GET /schema` — the worst failure shape available, because it looks like success | Every literal goes through our own parser and back out. A bad one is `OE_SCHEMA_FAULT_BAD_DEFAULT`, which carries the field name and the byte offset inside the literal. **Checked at BIND time**, in `check_schema` in `src/server/serve.c`, before the port is taken: `oe_server_new` builds the whole document into a throwaway arena, logs the fault and returns NULL. This row previously recorded the opposite as an honest limitation — the only caller was `do_schema`, so a typo survived startup and produced a 500 on every `GET /schema` while `GET /health` answered 200, which is the one failure shape a scheduler cannot see. Should the check ever be removed, the request-time answer is still WART-19's `500` and never a broken 200 |
+
+---
+
+## Reflection — where an attacker writes into our output
+
+Three places echo a peer's own bytes back: an `extra_forbidden` key, an unknown
+message `type`, and the Task API's reflected path segment. Every one of them is
+bounded twice:
+
+1. **`OE_REFLECT_MAX` (64 bytes) caps how much is echoed**, cut on a UTF-8
+   character boundary, and **marks** the cut so a peer can tell sixty-four bytes
+   from a truncation of six hundred.
+2. **Nothing attacker-derived ever reaches an output buffer except as a JSON
+   string node handed to the writer**, which escapes it and refuses it if it is
+   not UTF-8. `oe_diag` holds `oe_str`, never a pre-formatted `char *`, and
+   there is no public raw-splice setter. **No function that writes to a wire
+   buffer takes a format string**: the only `printf`-family call anywhere under
+   `src/wire/` or `src/proto/` is one `snprintf(buf, sizeof buf, "%.*e", prec,
+   d)` in the double formatter, whose arguments are an `int` and a `double`.
+   Everything else in the `printf` family lives in `src/server/main.c` and
+   `serve.c`, writing to `stderr`. The reflected `env_name` goes out through
+   `oe_http_res_write`, which re-checks the alphabet at the reflection site and
+   refuses the whole response rather than sanitising a field.
+
+The one large reflection is `POST /reset`'s body echo, capped at
+`OE_REFLECT_ECHO_MAX` (1 KiB) on the **input** rather than the output, because
+escaping is an amplifier: a body of `0x01` bytes becomes six characters per
+byte, and a 900 KB request measured a 5.4 MB response before that cap existed.
+The reference echoes the whole body and is exactly as faithful and exactly as
+amplifiable; the `SAFETY:` note at `src/proto/decode.c` makes that trade
+explicit.
+
+---
+
+## What points strangers' bytes at this on purpose
+
+| | |
+|---|---|
+| `make fuzz-run` | five fuzz targets with **invariant** oracles — not "does it crash" but "does any cut of this byte stream change the answer", "does writing a parsed document twice produce the same bytes", "does an `oe_json_dup` copy survive its source arena being released" |
+| `make autobahn` | the specification's own 517-case RFC 6455 conformance suite, against `tests/autobahn/echo.c`, which is `src/wire/ws.c` with a socket and nothing in between |
+| `make test` | every binary twice: as built, then a second pass under **ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`**, which turns every arena allocation into a separately-poisoned `malloc` so a retained pointer is a diagnosed use-after-free rather than a value that happens to still be there |
+
+**They found two real bugs, both fixed, both now carrying a unit test and a
+regression input under `tests/fuzz/corpus/`:** an `(int64_t)` conversion of an out-of-range
+`double`, which is undefined behaviour one `POST /step {"action":{"amount":1e400}}`
+away; and `oe_json_dup` refusing, by one level, a document `oe_json_parse`
+accepts. [`FUZZING.md`](FUZZING.md) is both, with the Autobahn results case by
+case and the three places the oracle was wrong and the code was right.
+
+---
+
+## Honest residual risk
+
+Three, stated here rather than discovered.
+
+1. **A slow environment `step()` blocks every other session, including
+   `/health`.** The environment runs inside the `poll()` loop. This matches the
+   reference under a synchronous environment, and `timeout_s` is validated and
+   then never enforced (`GAP-06`), so there is no protocol obligation being
+   broken — but it makes this server the wrong host for an environment whose
+   step makes a network call of its own. OpenEnv's own answer to parallelism is
+   one container per environment.
+2. **No TLS, in the server or the client.** `wss://` is refused at
+   `oe_client_open` with a sentence naming the problem, rather than attempted
+   and failed. The reference's own Spaces provider answers this by running a
+   local plaintext proxy, which is the same answer.
+3. **`tour/01_minimal.c` is not hardened and says so in a mandatory banner.** It
+   has no length caps, no timeouts and no depth limit, because it exists to show
+   the protocol's shape. It binds `127.0.0.1` where the library defaults to
+   `0.0.0.0`, and nothing from `tour/` is installed by `make install` — the
+   packaging test asserts that.
+
+---
+
+## Reporting
+
+This is a teaching repository, not a deployed service. If you find something
+here that is wrong, the most useful form for it is a failing test in `tests/`
+or a seed in `tests/fuzz/corpus/`, because that is the form that cannot regress.
+
+## See also
+
+- [`../src/wire/limits.h`](../src/wire/limits.h) — every cap, one `#define` per line, each with its full argument
+- [`../src/wire/http.h`](../src/wire/http.h) — THE SMUGGLING RULES, and the status code each construct earns
+- [`../src/wire/ws.c`](../src/wire/ws.c) — `validate_frame`: one numbered block per RFC 6455 rule, with its close code
+- [`../src/wire/arena.h`](../src/wire/arena.h) — why an exhausted allocator returns NULL rather than a scratch buffer
+- [`BOUNDARY.md`](BOUNDARY.md#the-other-boundary--safety) — the generated index of every `SAFETY:` site
+- [`FUZZING.md`](FUZZING.md) — what the fuzzers and Autobahn found
+- [`MEMORY.md`](MEMORY.md), [`ERRORS.md`](ERRORS.md) — the two models this posture rests on

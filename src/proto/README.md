@@ -46,13 +46,22 @@ index rather than a haystack:
 An unmarked line in this directory is a line that reproduces the protocol
 because the protocol says so.
 
+`make docs` turns those markers into three documents and `make check` refuses to
+let them go stale: [`docs/WARTS.md`](../../docs/WARTS.md) prints every `WART-`
+body verbatim beside the twenty-three `CONF-` citations,
+[`docs/GAPS.md`](../../docs/GAPS.md) prints every `GAP-`, and
+[`docs/BOUNDARY.md`](../../docs/BOUNDARY.md) prints the tags and then every
+`SAFETY:` line. **The index cannot lie about the code, because it is derived from
+it.**
+
 ## Boundary tags
 
 Declarations here carry `[WIRE]`, `[SDK]` or `[POLICY]` for the same reason the
 installed headers do: the whole point of this project is that "built **on** the
 protocol" and "built **into** the protocol" are distinguishable by looking, and
 in this directory in particular almost everything is `[WIRE]` — so the few
-things that are not are worth being able to find.
+things that are not are worth being able to find. The generated index is
+[`docs/BOUNDARY.md`](../../docs/BOUNDARY.md).
 
 ## The reading order
 
@@ -63,11 +72,12 @@ things that are not are worth being able to find.
 | 3 | `encode.h` / `encode.c` | What a server *says*. Two observation encoders, two state encoders, one frame envelope — and the divergence table between the two halves of the pair, which is the file's reason for existing. |
 | 4 | `errors.h` / `errors.c` | What a server says when it *cannot*. Two mapping tables from our fourteen internal failures onto the two vocabularies a peer understands, the seven `WSErrorCode` strings with their exact message formats, and the one site that decides whether an error item carries a `url`. |
 | 5 | `schema.h` / `schema.c` | What a server's types *look like*: `GET /schema`, generated from the one const field table that is this project's whole substitute for Pydantic. Two key-ordering regimes in one object, and the three protocol-owned fields an author never declares. |
-| 6 | `validate.h` / `validate.c` | What a server *refuses*, and why the string `"42"` is an integer. The seventeen pydantic slugs with their exact messages, and the lax coercion the corpus makes mandatory — `int_parsing` is the report of a conversion that was *attempted*, so a strict validator can neither emit it nor replay the corpus. |
+| 6 | `validate.h` / `validate.c` | What a server *refuses*, and why the string `"42"` is an integer. The eighteen pydantic slugs with their exact messages, and the lax coercion the corpus makes mandatory — `int_parsing` is the report of a conversion that was *attempted*, so a strict validator can neither emit it nor replay the corpus. |
 | 7 | `decode.h` / `decode.c` | What a server *reads*, and in what order it asks. Five client message types, two HTTP request models, and four numbered steps whose ORDER is observable: `{"type":"bogus","extra":1}` is `UNKNOWN_TYPE` and not `VALIDATION_ERROR`, because the reference reads `type` one line above the try block that validates. |
 | 8 | `jsonrpc.h` / `jsonrpc.c` | What `/mcp` is: JSON-RPC 2.0 with four methods, six codes and **three** framings of one dialect — two of which differ only in the spaces after `:` and `,`. Also the file where a Python exception's `str()` is reproduced in C, because `-32600` carries one and the corpus pins three of them. |
 | 9 | `openapi.h` / `openapi.c` | What a validator reads: the route table, walked once, into the smallest well-formed OpenAPI 3.1 document that answers the two questions anything has ever been observed to ask of it. Thirteen paths for sixteen routes, and which three are missing is a fact about OpenAPI. |
 | — | `value.c` | **Not protocol, and the only file here that is not.** It implements section 3 of `<openenv/openenv.h>` — the value API an environment author writes — over `src/wire/json.h`. It is in this directory for a mechanical reason stated in its banner: `src/wire/` may not name this project even in an `#include` line, and these declarations live in the installed header. Every one of them is tagged `[SDK]`. |
 
-The rest of the directory arrives with the remaining tasks; this list grows with it.
-`docs/TOUR.md` is the reader's path through the whole repository.
+That is the whole directory — eleven pairs and `value.c`. `docs/TOUR.md` is the
+reader's path through the repository; `docs/PROTOCOL.md` is what this directory
+is an implementation of.

@@ -47,4 +47,19 @@ lesson — so the macro is banned there, and rule 4 enforces it.
 **Every public declaration carries a `[WIRE]` / `[SDK]` / `[POLICY]` tag.** That
 tag is the direct answer to the question this project was commissioned to
 answer: which of this is the protocol, and which of it is somebody's decision
-about the protocol.
+about the protocol. `make docs` turns the tags and the four sparse markers into
+[`docs/BOUNDARY.md`](../docs/BOUNDARY.md), [`docs/WARTS.md`](../docs/WARTS.md)
+and [`docs/GAPS.md`](../docs/GAPS.md), and `make check` fails the build when any
+of the three goes stale — so the index cannot lie about the code, because it is
+derived from it.
+
+## Where to go from here
+
+| | |
+|---|---|
+| [`wire/README.md`](wire/README.md) | the plumbing, and the order to read twenty-seven files in |
+| [`proto/README.md`](proto/README.md) | the protocol, and the order to read eleven pairs in |
+| [`server/README.md`](server/README.md) | hosting it: the seam that makes no syscall, and the loop that does |
+| [`client/README.md`](client/README.md) | driving it, and three rules a plausible client gets wrong |
+| [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md) | what `proto/` is an implementation of |
+| [`../docs/TOUR.md`](../docs/TOUR.md) | the reader's order through all of it |

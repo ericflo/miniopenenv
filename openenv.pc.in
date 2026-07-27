@@ -1,0 +1,55 @@
+# =============================================================================
+# openenv.pc.in — the pkg-config template. `make install` fills it in.
+#
+# WHAT THIS IS      Four lines of substance and the reason a consumer never has
+#                   to know where we put ourselves. After `make install` a
+#                   third-party build is `cc $(pkg-config --cflags openenv)
+#                   … $(pkg-config --libs openenv)` and nothing else.
+# WHAT THIS IS NOT  A build system of ours. Nothing in this repository reads
+#                   this file; only strangers do.
+#
+# THE ONE THING PACKAGING GETS WRONG, STATED ONCE.
+#
+#   PREFIX  is where the files will BE at run time.
+#   DESTDIR is where the files are being PUT right now.
+#
+#   They are different questions and only the first one belongs in this file.
+#   `make install DESTDIR=/tmp/stage PREFIX=/usr/local` writes
+#   /tmp/stage/usr/local/lib/pkgconfig/openenv.pc containing `prefix=/usr/local`
+#   — because the tarball that staging directory becomes will be unpacked at /,
+#   and a .pc that recorded /tmp/stage would send every consumer of the package
+#   to a directory that existed on the build machine for four seconds.
+#   tools/embed.sh asserts exactly that: it greps the staged .pc and fails if
+#   DESTDIR leaked into it.
+#
+#   To point pkg-config at a staging directory anyway — which is what our own
+#   test does, and what a cross-compile does — you override the variable from
+#   outside instead of baking it in:
+#
+#       pkg-config --define-variable=prefix=/tmp/stage/usr/local --cflags openenv
+#
+#   That works because `libdir` and `includedir` below are written in terms of
+#   ${prefix} rather than expanded. This is the whole reason for that spelling.
+#
+# WHY THERE IS NO `Requires:` AND NO `Libs.private:`.
+#   There is nothing to require. This library links against the C runtime and
+#   nothing else — not -lm, not -lpthread, not -lssl. `nm -u` on a program that
+#   links it lists only libc functions, and `make check-embed` case (c) prints
+#   them — no count here, because this file is INSTALLED verbatim into
+#   $(PREFIX)/lib/pkgconfig and a number that rots on a stranger's disk is the
+#   worst place in this project to keep one. (It said "sixteen" while the real
+#   answer was fifteen, in the one copy that ships.)
+#   A dependency list that is empty because the dependencies are genuinely
+#   absent is worth more than any feature this project could have added.
+# =============================================================================
+prefix=@PREFIX@
+exec_prefix=${prefix}
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: openenv
+Description: The OpenEnv protocol in C99 — two headers, one static library, no dependencies
+URL: https://github.com/ericflo/miniopenenv
+Version: @VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -lopenenv

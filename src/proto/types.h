@@ -1,5 +1,5 @@
 /* =============================================================================
- * types.h — the whole vocabulary of OpenEnv, and nothing else.
+ * types.h — READ:6 — the whole vocabulary of OpenEnv, and nothing else.
  *
  * WHAT THIS IS      Half of the shortest complete statement of the protocol
  *                   available in any language: THE MESSAGE VOCABULARY. Five

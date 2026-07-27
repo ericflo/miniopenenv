@@ -1,4 +1,4 @@
-/* limits.h — every hard cap in the program, one #define per line, each with the
+/* limits.h — READ:12 — every hard cap in the program, one #define per line, each with the
  * reason it has that value. Not protocol; see docs/TOUR.md.
  *
  * THE ONE PRINCIPLE: a length field is a claim, not a fact. Every claimed length
@@ -107,7 +107,10 @@
  * of the two implementations — it is simply strict at a number no real peer
  * crosses instead of one the first message crosses.
  *
- * This resolves CARRYOVER.md section 1.
+ * The split between this and OE_WS_MAX_FRAME was the last open design question
+ * in the project, and this paragraph is its answer. docs/SECURITY.md carries it
+ * in the form a reader arrives with; docs/NOT-THE-PROTOCOL.md carries what it
+ * costs against a live upstream client.
  *
  * AND IT IS NOT THE LIMIT A CLIENT ACTUALLY MEETS, WHICH IS WORTH KNOWING
  * BEFORE YOU BELIEVE THE HEADLINE. A frame of this size arrives; the DOCUMENT
@@ -247,9 +250,17 @@
  * peer that has not ponged 20 s later. We do not send the ping — a server that
  * heartbeats is a server with a timer per connection — so this is the whole
  * mechanism rather than half of it, and a client that means to stay must call
- * something inside the window. It is re-armed by EVERY inbound frame, a Ping
- * included, so a client with its own heartbeat keeps its socket for free.
- * src/client/client.c states the caller's half of this in the same words. */
+ * something inside the window.
+ *
+ * IT IS RE-ARMED BY A DATA FRAME AND NOT BY A PING. It used to be re-armed by
+ * every inbound frame, which made a heartbeat a way to hold one of only
+ * OE_MAX_SESSIONS session slots for free: measured on envs/counter, eight /ws
+ * sockets sending a six-byte Ping every fifteen seconds held all eight slots
+ * indefinitely, and every honest client got CAPACITY_REACHED. A Ping says the
+ * socket is alive, which is exactly what a peer holding a resource for nothing
+ * wants to say; a cap that a heartbeat can hold open is not a cap. The rule
+ * lives at the re-arm in src/server/conn.c, and src/client/client.c states the
+ * caller's half of it. */
 #define OE_WS_IDLE_MS             20000
 
 /* The tighter window for a message that has BEGUN and not finished. A peer part
@@ -269,6 +280,20 @@
  * allows ten seconds before SIGKILL, so exiting in two is the difference
  * between a clean stop and a container that is always killed. */
 #define OE_SHUTDOWN_MS            2000
+
+/* HOW LONG THE LOOP STOPS ASKING ABOUT THE LISTENING SOCKET when accept(2) says
+ * it cannot take a connection off the queue and an immediate retry would say
+ * the same — ENOBUFS, ENOMEM or EPERM, or descriptor exhaustion with no reserve
+ * left to spend (see `out_backoff` in wire/net.h). Without it the listener stays
+ * readable, poll returns instantly, accept fails instantly, and the loop burns a
+ * whole core without answering anybody: measured at 103% of a core, `GET /health`
+ * answering nothing at all, and 4.1 GB/minute of log.
+ *
+ * Fifty milliseconds is chosen so the two costs are both small: at worst it
+ * delays a legitimate connection by a twentieth of a second, and at worst it
+ * retries twenty times a second while the pressure lasts instead of a hundred
+ * thousand. It is not a wire number and no peer can observe it. */
+#define OE_ACCEPT_BACKOFF_MS      50
 
 /* Client-side defaults, in the same table as the server's so that both halves
  * of a timeout are visible at once. */
@@ -310,8 +335,8 @@
  * the largest input it will accept, because an arena's budget is fixed at
  * construction and a connection's arena is built before any message length is
  * known. That is OE_CONN_MSG_MAX. A true per-message budget needs one more
- * function on the arena and is recorded as open in reference/notes/CARRYOVER.md
- * rather than described here as though it shipped.
+ * function on the arena, and it is named here as OPEN rather than described as
+ * though it shipped.
  *
  * WHY THE LENGTH WOULD HAVE TO BE THE REASSEMBLED MESSAGE'S AND NOT THE FIRST
  * FRAME'S, for whoever implements it: sizing from the first frame looks

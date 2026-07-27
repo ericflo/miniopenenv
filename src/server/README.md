@@ -44,7 +44,7 @@ refusal and the handshake deadline without opening a port.
 | `handlers.h` | The one handler shape those last three share, and why its return value is narrow. |
 | `conn.h`/`conn.c` | One connection: the fixed-capacity buffer invariant, the two framing predicates, and five states drawn as a diagram in the header. |
 | `serve.c` | The `poll()` loop: accept, dispatch, capacity, the signal self-pipe, and a shutdown that finishes inside two seconds. |
-| `main.c` | `oe_main()` — four flags and the `healthcheck` subcommand, so `envs/echo.c` can end in one line. |
+| `main.c` | `oe_main()` — four flags and the `healthcheck` subcommand, so `envs/echo.c` can end in one line. That subcommand exists for one reason: the shipped image is `FROM scratch` and has no curl for a `HEALTHCHECK` to call, so the server probes itself. `docs/PACKAGING.md` is the container half of this file. |
 
 ## One thread, and what that costs
 
@@ -77,6 +77,11 @@ behaviour had already made it.
 | `CONF-##:` | this line satisfies numbered server MUST *N* — one line |
 | `SAFETY:` | this check exists because the input is hostile — one line |
 | `POLICY:` | this is our free choice and yours to change |
+
+`make docs` turns them into [`docs/WARTS.md`](../../docs/WARTS.md),
+[`docs/GAPS.md`](../../docs/GAPS.md) and
+[`docs/BOUNDARY.md`](../../docs/BOUNDARY.md), and `make check` fails when any of
+the three goes stale.
 
 ## The two divergences you can see from here
 

@@ -2,12 +2,27 @@
 
 **The dependency graph is the compiler's order. This document is yours.**
 
-Seventeen steps, about an hour. Steps 1–7 are the complete answer to
+Sixteen numbered steps — twenty stops, counting 6b, 7b, 7c and 13b — about an
+hour. Steps 1–7 are the complete answer to
 "what *is* OpenEnv"; everything after them is how a server that has to survive
 strangers is built underneath it.
 
-Some steps do not exist yet. They are listed anyway, because a reading path
-with holes in it is still a map and a map with the destinations removed is not.
+Every step below now exists. This paragraph used to say that some of them did
+not, and listed them anyway, because a reading path with holes in it is still a
+map and a map with the destinations removed is not. The last hole — step 8 —
+closed with `tour/02_conformant.c`.
+
+**The path is also IN the tree, not only in this file.** Every source file below
+carries its step in its opening line, so an editor is enough:
+
+```sh
+grep -rn 'READ:' src include envs tour examples | sort -t: -k3
+```
+
+`tools/check.sh` requires the set of `READ:n` markers in the source and the set
+of numbered rows in the table below to be equal, so neither can be edited
+without the other. Step 1 is this repository's README and is the one row with
+no file to mark.
 
 | # | Read | What it answers |
 |---|------|-----------------|
@@ -21,7 +36,7 @@ with holes in it is still a map and a map with the destinations removed is not.
 | 7 | `src/proto/encode.c` | The two encoders, and the diff between them. `envs/rewards.c` is that diff as a program: one `step`, `1.0` on HTTP and `true` on the WebSocket, and its banner is the shell recipe |
 | 7b | `src/proto/errors.c` | What a refusal looks like, and the `url` rule that is not what it looks like |
 | 7c | `src/proto/validate.c` | Lax coercion, and why a strict validator fails the replay |
-| 8 | `tour/02_conformant.c` *(not written yet)* | The same program, hardened |
+| 8 | `tour/02_conformant.c` | **The same environment, written with the library.** 77 statements against 01's 254, no socket half at all, sixteen routes instead of two — and the same five server frames byte for byte. Its banner carries the `diff` that proves it |
 | 9 | `include/openenv/embed.h` | Using the protocol without our main loop — and the seam the corpus replays through |
 | 10 | `src/server/session.c` | One episode, one arena, five message types |
 | 11 | `src/server/http_stateless.c` | The HTTP half, and why it validates differently |
@@ -34,8 +49,18 @@ with holes in it is still a map and a map with the destinations removed is not.
 
 `examples/oe_agent.c` is the other end of the same thing and needs no step: it
 is what a consumer writes after `make install`, it includes nothing but
-`<openenv/openenv.h>`, and it drives an environment it has never heard of using
-`GET /schema` alone. Run it against all three of `envs/` and watch it not care.
+`<openenv/openenv.h>` and `<openenv/embed.h>`, and it drives an environment it
+has never heard of using `GET /schema` alone. Run it against all three of
+`envs/` and watch it not care. [`examples/README.md`](../examples/README.md) is
+the pair of them: `oe_probe` shows the wire and uses no library, `oe_agent` uses
+the library and never sees the wire.
+
+**Two files answer "what do I write?", and they are not the same answer.**
+Step 4 (`envs/echo.c`) is what an *environment author* writes; step 13b
+(`examples/oe_probe.c`) and `oe_agent.c` are what a *consumer* writes. The
+per-directory READMEs — [`envs/`](../envs/README.md),
+[`tour/`](../tour/README.md), [`examples/`](../examples/README.md) — each open
+with the one command that decides their directory's central claim.
 
 ## Before you read anything
 
@@ -72,20 +97,95 @@ under a millisecond — and prints, by name and with its reason, every case it d
 **not** replay. Seventy replay byte for byte; the other nine are the five
 expected divergences and the four out-of-scope MCP cases, each named on stdout.
 
+## Two more instruments, when you want them
+
+```sh
+make fuzz-run              # replay the fuzz corpus under ASan + UBSan, ~1 s
+make autobahn              # 517 RFC 6455 conformance cases, in docker, ~12 s
+make check-embed           # three third-party consumers, each really built and run
+make docker                # FROM scratch, then prove the container contract
+```
+
+The first pushes 520 seed inputs through five targets — the four entry points of
+`include/openenv/embed.h` and the two layers below them, plus the client codec,
+which is the only one that reads bytes a remote SERVER chose — checking not for
+crashes but for invariants — that no cut of a byte stream changes what the
+WebSocket reader answers, that writing a parsed document twice produces the same
+bytes, that an `oe_json_dup` copy survives its source arena being released. The
+second is the specification's own test suite, run against
+`tests/autobahn/echo.c`, which is `src/wire/ws.c` with a socket and nothing in
+between.
+
+`docs/FUZZING.md` is what both of them found. Two library bugs, both fixed and
+both now carrying a unit test: an `(int64_t)` conversion of an out-of-range
+`double`, which is undefined behaviour one `POST /step` away; and `oe_json_dup`
+refusing, by one level, a document `oe_json_parse` accepts.
+
+The other two are about leaving the tree. `make check-embed` builds three
+strangers against this library — pkg-config after a staged `make install`, the
+sources vendored and compiled with a flag set chosen to be hostile to us, and
+`<openenv/embed.h>` alone — and the third one's `nm -u` output is the whole
+operating-system dependency of the OpenEnv protocol, fifteen libc functions and
+not one system call. `make docker` builds the `FROM scratch` image and then
+asserts the container contract on a running container. `docs/PACKAGING.md` is
+both, with the transcripts.
+
 ## The directory READMEs
 
-`cat src/README.md src/*/README.md` is a sixty-second architectural tour. Each
-one opens with a claim you can check with one command.
+```sh
+cat src/README.md src/*/README.md envs/README.md tour/README.md \
+    examples/README.md tests/README.md
+```
 
-## Where the rest of this documentation lives
+A sixty-second architectural tour. Each one opens with a claim you can check
+with one command, and each says what is deliberately *not* in its directory.
 
-Until the files below are written, the content is in the headers, and each stub
-says which header holds it.
+## The rest of the documentation
 
-- `docs/MEMORY.md` — the arena model
-- `docs/ERRORS.md` — one flat enum, and why errors never reach a peer
-- `docs/PORTING.md` — the one file with platform conditionals in it
-- `docs/SECURITY.md` — the posture, cap by cap
-- `docs/NOT-THE-PROTOCOL.md` — what we refuse to implement, and the reference's bytes for each
-- `docs/evidence/OBSERVED-WIRE.md` — captured traffic, byte for byte
-- `docs/evidence/REFERENCE-NOTES.md` — where each measured constant came from
+Three of these are **generated from the source** by `make docs`, and `make
+check` fails the build when they go stale — so the index cannot lie about the
+code, because it is derived from it.
+
+### Start here if you are not reading code yet
+
+| | |
+|---|---|
+| [`PROTOCOL.md`](PROTOCOL.md) | **our statement of the protocol.** The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements `CONF-nn` and `MUST 8.A.n` cite, and the twenty client requirements `MUST 8.B.n` cites |
+| [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and six deliberate divergences with their costs |
+| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 79-case corpus, the six oracles, and the statement that no upstream code is vendored |
+
+### The three generated documents
+
+`tools/gendocs.sh` writes three files, not the five an earlier design named. The
+`CONF-` index folded into `WARTS.md` and the `SAFETY:` index into
+`BOUNDARY.md`, because a fourth marker taxonomy did not need a fourth file and
+an index nobody opens is worse than a section somebody scrolls past. Both merges
+are recorded in the generator's own banner.
+
+| | |
+|---|---|
+| [`WARTS.md`](WARTS.md) | every `WART-nn` with its four lines verbatim, plus the twenty-three `CONF-nn` citations. **Generated** |
+| [`GAPS.md`](GAPS.md) | every `GAP-nn` with its three lines verbatim — the places where the protocol turns out not to exist. **Generated**, and separate from `WARTS.md` on purpose |
+| [`BOUNDARY.md`](BOUNDARY.md) | every `[WIRE]`/`[SDK]`/`[POLICY]` tag with its symbol and site, then every `SAFETY:` line. Two boundaries, one index. **Generated** |
+
+### The models, once each
+
+| | |
+|---|---|
+| [`MEMORY.md`](MEMORY.md) | the arena model, the one rule an author carries, and the three antidotes to the hazard it creates |
+| [`ERRORS.md`](ERRORS.md) | one flat enum, why none of its names ever reaches a peer, and the collapse onto what one does |
+| [`SECURITY.md`](SECURITY.md) | the threat model, every cap and why that number, and two limits that were wrong |
+| [`PORTING.md`](PORTING.md) | the one file with platform conditionals in it, and what a port has to keep true |
+
+### What the instruments found
+
+| | |
+|---|---|
+| [`FUZZING.md`](FUZZING.md) | the five fuzz targets, their invariant oracles, and Autobahn case by case |
+| [`PACKAGING.md`](PACKAGING.md) | install, pkg-config, vendoring, embedding, and the container |
+| [`evidence/OBSERVED-WIRE.md`](evidence/OBSERVED-WIRE.md) | captured traffic, byte for byte |
+| [`evidence/REFERENCE-NOTES.md`](evidence/REFERENCE-NOTES.md) | where each measured constant came from |
+
+And [`../CONVENTIONS.md`](../CONVENTIONS.md) is the contract the code is written
+under — roughly half of it enforced by `tools/check.sh` rather than by review,
+and the enforced half is marked.

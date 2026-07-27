@@ -1,5 +1,5 @@
 /* =============================================================================
- * errors.c — the two mapping tables, and the seven words a peer is allowed to
+ * errors.c — READ:7b — the two mapping tables, and the seven words a peer is allowed to
  * hear.
  *
  * WHAT THIS IS      Every byte this program emits when something has gone
@@ -576,7 +576,7 @@ static void write_ctx(oe_jw *w, const oe_diag_ctx *ctx)
 /* The documentation URL: a fixed base plus the slug, composed into the
  * caller's stack because there is nowhere else to put it and nothing here may
  * allocate. Returns false when it would not fit, in which case the key is
- * omitted — unreachable with the seventeen slugs validate.c owns, and present
+ * omitted — unreachable with the eighteen slugs validate.c owns, and present
  * because `type` is an oe_str and a future caller could pass anything. */
 static bool url_for(char *dst, size_t cap, oe_str slug, oe_str *out)
 {

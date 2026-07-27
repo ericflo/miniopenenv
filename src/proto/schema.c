@@ -56,6 +56,24 @@
  * regime. `oe_jw_key` writes a key where the caller writes it and there is no
  * "set" operation that could reorder anything (see wire/json_write.h), so
  * declaration order survives by construction.
+ *
+ * WART-09: one document, two key-ordering regimes.
+ * claim:       a generated document has one ordering rule, whatever it is.
+ * reference:   pydantic's JSON-Schema generator sorts the KEYWORDS of a schema
+ *              object and preserves the DECLARATION ORDER of a model's fields,
+ *              because the two come from different places — a fixed keyword set
+ *              it owns, and a member list the author wrote. Neither half is
+ *              wrong; they simply never met.
+ * observed:    GET /schema (corpus case 2) contains
+ *              {"additionalProperties":false,"properties":{...},"title":
+ *              "CounterAction","type":"object"} — a, p, t, t, ASCII order —
+ *              whose `properties` reads
+ *              {"metadata":{...},"amount":{...},"note":{...}}, which is
+ *              declaration order and is not sorted by anything.
+ * honoured-by: this file's two halves. The straight line of keyword writes in
+ *              every function below IS the sort, and the single `properties`
+ *              loop is the regime that does not sort. No proposal in the design
+ *              phase noticed the split; fixture 2 is what settled it.
  * ========================================================================== */
 
 /* Python's `str.title()` cases a letter by what precedes it, so the classifier

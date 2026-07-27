@@ -35,7 +35,10 @@ There is no pipelining, no correlation id, no session id and no
 server-initiated message, so there is no state machine, no queue and no
 callback. Every entry point is that line with a different `type` in it. The
 protocol's own words for this are MUSTs 8.B.7 and 8.B.16 in
-`docs/evidence/REFERENCE-NOTES.md`.
+[`docs/PROTOCOL.md`](../../docs/PROTOCOL.md#the-twenty-client-requirements),
+which is where all twenty client requirements are published — the ones cited by
+number from this directory, from `src/proto/client_codec.c` and from the
+installed header.
 
 ## Three rules a plausible client gets wrong
 
@@ -80,6 +83,11 @@ it is not** — the same polarity as `src/server/`, and the opposite of
 | `CONF-##:` | this line satisfies a numbered conformance MUST — one line |
 | `SAFETY:` | this check exists because the input is hostile — one line |
 | `POLICY:` | this is our free choice and yours to change |
+
+`make docs` turns them into [`docs/WARTS.md`](../../docs/WARTS.md),
+[`docs/GAPS.md`](../../docs/GAPS.md) and
+[`docs/BOUNDARY.md`](../../docs/BOUNDARY.md), and `make check` fails when any of
+the three goes stale.
 
 ## Two honest limits, stated here rather than discovered
 

@@ -1,4 +1,4 @@
-/* echo.c — the smallest complete OpenEnv environment. A whole program.
+/* echo.c — READ:4 — the smallest complete OpenEnv environment. A whole program.
  *
  * READ THIS ONE FIRST — it is step 4 of docs/TOUR.md and the whole answer to
  * "what must an environment author write". Every line of it is here: two field

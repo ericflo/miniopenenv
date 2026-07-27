@@ -1,4 +1,4 @@
-/* counter.c — the counter environment, as a program. Not protocol; see
+/* counter.c — READ:5 — the counter environment, as a program. Not protocol; see
  * docs/TOUR.md.
  *
  * READ THIS AFTER envs/echo.c. Echo has no state worth the name; this one adds

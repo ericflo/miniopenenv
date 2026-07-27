@@ -15,11 +15,12 @@
  * where. The whole-document case runs last and mostly proves the three keys
  * are in the right order.
  *
- * The second oracle is the EchoAction schema [probed] in PROTOCOL.md section
- * 3.7. The corpus cannot pin `required`, because both of probe_env.py's action
- * fields have defaults and pydantic then omits the keyword entirely; the echo
- * probe is a model with one field and no default, and it is the only evidence
- * anywhere of what `required` looks like on this wire.
+ * The second oracle is the EchoAction schema [probed] in
+ * docs/evidence/REFERENCE-NOTES.md section 3.7. The corpus cannot pin
+ * `required`, because both of probe_env.py's action fields have defaults and
+ * pydantic then omits the keyword entirely; the echo probe is a model with one
+ * field and no default, and it is the only evidence anywhere of what `required`
+ * looks like on this wire.
  */
 
 #include "t.h"
@@ -428,9 +429,10 @@ static void a_title_is_the_field_name_in_title_case(void)
  * ========================================================================== */
 
 /* The second oracle: `class EchoAction(Action): message: str`, [probed] in
- * PROTOCOL.md section 3.7. One field, no default, so `required` exists — and it
- * sorts between `properties` and `title`, which is the one position in the
- * document that a hand-written generator gets wrong. */
+ * docs/evidence/REFERENCE-NOTES.md section 3.7, which carries the whole
+ * document the probe returned. One field, no default, so `required` exists —
+ * and it sorts between `properties` and `title`, which is the one position in
+ * the document that a hand-written generator gets wrong. */
 static void required_holds_the_fields_that_have_no_default(void)
 {
     static const oe_field ECHO_ACTION[] = {

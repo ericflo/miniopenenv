@@ -1,0 +1,1 @@
+{"type":"observation","data":{"observation":{"total":2},"reward":true,"done":false}}

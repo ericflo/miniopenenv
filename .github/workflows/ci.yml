@@ -1,6 +1,6 @@
 # CI — the rules in CONVENTIONS.md, run by a machine that has no opinions.
 #
-# Five jobs today:
+# Nine jobs, plus one hermetic step inside `build`:
 #   portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra,
 #                 with no -D flags from the Makefile. This is the job that makes
 #                 the "C99, no extensions" claim true rather than aspirational.
@@ -19,10 +19,35 @@
 #                 correct, and this is the cheapest coverage of it available.
 #   format        clang-format --dry-run --Werror, so the section dividers and
 #                 the column limit cannot drift the way src/wire/net.c's did.
+#   fuzz          the five targets built under ASan + UBSan, the seed corpus
+#                 replayed, and then sixty seconds of mutation per target. On
+#                 ubuntu that is coverage-guided: the runner has clang, so
+#                 tools/fuzz.sh's probe links libFuzzer and the standalone
+#                 engine is never reached there. The gcc leg is what keeps the
+#                 fallback from rotting.
+#   autobahn      517 RFC 6455 conformance cases from the suite's own container,
+#                 diffed against tests/autobahn/expected.txt.
+#   embed         three third-party consumers, each really built and run:
+#                 pkg-config against a DESTDIR staging install, the sources
+#                 vendored and compiled with a hostile flag set, and
+#                 <openenv/embed.h> alone with nm proving no system call
+#                 reaches the binary. Runs on both ubuntu and macos, because
+#                 the install recipe uses mkdir/cp/chmod rather than GNU
+#                 install(1) precisely so that the macOS leg passes.
+#   docker        the FROM-scratch image, then the container contract on a
+#                 running container: /health from outside, the daemon's own
+#                 HEALTHCHECK going healthy, and `docker stop` under three
+#                 seconds. That last one is the single assertion that catches
+#                 every variant of SIGTERM being ignored.
 #
-# Later phases add: install-and-consume from a DESTDIR staging dir, the
-# docker-stop timing assertion, the RFC 6455 fuzzing client, and the pinned
-# Python interop oracles.
+# THE INTEROP ORACLES ARE NOT RUN HERE, and this line used to say a later phase
+# would add them, which is now false — this is the last phase. They need a pinned
+# virtualenv and a checkout of somebody else's repository (`sh interop/setup.sh`,
+# about 200 MB and a minute of network), and putting that on every push would buy
+# a slow gate rather than a good one. `make interop` SKIPS cleanly without it and
+# says which command builds it. What CI does run that touches the same evidence is
+# `make demo-stateless` inside the build job: it is hermetic, needs no Python, and
+# asserts its own punchline in under two seconds.
 #
 # macOS runs clang only: /usr/bin/gcc on a macOS runner IS clang, so a second
 # leg there would test the same compiler twice while claiming otherwise. The
@@ -65,6 +90,13 @@ jobs:
       # `make check` is the gate: tools/check.sh, then the full test suite.
       - name: check
         run: make CC=${{ matrix.cc }} WERROR=1 check
+      # The one demonstration that is both hermetic and load-bearing: two
+      # transports, one environment, one step, and the observation encoded twice
+      # so the reader sees `1.0` beside `true`. It asserts its own punchline, so
+      # a change that made the two encoders agree fails here rather than being
+      # noticed by whoever next reads the README.
+      - name: demo-stateless
+        run: make demo-stateless
       - name: size ledger
         run: make lines
 
@@ -111,3 +143,95 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make CC=${{ matrix.cc }} SAN=1 WERROR=1 test
+
+  # Both engines, on purpose. The ubuntu runner has clang, so this leg is
+  # coverage-guided libFuzzer; forcing CC=gcc makes the second leg exercise
+  # tests/fuzz/standalone_main.c, which is the code path every machine without
+  # clang takes and the one that would otherwise never be run in CI.
+  #
+  # SECONDS is small because this is a gate and not a campaign: what CI is for
+  # is the deterministic corpus replay plus enough mutation to catch a target
+  # that stopped building. A real run is `make fuzz-run SECONDS=600` by hand.
+  fuzz:
+    name: fuzz (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: libfuzzer }
+          - { engine: standalone }
+    env:
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+      # The standalone leg hides clang from the probe rather than from the
+      # compiler: tools/fuzz.sh decides by `command -v clang` and then by a
+      # link, so a PATH without it takes the fallback honestly.
+      - name: replay the corpus, then mutate
+        run: |
+          if [ "${{ matrix.engine }}" = standalone ]; then
+            sudo mv "$(command -v clang)" /usr/local/bin/clang.hidden || true
+          fi
+          make fuzz-run SECONDS=60
+
+  # Both operating systems, because the interesting failure is a macOS one:
+  # install(1) there is BSD and has no -D, `sed -i` needs an argument, and
+  # pkg-config may be pkgconf or the original. The install recipe uses mkdir,
+  # cp and chmod for exactly this leg.
+  embed:
+    name: embed (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: pkg-config
+        run: pkg-config --version || brew install pkg-config
+      - name: three consumers, three routes
+        run: make check-embed
+      # And the plainest route of all, with no pkg-config in it: install to a
+      # real prefix, compile against the installed paths by hand, run it, and
+      # uninstall. If this breaks, the library is not installable no matter
+      # what the .pc says.
+      - name: install to a real prefix and compile by hand
+        run: |
+          set -eux
+          make install PREFIX="$PWD/_prefix"
+          cc -std=c99 -Wall -Wextra -I"$PWD/_prefix/include" \
+             tests/embed/pure.c "$PWD/_prefix/lib/libopenenv.a" -o /tmp/pure
+          /tmp/pure
+          "$PWD/_prefix/bin/openenv-counter" --help > /dev/null
+          make uninstall PREFIX="$PWD/_prefix"
+          test -z "$(find "$PWD/_prefix" -type f)"
+
+  # The container contract, on a container. tools/docker.sh SKIPs cleanly with
+  # no daemon; on an ubuntu runner docker is always there, so this leg really
+  # runs. macOS runners have no docker daemon, which is why this job is ubuntu
+  # only rather than a matrix.
+  docker:
+    name: docker (FROM scratch, /health, stop timing)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the image and assert the contract
+        run: make docker
+
+  # The suite is Python 2 and does not pip-install on a modern interpreter, so
+  # the container is the only route. tools/autobahn.sh SKIPs cleanly without
+  # docker; on a GitHub runner docker is always there, so this leg really runs.
+  autobahn:
+    name: autobahn (RFC 6455, 517 cases)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fuzzingclient against tests/autobahn/echo.c
+        run: make autobahn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: autobahn-report
+          path: build/autobahn/reports/

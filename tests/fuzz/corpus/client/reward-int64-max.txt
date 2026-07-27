@@ -1,0 +1,1 @@
+{"type":"observation","data":{"observation":{"total":2},"reward":9223372036854775807,"done":true,"metadata":{"steps":1}}}

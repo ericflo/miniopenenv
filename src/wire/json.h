@@ -319,7 +319,7 @@ bool           oe_json_key_at(const oe_json *obj, size_t i, oe_str *out);
  * a dict, so the LAST one does, and this returns the last one for the same
  * reason every other choice in this directory was made: it is what the bytes on
  * the wire were produced by. Both members stay in the tree, in order, so a
- * document that is read and written back is unchanged (GAP-03). */
+ * document that is read and written back is unchanged (GAP-03, GAP-16). */
 const oe_json *oe_json_get(const oe_json *obj, oe_str key);
 
 /* Scalars. `oe_json_int` refuses to truncate a real and `oe_json_real` widens an

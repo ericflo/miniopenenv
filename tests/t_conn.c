@@ -770,18 +770,44 @@ static void a_stateless_upgrade_that_says_nothing_gets_the_shorter_window(void)
     oe_arena_free(a);
 }
 
-/* ... and one that speaks keeps its socket, which is the other half. A client
- * between calls is normal and must not be punished for it. */
-static void every_inbound_frame_puts_the_idle_clock_back(void)
+/* ... and one that SPEAKS keeps its socket, which is the other half — while one
+ * that only breathes does not, which is the half this test used to have
+ * backwards.
+ *
+ * It asserted that a Ping put the clock back, on the reasoning that a client
+ * with its own heartbeat is trying hardest to stay. The reasoning is wrong for
+ * the resource involved: a /ws socket holds one of only OE_MAX_SESSIONS session
+ * slots, and a Ping is six bytes that say nothing except "still here", which is
+ * exactly what a peer holding a slot for free wants to say. MEASURED against
+ * build/san/bin/counter with the old rule: eight /ws sockets sending one Ping
+ * every fifteen seconds held all eight slots indefinitely at about three bytes
+ * a second, and an honest client attempting an episode at t=0/15/30/45/60 s got
+ * `{"code":"CAPACITY_REACHED","active_sessions":8,"max_sessions":8}` and a
+ * Close every single time.
+ *
+ * THE COST OF THE FIX, STATED: a client that means to keep a /ws socket must
+ * now send a DATA frame inside OE_WS_IDLE_MS. A heartbeat is no longer enough,
+ * and an agent that thinks for longer than twenty seconds between steps must
+ * raise that constant. That is the trade — a cap a heartbeat can hold open is
+ * not a cap. */
+static void a_data_frame_puts_the_idle_clock_back_and_a_ping_does_not(void)
 {
     oe_arena *a = oe_arena_new(0, 65536);
     peer      p;
 
-    peer_upgrade(&p);
-    /* A Ping counts. It is the cheapest thing a client with its own heartbeat
-     * sends, and a server that ignored it would drop exactly the clients that
-     * were trying hardest to stay. */
+    peer_upgrade(&p); /* upgraded at t=0, so the deadline is OE_WS_IDLE_MS */
+
+    /* The Ping is still ANSWERED — §5.5.2 owes a Pong and the reader writes it
+     * — and it buys no time at all: the deadline is the one the upgrade armed. */
     feed(&p, client_frame(a, OE_WS_OP_PING, true, OE_STR("beat")), 15000);
+    (void) drain(&p, 15000);
+    T_TRUE(!oe__conn_expired(&p.c, OE_WS_IDLE_MS - 1));
+    T_TRUE(oe__conn_expired(&p.c, OE_WS_IDLE_MS));
+
+    /* A data frame is the conversation, and it does put the clock back. */
+    feed(&p, client_frame(a, OE_WS_OP_TEXT, true,
+                          OE_STR("{\"type\":\"step\",\"data\":{\"amount\":1}}")),
+         15000);
     (void) drain(&p, 15000);
     T_TRUE(!oe__conn_expired(&p.c, 15000 + OE_WS_IDLE_MS - 1));
     T_TRUE(oe__conn_expired(&p.c, 15000 + OE_WS_IDLE_MS));
@@ -920,7 +946,7 @@ int main(void)
     T_RUN(a_slot_gives_the_memory_back_when_the_peer_hangs_up);
     T_RUN(an_upgraded_connection_that_says_nothing_is_reaped);
     T_RUN(a_stateless_upgrade_that_says_nothing_gets_the_shorter_window);
-    T_RUN(every_inbound_frame_puts_the_idle_clock_back);
+    T_RUN(a_data_frame_puts_the_idle_clock_back_and_a_ping_does_not);
     T_RUN(a_message_that_never_finishes_gets_the_shorter_clock);
     T_RUN(nothing_follows_our_own_close_frame);
     return T_SUMMARY("t_conn");

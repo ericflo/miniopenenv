@@ -3,17 +3,22 @@
 # tools/interop.sh — the half of correctness `make test` deliberately cannot
 # reach: a second implementation.
 #
-# WHAT THIS IS      Three oracles, none of them ours. The reference project's
-#                   own conformance validator, the genuine upstream Python
-#                   client driving our server, and our client driving the
-#                   genuine upstream Python server. Between them they close
-#                   both directions of the protocol.
+# WHAT THIS IS      Six oracles, and the judge in every one of them is somebody
+#                   else's code: the reference project's own conformance
+#                   validator (1), the genuine upstream Python client driving
+#                   three different servers of ours (2a-2d), and our client
+#                   driving the genuine upstream Python server (3a, 3b).
+#                   Between them they close both directions of the protocol.
 # WHAT THIS IS NOT  Part of `make test`. `make test` is hermetic on purpose —
 #                   no Python, no network, no clock — so it can run anywhere and
 #                   never flake. This target is the opposite by design: it needs
 #                   a checked-out reference tree and a working virtualenv, and
 #                   it SKIPS cleanly when they are absent rather than failing a
 #                   build for a dependency this project does not ship.
+# TO MAKE IT RUN    sh interop/setup.sh — one command, about 200 MB of disk and
+#                   a minute of network, and it touches nothing outside the
+#                   gitignored reference/ directory. Without it this script
+#                   prints SKIP, which is honest and is not evidence.
 #
 # WHY A SECOND IMPLEMENTATION IS THE POINT. tests/t_replay.c replays 79 captured
 # exchanges byte for byte, which proves we still agree with what the reference
@@ -46,6 +51,7 @@ PIDS=''
 # should not have to edit the script.
 PORT_COUNTER=${PORT_COUNTER:-8960}
 PORT_REWARDS=${PORT_REWARDS:-8961}
+PORT_MINIMAL=${PORT_MINIMAL:-8962}
 PORT_PYTHON=${PORT_PYTHON:-8901}
 
 TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oeinterop.XXXXXX") || exit 1
@@ -163,15 +169,35 @@ printf 'interop.sh — %s\n\n' "$ROOT"
 # it must still be able to run every other target.
 
 if [ ! -x "$PY" ]; then
-    skip 'all three oracles' "no reference venv at $PY"
-    printf '\ninterop.sh: skipped — see reference/notes/WIRE-CAPTURE.md to set one up\n'
+    skip 'every oracle' "no reference venv at $PY"
+    printf '\ninterop.sh: skipped. To build the peer these oracles are graded\n'
+    printf 'against, one command:  sh interop/setup.sh\n'
     exit 0
 fi
+
+# THE VENV IS PINNED, AND A DRIFTED ONE IS A FAILURE RATHER THAN A SKIP.
+#
+# The corpus is a recording of one set of libraries answering, down to the
+# wording of a pydantic diagnostic. Graded against a different pydantic, a byte
+# diff is upstream's change and not our regression — and the suite would report
+# it as ours, which is the worst of both. So the version is checked, and the
+# check names the command that fixes it.
+PIN_PYDANTIC=$(sed -n 's/^pydantic==//p' "$ROOT/interop/requirements.txt")
+HAVE_PYDANTIC=$("$PY" -c 'import pydantic; print(pydantic.__version__)' 2>/dev/null)
+if [ -n "$PIN_PYDANTIC" ] && [ "${HAVE_PYDANTIC:-none}" != "$PIN_PYDANTIC" ]; then
+    fail 'the venv is the one the corpus was captured against' \
+         "pydantic ${HAVE_PYDANTIC:-not installed}, and every byte below is graded against $PIN_PYDANTIC" \
+         "fix:  $PY -m pip install -r interop/requirements.txt
+      or:   sh interop/setup.sh"
+    printf '\ninterop.sh: 1 oracle(s) failed\n'
+    exit 1
+fi
+
 if ! command -v curl >/dev/null 2>&1; then
-    skip 'all three oracles' 'curl is not installed'
+    skip 'every oracle' 'curl is not installed'
     exit 0
 fi
-for b in counter rewards oe_agent oe_probe; do
+for b in counter rewards oe_agent oe_probe 01_minimal; do
     if [ ! -x "$BIN/$b" ]; then
         fail 'our binaries exist' "$BIN/$b is missing — run make first" ''
         exit 1
@@ -184,6 +210,7 @@ done
 
 require_free_port "$PORT_COUNTER" counter || exit 1
 require_free_port "$PORT_REWARDS" rewards || exit 1
+require_free_port "$PORT_MINIMAL" minimal || exit 1
 require_free_port "$PORT_PYTHON"  python  || exit 1
 
 "$BIN/counter" --host 127.0.0.1 --port "$PORT_COUNTER" >"$TMPD/counter.log" 2>&1 &
@@ -192,8 +219,14 @@ PIDS="$PIDS $PID_COUNTER"
 "$BIN/rewards" --host 127.0.0.1 --port "$PORT_REWARDS" >"$TMPD/rewards.log" 2>&1 &
 PID_REWARDS=$!
 PIDS="$PIDS $PID_REWARDS"
+# tour/01_minimal.c: two endpoints, no protocol library, and the whole of
+# milestone 1.
+"$BIN/01_minimal" --port "$PORT_MINIMAL" >"$TMPD/minimal.log" 2>&1 &
+PID_MINIMAL=$!
+PIDS="$PIDS $PID_MINIMAL"
 wait_health "$PORT_COUNTER" counter "$PID_COUNTER" || exit 1
 wait_health "$PORT_REWARDS" rewards "$PID_REWARDS" || exit 1
+wait_health "$PORT_MINIMAL" minimal "$PID_MINIMAL" || exit 1
 require_server_header "$PORT_COUNTER" none 'envs/counter.c' || exit 1
 require_server_header "$PORT_REWARDS" none 'envs/rewards.c' || exit 1
 
@@ -270,6 +303,29 @@ if out=$(cd "$REF" && PYTHONPATH=src "$PY" "$ROOT/interop/interop_bigframe.py" \
     fi
 else
     fail 'oracle 2c: frame-cap measurement' 'the measuring script itself failed' "$out"
+fi
+
+# =============================================================================
+# ORACLE 2d — THE MILESTONE-1 CLAIM, GUARDED.
+#
+# `tour/01_minimal.c` is sixty-four statements of C that link no protocol
+# library: two endpoints, string literals, and a hand-written frame reader. The
+# sharpest pedagogical claim in this repository is that the genuine upstream
+# EnvClient drives it to `done` — the first commit in the git log is titled
+# exactly that — and until this oracle existed, nothing checked it. Every other
+# oracle drives envs/counter.c, which is the full four-thousand-line library, so
+# a regression in the hand-written literal path would have survived all of them.
+#
+# It is the same script as 2a, pointed at a different port. That is the point:
+# the client cannot tell which of the two it is talking to.
+# =============================================================================
+
+if out=$(cd "$REF" && PYTHONPATH=src "$PY" "$ROOT/interop/interop_client.py" \
+         "http://127.0.0.1:$PORT_MINIMAL" 2>&1) \
+   && printf '%s\n' "$out" | grep -q '^INTEROP OK$'; then
+    ok 'oracle 2d: upstream EnvClient drove tour/01_minimal.c to done — the two-endpoint claim'
+else
+    fail 'oracle 2d: upstream EnvClient -> tour/01_minimal.c' 'no INTEROP OK' "$out"
 fi
 
 # =============================================================================

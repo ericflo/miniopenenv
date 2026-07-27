@@ -1,4 +1,4 @@
-/* conn.h — one connection: its buffers, its framing predicates, and the five
+/* conn.h — READ:15 — one connection: its buffers, its framing predicates, and the five
  * states a socket passes through between accept and close. Not the protocol;
  * see src/server/README.md.
  *

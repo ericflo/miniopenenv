@@ -1,5 +1,5 @@
 /* =============================================================================
- * embed.h — the OpenEnv protocol as pure functions.
+ * embed.h — READ:9 — the OpenEnv protocol as pure functions.
  *
  * WHAT THIS IS      The protocol, callable. Four functions between them contain
  *                   every byte an OpenEnv server will ever put on a wire, and

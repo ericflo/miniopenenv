@@ -93,4 +93,23 @@ oe_err oe__srv_mcp_value(const oe_env *env, const oe_json *req,
  * a reflected path segment cannot forge a key or a header. */
 void oe__srv_detail_body(oe_jw *w, oe_str text);
 
+/* [SDK] WHOSE FAULT WAS IT — the one thing an error code cannot say on its own.
+ *
+ * `oe_jw_put_checked_string` answers OE_EUTF8 when it refuses a string, and
+ * src/proto/errors.c maps OE_EUTF8 to `400 {"detail":"There was an error
+ * parsing the body"}`. That is exactly right when the string came out of a
+ * request body — the one path where the peer really did send bytes that are not
+ * UTF-8 — and exactly wrong when it came out of `oe_env`, because then the
+ * fault is the environment author's and the peer is being blamed for a body it
+ * may not even have sent. Measured before this existed: one stray byte in
+ * `env.name` made `GET /metadata` — a request WITH NO BODY AT ALL — answer
+ * `400 There was an error parsing the body`, forever, and fail the official
+ * validator's criteria 3 and 4 while every log read it as a client error.
+ *
+ * So the ORIGIN is applied where the origin is known, which is the call site.
+ * Wrap the result of any writer whose input came from the environment: a
+ * server-side OE_EUTF8 becomes OE_EUSAGE, which errors.c already renders as
+ * WART-19's 500. Every other status passes through untouched. */
+oe_err oe__srv_our_fault(oe_err e);
+
 #endif /* OE_SERVER_HANDLERS_H */

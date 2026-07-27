@@ -1,9 +1,9 @@
 /* =============================================================================
- * validate.h — one action, one field table, seventeen ways to say no.
+ * validate.h — one action, one field table, eighteen ways to say no.
  *
  * WHAT THIS IS      The request-checking half of OpenEnv. It answers two
  *                   questions about one JSON object — is it acceptable, and if
- *                   not, which of pydantic's seventeen `type` slugs does the
+ *                   not, which of pydantic's eighteen `type` slugs does the
  *                   peer get told — and it answers a third that is easy to miss:
  *                   what does the environment actually receive, given that the
  *                   string "42" is a valid integer to this protocol.
@@ -107,7 +107,7 @@ oe_str oe__verr_type(oe_verr_slug slug);
 
 /* [WIRE] Its `msg`, verbatim.
  *
- * Three of the seventeen are parameterised in the reference: pydantic formats
+ * Three of the eighteen are parameterised in the reference: pydantic formats
  * the bound into the sentence, so a field declared `ge=5` reads "Input should be
  * greater than or equal to 5". oe_field declares no constraints, which means the
  * only constrained fields in this protocol are the four the envelope owns and

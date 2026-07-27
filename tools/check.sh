@@ -337,31 +337,158 @@ else
 fi
 
 # =============================================================================
-# 11. Every docs/ citation resolves.
+# 11. Every citation resolves — FOR A CLONER, WHICH IS NOT THE SAME AS FOR YOU.
 #
 # ARCHITECTURE §8.5: "A citation that cannot be followed is worse than no
 # citation." The orientation line of nearly every header in src/wire/ ends by
 # pointing at docs/TOUR.md, so a missing file is not one dead link, it is the
 # first sentence of twelve files in a row teaching the reader to stop following
 # pointers.
+#
+# THE RULE USED TO TEST `[ -f "$d" ]` AND THAT WAS THE BUG. The working tree is
+# the author's copy; the reader who cannot follow a citation is the CLONER, and
+# a cloner receives the index, not the disk. A whole phase of work — nine
+# documents, a Dockerfile, two tour programs, eighty-two fuzz seeds — once sat
+# untracked while five shipped sentences said in the present tense that it was
+# committed, and this rule reported ok on every one of the thirty dead links,
+# because every one of them resolved on the machine that wrote them.
+#
+# So the test is `git ls-files --error-unmatch`, with the disk as the fallback
+# for a tarball with no .git in it. And it covers Markdown link targets too, not
+# only `docs/*.md` mentioned in source: the README's front page is where a
+# stranger starts, and it was linking eight files a cloner would not receive.
 # =============================================================================
+resolves() {                              # resolves PATH  -> 0 if a cloner gets it
+    if [ -z "$GIT_TREE" ]; then
+        [ -e "$1" ]
+    else
+        git ls-files --error-unmatch "$1" >/dev/null 2>&1
+    fi
+}
+GIT_TREE=$(git rev-parse --is-inside-work-tree 2>/dev/null || printf '')
+[ "$GIT_TREE" = "true" ] || GIT_TREE=''
+
+# (a) docs/… named anywhere in the source or the Makefile.
 CITED=$(grep -rhoE 'docs/[A-Za-z0-9/_-]*\.md' $ALL_SRC Makefile 2>/dev/null \
         | sort -u)
+# (b) every relative Markdown link target in the prose, resolved against the
+#     directory of the file that wrote it. `../PROVENANCE.md` from docs/evidence/
+#     is docs/PROVENANCE.md, and a reader clicking it does not care which.
+for md in README.md CONVENTIONS.md $(find docs tests tour envs examples src -name '*.md' 2>/dev/null | sort); do
+    [ -f "$md" ] || continue
+    dir=$(dirname "$md")
+    for t in $(grep -oE '\]\([^)#][^) ]*\)' "$md" 2>/dev/null \
+               | sed 's/^](//; s/)$//; s/#.*//' \
+               | grep -v '^[a-z][a-z0-9+.-]*:' | grep -v '^$' | sort -u); do
+        case "$t" in
+        /*) continue ;;                   # absolute: not this tree's business
+        esac
+        # Collapse one leading ../ per level; no realpath, which is not POSIX.
+        p="$dir/$t"
+        while :; do
+            q=$(printf '%s' "$p" | sed 's|[^/][^/]*/\.\./||')
+            [ "$q" = "$p" ] && break
+            p=$q
+        done
+        p=$(printf '%s' "$p" | sed 's|^\./||')
+        CITED="$CITED
+$p"
+    done
+done
+CITED=$(printf '%s\n' "$CITED" | grep -v '^$' | sort -u)
+
 if [ -z "$CITED" ]; then
-    skip 'every docs/ citation resolves' 'nothing cites docs/'
+    skip 'every citation resolves, in the index and not only on disk' 'nothing cites anything'
 else
     bad=''
     for d in $CITED; do
-        [ -f "$d" ] || bad="$bad$d
+        if [ -e "$d" ]; then
+            resolves "$d" || bad="$bad$d  (on disk, NOT in the index — a cloner does not get it)
 "
+        else
+            bad="$bad$d  (does not exist)
+"
+        fi
     done
     if [ -n "$bad" ]; then
-        fail 'every docs/ citation resolves' \
-             'a citation that cannot be followed is worse than no citation (ARCHITECTURE 8.5)' \
+        fail 'every citation resolves, in the index and not only on disk' \
+             'a citation that cannot be followed is worse than no citation (ARCHITECTURE 8.5), and the reader who cannot follow it is the cloner' \
              "$bad"
     else
-        ok 'every docs/ citation resolves'
+        ok 'every citation resolves, in the index and not only on disk'
     fi
+fi
+
+# =============================================================================
+# 11b. A citation that names a SECTION resolves to a heading.
+#
+# The other half of the same failure, and the one ARCHITECTURE §8.5 explicitly
+# commissioned ("a CI check that every §N.M citation in src/ resolves to a real
+# heading") and that was never built. Rule 11 passes a citation whose PATH
+# resolves, which is how forty-four citations of
+# `docs/evidence/REFERENCE-NOTES.md sections 3.0 … 9.1` sat green against a
+# twenty-three-line file whose second line read "*Stub.*" — including the sole
+# evidence line for WART-03, the most-repeated fact in the repository.
+#
+# Two families are checked, because the source cites two:
+#   FILE.md section(s) N[.M]      -> a heading numbered N[.M] in that file
+#   MUST 8.B.n / 8.A.n            -> a heading numbered 8.B.n in docs/PROTOCOL.md
+# =============================================================================
+# A section resolves if the target file carries it as a HEADING (`### 3.3 …`)
+# or as the first cell of a TABLE ROW (`| 8.B.12 | … |`). Both are anchors a
+# reader can land on; a numbered list would not be, which is why neither form
+# below is a list.
+heading_exists() {                        # heading_exists FILE NUMBER
+    esc=$(printf '%s' "$2" | sed 's/\./\\./g')
+    grep -qE "^(#+ +$esc[.: ]|\| *\*{0,2}$esc\*{0,2} *\|)" "$1" 2>/dev/null
+}
+bad=''
+# One `file<TAB>numbers` line per citation. The number list may be
+# "3.3", "3.3, 3.5, 3.10", "3.6 and 4", or "2, 3, 4 and 8".
+grep -rhoE '[A-Za-z0-9/_-]+\.md,? sections? [0-9][0-9.]*([,]? (and )?[0-9][0-9.]*)*' \
+    $ALL_SRC docs/*.md 2>/dev/null | sort -u | while IFS= read -r cite; do
+    f=$(printf '%s' "$cite" | sed 's/,\? sections\? .*//')
+    nums=$(printf '%s' "$cite" | sed 's/^.*sections\? //; s/,/ /g; s/ and / /g')
+    # The citation writes a bare name; find the file it means.
+    path=$(find docs -name "$(basename "$f")" 2>/dev/null | head -1)
+    [ -n "$path" ] || continue
+    for n in $nums; do
+        n=${n%.}
+        heading_exists "$path" "$n" \
+            || printf '%s section %s — no heading numbered %s in that file\n' "$path" "$n" "$n"
+    done
+done | sort -u > "$TMPD/sections"
+bad=$(cat "$TMPD/sections")
+
+if [ -f docs/PROTOCOL.md ]; then
+    for n in $(grep -rhoE '8\.[AB]\.[0-9]+' $ALL_SRC docs/*.md 2>/dev/null | sort -uV); do
+        heading_exists docs/PROTOCOL.md "$n" \
+            || bad="$bad
+MUST $n is cited and has no heading in docs/PROTOCOL.md"
+    done
+fi
+bad=$(printf '%s' "$bad" | grep -v '^$')
+if [ -n "$bad" ]; then
+    fail 'a citation that names a section resolves to a heading' \
+         'ARCHITECTURE 8.5 commissioned this: a number that points into a document with no such section is a dead link the path check cannot see' \
+         "$bad"
+else
+    ok 'a citation that names a section resolves to a heading'
+fi
+
+# =============================================================================
+# 11c. No document under docs/ describes itself as a stub.
+#
+# A file that says "this will be written" is cited exactly as confidently as one
+# that was. The rule is one word because the failure was one word.
+# =============================================================================
+stubs=$(grep -rlniE '^\*?stub[.,: ]|^\*stub\*' docs/*.md docs/*/*.md 2>/dev/null)
+if [ -n "$stubs" ]; then
+    fail 'no document under docs/ is a stub' \
+         'every one of them is cited in the present tense by something that ships' \
+         "$stubs"
+else
+    ok 'no document under docs/ is a stub'
 fi
 
 # =============================================================================
@@ -623,9 +750,9 @@ fi
 # include/openenv/openenv.h promises that `make docs` turns the tags into an
 # index "so the index of what is and is not protocol cannot drift from the
 # code". A generator nobody runs is a promise nobody keeps, so the check is the
-# generator in --check mode: a stale docs/BOUNDARY.md or docs/WARTS.md fails
-# here, and so does a WART- or GAP- marker that has some of its fixed body and
-# not the rest.
+# generator in --check mode: a stale docs/BOUNDARY.md, docs/WARTS.md or
+# docs/GAPS.md fails here, and so does a WART- or GAP- marker that has some of
+# its fixed body and not the rest.
 # =============================================================================
 if [ ! -f tools/gendocs.sh ]; then
     skip 'generated docs are current' 'tools/gendocs.sh does not exist yet'
@@ -752,7 +879,7 @@ else
 fi
 
 # =============================================================================
-# 20. Every cap wire/limits.h defines is a cap something enforces.
+# 20. Every cap wire/limits.h defines is REFERENCED by the library.
 #
 # THE DEFECT THIS EXISTS TO CATCH IS PROSE DRIFTING AWAY FROM CODE, and it was
 # a real one: OE_MSG_ARENA_FACTOR and OE_MSG_ARENA_SLACK were defined, were
@@ -761,6 +888,14 @@ fi
 # src/server/` returned nothing at all, which is the mechanical signal that a
 # documented defence is absent — and no other rule in this file could see it,
 # because a comment that is merely false compiles perfectly.
+#
+# THE RULE IS NAMED FOR WHAT IT CHECKS, WHICH IS NOT ENFORCEMENT. It greps.
+# A constant that appears only inside a comment counts, and so would one used by
+# nothing but a test — so the search is `src include` and not the whole tree,
+# which at least means a cap kept alive by a test is not certified as a defence.
+# Whether a referenced cap is actually enforced at the right place is a question
+# for a reader, and every one of the 55 was audited by hand; what this rule can
+# see is the day one stops being mentioned at all.
 #
 # A constant used only inside limits.h (to build another constant) passes: that
 # is a real use, and it is how the derived budget is spelled today. A constant
@@ -773,22 +908,221 @@ if [ -f src/wire/limits.h ]; then
     for name in $(sed -n 's/^#define \(OE_[A-Z0-9_]*\).*/\1/p' src/wire/limits.h \
                   | grep -v '^OE_WIRE_LIMITS_H$'); do
         # One use is the definition itself; anything past that is a reference.
-        n=$(grep -rlF "$name" src include envs tour examples tests 2>/dev/null | wc -l)
-        uses=$(grep -rhoF "$name" src include envs tour examples tests 2>/dev/null | wc -l)
+        n=$(grep -rlF "$name" src include 2>/dev/null | wc -l)
+        uses=$(grep -rhoF "$name" src include 2>/dev/null | wc -l)
         if [ "$n" -le 1 ] && [ "$uses" -le 1 ]; then
-            unused="$unused$name is defined in wire/limits.h and referenced nowhere
+            unused="$unused$name is defined in wire/limits.h and referenced nowhere in src/ or include/
 "
         fi
     done
     if [ -n "$unused" ]; then
-        fail 'every cap in wire/limits.h is enforced by something' \
+        fail 'every cap in wire/limits.h is referenced by the library' \
              'a constant nothing reads is a defence the comment beside it claims and the code does not implement' \
              "$unused"
     else
-        ok 'every cap in wire/limits.h is enforced by something'
+        ok 'every cap in wire/limits.h is referenced by the library'
     fi
 else
-    skip 'every cap in wire/limits.h is enforced by something' 'no wire/limits.h'
+    skip 'every cap in wire/limits.h is referenced by the library' 'no wire/limits.h'
+fi
+
+# =============================================================================
+# 20b. Every row of the generated tag tables names something declared where it
+#      says it is.
+#
+# The regression test for the worst rows docs/BOUNDARY.md ever produced. The
+# symbol extractor in tools/gendocs.sh took the RETURN TYPE of a function-pointer
+# member, so `oe_err (*reset)(...)` indexed itself as `oe_err` and
+# `void (*fini)(...)` as `void` — and the four `oe_env` callbacks, which are the
+# whole authoring contract, appeared as four identical rows. A reader who opened
+# the index to ask "is `reset` [WIRE] or [SDK]?" could not tell.
+#
+# The four callbacks ARE the negative test: revert the extractor and this rule
+# fires on them.
+# =============================================================================
+#
+# THE INVARIANT IS NOT A BLACKLIST — `oe_arena` and `oe_kind` are legitimate
+# rows, because those types are themselves declared and tagged. It is:
+#
+#   A ROW WHOSE SYMBOL IS A TYPE NAME MUST BE THAT TYPE'S OWN DECLARATION.
+#
+# The type names are collected from the tree rather than listed, plus the C
+# keywords, so a type added tomorrow is covered without editing this rule. A row
+# is that type's declaration when the cited line is `typedef … name;` or when a
+# `} name;` closes the block it opens. `oe_err (*reset)(…)` satisfies neither,
+# and neither does `void (*fini)(…)`.
+if [ -f docs/BOUNDARY.md ]; then
+    bad=$(awk '
+        BEGIN {
+            split("void int long char float double unsigned signed short " \
+                  "size_t bool const static struct enum union", kw, " ")
+            for (k in kw) { TYPE[kw[k]] = 1 }
+        }
+        FILENAME == "docs/BOUNDARY.md" {
+            if ($0 !~ /^\| `[^`]+` \| `[^`]+:[0-9]+`/) { next }
+            s = $0; sub(/^\| `/, "", s); sub(/`.*$/, "", s)
+            w = $0; sub(/^\| `[^`]+` \| `/, "", w); sub(/`.*$/, "", w)
+            f = w; sub(/:[0-9]+$/, "", f)
+            l = w; sub(/^.*:/, "", l)
+            # `+ 0` is load-bearing: without it the line number stays a STRING
+            # and the forward scan below compares "78" against 494 as text,
+            # which is false, so the scan never runs and every block-form
+            # typedef reports as undeclared.
+            n++; RSYM[n] = s; RF[n] = f; RL[n] = l + 0
+            next
+        }
+        {
+            SRC[FILENAME "\t" FNR] = $0; LAST[FILENAME] = FNR
+            # Every type this tree declares, in both spellings.
+            if (match($0, /^\}[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*;/)) {
+                t = $0; sub(/^\}[ \t]*/, "", t); sub(/[ \t]*;.*$/, "", t)
+                TYPE[t] = 1
+            }
+            if ($0 ~ /^typedef[ \t]/ \
+                && match($0, /[A-Za-z_][A-Za-z0-9_]*[ \t]*;/)) {
+                t = substr($0, RSTART, RLENGTH); sub(/[ \t]*;$/, "", t)
+                TYPE[t] = 1
+            }
+        }
+        END {
+            for (i = 1; i <= n; i++) {
+                if (!(RSYM[i] in TYPE)) { continue }   # not a type: not our business
+                if (!(RF[i] in LAST)) { continue }     # a file outside the set
+                found = 0
+                # The one-line form, within the doc comment the tag may have
+                # opened: `typedef struct oe_session oe_session;`.
+                for (j = RL[i]; j <= LAST[RF[i]] && j < RL[i] + 40; j++) {
+                    if (SRC[RF[i] "\t" j] ~ /^typedef[ \t]/ \
+                        && SRC[RF[i] "\t" j] ~ ("[^A-Za-z0-9_]" RSYM[i] "[ \t]*;")) {
+                        found = 1; break
+                    }
+                }
+                # The block form: the name is on the closing brace.
+                for (j = RL[i]; !found && j <= LAST[RF[i]] && j < RL[i] + 200; j++) {
+                    if (SRC[RF[i] "\t" j] ~ ("^\\}[ \t]*" RSYM[i] "[ \t]*;")) {
+                        found = 1; break
+                    }
+                }
+                if (!found) {
+                    printf "%s:%s is indexed under the type name `%s`, and does not declare that type\n", \
+                        RF[i], RL[i], RSYM[i]
+                }
+            }
+        }
+    ' docs/BOUNDARY.md $(find include src envs tour examples -type f \
+        \( -name '*.c' -o -name '*.h' \) 2>/dev/null | sort))
+    if [ -n "$bad" ]; then
+        fail 'no generated tag row is indexed under a type it does not declare' \
+             'the symbol extractor took a return type instead of a declarator; fix tools/gendocs.sh and run make docs' \
+             "$bad"
+    else
+        ok 'no generated tag row is indexed under a type it does not declare'
+    fi
+else
+    skip 'no generated tag row is indexed under a type it does not declare' 'no docs/BOUNDARY.md'
+fi
+
+# =============================================================================
+# 20c. The `READ:n` markers in the tree are exactly the steps in docs/TOUR.md.
+#
+# ARCHITECTURE §3 defines the convention — "`READ:` marks the guided reading
+# path; the number is the step" — and §8.4 describes the tour as "marked
+# `READ:n` in the tree". `grep -rn READ: src` returned nothing at all for three
+# milestones, so the mapping existed only inside a document a reader may never
+# have opened, and the mechanism chosen precisely so the path survives in the
+# tree did not exist.
+#
+# What makes the markers worth placing is this rule: the set of numbers in the
+# source and the set of numbered rows in the table must be equal, so neither can
+# be edited without the other. Step 1 is README.md and is not source, so it is
+# the one row with nothing to mark.
+# =============================================================================
+if [ -f docs/TOUR.md ]; then
+    in_tree=$(grep -rhoE 'READ:[0-9]+[a-z]?' $ALL_SRC 2>/dev/null \
+              | sed 's/^READ://' | sort -u)
+    in_doc=$(grep -oE '^\| [0-9]+[a-z]? \|' docs/TOUR.md \
+             | sed 's/^| //; s/ |$//' | grep -v '^1$' | sort -u)
+    if [ -z "$in_tree" ]; then
+        fail 'the READ: markers are the steps in docs/TOUR.md' \
+             'ARCHITECTURE 3 puts the reading path in the tree so it survives being read from an editor' \
+             'no READ: marker anywhere in the source'
+    elif [ "$in_tree" != "$in_doc" ]; then
+        fail 'the READ: markers are the steps in docs/TOUR.md' \
+             'the tour and the tree disagree about which files are on the path' \
+             "in the tree: $(printf '%s' "$in_tree" | tr '\n' ' ')
+in the doc:  $(printf '%s' "$in_doc" | tr '\n' ' ')"
+    else
+        ok "the READ: markers are the steps in docs/TOUR.md ($(printf '%s\n' "$in_tree" | wc -l | tr -d ' ') of them)"
+    fi
+else
+    skip 'the READ: markers are the steps in docs/TOUR.md' 'no docs/TOUR.md'
+fi
+
+# =============================================================================
+# 21b. The Dockerfile says one port number, in three places.
+#
+# EXPOSE, CMD and HEALTHCHECK each carry it, because Docker does not expand a
+# build argument inside an exec-form array and a scratch image has no /bin/sh to
+# use shell form with. Three literals is the only shape available; three
+# literals that disagree is a server reported dead by the daemon while it answers
+# 200 from outside, which was MEASURED before this rule existed. So the three are
+# compared here instead of trusted.
+# =============================================================================
+if [ -f Dockerfile ]; then
+    p_expose=$(sed -n 's/^EXPOSE  *\([0-9]*\).*/\1/p' Dockerfile | head -1)
+    p_health=$(sed -n 's/.*"healthcheck", *"--port", *"\([0-9]*\)".*/\1/p' Dockerfile | head -1)
+    p_cmd=$(sed -n 's/^CMD \["--port", *"\([0-9]*\)"\].*/\1/p' Dockerfile | head -1)
+    # EXPOSE takes the build argument, so its literal is the ARG default.
+    [ -n "$p_expose" ] || p_expose=$(sed -n 's/^ARG OE_PORT=\([0-9]*\).*/\1/p' Dockerfile | head -1)
+    if [ -z "$p_expose" ] || [ -z "$p_health" ] || [ -z "$p_cmd" ]; then
+        fail 'the Dockerfile states one port, three times' \
+             'one of the three could not be read at all' \
+             "EXPOSE/ARG=[$p_expose]  HEALTHCHECK=[$p_health]  CMD=[$p_cmd]"
+    elif [ "$p_expose" != "$p_health" ] || [ "$p_health" != "$p_cmd" ]; then
+        fail 'the Dockerfile states one port, three times' \
+             'the daemon would probe a port the server is not on, and report a working container unhealthy' \
+             "EXPOSE/ARG=$p_expose  HEALTHCHECK=$p_health  CMD=$p_cmd"
+    else
+        ok "the Dockerfile states one port, three times ($p_expose)"
+    fi
+else
+    skip 'the Dockerfile states one port, three times' 'no Dockerfile'
+fi
+
+# =============================================================================
+# 21. One version, in two places, and they may not drift.
+#
+# The Makefile's VERSION fills in openenv.pc, which is what pkg-config and every
+# distribution package built from it will report. oe_version() in
+# src/proto/value.c is what a C caller gets. A library that answers one number
+# to its packager and another to its callers is worse than a library with no
+# version at all: the two disagree exactly when somebody is trying to find out
+# which build they have.
+#
+# The alternative — deriving one from the other — was rejected because both
+# derivations are worse than this check. Generating a header at build time gives
+# the project a generated file to explain; sed'ing the number out of a .c file
+# makes the Makefile depend on that file's formatting.
+# =============================================================================
+if [ ! -f Makefile ] || [ ! -f src/proto/value.c ]; then
+    skip 'the version is the same in the Makefile and in oe_version()' \
+         'no Makefile or no src/proto/value.c'
+else
+    mk_ver=$(sed -n 's/^VERSION[ 	]*=[ 	]*\([0-9][0-9A-Za-z.+-]*\).*/\1/p' \
+             Makefile | head -1)
+    c_ver=$(sed -n 's/.*return "\([0-9][0-9A-Za-z.+-]*\)";.*/\1/p' \
+            src/proto/value.c | head -1)
+    if [ -z "$mk_ver" ] || [ -z "$c_ver" ]; then
+        fail 'the version is the same in the Makefile and in oe_version()' \
+             'one of the two could not be read at all' \
+             "Makefile VERSION=[$mk_ver]  oe_version()=[$c_ver]"
+    elif [ "$mk_ver" != "$c_ver" ]; then
+        fail 'the version is the same in the Makefile and in oe_version()' \
+             'openenv.pc would report one number and a C caller another' \
+             "Makefile VERSION=$mk_ver  oe_version()=$c_ver"
+    else
+        ok "the version is the same in the Makefile and in oe_version() ($mk_ver)"
+    fi
 fi
 
 # --- variable-length arrays --------------------------------------------------

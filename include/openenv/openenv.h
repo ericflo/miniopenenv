@@ -1,5 +1,5 @@
 /* =============================================================================
- * openenv.h — miniopenenv: the OpenEnv protocol in C99.
+ * openenv.h — READ:3 — miniopenenv: the OpenEnv protocol in C99.
  *
  * WHAT THIS IS      Everything you need to write an OpenEnv environment or an
  *                   OpenEnv client. Read it top to bottom and you know the
@@ -336,6 +336,23 @@ typedef struct {                /* [WIRE] */
  * into every observation schema, because those belong to OpenEnv rather than to
  * you. Watching them materialise out of framework code is the lesson.
  * ========================================================================== */
+/* GAP-05: how binary data crosses an OpenEnv wire.
+ * unspecified: there are six JSON Schema `type` keywords here and none of them
+ *              is bytes, because JSON has no binary scalar. Nothing upstream
+ *              says what an environment whose observation is an image or an
+ *              audio buffer should publish, and MUST 8.B.4 forbids the obvious
+ *              alternative outright: a client sends TEXT frames only, never
+ *              binary, so the transport cannot carry it either.
+ * we chose:    nothing. There is no bytes kind, and an author who needs one
+ *              base64s into an OE_F_STR field and says so in its
+ *              `description`. That keeps the schema honest — the wire really
+ *              does carry a string — at the cost of a third more bytes.
+ * a different implementer might: publish `{"type":"string","format":"binary"}`
+ *              or JSON Schema 2020-12's `contentEncoding: "base64"`, which is
+ *              the keyword that exists for exactly this. Either is legal and
+ *              neither is agreed, so two servers that both "support images"
+ *              would need a client written for one of them.
+ */
 typedef enum {                  /* [SDK] */
     OE_F_STR = 0,
     OE_F_INT,
@@ -359,9 +376,14 @@ typedef struct {
     /* [WIRE] JSON TEXT, e.g. "0" / "\"\"" / "false", emitted as the schema's
      * `default` keyword. NULL means: no default, therefore REQUIRED — and
      * `required` is a wire key, so this member decides two of them.
-     * Parsed by our own parser at startup, so a malformed literal is a boot
-     * failure naming the environment, the field and the byte offset — never a
-     * silent 200 with broken JSON at GET /schema. */
+     * Parsed by our own parser inside `oe_server_new`, before the port is
+     * taken: a malformed literal is a construction failure that logs the
+     * environment, the field and our parser's own message with its byte offset,
+     * and `oe_server_new` returns NULL. Never a silent 200 with broken JSON at
+     * GET /schema, and never a server that passes `GET /health` while one of
+     * its own routes answers 500. (An embedder that builds the document itself
+     * with `oe__schema_build` gets the same fault report; the check is that
+     * call, made once.) */
     const char *json_default;
 
     /* [WIRE] The schema's `description` string, verbatim. NULL omits the key.
@@ -382,12 +404,9 @@ typedef struct {
  * written out in full, and it is a literal port of the Python environment the
  * captured corpus was recorded against.
  *
- * (A thirty-five-line echo environment will land beside the serving layer in
- * the next phase, and tools/check.sh already carries the rule that will enforce
- * the "zero arena tokens" claim about it — the rule prints `skip` today. This
- * paragraph names no path for it on purpose: a header that cites a file which
- * does not exist teaches a reader to stop following its pointers, and
- * docs/TOUR.md is the map that is allowed to have holes in it.)
+ * The claim in that sentence is enforced rather than asserted: `tools/check.sh`
+ * greps envs/echo.c — the smallest complete environment in the tree — for an
+ * allocator token or an arena token and fails the build on either.
  *
  * You declare state_size; the server allocates and ZEROES that many bytes per
  * session and hands you the pointer as `self`. You never malloc and never free,

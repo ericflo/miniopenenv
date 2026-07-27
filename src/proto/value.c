@@ -213,11 +213,18 @@ void oe_obj_set_str(oe_json *obj, const char *key, const char *v)
  * the caller was trying to escape, silently. Keys are copied for the same
  * reason.
  *
- * The depth cap is the parser's, to the level: `depth` counts the containers
- * ABOVE this node, so a document of OE_JSON_MAX_DEPTH nested arrays reaches
- * depth OE_JSON_MAX_DEPTH - 1 here and one more level is refused — the same
- * arithmetic json_parse.c does, so anything the parser accepted can be copied
- * and nothing a caller assembled by hand can recurse further.
+ * THE DEPTH CAP COUNTS CONTAINERS, EXACTLY AS json_parse.c DOES, and getting
+ * that wrong by one level is what this paragraph used to do. `depth` is how
+ * many containers are already open above this node; the parser tests it before
+ * OPENING one and lets a scalar inside the deepest legal container cost
+ * nothing, so `[` × 64 + `1` + `]` × 64 is a document it accepts. Testing the
+ * cap for every node instead — the shape this function had — refused exactly
+ * that document, which made the sentence "anything the parser accepted can be
+ * copied" false for the one input at the boundary. It is checked now, in
+ * t_json_parse.c, at all three of the parser, the writer and this copy.
+ *
+ * A caller assembling a tree by hand still cannot recurse further: the 65th
+ * CONTAINER is refused wherever it came from.
  *
  * NULL comes back for a refusal of either kind, and nothing partial is ever
  * reachable: a subtree that could not be finished is dropped whole, because
@@ -226,15 +233,20 @@ void oe_obj_set_str(oe_json *obj, const char *key, const char *v)
 
 static oe_json *dup_into(oe_arena *a, const oe_json *v, int depth)
 {
+    oe_kind  kind;
     oe_json *n;
     oe_str   s;
     size_t   len;
     size_t   i;
 
-    if (v == NULL || depth >= OE_JSON_MAX_DEPTH) {
+    if (v == NULL) {
         return NULL;
     }
-    n = oe__json_new(a, oe_json_kind_of(v));
+    kind = oe_json_kind_of(v);
+    if ((kind == OE_ARR || kind == OE_OBJ) && depth >= OE_JSON_MAX_DEPTH) {
+        return NULL;
+    }
+    n = oe__json_new(a, kind);
     if (n == NULL) {
         return NULL;
     }
@@ -388,10 +400,25 @@ const oe_json *oe_val_at(const oe_json *obj, size_t i)
     return oe_json_at(obj, i);
 }
 
-/* The copy-on-read described in the banner, and the one refusal GAP-11 requires:
- * a string containing an interior NUL comes back as the fallback and never as a
- * truncated prefix. The truncated form is the dangerous one — the validator saw
- * `safe ; rm -rf /` and the caller would act on `safe`. */
+/* The copy-on-read described in the banner: a string containing an interior NUL
+ * comes back as the fallback and never as a truncated prefix. The truncated
+ * form is the dangerous one — the validator saw `safe ; rm -rf /` and the
+ * caller would act on `safe`.
+ *
+ * GAP-11: what a NUL inside a JSON string means to a program written in C.
+ * unspecified: a string holding one NUL byte is well-formed JSON (RFC 8259
+ *              section 7) and a perfectly ordinary Python `str`, so the
+ *              reference has no rule about it and no reason to want one. Every
+ *              C API that returns a `const char *` needs one.
+ * we chose:    length-carrying `oe_str` end to end, and this accessor REFUSES:
+ *              a value with an interior NUL yields the caller's fallback, so
+ *              the C string an author reads is never a shortened version of the
+ *              string the validator checked. `oe_as_slice` is the faithful form
+ *              and is exported beside it.
+ * a different implementer might: truncate at the NUL, which is what a
+ *              `strdup`-shaped API does by construction; or reject the document
+ *              at parse time. The first is the one that turns a validated value
+ *              into a different value between two lines of the same function. */
 static const char *cstr_in(oe_arena *a, oe_str s, const char *fallback)
 {
     char *z;

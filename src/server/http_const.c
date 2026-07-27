@@ -77,12 +77,23 @@ void oe__srv_detail_body(oe_jw *w, oe_str text)
     oe_jw_obj_close(w);
 }
 
+oe_err oe__srv_our_fault(oe_err e)
+{
+    return (e == OE_EUTF8) ? OE_EUSAGE : e;
+}
+
 /* A body built in the message arena, and the 200 that carries it. Every handler
- * in this file ends with one of these two lines. */
+ * in this file ends with one of these two lines.
+ *
+ * EVERY BODY IN THIS FILE IS COMPOSED OUT OF THE SERVER'S OWN STRINGS — the
+ * `oe_env` block, the route table, a reason phrase — so a writer that refuses
+ * one of them is reporting OUR defect and not the peer's. That is what
+ * `oe__srv_our_fault` says, and it is said here because here is the one place
+ * that knows it. */
 static oe_err respond(oe_buf *body, oe_err built, int status, oe_http_res *res)
 {
     if (built != OE_OK) {
-        return built;
+        return oe__srv_our_fault(built);
     }
     oe_http_res_json(res, status, oe_buf_str(body));
     return OE_OK;
@@ -92,7 +103,10 @@ static oe_err respond(oe_buf *body, oe_err built, int status, oe_http_res *res)
 
 /* Six keys, always present, four of them nullable. The order is the reference's
  * declaration order and `readme_content` sits third — between two strings and
- * before `version` — which is the one position nobody guesses. */
+ * before `version` — which is the one position nobody guesses.
+ *
+ * CONF-04: `name` and `description` are strings and the other four are
+ * nullable, which is exactly what the official validator reads. */
 static oe_err do_metadata(const oe_env *env, oe_arena *a, oe_http_res *res)
 {
     oe_buf *body = oe_buf_new(a);
@@ -424,6 +438,10 @@ static const task_field *task_model(oe_route_id id)
     return NULL;
 }
 
+/* CONF-20: the six Task API routes are registered, `env_name` is matched
+ * case-insensitively, a mismatch is the second 404 and a match is a 501 naming
+ * the method — which is a conforming answer for an environment with no task
+ * set, and every environment this project ships has none. */
 static oe_err do_task_api(const oe_env *env, const oe_route *row,
                           oe_str env_name, const oe_http_req *req, oe_arena *a,
                           oe_http_res *res)
@@ -472,7 +490,28 @@ static oe_err do_task_api(const oe_env *env, const oe_route *row,
          *
          * The match is case-INSENSITIVE, which is the reference's own fold, so
          * corpus cases 26 and 27 differ only in case and get the same answer —
-         * each reflecting the case the peer sent. */
+         * each reflecting the case the peer sent.
+         *
+         * WART-15: a server with two different 404 bodies, and a name that
+         * disagrees with the one at GET /metadata.
+         * claim:       one server, one shape for "that is not here".
+         * reference:   the Task API routes are registered as `/{env_name}/…`
+         *              ahead of the fixed paths, and their handler checks the
+         *              captured segment against the REGISTERED name before it
+         *              does anything else — so a two-segment miss is answered
+         *              by application code with its own body while a
+         *              one-segment miss falls through to Starlette's.
+         * observed:    GET /nope           -> {"detail":"Not Found"}
+         *              GET /nope/splits    -> {"detail":"unknown environment
+         *                                      'nope'"}
+         *              GET /CounterEnvironment/splits -> the same second body,
+         *              even though GET /metadata on that very server answers
+         *              {"name":"CounterEnvironment",…} (corpus cases 8, 28, 26
+         *              and 1). The name /metadata publishes is not the name
+         *              this route accepts; see WART-07 above.
+         * honoured-by: this branch and the route table's order in
+         *              src/proto/routes.c, where the six templated rows precede
+         *              every fixed one-segment path for exactly this reason. */
         return write_detail(OE_STR("unknown environment '"), reflected,
                             reflect_cut ? OE_STR(OE_REFLECT_MARK "'")
                                         : OE_STR("'"),

@@ -1,20 +1,172 @@
 # Errors
 
-*Stub. The content this file will hold is in `src/wire/err.h`, which is
-sixty-six lines and fits on one screen.*
+## The rule
 
-Fourteen values in one flat enum, for the whole program. A failure that begins
-as a byte in the frame parser reaches the code that owes the peer an answer by
-being **returned, unchanged**, through every frame in between: no per-layer
-error types, no negative errnos, no error objects, no out-parameter chains.
+> **Errors propagate by `return err;`. There is no `goto` in this codebase.**
+
+`tools/check.sh` enforces the second half. The first half is what makes the
+second half possible: the arena owns every allocation a function makes, so
+`return err;` is always complete cleanup and there is nothing for a
+`goto cleanup` to do. That is [`MEMORY.md`](MEMORY.md) paying for itself.
+
+---
+
+## Two vocabularies, kept apart on purpose
+
+**Fourteen values in one flat enum, for the whole program.** No per-layer error
+types, no negative errnos, no error objects, no out-parameter chains. A failure
+that begins as a byte in the frame parser reaches the code that owes the peer an
+answer by being **returned, unchanged**, through every frame in between.
+
+```c
+OE_OK          OE_EOF         OE_EAGAIN      OE_ETIMEDOUT   OE_EIO
+OE_EPROTO      OE_EJSON       OE_EVALID      OE_ETOOBIG     OE_ENOMEM
+OE_EDEPTH      OE_EUTF8       OE_EENV        OE_EUSAGE
+```
+
+`src/wire/err.h` is sixty-six lines and fits on one screen, with a one-line
+comment per value. It is the second file on the reading order for `src/wire/`.
 
 **Not one of these names ever reaches a socket.** The vocabulary a peer sees is
-a separate enum one layer up, and keeping them apart is the point: merging them
-would teach that our implementation details are on the wire, which is precisely
-the confusion this project exists to end. Detail a peer *is* owed travels in a
-caller-owned diagnostic struct, which needs no memory and therefore still works
-when memory is what failed.
+[the seven `WSErrorCode` strings](PROTOCOL.md#the-seven-error-strings) and the
+HTTP status codes, and it lives in a separate enum one layer up.
 
-`OE_TRY(expr)` is permitted under `src/wire/` and nowhere else. Above the wire
-layer every branch is protocol semantics and must be visible; `tools/check.sh`
-rule 4 enforces that.
+Keeping them apart is the point rather than tidiness. Merging them would teach
+that our implementation details are on the wire — precisely the confusion this
+project exists to end — and it would leak information: a peer that can
+distinguish `OE_EJSON` from `OE_EVALID` is a peer that has learned our
+internals. `oe_err_name()` exists for logs and test output and is documented
+"never for a peer".
+
+The mapping between the two is two tables in
+[`../src/proto/errors.c`](../src/proto/errors.c): fourteen internal failures
+onto the seven WebSocket codes, and onto the HTTP statuses.
+
+---
+
+## The detail a peer *is* owed
+
+It travels in `oe_diag`: **caller-owned, stack-allocated, fixed-size**, threaded
+only through the parser and the validator.
+
+It never allocates, and that is not a micro-optimisation — it is what makes
+reporting an out-of-memory condition work. A diagnostic that needs the allocator
+cannot describe the allocator failing.
+
+Its shape follows the protocol rather than convenience:
+
+- `loc` is a **3-element path of KEY or IDX**, because `["body","action"]` and
+  `["body",1]` are both real and a single string cannot express either
+- 32 item slots, because pydantic reports every failing field and a fixed
+  ceiling that silently dropped the 33rd would be a lie in the same shape as a
+  truncated string. Overflow sets a flag the caller can see
+- environment messages are **borrowed slices**, not truncated buffers
+
+---
+
+## Fallible operations vs. builders
+
+The single most load-bearing distinction in the codebase, and it is one
+sentence:
+
+> **Fallible operations return `oe_err`; builders return `void` and are always
+> safe to call; the seam between them is exactly one function.**
+
+A builder tests `oe_arena_ok()` as its first statement and writes nothing when
+the arena has latched. So the arena is tested **once**, at the encode boundary,
+in the library — and a poisoned arena becomes one clean error frame instead of
+an error check on every one of the eighty lines that write a key.
+
+This is why an environment author writes no error branches at all. It is not
+that failures are ignored; it is that the one place they can be observed is
+inside the library, and by construction there is nothing partial to observe.
+
+---
+
+## `OE_TRY`, and where it is legal
+
+`OE_TRY(expr)` is the **only** control-flow macro in the codebase, and it is
+legal only under `src/wire/`. `tools/check.sh` rule 4 decides that.
+
+Down in the codecs the error checks outnumber the logic and explicit `if`s bury
+the grammar being parsed. One layer up, in `src/proto/`, **every branch *is*
+protocol semantics, and a branch hidden inside a macro is a lesson hidden inside
+a macro.** The ban is not stylistic; it is the same argument as the one for
+having two encoders that share no body.
+
+---
+
+## Two error paths worth knowing about
+
+**A composed row reaching the generic failure writer is a contradiction, and the
+honest answer to a contradiction is a 500.** The 200 and 422 rows carry no body
+of their own — the caller supplies the items. If a handler returns `OE_EVALID`
+*without* having written its own 422, sending the row anyway produced
+
+```text
+HTTP/1.1 422 Unprocessable Content
+content-length: 0
+content-type: application/json
+```
+
+and returned `OE_OK`: a response that claims JSON and contains none, with no
+signal to anybody that something was missing. It was reachable from the network.
+`write_failure` in `src/server/http_handle.c` now degrades to WART-19's 500,
+which is a *complete* answer, turning a lie into a refusal.
+
+**A usage error is never a peer error.** `oe_http_parse` returns `OE_EUSAGE`
+from its own argument guard, *before* it has set `*out_status` — so treating it
+like the peer-caused statuses would emit `HTTP/1.1 0 Unknown` for a bug that is
+ours. Returning it means every remaining failure carries a status the parser
+chose.
+
+---
+
+## What a peer actually sees
+
+Fourteen internal failures collapse onto seven HTTP answers and five WebSocket
+ones. **The collapse is the point: a peer learns that its request was
+unacceptable, never which of our internal conditions decided so.**
+
+| Our failure | On HTTP | On `WS /ws` |
+|---|---|---|
+| `OE_EOF`, `OE_EAGAIN`, `OE_ETIMEDOUT`, `OE_EIO` | *no answer* — the socket is gone or the request is unfinished | *no frame* |
+| `OE_EJSON` | 422, one `json_invalid` item | `INVALID_JSON`, stays open |
+| `OE_EDEPTH` | 422 — same answer, because "this document was not acceptable" is the whole of what a peer is owed | `INVALID_JSON`, stays open |
+| `OE_ETOOBIG` | 413 `{"detail":"Content Too Large"}` | `INVALID_JSON`, stays open |
+| `OE_EVALID` | 422 carrying the validator's own items | `VALIDATION_ERROR` with `errors`, stays open |
+| `OE_EENV` | 500 `text/plain` (WART-19) | `EXECUTION_ERROR`, **stays open** |
+| `OE_ENOMEM`, `OE_EUSAGE` | 500 `text/plain` | `SESSION_ERROR`, **closes** |
+| `OE_EPROTO` | 400 `{"detail":"Bad Request"}` | never reaches this table: RFC 6455 answers with a close code first |
+| `OE_EUTF8` | 400 `{"detail":"There was an error parsing the body"}` | likewise — close 1007 |
+
+The depth cap and the string cap are **ours**, and the reference has neither, so
+a peer that could tell them apart from a syntax error would be reading our
+configuration off the wire. That is why `OE_EDEPTH` and `OE_ETOOBIG` are
+`INVALID_JSON` on the WebSocket rather than codes of their own.
+
+Two paths are not in this table because they never reach it. The **HTTP
+parser** answers its own 413 / 414 / 431 / 501 / 505, because only it knows
+which cap was hit or which byte was wrong. And `validate_frame` in
+`../src/wire/ws.c` owns every close code, one numbered block per RFC 6455 rule.
+
+**Note the `OE_EENV` row.** An environment callback reporting failure is a
+*recoverable* error frame and not a closed socket, which is why every callback
+in `<openenv/openenv.h>` returns `oe_err`. A `void`-returning `step()` would
+make `EXECUTION_ERROR` unreachable and a whole branch of the protocol
+untestable.
+
+And note that `OE_ENOMEM` closing the WebSocket is marked `POLICY` at the line,
+not protocol: the message arena is per-message, so a smaller next message would
+succeed. We end the session anyway, because an exhausted arena means we do not
+know the session's state is intact — and the marker says what a different
+implementer might do instead.
+
+---
+
+## See also
+
+- [`../src/wire/err.h`](../src/wire/err.h) — the enum, one screen
+- [`../src/proto/errors.h`](../src/proto/errors.h) — the two mappings, and section 4a's argument about reflection
+- [`PROTOCOL.md`](PROTOCOL.md#4-validation-errors) — what a validation error looks like on the wire, and the `url` rule
+- [`MEMORY.md`](MEMORY.md) — the model that makes `return err;` complete

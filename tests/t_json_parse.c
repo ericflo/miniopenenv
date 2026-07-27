@@ -20,7 +20,10 @@
  *   - a megabyte of '[' must produce an error and not a signal. */
 
 #include "t.h"
+#include "openenv/openenv.h"
+#include "wire/buf.h"
 #include "wire/json.h"
+#include "wire/json_write.h"
 
 #include <locale.h>
 #include <math.h>
@@ -661,6 +664,72 @@ static void nesting_is_capped_before_the_stack_is(void)
     oe_arena_free(a);
 }
 
+/* THREE CAPS, ONE BOUNDARY, AND THE ONE INPUT THAT PUT THEM IN DIFFERENT
+ * PLACES.
+ *
+ * `[` × 64 + `1` + `]` × 64 is a document the parser accepts: the cap counts
+ * CONTAINERS and is tested before one is opened, so a scalar inside the
+ * sixty-fourth costs no level. oe_json_dup tested the cap for every node
+ * instead, including that scalar, and answered NULL for a tree the parser had
+ * just built — falsifying the sentence in src/proto/value.c that says anything
+ * the parser accepted can be copied.
+ *
+ * It came out of `make fuzz-run SECONDS=420`: the mutator put a value inside
+ * the depth-cap seed, which the hand-written corpus case had left empty. This
+ * case exists so the three caps stay at the same boundary, and it is written as
+ * a table because the failure was an off-by-one that only one of the four cells
+ * could see. */
+static void the_parser_the_writer_and_the_copy_cap_at_the_same_level(void)
+{
+    /* clang-format off */
+    static const struct { int depth; const char *inner; bool ok; } row[] = {
+        { OE_JSON_MAX_DEPTH - 1, "",   true  }, /* 63 containers, empty      */
+        { OE_JSON_MAX_DEPTH - 1, "1",  true  }, /* 63 containers, a scalar   */
+        { OE_JSON_MAX_DEPTH - 1, "[]", true  }, /* 64 containers exactly     */
+        { OE_JSON_MAX_DEPTH,     "",   true  }, /* 64 containers, empty      */
+        { OE_JSON_MAX_DEPTH,     "1",  true  }, /* 64 containers, a scalar   */
+        { OE_JSON_MAX_DEPTH,     "[]", false }, /* would be the 65th         */
+        { OE_JSON_MAX_DEPTH + 1, "",   false }  /* one over, plainly         */
+    };
+    /* clang-format on */
+    oe_arena *a = arena_new();
+    oe_arena *b = arena_new();
+    size_t    r;
+
+    for (r = 0; r < sizeof row / sizeof row[0]; r++) {
+        char     doc[OE_JSON_MAX_DEPTH * 2 + 8];
+        oe_buf  *out = oe_buf_new(a);
+        oe_json *v   = NULL;
+        oe_err   e   = OE_OK;
+        size_t   n   = 0;
+        size_t   len = strlen(row[r].inner);
+        int      i;
+
+        for (i = 0; i < row[r].depth; i++) {
+            doc[n++] = '[';
+        }
+        memcpy(doc + n, row[r].inner, len);
+        n += len;
+        for (i = 0; i < row[r].depth; i++) {
+            doc[n++] = ']';
+        }
+
+        v = oe_json_parse(a, doc, n, &e);
+        T_EQ_INT(v != NULL, row[r].ok);
+        if (!row[r].ok) {
+            T_EQ_INT(e, OE_EDEPTH);
+            continue;
+        }
+        /* Accepted. Then BOTH of the other two must also accept it. */
+        T_TRUE(oe_json_dup(v, b) != NULL);
+        T_EQ_INT(oe_json_write(v, out), OE_OK);
+        T_TRUE(oe_buf_ok(out) && oe_buf_len(out) == n);
+        oe_arena_reset(b);
+    }
+    oe_arena_free(a);
+    oe_arena_free(b);
+}
+
 /* The arena's budget is where an attacker-derived size is refused. A parser that
  * returned a short buffer here instead of NULL would be a remote heap overflow;
  * this asserts the other behaviour, which is a clean error and no tree. */
@@ -797,6 +866,7 @@ int main(void)
     T_RUN(refuses_with_cpythons_words);
     T_RUN(refuses_the_non_numbers_cpython_allows);
     T_RUN(nesting_is_capped_before_the_stack_is);
+    T_RUN(the_parser_the_writer_and_the_copy_cap_at_the_same_level);
     T_RUN(an_exhausted_arena_is_an_error_and_not_a_crash);
     T_RUN(invalid_utf8_is_refused_before_any_structure);
     T_RUN(misuse_is_reported_and_not_dereferenced);

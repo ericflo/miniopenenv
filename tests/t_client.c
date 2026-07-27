@@ -1064,7 +1064,7 @@ static int rude_server(uint16_t port)
         p.events  = OE_POLL_IN;
         p.revents = 0;
         (void) oe_net_poll(&p, 1, 100, &ready);
-        (void) oe_net_accept(listen_fd, NULL, &fd);
+        (void) oe_net_accept(listen_fd, NULL, &fd, NULL);
     }
     if (fd < 0) {
         return 72;
@@ -1181,7 +1181,7 @@ static int ping_first_server(uint16_t port)
         p.events  = OE_POLL_IN;
         p.revents = 0;
         (void) oe_net_poll(&p, 1, 100, &ready);
-        (void) oe_net_accept(listen_fd, NULL, &fd);
+        (void) oe_net_accept(listen_fd, NULL, &fd, NULL);
     }
     if (fd < 0) {
         return 72;

@@ -36,6 +36,7 @@
 #ifndef OE_WIRE_NET_H
 #define OE_WIRE_NET_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 
@@ -124,11 +125,29 @@ typedef struct {
 oe_err oe_net_reserve_open(oe_net_reserve *r);
 void   oe_net_reserve_close(oe_net_reserve *r);
 
-/* Take one pending connection. OE_EAGAIN means there was nothing to take —
- * which is also the answer under descriptor exhaustion, once the reserve has
- * been spent draining the queue. `spare` may be NULL, and then exhaustion is
- * merely survived rather than handled. */
-oe_err oe_net_accept(int listen_fd, oe_net_reserve *spare, int *out_fd);
+/* Take one pending connection.
+ *
+ *   OE_OK       *out_fd is a prepared, non-blocking descriptor
+ *   OE_EAGAIN   nothing was taken. Either the queue is empty — the usual case —
+ *               or the reserve has just been spent draining it under descriptor
+ *               exhaustion, which also leaves nothing to hand back.
+ *   OE_EIO      A CONNECTION WAS TAKEN OFF THE QUEUE AND THEN DROPPED. It could
+ *               not be made non-blocking; the descriptor is already released.
+ *               The queue moved, so an immediate retry is right.
+ *
+ * `*out_backoff` — written on every return, and NULL is allowed — is the one
+ * thing this function knows that the caller cannot work out for itself: TRUE
+ * means nothing came off the queue AND AN IMMEDIATE RETRY WILL FAIL THE SAME
+ * WAY. That is ENOBUFS, ENOMEM or EPERM from accept(2), and it is descriptor
+ * exhaustion with no reserve to spend. A caller that retries on it spins at
+ * 100% of a core with the listening socket permanently readable, which is
+ * exactly the failure the reserve above exists to prevent — the reserve just
+ * cannot cover these three, because there is no descriptor to spend.
+ *
+ * `spare` may be NULL, and then exhaustion is merely survived rather than
+ * handled: OE_EAGAIN with *out_backoff true. */
+oe_err oe_net_accept(int listen_fd, oe_net_reserve *spare, int *out_fd,
+                     bool *out_backoff);
 
 /* --- moving bytes -------------------------------------------------------------
  * The contract that makes partial transfers unmissable: the count moved is an

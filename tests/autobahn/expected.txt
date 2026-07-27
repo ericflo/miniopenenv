@@ -1,0 +1,87 @@
+# tests/autobahn/expected.txt — every Autobahn case this project does not
+# answer with OK / OK, and why. Read by tests/autobahn/report.c.
+#
+#   <case>   <behavior>   <behaviorClose>   <reason>
+#
+# A case ending in '*' matches a prefix. Anything not listed here must be
+# OK / OK, a case listed here that becomes OK / OK is a MOVED, and a line here
+# that matches no case at all is a STALE. All three fail `make autobahn`,
+# because a list of exceptions that only ever grows is a list nobody reads.
+#
+# Recorded from a real run: crossbario/autobahn-testsuite
+# sha256:519915fb568b04c9383f70a1c405ae3ff44ab9e35835b085239c258b6fac3074,
+# 517 cases, against tests/autobahn/echo.c.
+
+# --- permessage-deflate: 216 cases we do not negotiate ------------------------
+# RFC 7692 is an extension, not RFC 6455, and src/wire/ws.c offers no extensions
+# at all — deliberately: nothing is negotiated, so nothing can be negotiated
+# away from underneath the frame parser (wire/ws.h, oe_ws_client_write_request).
+# Autobahn reports UNIMPLEMENTED for a server that did not accept the offer,
+# and closes cleanly.
+12.*   UNIMPLEMENTED  OK             permessage-deflate is not offered; nothing is negotiated (RFC 7692, not RFC 6455)
+13.*   UNIMPLEMENTED  OK             permessage-deflate is not offered; nothing is negotiated (RFC 7692, not RFC 6455)
+
+# --- the size caps: 38 cases refused with 1009 --------------------------------
+# OE_WS_MAX_FRAME is 256 KiB and OE_WS_MAX_MESSAGE_SERVER is 1 MiB, both in
+# src/wire/limits.h with the argument for the numbers. Autobahn's 9.x cases run
+# to 16 MiB. Each of these is answered with close 1009 "message too big" and a
+# clean hangup, which is the cap working; 9.1.1, 9.1.2, 9.2.1, 9.2.2 and all of
+# 9.7.x and 9.8.x are under the caps and echo normally.
+9.1.3  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.1.4  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.1.5  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.1.6  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.2.3  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.2.4  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.2.5  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.2.6  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.1  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.2  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.3  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.4  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.5  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.6  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.7  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.8  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.3.9  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.1  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.2  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.3  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.4  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.5  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.6  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.7  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.8  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.4.9  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.5.1  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.5.2  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.5.3  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.5.4  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.5.5  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.5.6  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.6.1  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.6.2  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.6.3  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.6.4  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.6.5  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+9.6.6  FAILED         FAILED         over OE_WS_MAX_FRAME/OE_WS_MAX_MESSAGE_SERVER: close 1009
+
+# --- fail-fast on invalid UTF-8: 2 cases ---------------------------------------
+# 6.4.1 and 6.4.2 send the bad byte in a separate FRAME and we refuse at that
+# frame, which is OK. 6.4.3 and 6.4.4 send one frame in three TCP chops, and
+# Autobahn would prefer the refusal at the chop rather than at the end of the
+# frame. src/wire/ws.c validates UTF-8 incrementally ACROSS FRAGMENTS, which is
+# the boundary RFC 6455 defines; a TCP read boundary is not a protocol boundary,
+# and a reader that refused at one would be answering a question about the
+# network rather than about the message. Autobahn calls this NON-STRICT and
+# accepts it: "Actual events match at least one expected."
+6.4.3  NON-STRICT     OK             one frame in three TCP chops; we refuse at the frame, not the chop
+6.4.4  NON-STRICT     OK             one frame in three TCP chops; we refuse at the frame, not the chop
+
+# --- informational: 3 cases ----------------------------------------------------
+# Autobahn does not assert an outcome for these; it records what happened.
+# 7.1.6 is "send a message then close during it"; 7.13.1 and 7.13.2 send close
+# codes 5000 and 65536, which we refuse with 1002.
+7.1.6   INFORMATIONAL  INFORMATIONAL  no outcome is specified; recorded, not asserted
+7.13.1  INFORMATIONAL  INFORMATIONAL  close code 5000 is outside every defined range; we answer 1002
+7.13.2  INFORMATIONAL  INFORMATIONAL  close code 65536 does not fit the two bytes; we answer 1002

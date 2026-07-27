@@ -890,7 +890,8 @@ static bool advance_ws(oe_conn *c, int64_t now_ms)
         return true;
     }
 
-    /* THE PEER SPOKE, SO THE CLOCK GOES BACK — and to one of two numbers.
+    /* THE PEER SAID SOMETHING, SO THE CLOCK GOES BACK — and to one of two
+     * numbers.
      * A connection between messages is idle, which is normal and gets
      * OE_WS_IDLE_MS. A connection PART WAY THROUGH a message is holding a
      * reassembly buffer, and a peer that opens a fragmented message and never
@@ -900,7 +901,24 @@ static bool advance_ws(oe_conn *c, int64_t now_ms)
      * on envs/echo, 40 sockets sending 8 MB of continuations each held 620 MB
      * ten seconds after they went silent, and would have held it until the
      * process died. The message cap bounds how MUCH; only a clock bounds how
-     * LONG. */
+     * LONG.
+     *
+     * AND "SAID SOMETHING" MEANS DATA, NOT LIVENESS. A Ping and a Pong are
+     * below the conversation: they say the socket is alive, which is precisely
+     * what a peer holding a resource for free wants to say. This line used to
+     * sit above the switch and re-arm on every inbound frame — measured against
+     * envs/counter: eight /ws sockets sending one six-byte Ping every fifteen
+     * seconds held all eight session slots indefinitely at about three bytes a
+     * second each, and an honest client attempting an episode at t=0/15/30/45/60
+     * received CAPACITY_REACHED and a Close every single time. A cap that does
+     * not bound the resource is not a cap — the same sentence, one screen up,
+     * that gives /mcp its short window. So a control frame LEAVES THE DEADLINE
+     * WHERE IT WAS: it is still answered, and it still does not buy time. */
+    if (ev.kind == OE_WS_EV_PING || ev.kind == OE_WS_EV_PONG) {
+        /* The reader has already composed the Pong, if one was owed. Nothing
+         * else about this connection changed, the deadline included. */
+        return true;
+    }
     c->deadline_ms = now_ms + (c->ws.in_message ? OE_WS_ASSEMBLY_MS
                                                 : OE_WS_IDLE_MS);
 
@@ -908,9 +926,12 @@ static bool advance_ws(oe_conn *c, int64_t now_ms)
     case OE_WS_EV_NONE:
     case OE_WS_EV_PING:
     case OE_WS_EV_PONG:
-        /* A fragment absorbed, or a control frame the reader has answered on
-         * our behalf. The message being assembled is untouched — which is the
-         * reason the reader outlives a single frame. */
+        /* A fragment absorbed, and it IS progress through a message, so it
+         * re-armed above. The message being assembled is untouched, which is
+         * the reason the reader outlives a single frame. (The two control kinds
+         * returned before this switch and cannot reach here; they are listed
+         * because -Wswitch-enum wants every arm named and a `default` would
+         * stop the compiler telling us about an event kind added later.) */
         return true;
 
     case OE_WS_EV_CLOSE:

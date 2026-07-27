@@ -1,0 +1,8 @@
+{
+   "options":       { "failByDrop": false },
+   "outdir":        "/reports",
+   "servers":       [ { "agent": "miniopenenv", "url": "ws://127.0.0.1:9101" } ],
+   "cases":         [ "*" ],
+   "exclude-cases": [],
+   "exclude-agent-cases": {}
+}

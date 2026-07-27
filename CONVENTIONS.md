@@ -49,6 +49,10 @@ reader's order rather than the compiler's.
 
 ## 2. The memory rule
 
+*The model in full, with the hazard it creates and the three antidotes, is
+`docs/MEMORY.md`. This section is the contributor's half: the rules you are held
+to.*
+
 > **Nothing this library hands you needs freeing. Everything this library hands
 > you dies at your next call on that handle.**
 
@@ -198,6 +202,20 @@ index rather than a haystack.
 | `GAP-##:` | Nobody specified this and we chose. | 3 lines |
 | `CONF-##:` | This line satisfies numbered server MUST *N*. | 1 line |
 | `SAFETY:` | This check exists because the input is hostile. | 1 line |
+
+**A marker is a DECLARATION when the id, followed by a colon, is the first thing
+on a comment line** — `/* WART-04: …` or ` * GAP-11: …`. Written any other way it
+is a cross-reference, and `tools/gendocs.sh` indexes it as a mention rather than
+as a site that honours something. That distinction is what keeps a sentence
+about `WART-03` in a string literal out of the ledger.
+
+`make docs` turns the markers into three documents and `make check` fails if any
+of them is stale or if a WART/GAP body has some of its fixed lines and not the
+rest: `docs/WARTS.md` (the warts verbatim, plus the `CONF-` citations),
+`docs/GAPS.md` (the gaps verbatim) and `docs/BOUNDARY.md` (the tags, then every
+`SAFETY:` line). **A number that is missing is an ANSWER**: the ledgers print one
+row per number up to the highest in use and label the empty ones RETIRED or
+RESERVED, so "what happened to `GAP-15`" is a question the document answers.
 
 ```c
 /* WART-04: metadata is null on one transport and absent on the other.
@@ -365,8 +383,18 @@ make check              # check.sh, then the tests
 make check-portability  # C99, no -D flags, every TU
 make test               # the suite twice: as built, then ASan + UBSan
 make lines              # the size ledger
+make check-embed        # three third-party consumers, each really built and run
 sh tools/check.sh       # just the mechanical rules, ~1 s
 ```
+
+`check-embed` is outside the gate deliberately — it writes files and shells out
+to `pkg-config` — but it is where two rules in this document stop being rules
+and start being results. §10's "feature-test macros live in the `.c` files" is
+case (b), which compiles the whole tree with a flag set that has nothing in
+common with ours and then runs it; §4's "nothing outside `oe_` is exported" is
+case (a), whose consumer defines `sha1_update`, `base64_encode`, `json_parse`,
+`http_parse` and `buf_new` at file scope and links anyway. See
+`docs/PACKAGING.md`.
 
 `check.sh` prints one line per rule and exits non-zero on the first violation it
 finds anywhere. A rule that is skipped names the reason: rules apply to files

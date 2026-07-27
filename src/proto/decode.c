@@ -117,7 +117,11 @@ const char *oe_msg_kind_name(oe_msg_kind kind)
 
 /* [WIRE] The reverse. An EXACT byte comparison: the reference compares Python
  * strings and folds nothing, so "Reset" and "STEP" are unknown types and come
- * back quoted in the error message rather than being helpfully understood. */
+ * back quoted in the error message rather than being helpfully understood.
+ *
+ * CONF-13: these five names are every client message WS /ws accepts. The
+ * extras pass further down is the other half of the same MUST — an envelope key
+ * that is not `type` or a declared `data` is VALIDATION_ERROR, never ignored. */
 oe_msg_kind oe_msg_kind_of(oe_str type)
 {
     if (oe_str_eq(type, OE_STR("reset"))) {
@@ -557,8 +561,15 @@ static oe_err read_body(oe_arena *a, oe_str body, oe_str content_type,
             /* SAFETY: the peer's bytes, reflected. They reach the wire only as
              * a JSON string node handed to the writer, which escapes them and
              * refuses to emit them if they are not UTF-8 — in which case the
-             * caller's one error check turns the 422 into the 500 of WART-19,
-             * which is what the reference's own encoder does with bytes.
+             * caller's one error check turns the 422 into the 400 of
+             * H_BAD_BODY (src/proto/errors.c, the OE_EUTF8 row), because on
+             * this path OE_EUTF8 means exactly what it says: the REQUEST BODY
+             * was not UTF-8. Observed: `POST /step` with `content-type:
+             * text/plain` and a body of `\xff\xfe\xff` answers
+             * `400 {"detail":"There was an error parsing the body"}`. This is
+             * the one place that mapping is right; server-composed strings take
+             * the other route, through oe__srv_our_fault in
+             * src/server/handlers.h, and land on WART-19's 500.
              *
              * POLICY, and the largest reflection in the program by four orders
              * of magnitude: the reference echoes the WHOLE body and we cap it

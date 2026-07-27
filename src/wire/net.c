@@ -316,11 +316,19 @@ void oe_net_reserve_close(oe_net_reserve *r)
  * socket stops being readable; the loop goes back to sleep instead of spinning.
  * The connection is refused either way — the difference is whether refusing it
  * costs the server 100% of a core for as long as the pressure lasts. */
-static oe_err oe_accept_under_pressure(int listen_fd, oe_net_reserve *spare)
+static oe_err oe_accept_under_pressure(int listen_fd, oe_net_reserve *spare,
+                                       bool *out_backoff)
 {
     int victim;
 
     if (spare == NULL || spare->fd < 0) {
+        /* No reserve, so nothing can be spent and nothing comes off the queue.
+         * The listening socket stays readable and the next accept fails
+         * identically, so this is the spin the whole reserve exists to prevent
+         * — and the caller is told, because it is the only one that can now do
+         * anything about it. Measured, with the reserve denied by an LD_PRELOAD
+         * shim: 398 CPU ticks in 4 s, one full core, and not one log line. */
+        *out_backoff = true;
         return OE_EAGAIN;
     }
     oe_net_reserve_close(spare);
@@ -337,14 +345,24 @@ static oe_err oe_accept_under_pressure(int listen_fd, oe_net_reserve *spare)
     return OE_EAGAIN;
 }
 
-oe_err oe_net_accept(int listen_fd, oe_net_reserve *spare, int *out_fd)
+oe_err oe_net_accept(int listen_fd, oe_net_reserve *spare, int *out_fd,
+                     bool *out_backoff)
 {
-    *out_fd = -1;
+    bool ignored = false;
+
+    if (out_backoff == NULL) {
+        out_backoff = &ignored;
+    }
+    *out_backoff = false;
+    *out_fd      = -1;
     for (;;) {
         int fd = accept(listen_fd, NULL, NULL);
 
         if (fd >= 0) {
             if (oe_prepare_stream(fd) != OE_OK) {
+                /* THIS one dequeued: the connection is off the queue and the
+                 * descriptor is being released here. The queue moved, so the
+                 * caller's retry makes progress. */
                 oe_net_close(fd);
                 return OE_EIO;
             }
@@ -358,7 +376,7 @@ oe_err oe_net_accept(int listen_fd, oe_net_reserve *spare, int *out_fd)
             return OE_EAGAIN;
         }
         if (errno == EMFILE || errno == ENFILE) {
-            return oe_accept_under_pressure(listen_fd, spare);
+            return oe_accept_under_pressure(listen_fd, spare, out_backoff);
         }
         /* The peer hung up between the handshake and our accept, or the
          * connection failed on its way in. Neither says anything about the
@@ -368,6 +386,16 @@ oe_err oe_net_accept(int listen_fd, oe_net_reserve *spare, int *out_fd)
         if (errno == ECONNABORTED || errno == EPROTO) {
             continue;
         }
+        /* AND THIS ONE DEQUEUED NOTHING. ENOBUFS and ENOMEM are what a
+         * memory-capped container produces under pressure; EPERM is what a
+         * firewall hook produces. All three leave the connection sitting on the
+         * queue, so the listening socket stays readable and an immediate retry
+         * fails identically — which is a livelock and not an error, and is why
+         * the caller is told rather than left to infer it from OE_EIO.
+         * Measured with an LD_PRELOAD shim returning ENOBUFS: before this line
+         * existed, 309 CPU ticks in 3 s, `GET /health` answered nothing at all,
+         * and the once-per-iteration log line grew stderr by 560.9 MB in 4 s. */
+        *out_backoff = true;
         return OE_EIO;
     }
 }

@@ -1,4 +1,4 @@
-/* ws.c — RFC 6455. Not protocol; see wire/ws.h for what this layer refuses.
+/* ws.c — READ:14 — RFC 6455. Not protocol; see wire/ws.h for what this layer refuses.
  *
  * Read it in four parts, in this order:
  *

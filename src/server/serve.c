@@ -1,4 +1,4 @@
-/* serve.c — the poll loop: accept, dispatch, close, and stop when told to.
+/* serve.c — READ:16 — the poll loop: accept, dispatch, close, and stop when told to.
  * Not the protocol; see src/server/README.md.
  *
  * WHERE THE INTERESTING PART IS. Three parts, in the order a connection meets
@@ -35,11 +35,14 @@
  */
 
 #include "openenv/openenv.h"
+#include "proto/schema.h"
 #include "server/conn.h"
+#include "server/handlers.h"
 #include "server/serve.h"
 #include "wire/arena.h"
 #include "wire/buf.h"
 #include "wire/err.h"
+#include "wire/json.h"
 #include "wire/limits.h"
 #include "wire/net.h"
 #include "wire/str.h"
@@ -72,6 +75,15 @@ struct oe_server {
     int  max_conns;
     bool stopping;
     int64_t stop_deadline;
+
+    /* THE ACCEPT BACK-OFF. When accept(2) cannot take a connection off the
+     * queue and an immediate retry would fail the same way, the listening
+     * socket stays readable forever and a loop that keeps asking spins at 100%
+     * of a core. `accept_hold` is the stamp until which this loop stops asking,
+     * and `accept_log_at` is what keeps the diagnostic to one line per second
+     * rather than one line per iteration filling the container's disk. */
+    int64_t accept_hold;
+    int64_t accept_log_at;
 
     /* A fixed array and not an allocation: the number of connections a peer can
      * cause us to hold is exactly the sort of quantity that must not be able to
@@ -124,6 +136,65 @@ static void apply_defaults(oe_serve_opts *o)
          * cap above it would be a number the server could not keep. */
         o->max_connections = OE_MAX_CONNECTIONS;
     }
+}
+
+/* THE FIELD TABLE, CHECKED BEFORE THE PORT IS TAKEN.
+ *
+ * `oe__schema_build` is a pure function of the const `oe_env` block, so it
+ * either builds forever or fails forever — which means the only honest moment
+ * to discover a mistake in it is boot. src/proto/schema.h has said so since it
+ * was written ("the call the server makes once, at startup ... refuse to bind")
+ * and nothing called it: the single caller was `do_schema`, on the first
+ * request. Measured, before this function existed: an environment whose
+ * `json_default` was `{oops` started normally, answered `GET /health` 200, and
+ * answered `GET /schema` with WART-19's 500 on every request forever — the one
+ * failure mode a scheduler cannot see, since it gates on /health.
+ *
+ * The document is thrown away. What is kept is the answer to "does this
+ * environment have a schema at all", and that answer costs one arena. */
+static oe_err check_schema(oe_server *s, const oe_env *env)
+{
+    oe_arena       *scratch = oe_arena_new(0, OE_PERM_ARENA_MAX);
+    oe_buf         *probe;
+    oe_schema_fault f;
+    oe_err          e;
+
+    oe__schema_fault_init(&f);
+    if (scratch == NULL) {
+        return OE_ENOMEM;
+    }
+    probe = oe_buf_new(scratch);
+    e     = (probe == NULL) ? OE_ENOMEM
+                            : oe__srv_our_fault(
+                                  oe__schema_build(env, scratch, probe, &f));
+    if (e != OE_OK) {
+        oe_buf line;
+
+        /* Both names are BORROWED from the const table and outlive the process,
+         * so this line is composed after the scratch arena is gone and is still
+         * every word of the diagnostic. */
+        oe_arena_free(scratch);
+        oe_buf_init(&line, s->perm);
+        oe_buf_put_cstr(&line, oe__schema_fault_name(f.kind));
+        if (f.env_name != NULL) {
+            oe_buf_put_cstr(&line, ": ");
+            oe_buf_put_cstr(&line, f.env_name);
+        }
+        if (f.field_name != NULL) {
+            oe_buf_put_cstr(&line, ": field \"");
+            oe_buf_put_cstr(&line, f.field_name);
+            oe_buf_put_char(&line, '"');
+        }
+        if (oe_json_diag_text(&f.diag).n > 0) {
+            oe_buf_put_cstr(&line, ": ");
+            oe_buf_put_str(&line, oe_json_diag_text(&f.diag));
+        }
+        oe__log(&s->cfg, OE_LOG_ERROR, "cannot serve this environment",
+                oe_buf_ok(&line) ? oe_buf_str(&line) : oe_str_empty());
+        return e;
+    }
+    oe_arena_free(scratch);
+    return OE_OK;
 }
 
 static void log_listening(oe_server *s)
@@ -197,6 +268,17 @@ oe_server *oe_server_new(const oe_env *env, const oe_serve_opts *opts, oe_err *s
         }
     }
 
+    /* Before the socket, because a server that has taken the port and cannot
+     * answer one of its own routes is worse than one that never started. */
+    e = check_schema(s, env);
+    if (e != OE_OK) {
+        oe_server_free(s);
+        if (st != NULL) {
+            *st = e;
+        }
+        return NULL;
+    }
+
     e = oe_net_listen(s->opts.host, s->opts.port, 0, &s->listen_fd);
     if (e != OE_OK) {
         oe__log(&s->cfg, OE_LOG_ERROR, "cannot bind",
@@ -213,9 +295,17 @@ oe_server *oe_server_new(const oe_env *env, const oe_serve_opts *opts, oe_err *s
     (void) oe_net_local_port(s->listen_fd, &s->opts.port);
 
     /* The descriptor kept in a pocket for the moment accept() reports
-     * exhaustion. Its absence is survivable, so it is not a construction
-     * failure — see the EMFILE paragraph in wire/net.h. */
-    (void) oe_net_reserve_open(&s->spare);
+     * exhaustion. Its absence is survivable — the back-off in `do_accept`
+     * covers the case — so it is not a construction failure; see the EMFILE
+     * paragraph in wire/net.h. It is not silent either: a server that has lost
+     * its only fd-exhaustion defence before it has served one request should
+     * say so, and a FROM-scratch image is exactly where this happens, because
+     * /dev/null exists in it only if the container runtime bind-mounted /dev. */
+    if (oe_net_reserve_open(&s->spare) != OE_OK) {
+        oe__log(&s->cfg, OE_LOG_ERROR,
+                "no descriptor reserve: /dev/null could not be opened",
+                oe_str_empty());
+    }
 
     /* The self-pipe, and it is opened whether or not signals are installed:
      * oe_serve_stop() writes to it from another part of an embedder's program,
@@ -311,15 +401,23 @@ static bool server_done(const oe_server *s)
 /* The descriptor set, counted and optionally filled. Two jobs in one function
  * so that "which descriptors does this server care about" is answered in
  * exactly one place, whether the loop asking is ours or an embedder's. */
-static int wanted_fds(oe_server *s, oe_pollfd *set, int cap, bool fill)
+static int wanted_fds(oe_server *s, oe_pollfd *set, int cap, bool fill,
+                      int64_t now)
 {
     int n = 0;
     int i;
 
     if (s->listen_fd >= 0) {
         if (fill && n < cap) {
-            set[n].fd      = s->listen_fd;
-            set[n].events  = OE_POLL_IN;
+            set[n].fd = s->listen_fd;
+            /* Still in the set, and asked about nothing. Held out of the set
+             * entirely, this would be the only descriptor a server with no
+             * connections has, and `oe_server_poll` would read an empty set as
+             * "nothing left to wait for" and exit. Zero events is the honest
+             * spelling of "watching, but not asking": poll sleeps, `sleep_ms`
+             * below makes sure it wakes when the hold expires, and `deliver`
+             * ignores a listener that is not readable. */
+            set[n].events  = (s->accept_hold > now) ? 0 : OE_POLL_IN;
             set[n].revents = 0;
         }
         n++;
@@ -367,6 +465,13 @@ static int sleep_ms(const oe_server *s, int timeout_ms, int64_t now)
     if (s->stopping && (soonest < 0 || s->stop_deadline < soonest)) {
         soonest = s->stop_deadline;
     }
+    /* The back-off is a deadline like any other: the listening socket is being
+     * ignored until it expires, so a loop that slept past it would turn a
+     * fiftieth of a second of back-pressure into a server that never accepts
+     * again. */
+    if (s->accept_hold > now && (soonest < 0 || s->accept_hold < soonest)) {
+        soonest = s->accept_hold;
+    }
     /* A stop flag an embedder owns is polled rather than signalled, so the loop
      * must wake often enough to notice one. */
     if (s->opts.stop != NULL && (timeout_ms < 0 || timeout_ms > 200)) {
@@ -385,35 +490,112 @@ static int sleep_ms(const oe_server *s, int timeout_ms, int64_t now)
     return timeout_ms;
 }
 
+/* THE SLOT TABLE, AND WHO OUTRANKS WHOM WHEN IT IS FULL.
+ *
+ * `max_conns` slots are handed out first-come, and first-come is exactly what a
+ * slow-loris attack exploits: sixty-four sockets that connect, send eight bytes
+ * and never finish a request hold every slot for OE_HANDSHAKE_TIMEOUT_MS, and
+ * an attacker who reconnects on that period holds them forever. Measured before
+ * this function existed: 64 sockets sending `GET /hea` and reconnecting every
+ * 5.2 s — about twelve connections a second — took `GET /health` from a
+ * legitimate client to ok=0 fail=12 over twelve seconds.
+ *
+ * The rule that answers it is one sentence: A PEER THAT HAS SAID SOMETHING
+ * OUTRANKS A PEER THAT HAS NOT. A connection still in OE_CONN_READING_REQUEST
+ * has never completed a request — there is no arrow back to that state, because
+ * every response this server writes says `connection: close` — so it is holding
+ * a slot on nothing but a promise. When the table is full, the OLDEST such
+ * connection is dropped to make room. Oldest is read off `deadline_ms`, which
+ * for these is open time plus a constant, so the smallest one is the earliest
+ * arrival; no second clock is needed.
+ *
+ * WHAT THIS DOES NOT FIX, stated because a mitigation that is described as more
+ * than it is would be worse than none: an attacker who completes requests still
+ * competes for slots on equal terms with everyone else, and there is no
+ * per-peer limit here. This makes a slot obtainable by a peer that talks; it
+ * does not make one reservable. */
 static oe_conn *free_slot(oe_server *s)
 {
-    int i;
+    oe_conn *victim = NULL;
+    int      i;
 
     for (i = 0; i < s->max_conns; i++) {
         if (s->conns[i].fd < 0) {
             return &s->conns[i];
         }
     }
+    for (i = 0; i < s->max_conns; i++) {
+        oe_conn *c = &s->conns[i];
+
+        if (c->state != OE_CONN_READING_REQUEST) {
+            continue;
+        }
+        if (victim == NULL || c->deadline_ms < victim->deadline_ms) {
+            victim = c;
+        }
+    }
+    if (victim != NULL) {
+        oe__log(&s->cfg, OE_LOG_INFO, "evicted: silent connection, table full",
+                oe_str_empty());
+        oe__conn_close(victim);
+        return victim;
+    }
     return NULL;
 }
 
 static void do_accept(oe_server *s, int64_t now)
 {
-    for (;;) {
-        oe_conn *slot;
-        int      fd = -1;
-        oe_err   e  = oe_net_accept(s->listen_fd, &s->spare, &fd);
+    /* BOUNDED, AND THE BOUND IS NOT A TUNING PARAMETER. Every path below that
+     * does not return either takes a connection off the queue or is a retry
+     * after one was taken, so this many iterations is more than a full table's
+     * worth of progress. It is here so that no errno, present or future, can
+     * hold the loop: `oe_server_poll` cannot answer another descriptor, enforce
+     * a deadline or notice a signal until this function returns, and a function
+     * the rest of the server waits on must be able to end. */
+    int budget = s->max_conns + 1;
 
-        if (e == OE_EAGAIN) {
-            return; /* the queue is empty, which is the usual exit */
-        }
+    while (budget-- > 0) {
+        oe_conn *slot;
+        int      fd      = -1;
+        bool     backoff = false;
+        oe_err   e = oe_net_accept(s->listen_fd, &s->spare, &fd, &backoff);
+
         if (e != OE_OK) {
-            /* THE OTHER EXIT, AND IT IS NOT THE SAME ONE. oe_net_accept answers
-             * OE_EIO when it took a connection off the queue and could not make
-             * the socket non-blocking; it has already released that descriptor,
-             * so the server's state is fine and the only casualty is that one
-             * peer. Treating it as "the queue is empty" would abandon every
-             * other connection still queued until the next wakeup. */
+            /* TWO ANSWERS THAT LOOK ALIKE AND ARE NOT.
+             *
+             * OE_EAGAIN with no back-off is the usual exit: the queue is empty.
+             *
+             * OE_EIO WITHOUT back-off took a connection off the queue and could
+             * not make the socket non-blocking; it has already released that
+             * descriptor, so the server's state is fine, the only casualty is
+             * that one peer, and there may be a good connection queued behind
+             * it — so it is a retry.
+             *
+             * EITHER OF THEM WITH BACK-OFF dequeued nothing and will do the
+             * same on the next call (wire/net.h, `out_backoff`). Retrying is a
+             * livelock: the listening socket stays readable, so poll returns
+             * instantly, accept fails instantly, and this loop owns the core.
+             * The answer is to stop asking about the listener for a moment. */
+            if (backoff) {
+                s->accept_hold = now + OE_ACCEPT_BACKOFF_MS;
+                if (now >= s->accept_log_at) {
+                    /* AT MOST ONE LINE PER SECOND, and the rate limit is not
+                     * tidiness. Emitted once per iteration, this line was
+                     * measured at 560.9 MB of stderr in four seconds — 4.1
+                     * GB/minute, 243 GB/hour — which under Docker's default
+                     * json-file log driver fills the host disk in minutes. A
+                     * diagnostic that can outrun the disk is an outage of its
+                     * own, and the second copy of a repeating line carries no
+                     * information the first did not. */
+                    oe__log(&s->cfg, OE_LOG_ERROR,
+                            "accept cannot dequeue; backing off", oe_str_empty());
+                    s->accept_log_at = now + 1000;
+                }
+                return;
+            }
+            if (e == OE_EAGAIN) {
+                return;
+            }
             oe__log(&s->cfg, OE_LOG_ERROR, "accept failed", oe_str_empty());
             continue;
         }
@@ -423,7 +605,10 @@ static void do_accept(oe_server *s, int64_t now)
              * socket that has never spoken is not a session and the two
              * resources are budgeted separately. Accepting and closing at once
              * is what drains the kernel backlog — refusing to accept would
-             * leave the peer queued and the listener readable forever. */
+             * leave the peer queued and the listener readable forever.
+             *
+             * Reaching here now means every slot holds a connection that has
+             * completed a request, since free_slot evicts the silent ones. */
             oe_net_close(fd);
             oe__log(&s->cfg, OE_LOG_INFO, "refused: connection cap reached",
                     oe_str_empty());
@@ -567,7 +752,7 @@ int oe_server_fds(oe_server *s, int *fds, short *events, int cap)
     if (s == NULL) {
         return -1;
     }
-    n = wanted_fds(s, set, OE_NET_MAX_POLL, true);
+    n = wanted_fds(s, set, OE_NET_MAX_POLL, true, oe_net_now_ms());
     if (fds == NULL || events == NULL || cap < n) {
         /* Nothing is written and the count is still reported, so the idiom is:
          * ask once with cap 0 to size the array, once more to fill it. There is
@@ -615,7 +800,7 @@ oe_err oe_server_poll(oe_server *s, int timeout_ms)
     if (server_done(s)) {
         return OE_EOF;
     }
-    n = wanted_fds(s, set, OE_NET_MAX_POLL, true);
+    n = wanted_fds(s, set, OE_NET_MAX_POLL, true, now);
     if (n == 0) {
         return OE_EOF; /* nothing left to watch, and nothing left to wait for */
     }

@@ -1,5 +1,5 @@
 /* =============================================================================
- * validate.c — the seventeen refusals, and the one conversion that decides
+ * validate.c — READ:7c — the seventeen refusals, and the one conversion that decides
  *              between two of them.
  *
  * WHAT THIS IS      Four parts: the two slug tables, the value constructors,
@@ -237,8 +237,10 @@ static oe_json *new_bool(oe_arena *a, bool v)
  * WART-20: a string is an acceptable integer, and so is a boolean.
  * claim:       a field declared `int` accepts the JSON integers.
  * reference:   pydantic's default validation mode is lax; the reference builds
- *              actions with model_validate and the string `strict` does not
- *              appear anywhere in src/openenv
+ *              actions with model_validate and never asks for strict mode —
+ *              `grep -rn strict` over its source returns four hits, none of
+ *              them a validation mode (two are a CLI helper's parameter and two
+ *              are a comment about network egress)
  *              (docs/evidence/REFERENCE-NOTES.md section 4.5).
  * observed:    "42" -> 42 and true -> 1 on an int field (corpus case 25 and a
  *              probe of pydantic 2.13.4); "x" -> int_parsing (corpus case 20);
@@ -476,6 +478,45 @@ static bool bool_from_text(oe_str s, bool *out)
     return false;
 }
 
+/* IS THIS DOUBLE AN INTEGER, AND IS IT ONE WE CAN HOLD?
+ *
+ * SAFETY: THE RANGE IS DECIDED ON THE DOUBLE SIDE, BEFORE A CAST EXISTS TO BE
+ * UNDEFINED. C99 6.3.1.4 says a floating-to-integer conversion whose integral
+ * part is outside the target type's range is UNDEFINED — not lossy, not
+ * implementation-defined — and the idiom this replaces, `d != (double)(int64_t)
+ * d`, is that undefined conversion written twice. It is reachable from one
+ * unauthenticated request: the JSON grammar has no bound on a number's length,
+ * so `{"action":{"amount":1e400}}` arrives as OE_REAL holding +inf, and a
+ * ninety-five-digit integer arrives as OE_REAL holding 6.7e94, because a number
+ * too large for int64_t is kept as a real (which is what CPython's arbitrary-
+ * precision ints degrade to here). On a sanitized build the conversion aborts,
+ * which makes one POST a remote kill.
+ *
+ * -(double) INT64_MIN IS EXACTLY 2^63 AND (double) INT64_MAX IS NOT: INT64_MAX
+ * is 2^63 - 1, which no double can hold, so it rounds UP to 2^63 — comparing
+ * `d <= (double) INT64_MAX` would admit precisely the one value that overflows.
+ * The lower bound needs no such care because -2^63 is a power of two and exact.
+ *
+ * NaN and both infinities fail the range test, because every comparison against
+ * a NaN is false and the negation catches it. They are refused, which is the
+ * answer they need anyway: neither is an integer.
+ *
+ * Found by tests/fuzz/fuzz_http.c under clang, whose `-fsanitize=undefined`
+ * includes float-cast-overflow; gcc's does not, which is why the Makefile and
+ * tools/fuzz.sh now name that check explicitly. The input is kept as
+ * tests/fuzz/corpus/http/regress-mcp-id-overflows-int64.raw. */
+static bool integral_real(double d, int64_t *out)
+{
+    if (!(d >= (double) INT64_MIN && d < -(double) INT64_MIN)) {
+        return false;
+    }
+    if (d != (double) (int64_t) d) {
+        return false; /* it fits, but it has a fraction */
+    }
+    *out = (int64_t) d;
+    return true;
+}
+
 /* --- one function per field kind, in the order oe_fkind declares them -------
  * Each returns true with *out set to the validated value, or false with *slug
  * set to the refusal. `true` with *out left NULL means the arena refused, which
@@ -513,13 +554,16 @@ static bool coerce_int(oe_arena *a, const oe_json *v, oe_json **out,
     if (oe_json_is_real(v)) {
         /* An integral real is the integer it equals. A fractional one is the one
          * arm of this function that refuses a value it understood perfectly, and
-         * it gets its own slug for saying so. */
+         * it gets its own slug for saying so — as does one that is integral and
+         * simply too large, which is the same refusal to a peer. */
+        int64_t whole;
+
         d = oe_json_real(v, 0.0);
-        if (d != (double) (int64_t) d) {
+        if (!integral_real(d, &whole)) {
             *slug = OE_VERR_INT_FROM_FLOAT;
             return false;
         }
-        *out = new_int(a, (int64_t) d);
+        *out = new_int(a, whole);
         return true;
     }
     if (oe_json_str(v, &text)) {
@@ -585,11 +629,10 @@ static bool coerce_bool(oe_arena *a, const oe_json *v, oe_json **out,
          * bool_parsing, 2.5 is bool_type. */
         if (oe_json_is_real(v)) {
             d = oe_json_real(v, 0.0);
-            if (d != (double) (int64_t) d) {
+            if (!integral_real(d, &i)) {
                 *slug = OE_VERR_BOOL_TYPE;
                 return false;
             }
-            i = (int64_t) d;
         } else {
             i = oe_json_int(v, 0);
         }

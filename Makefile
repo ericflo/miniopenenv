@@ -46,10 +46,17 @@ VARIANT  = dbg
 OPTFLAGS = -O0 -g3
 endif
 
+# float-cast-overflow IS NAMED, because it is in clang's `undefined` group and
+# NOT in gcc's. C99 6.3.1.4 makes `(int64_t) d` undefined when d is out of
+# range, and `{"action":{"amount":1e400}}` is one unauthenticated request that
+# reaches such a cast — a real defect this project shipped, found by
+# tests/fuzz/fuzz_http.c under clang and invisible to the same suite under gcc.
+# Naming the check costs nothing and makes the two compilers check the same set.
 ifeq ($(SAN),1)
 VARIANT  = san
 OPTFLAGS = -O1 -g3 -fno-omit-frame-pointer
-SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=all
+SANFLAGS = -fsanitize=address,undefined,float-cast-overflow \
+           -fno-sanitize-recover=all
 endif
 
 OBJDIR = build/$(VARIANT)
@@ -89,14 +96,31 @@ TOUR_SRC  = $(sort $(wildcard tour/*.c))
 EX_SRC    = $(sort $(wildcard examples/*.c))
 TEST_SRC  = $(sort $(wildcard tests/t_*.c))
 
+# The fuzz targets are NOT part of `all`, because they are built with a
+# different sanitizer configuration and, when clang is present, with a different
+# compiler entirely. `make fuzz` is their entry point. They are listed here so
+# that check-portability and the formatter can see them.
+FUZZ_SRC  = $(sort $(wildcard tests/fuzz/fuzz_*.c))
+FUZZ_AUX  = tests/fuzz/standalone_main.c tests/fuzz/mkseeds.c
+FUZZ_NAME = $(patsubst tests/fuzz/fuzz_%.c,%,$(FUZZ_SRC))
+AUTO_SRC  = $(sort $(wildcard tests/autobahn/*.c))
+
+# tests/embed/ is a THIRD-PARTY project that happens to live in our tree. It is
+# never built by `all` and never linked against $(LIB) by a rule of ours —
+# tools/embed.sh builds it three times, three different ways, and two of those
+# ways must not know this Makefile exists. It is named here only so that
+# check-portability and the formatter can see the files.
+EMBED_SRC = $(sort $(wildcard tests/embed/*.c))
+
 ENV_BIN   = $(patsubst envs/%.c,$(OBJDIR)/bin/%,$(ENV_SRC))
 TOUR_BIN  = $(patsubst tour/%.c,$(OBJDIR)/bin/%,$(TOUR_SRC))
 EX_BIN    = $(patsubst examples/%.c,$(OBJDIR)/bin/%,$(EX_SRC))
 TEST_BIN  = $(patsubst tests/%.c,$(OBJDIR)/tests/%,$(TEST_SRC))
 
-ALL_C     = $(LIB_SRC) $(ENV_SRC) $(TOUR_SRC) $(EX_SRC) $(TEST_SRC)
+ALL_C     = $(LIB_SRC) $(ENV_SRC) $(TOUR_SRC) $(EX_SRC) $(TEST_SRC) \
+            $(FUZZ_SRC) $(FUZZ_AUX) $(AUTO_SRC) $(EMBED_SRC)
 ALL_H     = $(sort $(wildcard include/openenv/*.h) $(wildcard src/*/*.h) \
-                   $(wildcard tests/*.h))
+                   $(wildcard tests/*.h) $(wildcard tests/fuzz/*.h))
 
 # --- Default target ----------------------------------------------------------
 .PHONY: all
@@ -175,17 +199,23 @@ check: all
 # than aspirational: every translation unit is compiled with exactly the four
 # flags below and nothing else. If a file needs _POSIX_C_SOURCE, it defines it
 # itself, before its first #include, and this target proves it.
+#
+# -Itests is an include PATH and not a flag in the sense this target is about:
+# tests/fuzz/fuzz_http.c includes tests/counter_env.h, which a quoted include
+# finds from tests/ and not from tests/fuzz/. The promise being kept here is
+# "-std=c99 -pedantic-errors, and NO -D of ours"; where the headers live is not
+# part of it.
+PORTFLAGS = -std=c99 -pedantic-errors -Wall -Wextra -Iinclude -Isrc -Itests
+
 .PHONY: check-portability
 check-portability:
 	@echo "check-portability: $(words $(ALL_C)) sources, $(words $(ALL_H)) headers, flags: -std=c99 -pedantic-errors -Wall -Wextra"
 	@fail=0; \
 	for f in $(ALL_C); do \
-	    $(CC) -std=c99 -pedantic-errors -Wall -Wextra -Iinclude -Isrc \
-	          -fsyntax-only $$f || fail=1; \
+	    $(CC) $(PORTFLAGS) -fsyntax-only $$f || fail=1; \
 	done; \
 	for h in $(ALL_H); do \
-	    $(CC) -std=c99 -pedantic-errors -Wall -Wextra -Iinclude -Isrc \
-	          -fsyntax-only -x c $$h || fail=1; \
+	    $(CC) $(PORTFLAGS) -fsyntax-only -x c $$h || fail=1; \
 	done; \
 	[ $$fail -eq 0 ] || { echo "check-portability: FAILED"; exit 1; }; \
 	echo "check-portability: ok"
@@ -199,6 +229,21 @@ check-portability:
 .PHONY: interop
 interop: all
 	@BIN='$(abspath $(OBJDIR)/bin)' sh tools/interop.sh
+
+# --- The demo ----------------------------------------------------------------
+# The same two actions over both transports: HTTP says 2 and 2, the WebSocket
+# says 2 and 4. It is the shortest complete explanation of what WS /ws is FOR,
+# and README.md prints its transcript — so it is a target that ASSERTS its own
+# punchline rather than a paragraph, and it fails if the claim ever stops being
+# true. Not part of `check`: it binds a port and shells out to curl.
+#
+# BIN is relative here and absolute for interop, because this script never
+# leaves the tree and its transcript is meant to be retyped: `build/rel/bin/...`
+# is a command a reader can run, and an absolute path out of somebody else's
+# home directory is not.
+.PHONY: demo-stateless
+demo-stateless: all
+	@BIN='$(OBJDIR)/bin' sh tools/demo.sh
 
 # --- The size ledger ---------------------------------------------------------
 # "The protocol is N lines; the RFC plumbing beneath it is M; your environment
@@ -232,12 +277,30 @@ lines:
 # sides, because a comparison of comment density is not the comparison being
 # made.
 #
-# The Python figures are constants, not measurements, because this repository
-# deliberately vendors no upstream code. Reproduce them with:
+# THE SECOND STANZA IS THE SECOND STOP. tour/02_conformant.c is the same
+# environment written with the library, and its whole-file count is printed
+# beside 01's two halves because that contrast is the lesson of the file: it is
+# smaller than 01's protocol region while serving fourteen more routes. It gets
+# no fences, because it has no socket half to fence off — that is the number.
+#
+# THREE ROWS, NOT TWO, AND THE THIRD IS THE ARITHMETIC CLOSING. The fences cut
+# the file into a protocol region and a socket region, and twelve `#include`
+# lines plus one `#define` fall outside both — so `64 + 177` did not add up to
+# the file's 254 and nothing said where the other thirteen went. The Python
+# side's counted range includes its imports, so leaving ours uncounted made the
+# headline comparison unlike-for-unlike; the residue row is how a reader sees
+# that for themselves instead of being told the conclusion.
+#
+# THE PYTHON FIGURES ARE MEASURED WHEN THE REFERENCE TREE IS PRESENT AND MARKED
+# WITH A `*` WHEN IT IS NOT, because this repository deliberately vendors no
+# upstream code and a fresh clone has no reference/ directory. A starred number
+# is RECORDED, not measured, and the recipe that produced it is:
 #   git clone https://github.com/huggingface/OpenEnv && cd OpenEnv
 #   git checkout 60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542
 #   sed -n '23,105p' tests/test_core/aca_integration_server.py | grep -cvE '^[[:space:]]*(#|$)'
-# -> 78.  Its socket count is 0 because uvicorn, not that file, owns the socket.
+# -> 78.  Or run `sh interop/setup.sh`, after which this target measures it.
+# The socket count is 0 because uvicorn, not that file, owns the socket, and
+# that stays a constant because there is nothing in the file to count.
 .PHONY: lines-tour
 lines-tour:
 	@f=tour/01_minimal.c; \
@@ -250,10 +313,23 @@ lines-tour:
 	fi; \
 	code() { sed -n "$$1,$$2 p" $$f \
 	         | grep -vE '^[[:space:]]*(/\*|\*|//|$$)' | wc -l | tr -d ' '; }; \
-	printf '%-28s %6s\n' '  of which: THE PROTOCOL' "`code $$a $$b`"; \
-	printf '%-28s %6s\n' '  of which: the socket'   "`code $$b $$n`"; \
-	printf '%-28s %6s\n' '  the Python: PROTOCOL'   '78'; \
-	printf '%-28s %6s\n' '  the Python: the socket' '0'
+	whole=`grep -vcE '^[[:space:]]*(/\*|\*|//|$$)' $$f`; \
+	proto=`code $$a $$b`; sock=`code $$b $$n`; \
+	printf '%-28s %6s\n' '  of which: THE PROTOCOL' "$$proto"; \
+	printf '%-28s %6s\n' '  of which: the socket'   "$$sock"; \
+	printf '%-28s %6s\n' '  of which: neither half' "`expr $$whole - $$proto - $$sock`"; \
+	py=reference/OpenEnv/tests/test_core/aca_integration_server.py; \
+	if [ -f $$py ]; then \
+	    printf '%-28s %6s\n' '  the Python: PROTOCOL' \
+	        "`sed -n '23,105p' $$py | grep -cvE '^[[:space:]]*(#|$$)'`"; \
+	else \
+	    printf '%-28s %6s\n' '  the Python: PROTOCOL' '78*'; \
+	fi; \
+	printf '%-28s %6s\n' '  the Python: the socket' '0*'
+	@g=tour/02_conformant.c; \
+	if [ ! -f $$g ]; then exit 0; fi; \
+	printf '%-28s %6s\n' '  02_conformant: WHOLE FILE' \
+	    "`grep -vcE '^[[:space:]]*(/\*|\*|//|$$)' $$g`"
 
 # TWO COLUMNS, AND THE REASON IS THE WHOLE POINT OF THE TABLE.
 #
@@ -274,20 +350,211 @@ lines-row:
 	fi; \
 	printf '%-28s %6s %7s\n' '$(LABEL)' "$$c" "$$t"
 
+# --- Fuzzing -----------------------------------------------------------------
+# Four targets, one entry point each, and an engine chosen by probe: clang's
+# libFuzzer when it is installed and links, tests/fuzz/standalone_main.c when it
+# is not. Deliberately NOT part of `check` — a step whose duration is a
+# parameter does not belong in the gate every contributor runs — but
+# `make fuzz-run` with no SECONDS is a deterministic corpus replay under
+# ASan + UBSan and takes a couple of seconds, which is the part CI wants.
+#
+#   make fuzz                 build the targets and derive the seed corpus
+#   make fuzz-run             replay the corpus through all four
+#   make fuzz-run SECONDS=60  ... and then mutate for a minute per target
+SECONDS ?= 0
+
+.PHONY: fuzz fuzz-run
+fuzz:
+	@CC="$(CC)" sh tools/fuzz.sh build
+
+fuzz-run:
+	@CC="$(CC)" sh tools/fuzz.sh run "$(SECONDS)"
+
+# --- WebSocket conformance ---------------------------------------------------
+# The Autobahn|Testsuite's fuzzingclient against tests/autobahn/echo.c, which is
+# src/wire/ws.c and nothing else. Needs docker; skips loudly without it.
+.PHONY: autobahn
+autobahn: $(LIB)
+	@CC="$(CC)" LIB="$(LIB)" sh tools/autobahn.sh
+
 # --- Generated documentation -------------------------------------------------
 # The installed header promises this ("`make docs` turns those tags into a
 # three-column table, so the index of what is and is not protocol cannot drift
 # from the code"), and a promise a build target does not keep is worse than no
-# promise. Two documents, both derived, neither hand-edited:
+# promise. Three documents, all derived, none hand-edited:
 #
-#   docs/BOUNDARY.md  every [WIRE]/[SDK]/[POLICY] tag, with its symbol and site
-#   docs/WARTS.md     every WART-/GAP-/CONF- marker, with its four lines verbatim
+#   docs/BOUNDARY.md  every [WIRE]/[SDK]/[POLICY] tag with its symbol and site,
+#                     then every SAFETY: line — the two boundaries, one index
+#   docs/WARTS.md     every WART- marker with its four lines VERBATIM, and the
+#                     twenty-three CONF- citations as a table
+#   docs/GAPS.md      every GAP- marker with its three lines verbatim. Separate
+#                     from WARTS.md on purpose: a wart is a fact about the
+#                     reference, a gap is a fact about the specification
 #
 # tools/check.sh runs the same script with --check, so a stale document or a
 # malformed marker fails the build rather than waiting to be noticed.
 .PHONY: docs
 docs:
 	@sh tools/gendocs.sh
+
+# --- Install ------------------------------------------------------------------
+# PREFIX is where the files will BE. DESTDIR is where they are being PUT. Every
+# path below is $(DESTDIR)$(SOMEDIR) and every path that is WRITTEN INTO a file
+# is $(SOMEDIR) alone — that one asymmetry is the whole of correct staging, and
+# tools/embed.sh asserts it by grepping the staged .pc for DESTDIR.
+#
+# VERSION is here and in src/proto/value.c's oe_version(). tools/check.sh rule
+# 21 fails the build when the two disagree, because a library that reports one
+# version to pkg-config and another to its own callers is worse than a library
+# with no version at all.
+VERSION = 0.1.0
+
+BINDIR       = $(PREFIX)/bin
+LIBDIR       = $(PREFIX)/lib
+INCLUDEDIR   = $(PREFIX)/include
+PKGCONFIGDIR = $(LIBDIR)/pkgconfig
+
+# THE .pc FILE GETS THE UNEXPANDED FORM, AND THAT IS NOT A DETAIL.
+#
+# A pkg-config file that says `libdir=/usr/local/lib` is a file nobody can
+# relocate. One that says `libdir=${prefix}/lib` can be pointed anywhere from
+# outside, with no edit:
+#
+#     pkg-config --define-variable=prefix=/tmp/stage/usr/local --cflags openenv
+#
+# which is exactly what tools/embed.sh does to compile against a staging tree,
+# and exactly what a cross-compile does with a sysroot. So the two directories
+# are rewritten back into terms of ${prefix} on their way into the file — but
+# only when they actually START with it. Somebody who says LIBDIR=/usr/lib64
+# with PREFIX=/usr has stated a path that is not under the prefix, and the
+# patsubst leaves it alone rather than mangling it.
+PC_LIBDIR     = $(patsubst $(PREFIX)%,$${prefix}%,$(LIBDIR))
+PC_INCLUDEDIR = $(patsubst $(PREFIX)%,$${prefix}%,$(INCLUDEDIR))
+
+PUBLIC_HDR = $(sort $(wildcard include/openenv/*.h))
+
+# WHAT GOES INTO $(BINDIR), AND WHAT DOES NOT.
+#
+# The environments and the two examples: they are programs, and a program that
+# is only useful from a build directory is a program nobody runs twice.
+#
+# NOT tour/. `tour/01_minimal.c` opens with a banner saying it has no length
+# caps, no timeouts and no depth limit and must not be exposed; putting it on
+# $PATH under a name like `01_minimal` would be this repository contradicting
+# its own loudest warning. The whole directory stays files you read and run from
+# the tree, and tools/embed.sh derives the absence check from the directory so
+# that a tour program added later is covered without an edit.
+#
+# NOT under its own name, either. `envs/echo.c` builds a program called `echo`,
+# and `cp build/rel/bin/echo /usr/local/bin/echo` is how you discover which of
+# /usr/local/bin and /bin comes first in your PATH — at two in the morning,
+# from a shell script that has stopped working. Everything installed here is
+# renamed `openenv-*`, the leading `oe_` of the examples is dropped so the
+# prefix is not spelled twice, and the rename happens in the install recipe
+# rather than in the build so that the names inside the tree stay the names the
+# documentation uses.
+INSTALL_BIN = $(ENV_BIN) $(EX_BIN)
+
+# `install(1)` is not in POSIX and the BSD one has no -D, so this uses mkdir,
+# cp and chmod — three utilities that are. `rm -f` before every cp because
+# copying over a RUNNING executable is ETXTBSY, and re-installing over a live
+# server is the ordinary case, not the exotic one.
+.PHONY: install
+install: all
+	@mkdir -p '$(DESTDIR)$(LIBDIR)' '$(DESTDIR)$(INCLUDEDIR)/openenv' \
+	          '$(DESTDIR)$(BINDIR)' '$(DESTDIR)$(PKGCONFIGDIR)'
+	@rm -f '$(DESTDIR)$(LIBDIR)/libopenenv.a'
+	@cp $(LIB) '$(DESTDIR)$(LIBDIR)/libopenenv.a'
+	@chmod 644 '$(DESTDIR)$(LIBDIR)/libopenenv.a'
+	@echo "  $(DESTDIR)$(LIBDIR)/libopenenv.a"
+	@for h in $(PUBLIC_HDR); do \
+	    n=`basename $$h`; \
+	    rm -f "$(DESTDIR)$(INCLUDEDIR)/openenv/$$n"; \
+	    cp "$$h" "$(DESTDIR)$(INCLUDEDIR)/openenv/$$n" || exit 1; \
+	    chmod 644 "$(DESTDIR)$(INCLUDEDIR)/openenv/$$n"; \
+	    echo "  $(DESTDIR)$(INCLUDEDIR)/openenv/$$n"; \
+	done
+	@sed -e 's|@PREFIX@|$(PREFIX)|g' \
+	     -e 's|@LIBDIR@|$(PC_LIBDIR)|g' \
+	     -e 's|@INCLUDEDIR@|$(PC_INCLUDEDIR)|g' \
+	     -e 's|@VERSION@|$(VERSION)|g' \
+	     openenv.pc.in > '$(DESTDIR)$(PKGCONFIGDIR)/openenv.pc'
+	@chmod 644 '$(DESTDIR)$(PKGCONFIGDIR)/openenv.pc'
+	@echo "  $(DESTDIR)$(PKGCONFIGDIR)/openenv.pc"
+	@for b in $(INSTALL_BIN); do \
+	    n=openenv-`basename $$b | sed 's/^oe_//'`; \
+	    rm -f "$(DESTDIR)$(BINDIR)/$$n"; \
+	    cp "$$b" "$(DESTDIR)$(BINDIR)/$$n" || exit 1; \
+	    chmod 755 "$(DESTDIR)$(BINDIR)/$$n"; \
+	    echo "  $(DESTDIR)$(BINDIR)/$$n"; \
+	done
+	@echo "install: openenv $(VERSION) -> $(DESTDIR)$(PREFIX)"
+
+# The inverse, and it removes exactly what the recipe above wrote — no
+# `rm -rf $(PREFIX)/include/openenv` that would take a stranger's files with it
+# if the directory were ever shared, and no rmdir of $(BINDIR) or $(LIBDIR),
+# which we did not create. The one directory this project owns outright is
+# $(INCLUDEDIR)/openenv, so that one is rmdir'd — plain rmdir, which refuses a
+# directory that still has something in it, and the `|| true` is there because
+# that refusal is a correct outcome and not a failure.
+.PHONY: uninstall
+uninstall:
+	@rm -f '$(DESTDIR)$(LIBDIR)/libopenenv.a' \
+	       '$(DESTDIR)$(PKGCONFIGDIR)/openenv.pc'
+	@for h in $(PUBLIC_HDR); do \
+	    rm -f "$(DESTDIR)$(INCLUDEDIR)/openenv/`basename $$h`"; \
+	done
+	@rmdir '$(DESTDIR)$(INCLUDEDIR)/openenv' 2>/dev/null || true
+	@for b in $(INSTALL_BIN); do \
+	    rm -f "$(DESTDIR)$(BINDIR)/openenv-`basename $$b | sed 's/^oe_//'`"; \
+	done
+	@echo "uninstall: openenv removed from $(DESTDIR)$(PREFIX)"
+
+# --- Embedding ----------------------------------------------------------------
+# The other half of `install`: proof that a stranger can consume this, three
+# ways, each one actually compiled and actually run. See tests/embed/README.md.
+#
+#   (a) pkg-config, against a real `make install` into a temporary DESTDIR
+#   (b) the sources vendored, compiled with a HOSTILE flag set that is not ours
+#   (c) <openenv/embed.h> alone — the protocol with no socket in the binary,
+#       and `nm -u` is what says so
+#
+# It is not part of `check` for the same reason `interop` is not: it installs
+# things, it is measured in seconds rather than milliseconds, and it depends on
+# pkg-config being present. It skips loudly, per case, when a tool is missing.
+#
+# THE VARIANT IS FORCED BACK TO THE DEFAULT, and that is worth a sentence.
+# `make SAN=1 check-embed` would hand a stranger an archive whose every object
+# needs -fsanitize=address on the link line — and a stranger's compile command
+# does not have it, so the link fails with two hundred lines about
+# __asan_report_load8 and nothing about packaging. Nobody ships a sanitized
+# archive; the sanitizer's coverage of this code is `make SAN=1 test`. So this
+# target builds the release variant whatever it was asked for.
+.PHONY: check-embed
+check-embed:
+	@$(MAKE) --no-print-directory SAN= DEBUG= check-embed-run
+
+.PHONY: check-embed-run
+check-embed-run: all
+	@CC="$(CC)" MAKE="$(MAKE)" LIB="$(LIB)" sh tools/embed.sh
+
+# --- Container ----------------------------------------------------------------
+# THE CONTAINER CONTRACT IS TWO SENTENCES: listen on 8000 bound 0.0.0.0, and
+# answer GET /health. Everything else in the Dockerfile is a consequence.
+#
+# `make docker` builds it and then proves it: the image starts, the daemon's own
+# HEALTHCHECK turns the container `healthy` (which can only happen if the
+# binary's `healthcheck` subcommand ran INSIDE an image with no shell and no
+# curl), a request from outside gets the right bytes back, and `docker stop`
+# returns in under three seconds. Skips loudly with no docker.
+#
+#   make docker            build ghcr-style image from envs/counter.c
+#   make docker OE_ENV=echo   ... from envs/echo.c instead
+OE_ENV ?= counter
+
+.PHONY: docker
+docker:
+	@OE_ENV="$(OE_ENV)" sh tools/docker.sh
 
 # --- Housekeeping ------------------------------------------------------------
 .PHONY: clean
@@ -315,9 +582,21 @@ help:
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
 	@echo '  interop             three oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
+	@echo '  demo-stateless      the same two steps over both transports: HTTP says'
+	@echo '                      2 and 2, WS /ws says 2 and 4. Asserts its own point'
+	@echo '  fuzz                build the four fuzz targets and derive the seed corpus'
+	@echo '  fuzz-run            replay the corpus through all four under ASan+UBSan;'
+	@echo '                      SECONDS=n then mutates for n seconds per target'
+	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
+	@echo '                      skips cleanly without it. See docs/FUZZING.md'
 	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'
-	@echo '  docs                regenerate docs/BOUNDARY.md and docs/WARTS.md from the tree'
+	@echo "  docs                regenerate BOUNDARY.md, WARTS.md and GAPS.md from the tree"
+	@echo '  install             lib, headers, openenv.pc and openenv-* binaries under'
+	@echo '                      $$(DESTDIR)$$(PREFIX). uninstall removes exactly those'
+	@echo '  check-embed         three third-party consumers, each really built and run:'
+	@echo '                      pkg-config, vendored-with-hostile-flags, embed.h alone'
+	@echo '  docker              multi-stage build to FROM scratch, then prove the'
+	@echo '                      container contract: /health, HEALTHCHECK, docker stop'
 	@echo '  fmt                 clang-format -i (no-op if clang-format is absent)'
 	@echo '  clean               rm -rf build'
-	@echo 'knobs: DEBUG=1 SAN=1 WERROR=1 NOSAN=1 CC= PREFIX= DESTDIR='
-	@echo 'later phases add: demo-stateless autobahn fuzz install docker'
+	@echo 'knobs: DEBUG=1 SAN=1 WERROR=1 NOSAN=1 CC= PREFIX= DESTDIR= OE_ENV= PORT='

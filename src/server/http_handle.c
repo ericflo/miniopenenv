@@ -20,6 +20,14 @@
  * function from bytes to bytes: no socket, no clock, no environment block, no
  * file-scope state. The two headers it cannot produce are `date`, which needs a
  * clock, and `server: uvicorn`, which would be false.
+ *
+ * CONF-21: every JSON answer this file can produce carries
+ * `content-type: application/json` and nothing else — no CORS header, no auth
+ * header, no header of ours. That is structural rather than disciplined:
+ * `oe_http_res` in src/wire/http.h has three header-shaped members (`allow`,
+ * `content_type`, `location`) and no extension point, so there is no way to
+ * attach a fourth header without editing the type. The one non-JSON answer is
+ * WART-19's 500, which is `text/plain` on purpose.
  */
 
 #include "openenv/embed.h"
@@ -198,7 +206,13 @@ oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
     /* --- 2. which row? ------------------------------------------------------ */
     row = oe__route_match(r.path, false, &env_name);
 
-    /* --- 3. or would a row match without the trailing slashes? -------------- */
+    /* --- 3. or would a row match without the trailing slashes? --------------
+     *
+     * CONF-22: the three Starlette-compatible defaults, and all three are here
+     * rather than in a handler because none of them is an environment's
+     * business — a trailing slash is a 307 carrying `location`, a path that
+     * matches no row is a 404 with `{"detail":"Not Found"}`, and step 4 below
+     * is the 405 with `allow`. */
     if (row == NULL) {
         stripped = rstrip_slashes(r.path);
         if (stripped.n > 0 && stripped.n != r.path.n

@@ -1,4 +1,4 @@
-/* session.c — one connection is one session is one environment instance.
+/* session.c — READ:10 — one connection is one session is one environment instance.
  * The stateful half of the protocol; see src/server/README.md.
  *
  * WHERE THE INTERESTING PART IS. `oe_session_frame` is the whole of it, and it
@@ -39,7 +39,38 @@
 /* One session, and there is not much to it: the protocol's whole notion of
  * per-connection state is "the environment instance this socket is talking to".
  * No episode counter, no phase, no last-message-type, no deadline — a field for
- * any of those would be a field the protocol does not have. */
+ * any of those would be a field the protocol does not have.
+ *
+ * CONF-15: this pointer, held across frames, is the whole of "maintain
+ * per-connection session state". Two `step`s on one connection see accumulated
+ * state because they see the same `self`, and no `reset` is required first.
+ *
+ * GAP-01: whether `reset` must precede `step`.
+ * unspecified: no document says. The reference has no phase to check and no
+ *              place to check it, so the question was never asked upstream.
+ * we chose:    it must not. A `step` on a fresh connection runs against the
+ *              zeroed state block and answers with an observation, which is
+ *              what corpus case 59 records the reference doing and what the
+ *              side-by-side probe in docs/evidence/OBSERVED-WIRE.md shows the
+ *              two servers doing byte for byte.
+ * a different implementer might: refuse a `step` before a `reset` with
+ *              VALIDATION_ERROR, and would then reject traffic a conforming
+ *              server accepts — including traffic in the captured corpus.
+ *
+ * GAP-02: whether `done: true` fences further steps.
+ * unspecified: `done` is a field on an observation and there is nothing else
+ *              in the protocol that reads it. No frame ends an episode, and
+ *              there is no episode object for one to end.
+ * we chose:    it fences nothing. An environment that keeps mutating after it
+ *              said `done` keeps being stepped, which is the reference's
+ *              behaviour: two further steps past `done:true` reach `total` 4
+ *              and 5 with `done` still true, on the reference and on this
+ *              server identically. docs/evidence/OBSERVED-WIRE.md has both
+ *              transcripts.
+ * a different implementer might: refuse a `step` after `done` until a `reset`
+ *              arrives. Nothing on the wire would distinguish that server from
+ *              this one until a client did it, at which point the two behave
+ *              differently with no way for the client to have known. */
 struct oe_session {
     const oe_env *env;
 

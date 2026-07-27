@@ -180,6 +180,20 @@ bool oe_json_key_at(const oe_json *obj, size_t i, oe_str *out)
     return true;
 }
 
+/* GAP-16: which member wins when a document names one key twice.
+ * unspecified: RFC 8259 section 4 says the names in an object SHOULD be unique
+ *              and that the behaviour of an implementation given a repeated
+ *              name is unpredictable. Nothing upstream states a rule either,
+ *              because nothing upstream had to: a dict comprehension has one.
+ * we chose:    the last member wins for a lookup, and every member stays in the
+ *              tree in the order it arrived — so a lookup agrees with the
+ *              upstream reader and a document that is read and written back is
+ *              unchanged. tests/t_json_parse.c pins both halves.
+ * a different implementer might: refuse the document outright, which several
+ *              hardened parsers do; or keep the FIRST member, which is what a
+ *              streaming parser that ignores a key it already has would do.
+ *              Both are conforming, and each turns a request one of the others
+ *              accepts into a different value or a refusal. */
 const oe_json *oe_json_get(const oe_json *obj, oe_str key)
 {
     size_t i;

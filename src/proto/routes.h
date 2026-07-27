@@ -1,5 +1,5 @@
 /* =============================================================================
- * routes.h — the route table: sixteen rows, and what each column decides.
+ * routes.h — READ:6b — the route table: sixteen rows, and what each column decides.
  *
  * WHAT THIS IS      The complete list of paths an OpenEnv server answers,
  *                   stated once, as data. Three consumers read it: the router

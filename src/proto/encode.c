@@ -1,5 +1,5 @@
 /* =============================================================================
- * encode.c — the two encoders, and the diff between them.
+ * encode.c — READ:7 — the two encoders, and the diff between them.
  *
  * WHAT THIS IS      The whole server-to-client direction of OpenEnv, in one
  *                   file, because the interesting thing about it is a
@@ -51,6 +51,18 @@
  *   - that `metadata` is written twice when it has a member — nested and
  *     hoisted — because it is one value on one object and the reference emits
  *     it from two places.
+ *
+ * GAP-03: the order of the four keys.
+ * unspecified: nothing in the reference states that object key order is
+ *              contractual. It falls out of pydantic's declaration order, and
+ *              a JSON object is an unordered collection in RFC 8259 section 4.
+ * we chose:    insertion order, everywhere, in both the tree and the writer —
+ *              which reproduces the captured bytes exactly and is the only
+ *              choice under which a byte-for-byte replay is meaningful at all.
+ * a different implementer might: sort keys, or emit them in table order, and
+ *              no client would break — but every fixture in
+ *              tests/fixtures/reference-corpus.json would stop matching, so
+ *              the replay could no longer be a byte diff.
  * ========================================================================== */
 
 /* Python truthiness, spelled out because C has no falsy dict. An empty object
@@ -58,7 +70,35 @@
  * program has to ask "has at least one member". oe_json_len answers 0 for NULL
  * and for a scalar, so a missing metadata and an empty one are the same fact
  * here, which is what the reference's `Optional[dict] = {}` default makes them.
- */
+ *
+ * WART-02: the metadata object reaches the wire twice in one body.
+ * claim:       a value that a model holds once is encoded once.
+ * reference:   the nested copy is the base Observation's own `metadata` field,
+ *              dumped alongside the subclass's fields; the hoisted copy is
+ *              attached separately by serialization.py:173 under `if
+ *              metadata:`. One Python attribute, two writers, neither aware of
+ *              the other.
+ * observed:    POST /step -> {"observation":{"metadata":{"steps":1},"total":2,
+ *              "last_note":"hi"},"reward":2.0,"done":false,
+ *              "metadata":{"steps":1}} (corpus case 18), and the same
+ *              duplication inside the WebSocket envelope (corpus case 56,
+ *              frame 2).
+ * honoured-by: write_observation_member below, which always writes the nested
+ *              copy, and the two hoisted branches, which both consult this
+ *              predicate. A client may read either; MUST 8.B.14 says so.
+ *
+ * GAP-04: whether an environment can tell "no metadata" from "empty metadata".
+ * unspecified: the reference declares `metadata: Optional[dict] = {}` and then
+ *              tests it for truth, which collapses None and {} into one case
+ *              before either reaches an encoder. Nothing states whether that
+ *              collapse is protocol or an artefact of one `if`.
+ * we chose:    the same collapse. oe_json_len answers 0 for a NULL pointer and
+ *              for an empty object, so oe_obs.metadata has no third state and
+ *              an author cannot accidentally create one.
+ * a different implementer might: keep them distinct and emit `"metadata":{}`
+ *              on HTTP for an explicitly empty object while reserving
+ *              `"metadata":null` for an absent one. No captured exchange
+ *              distinguishes the two, so nothing would catch it. */
 static bool metadata_is_truthy(const oe_json *metadata)
 {
     return oe_json_len(metadata) > 0;
@@ -476,7 +516,11 @@ void oe__encode_state_ws(oe_jw *w, const oe_json *state)
 /* [WIRE] Declared in proto/types.h; defined here because this is the only file
  * that puts one of these four words on a wire. -Wswitch-enum makes the table
  * exhaustive by construction: a fifth server response type could not be added
- * to the enum without this switch refusing to compile. */
+ * to the enum without this switch refusing to compile.
+ *
+ * CONF-14: these four names, `type` before `data`, are the whole of what a
+ * server may emit on WS /ws — with `reward` uncoerced and `metadata` omitted
+ * when empty, which is what oe__encode_obs_ws above does. */
 const char *oe_res_kind_name(oe_res_kind kind)
 {
     switch (kind) {

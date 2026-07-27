@@ -1,0 +1,15 @@
+# .dockerignore — what must not enter the build context.
+#
+# `build/` is the load-bearing entry and the reason is not size. COPY preserves
+# modification times, so a host build directory copied into the image would
+# arrive with object files NEWER than the sources beside them — and make would
+# then skip the compile and try to link x86-64 glibc objects with musl. The
+# failure reads like a toolchain bug and is a stale cache.
+build/
+
+# Not part of this repository; see .gitignore.
+reference/
+
+.git/
+.github/
+interop/

@@ -1,4 +1,4 @@
-/* http_stateless.c — POST /reset, POST /step, GET /state.
+/* http_stateless.c — READ:11 — POST /reset, POST /step, GET /state.
  * The filename is the lesson; see src/server/README.md.
  *
  * WART-01: these three endpoints cannot hold an episode.
@@ -118,7 +118,10 @@ static oe_err write_observation(const oe_obs *obs, oe_arena *a,
     }
     oe__encode_begin_http(&w, body);
     oe__encode_obs_http(&w, obs);
-    e = oe_jw_finish(&w);
+    /* The observation was composed by the environment, so a writer that refuses
+     * one of its strings is reporting OUR fault and not the peer's — see
+     * oe__srv_our_fault in server/handlers.h. */
+    e = oe__srv_our_fault(oe_jw_finish(&w));
     if (e != OE_OK) {
         return e;
     }
@@ -140,7 +143,11 @@ static bool obs_init(oe_obs *obs, oe_arena *a)
 
 /* Validated here and NOT over the WebSocket: `seed` is declared `ge=0` on
  * FastAPI's ResetRequest, which exists on this path and on no other. Corpus 17
- * is this 422 and corpus 52 is the same value succeeding one transport away. */
+ * is this 422 and corpus 52 is the same value succeeding one transport away.
+ *
+ * CONF-08: an absent body, `{}` and `{"seed":n,"episode_id":s,…}` are all
+ * accepted; the answer is the four-key envelope in that key order with
+ * `metadata` always present; `seed < 0` and a non-JSON content type are 422. */
 static oe_err do_reset(const oe_env *env, oe_str body, oe_str content_type,
                        oe_arena *a, oe_http_res *res)
 {
@@ -185,7 +192,11 @@ static oe_err do_reset(const oe_env *env, oe_str body, oe_str content_type,
  * with "body", no `url` — and the action's with OE_ERRS_PYDANTIC — no prefix,
  * `url` present. Corpus cases 21 and 20 are one endpoint answering with both
  * shapes, and getting that from the shape of `loc` instead of from the code
- * path produces the wrong bytes for a WebSocket `loc:["data"]`. */
+ * path produces the wrong bytes for a WebSocket `loc:["data"]`.
+ *
+ * CONF-09: the action arrives WRAPPED under `"action"` here (WART-16), the
+ * optional `timeout_s` and `request_id` are accepted beside it, and the answer
+ * is the same four-key envelope with `reward` coerced to a number or null. */
 static oe_err do_step(const oe_env *env, oe_str body, oe_str content_type,
                       oe_arena *a, oe_http_res *res)
 {
@@ -247,7 +258,11 @@ static oe_err do_step(const oe_env *env, oe_str body, oe_str content_type,
  *              oe__encode_state_ws in src/server/session.c. Together with the
  *              hardcoded base-State schema at GET /schema this is why a
  *              non-Python client can drive an arbitrary environment's actions
- *              and observations but not read its state. */
+ *              and observations but not read its state.
+ *
+ * CONF-10: a flat object carrying at least `episode_id` (string or null) and
+ * `step_count` (a non-negative integer). Here it carries exactly those two,
+ * which is the wart above and is also the whole of the requirement. */
 static oe_err do_state(const oe_env *env, oe_arena *a, oe_http_res *res)
 {
     oe_json *state = oe_json_obj(a);
@@ -274,7 +289,8 @@ static oe_err do_state(const oe_env *env, oe_arena *a, oe_http_res *res)
 
     oe__encode_begin_http(&w, body);
     oe__encode_state_http(&w, state);
-    e = oe_jw_finish(&w);
+    /* Composed by the environment's `state`, so the same rule applies. */
+    e = oe__srv_our_fault(oe_jw_finish(&w));
     if (e != OE_OK) {
         return e;
     }

@@ -1,4 +1,4 @@
-/* json_parse.c — RFC 8259 by recursive descent, one function per production, in
+/* json_parse.c — READ:13 — RFC 8259 by recursive descent, one function per production, in
  * the order the grammar in wire/json.h prints them. Not protocol; see that
  * header for why integers and reals are different tags.
  *
@@ -82,6 +82,25 @@ static void oe_json_mb_u(oe_json_msgbuf *m, size_t v)
         oe_json_mb_put(m, &tmp[k], 1);
     }
 }
+
+/* WART-14: a parser's own diagnostics are on somebody else's wire.
+ * claim:       an error message is a courtesy to a human, so its exact text is
+ *              nobody's contract.
+ * reference:   the upstream server puts the text of CPython's
+ *              json.JSONDecodeError straight into the payload it sends a peer
+ *              when a document does not parse, so CPython's wording, its
+ *              1-based line and column, and its 0-based character offset all
+ *              become observable bytes.
+ * observed:    a peer sending `{not json` is answered with the text
+ *              `Expecting property name enclosed in double quotes: line 1
+ *              column 2 (char 1)` (corpus case 62); the same document over the
+ *              request path yields `"ctx":{"error":"Expecting property name
+ *              enclosed in double quotes"}` (corpus case 23), the same wording
+ *              with the suffix stripped.
+ * honoured-by: this table, whose first twelve rows are transcribed verbatim,
+ *              and oe_json_position below, which is JSONDecodeError.__init__
+ *              transcribed. The five rows after them are ours, and are marked
+ *              as ours, because nothing upstream produces them. */
 
 /* clang-format off */
 static const char *oe_json_msg_text(oe_json_msg m)

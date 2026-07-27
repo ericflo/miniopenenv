@@ -696,6 +696,28 @@ void oe__rpc_dispatch(oe_arena *a, const oe_json *req, oe_rpc_call *call)
         break;
 
     case OE_RPC_SESSION_CREATE:
+        /* WART-17: a session created here spends the WebSocket's capacity
+         * budget, and nothing in the answer says so.
+         * claim:       two transports that do not share a message do not share
+         *              a resource either.
+         * reference:   http_server.py:845-871 stores the environment it builds
+         *              in the same `_sessions` table that the `/ws` upgrade
+         *              path consults for its `active >= max` test, and the
+         *              entry is removed only by `openenv/session/close` — no
+         *              timeout, no connection to hang up, no reaper.
+         * observed:    {"jsonrpc": "2.0", "method": "openenv/session/create",
+         *              "id": 1} is answered
+         *              {"jsonrpc":"2.0","id":1,"result":{"session_id":
+         *              "7f919318-7327-42b3-8578-0d0e73c83380"}} (corpus case
+         *              42). The reply carries a uuid and nothing else: no
+         *              lifetime, no active/max pair, no hint that the next
+         *              WebSocket upgrade is one slot poorer.
+         * honoured-by: this arm, which does not decide. It sets `todo` and
+         *              hands the fact to whoever owns a session table — and
+         *              the host this project ships owns none, so
+         *              src/server/mcp.c answers -32000 instead and states why
+         *              at GAP-19. The hazard is named here and reproduced
+         *              nowhere. */
         call->todo = OE_RPC_DO_SESSION_CREATE;
         break;
 

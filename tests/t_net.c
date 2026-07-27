@@ -73,7 +73,7 @@ static int pair_open(oe_pair *p)
      * the accept must decline rather than park the test. */
     {
         int nobody = 0;
-        T_TRUE(oe_net_accept(p->listener, NULL, &nobody) == OE_EAGAIN);
+        T_TRUE(oe_net_accept(p->listener, NULL, &nobody, NULL) == OE_EAGAIN);
         T_TRUE(nobody < 0);
     }
 
@@ -84,7 +84,7 @@ static int pair_open(oe_pair *p)
     fds.revents = 0;
     T_TRUE(oe_net_poll(&fds, 1, 5000, &ready) == OE_OK);
     T_TRUE(ready == 1);
-    T_TRUE(oe_net_accept(p->listener, NULL, &p->server) == OE_OK);
+    T_TRUE(oe_net_accept(p->listener, NULL, &p->server, NULL) == OE_OK);
 
     return p->client >= 0 && p->server >= 0;
 }

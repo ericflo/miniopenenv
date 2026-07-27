@@ -868,6 +868,64 @@ static void a_literal_past_int64_has_two_different_refusals(void)
     oe_arena_free(a);
 }
 
+/* THE CONVERSION C DOES NOT DEFINE, AND ONE REQUEST THAT REACHES IT.
+ *
+ * A JSON number too large for int64_t arrives as OE_REAL — that is what an
+ * arbitrary-precision integer degrades to here — and `1e400` arrives as OE_REAL
+ * holding +inf. Both then met `d != (double)(int64_t) d` in coerce_int and
+ * coerce_bool, and C99 6.3.1.4 makes that conversion UNDEFINED rather than
+ * lossy when the integral part is out of range. On a build with
+ * -fsanitize=float-cast-overflow it aborted; `{"action":{"amount":1e400}}` is
+ * one unauthenticated POST.
+ *
+ * The answers below are what the peer always saw — the refusal was already
+ * right, it just travelled through undefined behaviour to get there — so this
+ * case is about the values, not about a change of verdict. It exists because
+ * the boundary is exactly where a `<=` against (double) INT64_MAX would be
+ * wrong: that constant rounds UP to 2^63 as a double.
+ *
+ * Found by tests/fuzz/fuzz_http.c; corpus/http/regress-step-amount-inf.raw. */
+static void a_real_outside_int64_is_refused_and_never_converted(void)
+{
+    oe_arena *a = arena_new();
+
+    /* Integral and in range: coerced, and the value survives. */
+    T_SLICE_IS(int_field_verdict(a, OE_STR("2.0")), "2");
+    T_SLICE_IS(int_field_verdict(a, OE_STR("-0.0")), "0");
+
+    /* Integral and out of range, from both ends and by every spelling. */
+    T_SLICE_IS(int_field_verdict(a, OE_STR("1e400")), "int_from_float");
+    T_SLICE_IS(int_field_verdict(a, OE_STR("-1e400")), "int_from_float");
+    T_SLICE_IS(int_field_verdict(a, OE_STR("1e19")), "int_from_float");
+    T_SLICE_IS(int_field_verdict(a, OE_STR("9223372036854775808")),
+               "int_from_float");
+
+    /* THE ROUNDING HAPPENS FIRST, AND IT IS VISIBLE HERE. -2^63 - 1 is outside
+     * int64_t as an exact integer, and it is not what arrives: a literal too
+     * large for int64_t is kept as a REAL, and the nearest double to
+     * -9223372036854775809 is exactly -2^63 — which IS a legal int64_t. So this
+     * is accepted, and the value it is accepted AS is one greater than the one
+     * written. That is a property of the degradation, not of this check, and it
+     * is pinned so nobody later "fixes" the range test to chase it. */
+    T_SLICE_IS(int_field_verdict(a, OE_STR("-9223372036854775809")),
+               "-9223372036854775808");
+
+    /* THE BOUNDARY. -2^63 is exactly representable and is a legal int64_t;
+     * +2^63 is exactly representable and is not. A range test written against
+     * (double) INT64_MAX would accept the second, because INT64_MAX has no
+     * double and rounds up to precisely that value. */
+    T_SLICE_IS(int_field_verdict(a, OE_STR("-9223372036854775808.0")),
+               "-9223372036854775808");
+    T_SLICE_IS(int_field_verdict(a, OE_STR("9223372036854775808.0")),
+               "int_from_float");
+
+    /* And a fraction is still a fraction, which is the refusal this slug was
+     * named for. */
+    T_SLICE_IS(int_field_verdict(a, OE_STR("2.5")), "int_from_float");
+
+    oe_arena_free(a);
+}
+
 int main(void)
 {
     T_RUN(the_http_request_body_is_the_only_place_url_is_stripped);
@@ -899,6 +957,7 @@ int main(void)
 
     T_RUN(misuse_is_reported_and_never_crashes);
     T_RUN(a_literal_past_int64_has_two_different_refusals);
+    T_RUN(a_real_outside_int64_is_refused_and_never_converted);
     T_RUN(every_slug_has_a_name_and_a_message);
 
     return T_SUMMARY("t_validate");
