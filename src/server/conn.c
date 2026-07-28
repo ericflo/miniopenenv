@@ -550,12 +550,14 @@ static void give_up(oe_conn *c, int64_t now_ms)
  * src/proto/errors.c holds ready for an exhausted arena, and the 1011 that
  * `oe_ws_send_close` exists to write, were both composed into a buffer that was
  * already dead and both came out as zero bytes. MEASURED against
- * build/rel/bin/counter over a real socket, before this helper existed: a
- * `POST /step` with a 100 KB body of legal JSON got NO REPLY and a closed
- * socket, and so did every body between the parse ceiling and OE_HTTP_MAX_BODY.
- * The log said "no response could be composed: OE_ENOMEM" and the peer was told
- * nothing at all — while wire/limits.h promised "a defined refusal (500 on
- * HTTP, 1011 on the WebSocket)".
+ * build/rel/bin/counter over a real socket, before this helper existed: bodies
+ * of 87,037, 100,037 and 500,037 bytes of legal JSON all got NO REPLY and a
+ * closed socket, and so did 200,039 bytes of a dense integer array. The log
+ * said "no response could be composed: OE_ENOMEM" and the peer was told nothing
+ * at all — while wire/limits.h promised "a defined refusal (500 on HTTP, 1011
+ * on the WebSocket)". The WebSocket half is pinned in tests/t_conn.c instead of
+ * over a socket: revert this helper and both new cases there fail on
+ * `said.n > 0`, which is the assertion that was silently false.
  *
  * The refusal must therefore not be composed out of the arena that just
  * refused. This is the one thing a latched message arena still permits: throw

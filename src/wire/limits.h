@@ -659,26 +659,35 @@
  * to send would be refusing bytes this very program will emit. That reasoning
  * was about the wrong resource, and it left the second transport exactly where
  * the WebSocket had been: a body of up to 1,081,344 bytes was READ and then
- * parsed into the same 64 MiB arena, so what a caller actually got back was
- * whichever inner cap its document's SHAPE reached first. Bisected over a real
- * socket through oe_client_get: `[[1],[1],…]` was accepted to 672,285 bytes and
- * refused at 672,405, a dense array to 749,660 and refused at 749,779 — two
- * shape-dependent numbers, neither of them any number the caller was shown, and
- * both of them OE_ENOMEM.
+ * parsed into the same arena, so what a caller actually got back was whichever
+ * inner cap its document's SHAPE reached first. Bisected over a real socket
+ * through oe_client_get, one JSON body per response:
+ *
+ *                         largest accepted   first refused
+ *     dense integers            749,778         749,779    OE_ENOMEM
+ *     `[[1],[1],…]`             672,374         672,375    OE_ENOMEM
+ *     `[` chains at depth 59    523,294         523,295    OE_ENOMEM
+ *
+ * Three shape-dependent numbers, none of them a number the caller was shown, and
+ * all three OE_ENOMEM — which is the very defect the WebSocket division was
+ * introduced to remove, surviving one transport over.
  *
  * SO IT IS NOW A CLIENT'S PROMISE AND NOT THE SERVER'S TWO CAPS ADDED UP: the
  * same OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE that OE_WS_MAX_MESSAGE
  * is, because both transports parse into the same arena and a cap that is not
  * bounded by the parse is not a cap. The third static assertion in
- * src/client/client.c is what holds it there. A client's read cap is bounded by
- * its parse; a SERVER's is not, and OE_HTTP_MAX_BODY is deliberately still the
+ * src/client/client.c is what holds it there. Re-bisected the same way, all
+ * three shapes now stop at the same byte — 524,194 accepted, 524,195 refused,
+ * OE_ETOOBIG — the 94 bytes of difference from this constant being the response
+ * head that has to fit beside the body. A client's read cap is bounded by its
+ * parse; a SERVER's is not, and OE_HTTP_MAX_BODY is deliberately still the
  * larger number — a server owes a stranger the read and not the parse, which is
  * the whole argument at OE_CONN_MSG_MAX.
  *
- * What it costs: nothing observed. The largest describing response in
- * tests/fixtures/reference-corpus.json is 19,282 bytes of JSON — these routes
- * carry a schema and a version string, and half a megabyte of one is not a
- * thing the reference has ever been seen to send. */
+ * What it costs: nothing observed. The largest HTTP response body in
+ * tests/fixtures/reference-corpus.json is GET /openapi.json at 17,082 bytes —
+ * these routes carry a schema and a version string, and half a megabyte of one
+ * is not a thing the reference has ever been seen to send. */
 #define OE_CLIENT_HTTP_MAX        ((size_t) 524288)     /* 512 KiB */
 
 /* The scratch arena oe_client_pump uses, and it is deliberately tiny: that call

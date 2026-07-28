@@ -165,7 +165,7 @@ a different implementer might: return it in the response, which would be
 
 ### `GAP-08`
 
-Declared at [`src/server/conn.c:778`](../src/server/conn.c#L778):
+Declared at [`src/server/conn.c:780`](../src/server/conn.c#L780):
 
 ```text
 GAP-08: how long may a server hold an upgraded connection that says nothing?

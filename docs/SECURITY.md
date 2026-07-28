@@ -188,11 +188,14 @@ the WebSocket)". That sentence was false for as long as it had been written.
 `src/proto/errors.c` holds ready for an exhausted arena, and the 1011 that
 `oe_ws_send_close` exists to write, were both composed into a buffer that was
 already refusing, and both came out as nothing. MEASURED against
-`build/rel/bin/counter` over a real socket: a `POST /step` carrying 100,037
-bytes of legal JSON got **zero bytes back and a closed socket**, and so did
-every body up to `OE_HTTP_MAX_BODY`, and so did the same document over the
-WebSocket, fragmented or not, up to `OE_WS_MAX_MESSAGE_SERVER`. The log said
-`no response could be composed: OE_ENOMEM`; the peer was told nothing.
+`build/rel/bin/counter` over a real socket, four bodies of legal JSON — 87,037,
+100,037 and 500,037 bytes of `[`-chains and 200,039 of dense integers — every
+one of them got **zero bytes back and a closed socket**. The log said
+`no response could be composed: OE_ENOMEM`; the peer was told nothing. The
+WebSocket half is measured in `tests/t_conn.c` rather than over a socket, which
+is the same code with the two system calls removed: revert `rearm_for_refusal`
+and `a_message_over_the_parse_budget_is_refused_in_words_on_ws` fails on its
+first assertion, which is `oe_buf_len(&c->out) > 0`.
 
 The fix is one helper — `rearm_for_refusal` in `src/server/conn.c` — that resets
 the message arena and re-initialises the output buffer on it before composing a

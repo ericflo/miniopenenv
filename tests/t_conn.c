@@ -1065,9 +1065,8 @@ static void a_shutdown_says_1001_before_it_hangs_up(void)
  * the arena the parse just exhausted, and `oe_buf_clear` clears a length rather
  * than a latch. So the refusal was composed into a dead buffer and the peer got
  * zero bytes. MEASURED against build/rel/bin/counter over a real socket: a
- * `POST /step` of 100,037 bytes got NO REPLY and a closed socket; so did every
- * larger body, and so did the same document over the WebSocket, fragmented or
- * not, all the way to OE_WS_MAX_MESSAGE_SERVER.
+ * `POST /step` of 100,037 bytes got NO REPLY and a closed socket, and so did
+ * 87,037, 500,037 and a 200,039-byte dense array.
  *
  * These two cases are what stops it coming back. They assert BYTES CAME OUT
  * first, because that is the part that was missing, and only then which bytes.

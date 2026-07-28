@@ -135,10 +135,11 @@
  * to be the server's two caps added together — 1,081,344 bytes, which against
  * the multiplier is 264 MiB of arena for a 128 MiB budget. So "which of three
  * caps bites first, and it depends on your document's shape" survived one
- * transport over: measured through oe_client_get, `[[1],[1],…]` was accepted to
- * 672,285 bytes and refused at 672,405, a dense array to 749,660 and refused at
- * 749,779. Both shape-dependent, both OE_ENOMEM, neither a number the caller was
- * ever shown. One assertion is a coincidence; three are a rule.
+ * transport over: bisected through oe_client_get over a real socket, a dense
+ * array was accepted to 749,778 bytes, `[[1],[1],…]` to 672,374 and `[` chains
+ * at depth 59 to 523,294 — three shape-dependent numbers, all three OE_ENOMEM,
+ * none of them anything the caller was ever shown. Re-bisected after, all three
+ * stop at 524,194. One assertion is a coincidence; three are a rule.
  *
  * tests/t_client.c parses a maximal document of the worst SHAPE found rather
  * than trusting the arithmetic — the constant is a measurement, and a
