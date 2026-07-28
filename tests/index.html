@@ -1,0 +1,180 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="tests/README.md, rendered from the miniopenenv repository.">
+<title>tests/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">tests/README.md → html</p>
+
+<main>
+<h1 id="tests--read-them-they-are-the-specification">tests/ — read them; they are the specification</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#there-is-no-framework">There is no framework</a> · <a href="#what-runs-and-what-it-costs">What runs, and what it costs</a> · <a href="#t_replay--the-corpus-the-nine-it-excludes-and-the-two-normalisations"><code>t_replay</code> — the corpus, the nine it excludes, and the two normalisations</a> · <a href="#t_conform--and-the-line-it-prints-in-the-middle"><code>t_conform</code> — and the line it prints in the middle</a> · <a href="#the-subdirectories">The subdirectories</a> · <a href="#what-is-deliberately-not-here">What is deliberately not here</a> · <a href="#see-also">See also</a></nav>
+<pre class="lang-sh"><code>V=1 make test</code></pre>
+<p>That is the cheapest orientation available in this repository, and it is the
+first thing <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> tells you to do. <strong>Every case
+name here is a sentence</strong>, and read end to end they are the specification of the
+wire layer:</p>
+<pre class="lang-text"><code>a_control_frame_may_sit_between_two_fragments
+nesting_is_capped_before_the_stack_is
+no_cut_changes_the_answer
+a_request_becomes_slices_of_the_caller_s_own_bytes
+the_two_transports_must_disagree
+one_frame_two_caps_and_the_reader_decides_which</code></pre>
+<p>With <code>V</code> unset the suite prints one line per binary; with <code>V=1</code> it prints every
+claim it is about to check.</p>
+<div class="kicker"><span class="k">§ 1 · There is no framework</span><i></i></div>
+<h2 id="there-is-no-framework">There is no framework</h2>
+<p><code>t.h</code> is the entire harness and it is sixty-odd lines. No registration macro, no
+runner binary, no discovery: <strong>a test file is a program</strong>, <code>main</code> calls its cases
+in order, and the exit status is the result. <code>make test</code> links each <code>t_*.c</code>
+against the library and runs it.</p>
+<p>The one thing worth more than sixty lines is the failure message, because a
+byte-exact project fails by one byte. <code>T_EQ_MEM</code> prints both buffers escaped,
+with a caret under the first byte that differs and its hex value — the
+difference between "assertion failed" and knowing what to fix.</p>
+<div class="kicker"><span class="k">§ 2 · What runs, and what it costs</span><i></i></div>
+<h2 id="what-runs-and-what-it-costs">What runs, and what it costs</h2>
+<p>22 binaries, 10,392 assertions, and the whole suite runs <strong>twice</strong>: as built,
+then under ASan + UBSan with <code>OE_ARENA_DEBUG_MALLOC=1</code>, which turns every arena
+allocation into a separately-poisoned <code>malloc</code> so a retained pointer is a
+diagnosed use-after-free rather than a value that happens to still be there.</p>
+<p><strong>Almost none of it opens a socket.</strong> That is not thrift; it is the layering
+paying out. <code>src/proto/</code> is a pure function from one frame to one frame, so the
+protocol can be tested by replaying recorded bytes, and <code>src/server/</code>'s seam
+makes no system call either.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Binary</th><th>The claim it decides</th><th>Socket?</th></tr></thead>
+<tbody>
+<tr><td><code>t_replay</code></td><td><strong>70 of the 79 reference-corpus cases, byte for byte</strong>; the other 9 named, with reasons</td><td class="nowrap">no</td></tr>
+<tr><td><code>t_conform</code></td><td>the six official criteria, then six the official suite has no equivalent of</td><td>forks a server</td></tr>
+<tr><td><code>t_conn</code></td><td>five connection states, the capacity refusal, the handshake deadline</td><td class="nowrap">no</td></tr>
+<tr><td><code>t_encoders</code></td><td>that the two transports <strong>disagree</strong>, on purpose</td><td class="nowrap">no</td></tr>
+<tr><td><code>t_decode</code>, <code>t_validate</code>, <code>t_errors</code>, <code>t_schema</code>, <code>t_routes</code>, <code>t_jsonrpc</code></td><td>the protocol layer</td><td class="nowrap">no</td></tr>
+<tr><td><code>t_json_parse</code>, <code>t_json_write</code>, <code>t_ws</code>, <code>t_http</code>, <code>t_utf8</code>, <code>t_str</code>, <code>t_buf</code>, <code>t_arena</code>, <code>t_bytes</code>, <code>t_hash</code></td><td>the wire layer</td><td class="nowrap">no</td></tr>
+<tr><td><code>t_client</code></td><td>parts 1–5 the codec; part 6 forks our own server and drives a real episode</td><td class="nowrap">part 6</td></tr>
+<tr><td><code>t_net</code></td><td>the one file with <code>#ifdef</code>s in it</td><td class="nowrap">yes</td></tr>
+</tbody></table></div>
+<div class="kicker"><span class="k">§ 3 · t_replay — the corpus, the nine it excludes, and the two normalisations</span><i></i></div>
+<h2 id="t_replay--the-corpus-the-nine-it-excludes-and-the-two-normalisations"><code>t_replay</code> — the corpus, the nine it excludes, and the two normalisations</h2>
+<p>Eighty-seven cases — a hundred and two exchanges — recorded byte for byte from
+five real OpenEnv servers, fed back into the four functions of
+<code>&lt;openenv/embed.h&gt;</code> and diffed against what came out. No port, no clock, no
+Python, single-digit milliseconds.</p>
+<p><strong>Ninety-one of the hundred and two replay.</strong> The binary says so itself, in the
+lines it always prints:</p>
+<pre class="lang-text"><code>REPLAYED             91 exchanges, byte for byte
+EXPECTED-DIVERGENT   11 exchanges
+OUT-OF-SCOPE          0 exchanges
+91 cases -&gt; 106 exchanges: 77 replay whole, 13 do not, 1 split</code></pre>
+<p>The verdict is per EXCHANGE and not per case, and that is the whole difference:
+a WebSocket case is a connection of up to eight frames, and while a case stood
+or fell whole, one bad frame took three good ones out of the corpus with it.
+The eleven are named individually with their reasons, below the counts, on every
+run — two OpenAPI documents this project deliberately writes shorter, three
+production-mode rows it does not serve, and six MCP rows where the reference's
+answer is a Python library's serialisation rather than OpenEnv's, each naming
+the exact field. The exclusions are enumerated here for the same reason the two
+normalisations below are: a subtraction nobody states is a subtraction nobody
+can check.</p>
+<p><strong>Two normalisations, stated here because a silent one would be a lie:</strong></p>
+<ol>
+<li><code>date:</code> and <code>server: uvicorn</code> are deleted from every recorded response before
+the comparison. The first needs a wall clock, which the pure layer does not
+have and must not have; the second is a claim about a program this is not.
+<strong>Every other byte</strong> — the status line, the header names, their order, their
+spelling, and the body — is compared exactly.</li>
+<li>A WebSocket close is compared as <em>silence</em>. The recorded response is the RFC
+6455 close frame's payload, which belongs to <code>src/wire/ws.c</code> and is tested in
+<code>t_ws.c</code>; what this file asserts is the protocol fact — that the session
+appends no text frame at all.</li>
+</ol>
+<p>And a third thing, which is <strong>not</strong> a normalisation: <strong>fourteen of the one
+hundred and six exchanges</strong> do not replay — the phrasing matches t_replay's own
+banner above, so the prose and the program output can be diffed by eye. Every
+one is <strong>printed with its reason whether it passed or not</strong>, and the test asserts
+all four counts, so a case the classifier ever quietly dropped is a failure and
+not a shrinking number nobody watches.
+<a href="../docs/PROVENANCE.html"><code>../docs/PROVENANCE.md</code></a> is where they are accounted for.</p>
+<div class="kicker"><span class="k">§ 4 · t_conform — and the line it prints in the middle</span><i></i></div>
+<h2 id="t_conform--and-the-line-it-prints-in-the-middle"><code>t_conform</code> — and the line it prints in the middle</h2>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> V=1 ./build/rel/tests/t_conform</span>
+  - conf_01_openapi_version_available
+  ...
+     validate --url: 6/6 required criteria passed, profile openenv-http/1.x
+     --- beyond the official suite: the WebSocket no criterion
+         opens, and the episode that exists only there ---
+  - the_handshake_the_official_suite_never_performs
+  ...</code></pre>
+<p>The six criteria above the separator are <code>openenv validate --url</code> reimplemented
+in C, so the official conformance suite runs on every commit without a Python
+interpreter. <strong>The separator is the teaching device</strong>: the official suite never
+opens a WebSocket, so the thing OpenEnv exists for is unverified by it, and the
+six checks below the line are what that costs.</p>
+<div class="kicker"><span class="k">§ 5 · The subdirectories</span><i></i></div>
+<h2 id="the-subdirectories">The subdirectories</h2>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td><code>fixtures/</code></td><td><code>reference-corpus.json</code> — the 87 captured cases. Produced by <code>interop/recapture.py</code>, which needs five reference servers running and ships launchers for four; deliberately checked in</td></tr>
+<tr><td><code>fuzz/</code></td><td>six targets with <strong>invariant</strong> oracles, <code>standalone_main.c</code> so they run without libFuzzer, and a checked-in seed corpus including the regression inputs for two real bugs. <code>make fuzz-run</code></td></tr>
+<tr><td><code>autobahn/</code></td><td><code>echo.c</code> — <code>src/wire/ws.c</code> with a socket and nothing in between — plus <code>expected.txt</code>, one line per case with its reason. <code>make autobahn</code></td></tr>
+<tr><td><code>embed/</code></td><td>three third-party consumers, each really built and really run: <code>pkg-config</code> after a staged install, the sources vendored under a hostile flag set, and <code>&lt;openenv/embed.h&gt;</code> alone. <code>make check-embed</code></td></tr>
+</tbody></table></div>
+<p><code>counter_env.h</code> and <code>reward_env.h</code> are the two shipped environments <strong>without a
+<code>main</code></strong>, because the replay must link no socket and a program must not include
+from <code>tests/</code>. Each is paired with its <code>envs/</code> twin: <strong>change one, change the
+other.</strong></p>
+<div class="kicker"><span class="k">§ 6 · What is deliberately not here</span><i></i></div>
+<h2 id="what-is-deliberately-not-here">What is deliberately not here</h2>
+<p><strong>Anything that needs a second implementation.</strong> <code>make test</code> is hermetic on
+purpose — no Python, no network, no clock — so it runs anywhere and never
+flakes. The live oracles are <code>make interop</code>, and they skip cleanly on a clone
+with no reference tree. <a href="../docs/PROVENANCE.html"><code>../docs/PROVENANCE.md</code></a> says why
+a corpus alone is not enough: a fossil cannot be asked a new question.</p>
+<p><strong>Mechanical rules, too.</strong> Those are <code>tools/check.sh</code>, which decides the layer
+DAG, the banned functions, <code>src/proto/</code> purity and the staleness of the
+generated documents. <code>make check</code> runs it and then this suite.</p>
+<div class="kicker"><span class="k">§ 7 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../docs/FUZZING.html"><code>../docs/FUZZING.md</code></a> — the six targets and their oracles, the Autobahn results case by case, and the two library bugs they found</li>
+<li><a href="../docs/PROVENANCE.html"><code>../docs/PROVENANCE.md</code></a> — the corpus, and the six live oracles beyond it</li>
+<li><a href="../docs/PACKAGING.html"><code>../docs/PACKAGING.md</code></a> — what <code>tests/embed/</code> proves</li>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/CONVENTIONS.md"><code>../CONVENTIONS.md</code> ↗</a> — §12, every command that gates a change</li>
+</ul>
+<nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from tests/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

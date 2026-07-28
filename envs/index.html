@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="envs/README.md, rendered from the miniopenenv repository.">
+<title>envs/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">envs/README.md → html</p>
+
+<main>
+<h1 id="envs--what-an-environment-author-actually-writes">envs/ — what an environment author actually writes</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-four-in-the-order-to-read-them">The four, in the order to read them</a> · <a href="#counterc-may-not-be-improved-and-that-is-not-a-style-rule"><code>counter.c</code> may not be improved, and that is not a style rule</a> · <a href="#rewardsc-exists-to-make-one-wart-visible-from-a-shell"><code>rewards.c</code> exists to make one wart visible from a shell</a> · <a href="#echo_toolsc-is-the-other-kind-of-environment-one-an-agent-drives"><code>echo_tools.c</code> is the other kind of environment: one an <em>agent</em> drives</a> · <a href="#the-memory-rule-in-the-one-sentence-an-author-needs">The memory rule, in the one sentence an author needs</a> · <a href="#what-the-field-table-is-and-what-it-is-not">What the field table is, and what it is not</a> · <a href="#not-here">Not here</a> · <a href="#see-also">See also</a></nav>
+<pre class="lang-sh plate"><code>grep -cE 'malloc|free|oe_arena|oe_err_name' envs/echo.c envs/echo_tools.c  # -&gt; 0, 0
+make check                                                # rule 10 enforces it
+wc -l envs/*.c                        # 180, 113, 288, 175 (counter, echo, echo_tools, rewards)</code></pre>
+<p>The first command prints <code>0</code> twice, and the second is why it will keep printing
+<code>0</code>. The second file is the interesting one: it declares a <strong>tool table</strong>, builds
+a JSON object as a tool result and reads an agent's arguments — the three places
+an allocator normally turns up in author code — and still names none.</p>
+<p><strong>An environment is a const table and three callbacks.</strong> No allocator, no
+ownership question, no error branch, no null check, no socket, no HTTP, no JSON,
+no framing, no schema code and no validator. If writing one requires more than
+that, the library has failed, and <code>tools/check.sh</code> rule 10 is the version of
+that sentence a machine can decide: it greps <code>echo.c</code> <strong>and <code>echo_tools.c</code></strong> for
+four spellings — the arena type, the two C allocator functions, and the
+error-name helper — and fails the build if any of them appears in either. Both
+names print on a clean run.</p>
+<p>That is a deliberately hostile rule to live under, and <code>echo_tools.c</code> is the
+harder file to live under it in: a tool result is a value the library has to
+allocate somewhere, and the whole design of <code>oe_tool_out</code> is that the somewhere
+is never the author's problem. It is also the only kind of claim about
+ergonomics that is worth making.</p>
+<div class="kicker"><span class="k">§ 1 · The four, in the order to read them</span><i></i></div>
+<h2 id="the-four-in-the-order-to-read-them">The four, in the order to read them</h2>
+<div class="scroll plate"><table>
+<thead><tr><th class="num nowrap"></th><th class="nowrap">File</th><th>What it adds</th><th>Statements</th></tr></thead>
+<tbody>
+<tr><td class="num nowrap">1</td><td><code>echo.c</code></td><td><strong>the whole author contract.</strong> Two field tables, one state struct, three callbacks, one <code>oe_env</code>, one <code>main</code></td><td class="nowrap">45</td></tr>
+<tr><td class="num nowrap">2</td><td><code>counter.c</code></td><td>state that survives a step, a reward, a <code>done</code> condition, and a <code>state</code> callback with something in it</td><td class="nowrap">—</td></tr>
+<tr><td class="num nowrap">3</td><td><code>rewards.c</code></td><td>one <code>step</code>, and the same reward arriving as <strong>two different JSON types</strong> on the two transports</td><td class="nowrap">—</td></tr>
+<tr><td class="num nowrap">4</td><td><code>echo_tools.c</code></td><td>a <strong>tool table</strong>: the agent half of the dual API boundary, and the one <code>if</code> that makes the boundary visible</td><td class="nowrap">—</td></tr>
+</tbody></table></div>
+<p><code>make lines</code> prints the measured version of that column; <code>envs/</code> totals 294
+lines of code across all four.</p>
+<div class="kicker"><span class="k">§ 2 · counter.c may not be improved, and that is not a style rule</span><i></i></div>
+<h2 id="counterc-may-not-be-improved-and-that-is-not-a-style-rule"><code>counter.c</code> may not be improved, and that is not a style rule</h2>
+<p>The counter exchanges in <code>tests/fixtures/reference-corpus.json</code> were captured
+from a Python server running <code>interop/probe_env.py</code>, of which <code>counter.c</code> is a
+<strong>literal port</strong>. Change it and you have not changed an example — you have
+changed what the corpus <em>means</em>, because <code>tests/t_replay.c</code> would then be
+diffing our bytes against a recording of some other environment.</p>
+<p>So <code>done</code> is <code>total &gt;= 3</code> and not <code>&gt; 3</code>. <code>reward</code> is <code>float(total)</code>, a REAL,
+which is why every captured reward reads <code>1.0</code> and never <code>1</code>. <code>episode_id</code> is
+<code>episode_id or "ep-fixed"</code>, so the empty string takes the default too. Each of
+those is a byte in the fixtures.</p>
+<p><code>tests/counter_env.h</code> is the same table with no <code>main</code>, because the replay must
+link no socket and a program must not include from <code>tests/</code>. <strong>The two are a
+pair: change one, change the other.</strong></p>
+<div class="kicker"><span class="k">§ 3 · rewards.c exists to make one wart visible from a shell</span><i></i></div>
+<h2 id="rewardsc-exists-to-make-one-wart-visible-from-a-shell"><code>rewards.c</code> exists to make one wart visible from a shell</h2>
+<p><code>reward</code> is one wire field with four JSON types, and the two transports disagree
+about it (<code>WART-03</code>). The counter environment always returns <code>float(total)</code>, so
+nothing it produces can show the difference — an integral float is the one value
+both encoders agree on.</p>
+<p>This one returns a reward of each type on request, so the same <code>step</code> against
+the same server answers <code>"reward":1.0</code> over <code>POST /step</code> and <code>"reward":true</code>
+over <code>WS /ws</code>. The banner in the file is the shell recipe, about thirty seconds.</p>
+<p><code>interop/reward_env.py</code> is its Python twin, <code>tests/reward_env.h</code> is the
+socket-free form, and <code>tools/interop.sh</code> oracle 2b drives it with the genuine
+upstream client to prove the real client reads bool, int and float back as
+themselves.</p>
+<div class="kicker"><span class="k">§ 4 · echo_tools.c is the other kind of environment: one an agent drives</span><i></i></div>
+<h2 id="echo_toolsc-is-the-other-kind-of-environment-one-an-agent-drives"><code>echo_tools.c</code> is the other kind of environment: one an <em>agent</em> drives</h2>
+<p><code>echo.c</code> has an action and an observation. <code>echo_tools.c</code> has neither worth the
+name and two <strong>tools</strong> instead — <code>echo_message</code> and <code>echo_with_length</code> — which is
+what an environment looks like when the peer is a model rather than a trainer.
+A tool is a name, a sentence, an argument schema and a function. There is no
+capability negotiation, no <code>initialize</code>, no session, no cursor, no
+<code>outputSchema</code> and no annotations, and that absence is the lesson.</p>
+<p>It is a <strong>literal port</strong> of the reference's <code>envs/echo_env</code>, so the same rule
+<code>counter.c</code> lives under applies here: corpus case 74's four frames were captured
+from that server, and changing this file changes what they mean. Both tools
+publish their argument schema as a literal, because the captured schema is
+FastMCP's <em>pruned</em> one — property keys ordered <code>type, description</code>, no <code>title</code> —
+and the generator in <code>src/proto/schema.c</code> reproduces pydantic's ASCII order
+instead. That is exactly what the per-tool escape hatch is for, and using it here
+is what keeps the fixture honest about whose bytes those are.</p>
+<p>The three lines worth reading are <code>count_step</code>, because they are the <strong>dual API
+boundary</strong> as environment code:</p>
+<pre class="lang-c"><code>static void count_step(void *self, const oe_tool_out *out)
+{
+    if (out-&gt;stepwise) {
+        ((echo_tools *) self)-&gt;steps++;
+    }
+}</code></pre>
+<p>Run the same tool through the trainer door and through the agent door on one
+socket and watch <code>step_count</code> move once:</p>
+<pre class="lang-text"><code>-&gt; {"type":"step","data":{"type":"call_tool","tool_name":"echo_message",
+                          "arguments":{"message":"Hi!"}}}
+-&gt; {"type":"state"}   &lt;- {"episode_id":"ep-fixed","step_count":1}
+-&gt; {"type":"mcp","data":{"jsonrpc":"2.0","id":9,"method":"tools/call",
+     "params":{"name":"echo_message","arguments":{"message":"Hi!"}}}}
+-&gt; {"type":"state"}   &lt;- {"episode_id":"ep-fixed","step_count":1}</code></pre>
+<div class="kicker"><span class="k">§ 5 · The memory rule, in the one sentence an author needs</span><i></i></div>
+<h2 id="the-memory-rule-in-the-one-sentence-an-author-needs">The memory rule, in the one sentence an author needs</h2>
+<blockquote><p><strong>Nothing this library hands you needs freeing. Everything this library hands
+you dies at your next call on that handle.</strong></p></blockquote>
+<p>You declare <code>state_size</code>; the server allocates and <strong>zeroes</strong> that many bytes
+per session and hands you the pointer as <code>self</code>. You never <code>malloc</code> and never
+<code>free</code>, so N concurrent sessions cost you no thought at all. Every getter takes
+a fallback and tolerates NULL. <a href="../docs/MEMORY.html"><code>../docs/MEMORY.md</code></a> is the
+whole model; the sentence above is the whole of what writing an environment
+requires.</p>
+<p>Callbacks return <code>oe_err</code>. Returning non-<code>OE_OK</code> is how the protocol's
+<code>EXECUTION_ERROR</code> frame is produced — a <code>void</code>-returning <code>step()</code> would make
+that frame unreachable and a whole branch of the protocol untestable.</p>
+<div class="kicker"><span class="k">§ 6 · What the field table is, and what it is not</span><i></i></div>
+<h2 id="what-the-field-table-is-and-what-it-is-not">What the field table is, and what it is not</h2>
+<p>C has no reflection, so the four-member <code>oe_field</code> table is this project's
+<strong>entire</strong> substitute for Pydantic. It has exactly three consumers:
+<code>GET /schema</code>, <code>GET /openapi.json</code>, and the request validator.</p>
+<p><strong>The table is not on the wire and three of its four members are.</strong> Rename the
+type or reorder the struct and no Python client can tell; rename a <em>field</em> and
+you have silently changed a published schema, because <code>name</code>, <code>json_default</code> and
+<code>description</code> are copied out verbatim. That is why <code>oe_field</code> carries a tag per
+member rather than one on the struct — the boundary runs <em>through</em> the type.
+<a href="../docs/BOUNDARY.html"><code>../docs/BOUNDARY.md</code></a> is the generated index.</p>
+<p><code>required</code> is <strong>derived</strong> from <code>json_default == NULL</code>, exactly as pydantic
+derives it. One fact, one encoding, and no way for the table to contradict
+itself.</p>
+<p>Three fields you never declare and always get: <code>metadata</code> on every action, and
+<code>done</code> / <code>reward</code> / <code>metadata</code> on every observation. They belong to OpenEnv
+rather than to you, and watching them materialise out of framework code is the
+lesson.</p>
+<div class="kicker"><span class="k">§ 7 · Not here</span><i></i></div>
+<h2 id="not-here">Not here</h2>
+<p>Anything about <em>how</em> those callbacks get called. That is
+<a href="../src/server/index.html"><code>../src/server/</code></a>, and the point of this directory is
+that an author never has to go there.</p>
+<div class="kicker"><span class="k">§ 8 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> — steps 4, 5 and 7 are these three files</li>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/include/openenv/openenv.h"><code>../include/openenv/openenv.h</code> ↗</a> — the author's whole API, every declaration tagged</li>
+<li><a href="../tour/index.html"><code>../tour/README.md</code></a> — the same environment written twice: once with the library and once without</li>
+<li><a href="../examples/index.html"><code>../examples/README.md</code></a> — the other end: programs that <em>drive</em> an environment</li>
+</ul>
+<nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from envs/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

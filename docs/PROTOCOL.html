@@ -1,0 +1,479 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="docs/PROTOCOL.md, rendered from the miniopenenv repository.">
+<title>docs/PROTOCOL.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">docs/PROTOCOL.md → html</p>
+
+<main>
+<h1 id="the-openenv-protocol-as-this-implementation-understands-it">The OpenEnv protocol, as this implementation understands it</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#1-the-shape-in-one-paragraph">1. The shape, in one paragraph</a> · <a href="#2-the-sixteen-routes">2. The sixteen routes</a> · <a href="#the-four-defaults-that-come-from-the-framework-not-the-application" class="sub">The four defaults that come from the framework, not the application</a> · <a href="#3-the-episode--ws-ws">3. The episode — <code>WS /ws</code></a> · <a href="#the-envelope" class="sub">The envelope</a> · <a href="#there-is-no-episode-state-machine" class="sub">There is no episode state machine</a> · <a href="#the-seven-error-strings" class="sub">The seven error strings</a> · <a href="#4-validation-errors">4. Validation errors</a> · <a href="#5-the-stateless-http-mirror">5. The stateless HTTP mirror</a> · <a href="#content-type-is-load-bearing" class="sub">Content-Type is load-bearing</a> · <a href="#an-unhandled-environment-error-is-not-json" class="sub">An unhandled environment error is not JSON</a> · <a href="#6-schema--how-a-non-python-client-learns-the-shape">6. <code>/schema</code> — how a non-Python client learns the shape</a> · <a href="#7-mcp--json-rpc-20-three-framings">7. <code>/mcp</code> — JSON-RPC 2.0, three framings</a> · <a href="#the-tool-vocabulary-and-the-door-rule" class="sub">The tool vocabulary, and the door rule</a> · <a href="#8-bytes-exactly">8. Bytes, exactly</a> · <a href="#the-rfc-6455-handshake" class="sub">The RFC 6455 handshake</a> · <a href="#the-container-contract-in-two-sentences" class="sub">The container contract, in two sentences</a> · <a href="#the-twenty-three-server-requirements">The twenty-three server requirements</a> · <a href="#the-twenty-client-requirements">The twenty client requirements</a> · <a href="#what-is-deliberately-absent">What is deliberately absent</a> · <a href="#reading-on">Reading on</a></nav>
+<p>This is <strong>our</strong> statement of the protocol: what a conforming server puts on a
+wire, written from the bytes rather than from anybody's documentation. It is
+short because the protocol is short. Everything long about OpenEnv is a Python
+library that speaks it.</p>
+<p>It is normative for this repository and nothing else. Where it differs from the
+reference implementation, the reference wins and <a href="WARTS.html"><code>WARTS.md</code></a> records
+the difference at the line that reproduces it. Where nothing decides,
+<a href="GAPS.html"><code>GAPS.md</code></a> says so. How all of it was derived is
+<a href="PROVENANCE.html"><code>PROVENANCE.md</code></a>.</p>
+<blockquote><p><strong>There is no protocol version anywhere in OpenEnv.</strong> Not in a header, not in
+a payload, not in the handshake. <code>GET /openapi.json</code>'s <code>info.version</code> is the
+closest thing that exists, and it describes the <em>document</em>, not the wire. This
+is worth knowing before you read the rest: nothing below can be negotiated.</p></blockquote>
+<hr>
+<div class="kicker"><span class="k">§ 1 · The shape, in one paragraph</span><i></i></div>
+<h2 id="1-the-shape-in-one-paragraph">1. The shape, in one paragraph</h2>
+<p>A conforming server is an HTTP/1.1 server on TCP port 8000, bound <code>0.0.0.0</code>,
+that answers <code>GET /health</code> and accepts a WebSocket upgrade at <code>/ws</code>. Over that
+socket it speaks <strong>text frames, one JSON object each, strictly lock-step</strong>: one
+client message, exactly one server response, no pipelining, no correlation ids,
+no server-initiated frames. Everything else — the fourteen other routes, the
+schema, the MCP surface — is discoverable, optional in practice, and not where
+episodes happen.</p>
+<hr>
+<div class="kicker"><span class="k">§ 2 · The sixteen routes</span><i></i></div>
+<h2 id="2-the-sixteen-routes">2. The sixteen routes</h2>
+<p>The table in <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/routes.c"><code>../src/proto/routes.c</code> ↗</a> is the executable
+form of this, and <code>tests/t_routes.c</code> asserts the count.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Method</th><th class="nowrap">Path</th><th>Answers</th><th>In <code>/openapi.json</code>?</th></tr></thead>
+<tbody>
+<tr><td><code>GET</code>, <code>HEAD</code></td><td><code>/openapi.json</code></td><td>the document. <code>info.version</code> selects the conformance profile</td><td>no — it cannot describe itself</td></tr>
+<tr><td class="nowrap"><code>GET</code></td><td><code>/list_environments</code></td><td><code>["&lt;task name&gt;"]</code>. One row: a server is one environment</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>GET</code></td><td><code>/{env_name}/splits</code></td><td>Task API</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>POST</code></td><td><code>/{env_name}/tasks</code></td><td>Task API</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>POST</code></td><td><code>/{env_name}/num_tasks</code></td><td>Task API</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>POST</code></td><td><code>/{env_name}/task</code></td><td>Task API</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>POST</code></td><td><code>/{env_name}/task_range</code></td><td>Task API</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap">—</td><td><code>WS /mcp</code></td><td>bare JSON-RPC, <strong>spaced</strong> separators</td><td>no — OpenAPI cannot describe a WebSocket</td></tr>
+<tr><td class="nowrap"><code>POST</code></td><td><code>/reset</code></td><td>the four-key envelope. <strong>Stateless</strong></td><td>yes (simulation mode only)</td></tr>
+<tr><td class="nowrap"><code>POST</code></td><td><code>/step</code></td><td>the four-key envelope. <strong>Stateless</strong></td><td>yes (simulation mode only)</td></tr>
+<tr><td class="nowrap"><code>GET</code></td><td><code>/state</code></td><td><code>episode_id</code> and <code>step_count</code>, and nothing else</td><td>yes (simulation mode only)</td></tr>
+<tr><td class="nowrap"><code>GET</code></td><td><code>/metadata</code></td><td>six keys, fixed order</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>GET</code></td><td><code>/health</code></td><td><code>{"status":"healthy"}</code></td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>GET</code></td><td><code>/schema</code></td><td><code>action</code>, <code>observation</code>, <code>state</code></td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap"><code>POST</code></td><td class="nowrap"><code>/mcp</code></td><td>JSON-RPC 2.0, four methods, always HTTP 200</td><td class="nowrap">yes</td></tr>
+<tr><td class="nowrap">—</td><td><code>WS /ws</code></td><td><strong>the episode</strong></td><td class="nowrap">no</td></tr>
+</tbody></table></div>
+<p><strong>Registration order is observable.</strong> The five templated Task API rows are
+registered <em>before</em> the fixed one-segment paths, which is why <code>GET /nope/splits</code>
+reaches a handler that knows the word "environment" and answers
+<code>{"detail":"unknown environment 'nope'"}</code> while <code>GET /nope</code> falls through to
+<code>{"detail":"Not Found"}</code>. Two different 404 bodies on one server; <code>WART-15</code>.</p>
+<p><strong>Three rows are simulation-only.</strong> Production mode removes <code>/reset</code>, <code>/step</code>
+and <code>/state</code> and answers <strong>404</strong> for them — never 405 — and leaves <code>WS /ws</code>
+untouched, so the stateful transport survives and the stateless mirror does not.
+Nothing in the reference tree reaches production mode from a shipped entry point,
+and this project serves simulation mode only.</p>
+<h3 id="the-four-defaults-that-come-from-the-framework-not-the-application">The four defaults that come from the framework, not the application</h3>
+<p>They are on the wire, so they are part of what a compatible server produces
+(<code>CONF-22</code>):</p>
+<div class="scroll plate"><table>
+<thead><tr><th>Request</th><th class="nowrap">Answer</th></tr></thead>
+<tbody>
+<tr><td>a trailing slash on a real path (<code>GET /health/</code>)</td><td><code>307</code> with <code>location</code></td></tr>
+<tr><td>a real path, wrong method (<code>GET /reset</code>)</td><td><code>405</code> with <code>allow: POST</code></td></tr>
+<tr><td><code>HEAD</code> or <code>OPTIONS</code> on any core route</td><td><code>405</code> — they are ordinary wrong methods, not separate mechanisms (<code>WART-21</code>)</td></tr>
+<tr><td>any unmatched path</td><td><code>404</code> <code>{"detail":"Not Found"}</code></td></tr>
+</tbody></table></div>
+<hr>
+<div class="kicker"><span class="k">§ 3 · The episode — WS /ws</span><i></i></div>
+<h2 id="3-the-episode--ws-ws">3. The episode — <code>WS /ws</code></h2>
+<p>Five client message types, four server response types. <code>type</code> first, <code>data</code>
+second, compact JSON, no spaces.</p>
+<pre class="lang-jsonc"><code>// client -&gt; server                        // server -&gt; client
+{"type":"reset","data":{}}                 {"type":"observation","data":{…}}
+{"type":"step","data":{&lt;action fields&gt;}}   {"type":"state","data":{…}}
+{"type":"state"}                           {"type":"error","data":{…}}
+{"type":"close"}                           {"type":"mcp","data":{…}}
+{"type":"mcp","data":{&lt;jsonrpc&gt;}}</code></pre>
+<p>Three rules a plausible client gets wrong, each with a case in
+<code>tests/t_client.c</code> named after it:</p>
+<ol>
+<li><strong>The action is BARE.</strong> <code>data</code> <em>is</em> the action object. The <code>{"action":{…}}</code>
+wrapping is HTTP-only. <code>WART-16</code>.</li>
+<li><strong><code>state</code> and <code>close</code> declare no <code>data</code>.</strong> Sending one is
+<code>VALIDATION_ERROR</code> <code>extra_forbidden</code> — and a rejected <code>close</code> does <strong>not</strong>
+close.</li>
+<li><strong><code>{"type":"close"}</code> gets no reply frame at all</strong>, then a Close with code
+1000 and an empty reason. <code>WART-11</code>, <code>CONF-18</code>.</li>
+</ol>
+<h3 id="the-envelope">The envelope</h3>
+<p>Every observation is these four keys, in this order:</p>
+<pre class="lang-json"><code>{"observation": {…}, "reward": 3, "done": false, "metadata": {…}}</code></pre>
+<ul>
+<li><code>reward</code> is <code>null | true | false | &lt;integer&gt; | &lt;float&gt;</code>. A <code>double</code>-only
+client field loses two of the five. On the WebSocket the value passes through
+untouched; on HTTP it is coerced to a JSON number (<code>true</code> → <code>1.0</code>). <code>WART-03</code>.</li>
+<li>There is exactly <strong>one</strong> <code>done</code>. No Gymnasium <code>terminated</code>/<code>truncated</code> pair,
+no <code>info</code>, no episode object.</li>
+<li><code>metadata</code> appears <strong>twice</strong> — nested inside <code>observation</code> and hoisted to the
+top level — and the hoisted copy is emitted only when it has a member.
+<code>WART-02</code>, <code>WART-04</code>.</li>
+<li><code>reward</code> and <code>done</code> are <strong>moved</strong> out of <code>observation</code>, not copied:
+<code>data.observation.done</code> reads the model's class default and is never the real
+answer. Two shipped upstream environments read it from there.</li>
+</ul>
+<h3 id="there-is-no-episode-state-machine">There is no episode state machine</h3>
+<p><code>step</code> before <code>reset</code> is legal. <code>step</code> after <code>done: true</code> is legal, repeatedly.
+Two <code>reset</code>s in a row are legal. Sequencing is a client-side convention with
+nothing on the wire behind it. <code>GAP-01</code>, <code>GAP-02</code>.</p>
+<h3 id="the-seven-error-strings">The seven error strings</h3>
+<p>A closed set. A client branches on <code>code</code>, never on <code>message</code>.</p>
+<div class="scroll"><table>
+<thead><tr><th class="nowrap"><code>code</code></th><th>Extra keys in <code>data</code></th><th>Socket after</th></tr></thead>
+<tbody>
+<tr><td><code>INVALID_JSON</code></td><td class="nowrap">—</td><td>stays open</td></tr>
+<tr><td><code>UNKNOWN_TYPE</code></td><td class="nowrap">—</td><td>stays open</td></tr>
+<tr><td><code>VALIDATION_ERROR</code></td><td><code>errors</code> — an array of pydantic items</td><td>stays open</td></tr>
+<tr><td><code>EXECUTION_ERROR</code></td><td class="nowrap">—</td><td>stays open</td></tr>
+<tr><td><code>CAPACITY_REACHED</code></td><td><code>active_sessions</code>, <code>max_sessions</code></td><td><strong>closes</strong></td></tr>
+<tr><td><code>FACTORY_ERROR</code></td><td><code>factory_name</code></td><td><strong>closes</strong></td></tr>
+<tr><td><code>SESSION_ERROR</code></td><td class="nowrap">—</td><td><strong>closes</strong></td></tr>
+</tbody></table></div>
+<p>Two of those have no client message to be a reply to: the reference <strong>accepts</strong>
+the WebSocket upgrade and only then refuses, so <code>CAPACITY_REACHED</code> and
+<code>FACTORY_ERROR</code> arrive as an unsolicited first frame. <code>WART-10</code>, <code>CONF-17</code>.</p>
+<p>The message strings are fixed formats and are pinned verbatim in
+<a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/errors.c"><code>../src/proto/errors.c</code> ↗</a> — including
+<code>"Server at capacity: %d/%d sessions active. Cannot accept new connections."</code>
+and <code>"Unknown message type: %s"</code>, whose substitution is the peer's own bytes.</p>
+<hr>
+<div class="kicker"><span class="k">§ 4 · Validation errors</span><i></i></div>
+<h2 id="4-validation-errors">4. Validation errors</h2>
+<p>A <code>VALIDATION_ERROR</code>'s <code>errors</code> array, and a 422's <code>detail</code> array, hold pydantic
+items:</p>
+<pre class="lang-json"><code>{"type":"missing","loc":["body","action"],"msg":"Field required","input":{}}</code></pre>
+<p>Eighteen <code>type</code> slugs occur, with exact <code>msg</code> strings; the table is in
+<a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/validate.c"><code>../src/proto/validate.c</code> ↗</a>.</p>
+<p><strong>Validation is lax, not strict.</strong> The string <code>"42"</code> is a valid integer, and
+<code>"x"</code> yields the slug <code>int_parsing</code> — which is the report of a conversion that
+was <em>attempted</em>, so a strict validator cannot produce it at all. This is not an
+optional nicety: see <a href="PROVENANCE.html#the-one-thing-the-corpus-made-us-do-that-a-specification-would-not"><code>PROVENANCE.md</code></a>.</p>
+<p><strong>Whether an item carries <code>url</code> is decided by the CODE PATH, not by the shape of
+<code>loc</code>.</strong> This is the single most common thing to get wrong, and getting it from
+<code>loc</code> produces plausible, wrong bytes:</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Origin</th><th class="nowrap"><code>loc</code></th><th class="nowrap"><code>url</code></th></tr></thead>
+<tbody>
+<tr><td>HTTP request-body validation — missing <code>action</code>, no body, malformed JSON, wrong Content-Type, <code>seed:-1</code></td><td>prefixed <code>"body"</code></td><td><strong>absent</strong></td></tr>
+<tr><td>everything else: HTTP action validation, <strong>all</strong> WebSocket validation</td><td>not prefixed</td><td><strong>present</strong></td></tr>
+</tbody></table></div>
+<p>FastAPI's request-body path is the only place in the stack that strips the URL,
+and it is the same place that adds the <code>"body"</code> prefix — which is why the two
+travel together and why exactly one call site in this implementation passes the
+first value. <code>WART-22</code>, <code>CONF-11</code>.</p>
+<hr>
+<div class="kicker"><span class="k">§ 5 · The stateless HTTP mirror</span><i></i></div>
+<h2 id="5-the-stateless-http-mirror">5. The stateless HTTP mirror</h2>
+<p><code>POST /reset</code>, <code>POST /step</code> and <code>GET /state</code> <strong>cannot hold an episode</strong>. Each
+one constructs an environment, runs one call, and destroys it in a <code>finally</code>.
+Two identical <code>POST /step</code> calls return the same observation. <code>WART-01</code>.</p>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/counter --port 8931 &amp;</span>
+<span class="cmd"><span class="sig">$</span> curl -s -H 'content-type: application/json' -d '{"action":{"amount":2}}' localhost:8931/step</span>
+{"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}
+<span class="cmd"><span class="sig">$</span> curl -s -H 'content-type: application/json' -d '{"action":{"amount":2}}' localhost:8931/step</span>
+{"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}</code></pre>
+<p>The same two steps over <code>/ws</code>, against the same binary:</p>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> ./build/rel/bin/oe_probe http://127.0.0.1:8934 --episode --steps 2 --action '{"amount":2}'</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":2},"total":4,"last_note":""},"reward":4.0,"done":true,"metadata":{"steps":2}}}</span>
+<span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":"ep-fixed","step_count":2,"total":4}}</span></code></pre>
+<p>2, then 4. That is the ten-second proof that HTTP cannot hold an episode, and it
+is why the file that serves those three routes is called <code>http_stateless.c</code>.
+Note the last line too: <code>total</code> is there over the WebSocket and is not in
+<code>GET /state</code>'s answer, which is <code>WART-05</code> on one screen.</p>
+<p>Three more things this mirror does that the WebSocket does not:</p>
+<ul>
+<li><strong><code>POST /reset</code> validates <code>seed &gt;= 0</code>; <code>WS reset</code> validates nothing at all.</strong>
+Same operation, two strictnesses. <code>WART-08</code>.</li>
+<li><strong>The action is wrapped</strong> under <code>"action"</code>. <code>WART-16</code>.</li>
+<li><strong><code>GET /state</code> truncates to the base <code>State</code></strong> — <code>episode_id</code> and
+<code>step_count</code>, and every field your subclass declared is dropped. The
+WebSocket's <code>state</code> message returns the full dump. <code>WART-05</code>.</li>
+</ul>
+<p>The last one has a consequence for users rather than implementers, and it is the
+honest answer to <em>can a non-Python client drive an arbitrary environment?</em> —
+<strong>yes for actions and observations, no for state</strong>, because <code>GET /schema</code>'s
+<code>state</code> member is likewise hardcoded to the base model (<code>WART-06</code>).</p>
+<h3 id="content-type-is-load-bearing">Content-Type is load-bearing</h3>
+<p>Absent or non-JSON <strong>with a body</strong> → 422 <code>model_attributes_type</code>. <strong>No body at
+all</strong> → 200. The header decides whether a body was sent. <code>WART-18</code>.</p>
+<h3 id="an-unhandled-environment-error-is-not-json">An unhandled environment error is not JSON</h3>
+<p><code>500 Internal Server Error</code>, <code>content-type: text/plain</code>, body
+<code>Internal Server Error</code>. A client that assumes every non-2xx is JSON breaks
+here. <code>WART-19</code>.</p>
+<hr>
+<div class="kicker"><span class="k">§ 6 · /schema — how a non-Python client learns the shape</span><i></i></div>
+<h2 id="6-schema--how-a-non-python-client-learns-the-shape">6. <code>/schema</code> — how a non-Python client learns the shape</h2>
+<p><code>{"action": &lt;schema&gt;, "observation": &lt;schema&gt;, "state": &lt;schema&gt;}</code>, each a JSON
+Schema object. Two things about it are worth knowing before you generate one:</p>
+<ul>
+<li><strong>It uses two key-ordering regimes in one document.</strong> Schema <em>keywords</em> are
+ASCII-sorted; a model's <em>properties</em> are in declaration order. <code>WART-09</code>.</li>
+<li><strong><code>title</code> is derived from the field name</strong>: <code>last_note</code> → <code>"Last Note"</code>. And
+<code>required</code> is <strong>omitted entirely</strong> when every field has a default.</li>
+</ul>
+<p>The protocol owns three fields an environment author never declares: <code>metadata</code>
+on every action, and <code>done</code>/<code>reward</code>/<code>metadata</code> on every observation. They are
+injected by the framework and appear first.</p>
+<hr>
+<div class="kicker"><span class="k">§ 7 · /mcp — JSON-RPC 2.0, three framings</span><i></i></div>
+<h2 id="7-mcp--json-rpc-20-three-framings">7. <code>/mcp</code> — JSON-RPC 2.0, three framings</h2>
+<p>One dialect, three wires, and two of them differ only in whitespace:</p>
+<div class="scroll"><table>
+<thead><tr><th class="nowrap">Where</th><th>Framing</th><th>Separators</th></tr></thead>
+<tbody>
+<tr><td><code>POST /mcp</code></td><td>bare JSON-RPC</td><td>compact</td></tr>
+<tr><td><code>WS /mcp</code></td><td>bare JSON-RPC</td><td><strong>spaced</strong> — <code>{"jsonrpc": "2.0", …</code></td></tr>
+<tr><td><code>{"type":"mcp"}</code> on <code>/ws</code></td><td>wrapped in the envelope</td><td>compact</td></tr>
+</tbody></table></div>
+<p><code>WART-13</code>. Same server, two encodings, and nothing announces which you will get.</p>
+<p>Four methods: <code>tools/list</code>, <code>tools/call</code>, <code>openenv/session/create</code>,
+<code>openenv/session/close</code>. Anything else is <code>-32601 "Method not found: &lt;m&gt;"</code>.</p>
+<p><strong>Every JSON-RPC error is HTTP 200.</strong> The status line describes the HTTP
+exchange and the <code>error</code> member describes the RPC; <code>POST /mcp</code> with the body
+<code>{}</code> must answer 200 with a JSON-RPC payload, and that is one of the six
+criteria the official validator checks (<code>CONF-06</code>).</p>
+<p>Four behaviours a reasonable implementer gets wrong:</p>
+<ul>
+<li>a <strong>batch array</strong> is <code>-32700 Parse error</code>, not <code>-32600</code>. <code>WART-23</code>.</li>
+<li>a <strong>non-object <code>params</code></strong> is <code>-32600 Invalid request</code>, not <code>-32602</code>. <code>WART-24</code>.</li>
+<li>a request that fails schema validation is answered with <strong><code>"id":null</code></strong>, even
+when the request carried an id — the id is never extracted before validation.
+<code>WART-25</code>.</li>
+<li>a <strong>notification</strong> (no <code>id</code>) is answered anyway. <code>WART-12</code>.</li>
+</ul>
+<h3 id="the-tool-vocabulary-and-the-door-rule">The tool vocabulary, and the door rule</h3>
+<p>An environment either has a tool table or it does not, and both answers are
+protocol. With none, <code>tools/list</code> and <code>tools/call</code> are
+<code>-32603 "Environment does not support MCP"</code> — the reference's own answer, and
+the whole answer for three of the four environments this project ships.</p>
+<p>With one, a tool is <strong>three keys</strong>: a <code>name</code>, a <code>description</code> and an argument
+schema. No <code>title</code>, no <code>outputSchema</code>, no <code>annotations</code>, no icons, no cursor, no
+<code>initialize</code>, no session. And the schema's key is spelled differently on each
+door, which is the one rule here that reads as arbitrary and is not:</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Door</th><th>Messages</th><th>Schema key</th></tr></thead>
+<tbody>
+<tr><td><strong>trainer</strong> — <code>POST /step</code>, <code>{"type":"step"}</code> on <code>/ws</code></td><td><code>{"type":"list_tools"}</code> and <code>{"type":"call_tool","tool_name":…,"arguments":{…}}</code> as ordinary actions; the answer is an ordinary observation</td><td><code>input_schema</code></td></tr>
+<tr><td><strong>agent</strong> — <code>POST /mcp</code>, <code>WS /mcp</code>, <code>{"type":"mcp"}</code> on <code>/ws</code></td><td><code>tools/list</code> and <code>tools/call</code>; the answer is a JSON-RPC result, and a call's result is the tool's <strong>bare return value</strong></td><td><code>inputSchema</code></td></tr>
+</tbody></table></div>
+<p>Both spellings are the reference's own: the trainer door serialises
+<code>mcp_types.Tool</code>, which is <code>extra="forbid"</code> over exactly
+<code>name</code>/<code>description</code>/<code>input_schema</code>, and the agent door's hand-written branch
+(<code>http_server.py:945-958</code>) writes <code>inputSchema</code>. It matters because OpenEnv's own
+LLM-facing converter reads <code>inputSchema</code> with <strong>no</strong> snake fallback
+(<code>llm_client.py:463</code>): fed the trainer door's payload it tells the model the tool
+takes no arguments. A client, unlike a server, must accept <strong>both</strong> — that is
+requirement 8.B.18.</p>
+<p>Two more facts a tool table does not change: a <code>tools/call</code> that carries no
+<code>name</code> is <code>-32602 "Missing 'name' in params"</code> <strong>whether or not</strong> the environment
+has tools, because the dispatcher answers about params first (<code>WART-27</code>); and a
+name that is not in the table is <code>-32602 "Tool not found: &lt;name&gt;"</code>.</p>
+<p>What we refuse here — one library's nine-key <code>Tool</code> dump, its <code>CallToolResult</code>
+envelope, and the MCP specification's own lifecycle — is
+<a href="NOT-THE-PROTOCOL.html#out-of-scope--on-somebodys-wire-and-refused"><code>NOT-THE-PROTOCOL.md</code></a>,
+with the bytes for each.</p>
+<hr>
+<div class="kicker"><span class="k">§ 8 · Bytes, exactly</span><i></i></div>
+<h2 id="8-bytes-exactly">8. Bytes, exactly</h2>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td>encoding</td><td>UTF-8, raw. No <code>\uXXXX</code> escaping on output</td></tr>
+<tr><td>reading</td><td>a reader <strong>must</strong> decode <code>\uXXXX</code> including surrogate pairs</td></tr>
+<tr><td>separators</td><td>compact everywhere except <code>WS /mcp</code></td></tr>
+<tr><td>numbers</td><td><code>reward</code> is tagged: <code>0</code> and <code>7</code> have no <code>.0</code>; <code>7.0</code> and <code>-1.5</code> do</td></tr>
+<tr><td class="nowrap">floats</td><td><code>2.0</code>, not <code>2</code>, on both transports — but <strong>the exponent is spelled differently by each</strong>. HTTP bodies are <code>json.dumps</code> of a dict, so CPython's <code>repr</code>: <code>1e-5</code> → <code>1e-05</code>, <code>1e-6</code> → <code>1e-06</code>. WebSocket frames are pydantic's <code>model_dump_json</code>, which stays in fixed notation a decade further: <code>1e-5</code> → <code>0.00001</code>, <code>1e-6</code> → <code>1e-6</code>. Nothing in the corpus pins this row — every captured reward is in the range where the two agree — so it rests on the two libraries' own rules, and <code>tests/t_encoders.c</code> asserts it. Row 4 of the divergence table in <code>src/proto/encode.c</code></td></tr>
+<tr><td>key order</td><td>insertion order, everywhere. <code>GAP-03</code> records that nothing says it is contractual</td></tr>
+<tr><td>duplicate keys</td><td>the <strong>last</strong> member wins for a lookup. <code>GAP-16</code></td></tr>
+</tbody></table></div>
+<h3 id="the-rfc-6455-handshake">The RFC 6455 handshake</h3>
+<p>Standard: <code>base64(SHA1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))</code>. The
+server negotiates <strong>no</strong> subprotocol and sends no <code>Sec-WebSocket-Protocol</code>
+(<code>CONF-12</code>). Client frames are masked, server frames are not. Text frames only —
+a binary frame kills the session.</p>
+<h3 id="the-container-contract-in-two-sentences">The container contract, in two sentences</h3>
+<blockquote><p>Listen on port 8000, bound <code>0.0.0.0</code>. Answer <code>GET /health</code>.</p></blockquote>
+<p><code>CONF-01</code>, <code>CONF-02</code>. Exit cleanly on <code>SIGTERM</code> within ten seconds (<code>CONF-23</code>);
+<code>docker stop</code>'s grace period is where that number comes from.</p>
+<hr>
+<div class="kicker"><span class="k">§ 9 · The twenty-three server requirements</span><i></i></div>
+<h2 id="the-twenty-three-server-requirements">The twenty-three server requirements</h2>
+<p>These are the numbered requirements <code>CONF-nn</code> cites. Requirement <em>n</em> is cited in
+the source at the line that satisfies it, and
+<a href="WARTS.html#conf---this-line-satisfies-numbered-server-requirement-n"><code>WARTS.md</code></a>
+is the generated index of where each one landed. Six of them — 1 through 6 — are
+what <code>openenv validate --url</code> actually checks; the rest are observable and
+unchecked by any official tool.</p>
+<p><strong>One requirement, two spellings, and both are in the source.</strong> <code>CONF-nn</code> marks
+the LINE that satisfies requirement <em>n</em>; <code>MUST 8.A.n</code> is how a comment refers to
+the requirement itself when it is arguing about what a peer may rely on. They
+are the same number — 8.A is this table and 8.B is the next one — and
+<code>tools/check.sh</code> fails on a citation whose number has no row here.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">#</th><th>A minimal conforming OpenEnv <strong>server</strong> MUST</th></tr></thead>
+<tbody>
+<tr><td class="nowrap">8.A.1</td><td>Listen for HTTP/1.1 on TCP port 8000, bound to <code>0.0.0.0</code></td></tr>
+<tr><td class="nowrap">8.A.2</td><td><code>GET /health</code> → 200, <code>content-type: application/json</code>, body exactly <code>{"status":"healthy"}</code>, working before and independently of environment construction</td></tr>
+<tr><td class="nowrap">8.A.3</td><td><code>GET /openapi.json</code> → 200, <code>info.version</code> a string starting <code>"1."</code>, <code>paths</code> listing every HTTP route published</td></tr>
+<tr><td class="nowrap">8.A.4</td><td><code>GET /metadata</code> → 200 with string <code>name</code> and <code>description</code>, plus nullable <code>readme_content</code>, <code>version</code>, <code>author</code>, <code>documentation_url</code></td></tr>
+<tr><td class="nowrap">8.A.5</td><td><code>GET /schema</code> → 200 with <code>action</code>, <code>observation</code>, <code>state</code>, each a JSON Schema object. <code>state</code> may be the fixed base-<code>State</code> schema</td></tr>
+<tr><td class="nowrap">8.A.6</td><td><code>POST /mcp</code> with body <code>{}</code> → HTTP 200 carrying <code>"jsonrpc":"2.0"</code>. Never 4xx for a protocol error</td></tr>
+<tr><td class="nowrap">8.A.7</td><td>Mode consistency: if <code>/reset</code> appears in <code>paths</code>, <code>/step</code> and <code>/state</code> must too; if it does not, neither may</td></tr>
+<tr><td class="nowrap">8.A.8</td><td><code>POST /reset</code> accepts an absent body, <code>{}</code>, or <code>{"seed":int≥0,"episode_id":str≤255,…}</code>; returns the four-key envelope in order with <code>metadata</code> always present; <code>seed &lt; 0</code> → 422; non-JSON Content-Type → 422</td></tr>
+<tr><td class="nowrap">8.A.9</td><td><code>POST /step</code> accepts <code>{"action":object,"timeout_s"?:number&gt;0,"request_id"?:string≤255,…}</code> with the action <strong>wrapped</strong>; returns the same envelope with <code>reward</code> a number or null</td></tr>
+<tr><td class="nowrap">8.A.10</td><td><code>GET /state</code> returns a flat object with at least <code>episode_id</code> (string|null) and <code>step_count</code> (int ≥ 0)</td></tr>
+<tr><td class="nowrap">8.A.11</td><td>Action-validation failure on <code>/step</code> → 422 with action-relative <code>loc</code>; envelope-validation failure → 422 with <code>loc</code> prefixed <code>"body"</code></td></tr>
+<tr><td class="nowrap">8.A.12</td><td><code>WS /ws</code> accepts an upgrade at exactly that path, negotiating <strong>no</strong> subprotocol, speaking text frames only</td></tr>
+<tr><td class="nowrap">8.A.13</td><td>On <code>/ws</code>, accept the five client types, and reject extra envelope keys with <code>VALIDATION_ERROR</code></td></tr>
+<tr><td class="nowrap">8.A.14</td><td>On <code>/ws</code>, emit the four server types, with <code>reward</code> <strong>uncoerced</strong> and <code>metadata</code> <strong>omitted when empty</strong></td></tr>
+<tr><td class="nowrap">8.A.15</td><td>Maintain per-connection session state: two <code>step</code>s in one connection observe accumulated state, and <code>reset</code> is not required first</td></tr>
+<tr><td class="nowrap">8.A.16</td><td>Emit only the seven <code>WSErrorCode</code> strings, with their declared extra keys</td></tr>
+<tr><td class="nowrap">8.A.17</td><td>Reject over capacity by <strong>accepting the upgrade first</strong>, then one <code>CAPACITY_REACHED</code> frame, then closing. Never fail the handshake</td></tr>
+<tr><td class="nowrap">8.A.18</td><td>On <code>{"type":"close"}</code>, send no reply frame and close with 1000, empty reason</td></tr>
+<tr><td class="nowrap">8.A.19</td><td><code>POST /mcp</code> and <code>WS /mcp</code> implement the four methods; anything else → <code>-32601</code>. Emit <code>{"jsonrpc","id"}</code> then exactly one of <code>error</code>/<code>result</code></td></tr>
+<tr><td class="nowrap">8.A.20</td><td>Register the six Task API routes. 501 is a conforming answer; <code>env_name</code> mismatch (case-insensitive) → the second 404</td></tr>
+<tr><td class="nowrap">8.A.21</td><td>Emit <code>content-type: application/json</code> on every JSON response. No CORS headers, no auth headers, no custom headers</td></tr>
+<tr><td class="nowrap">8.A.22</td><td>Starlette-compatible defaults: trailing slash → 307 with <code>location</code>; wrong method → 405 with <code>allow</code>; unknown path → 404 <code>{"detail":"Not Found"}</code></td></tr>
+<tr><td class="nowrap">8.A.23</td><td>Exit cleanly on <code>SIGTERM</code> within 10 s</td></tr>
+</tbody></table></div>
+<hr>
+<div class="kicker"><span class="k">§ 10 · The twenty client requirements</span><i></i></div>
+<h2 id="the-twenty-client-requirements">The twenty client requirements</h2>
+<p><strong>Published here because they were not published anywhere.</strong> Sixty comments in
+the <code>.c</code> and <code>.h</code> files of this tree cite <code>MUST 8.B.n</code> — in <code>src/client/</code>, in
+<code>src/proto/client_codec.c</code>, in <code>tests/t_client.c</code>, and in the INSTALLED header a
+stranger reads after <code>make install</code> — and until this section existed, a reader
+who followed one arrived nowhere. That is the client half of the protocol: the half a person
+writing an agent needs, and the half no conformance tool checks.</p>
+<p>Nothing below is checked by <code>openenv validate --url</code>, which only ever talks to a
+server. What checks them here is <code>tests/t_client.c</code>, which has a case named after
+each of the ones this implementation can be wrong about — and the code they
+describe is <a href="TOUR.html">tour step 8b</a>, <code>src/proto/client_codec.c</code>, which is a pure
+function with no socket in it.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">#</th><th>A minimal conforming OpenEnv <strong>client</strong> MUST</th></tr></thead>
+<tbody>
+<tr><td class="nowrap">8.B.1</td><td>Derive the WebSocket URL as <code>rstrip("/")</code> → scheme map (<code>http</code>→<code>ws</code>, <code>https</code>→<code>wss</code>, a bare host gets <code>ws://</code>) → append <code>/ws</code>. <strong>No query parameters</strong>, and a base URL with a path keeps it</td></tr>
+<tr><td class="nowrap">8.B.2</td><td>Poll <code>GET {base}/health</code> for status 200 before connecting. <strong>Do not inspect the body</strong></td></tr>
+<tr><td class="nowrap">8.B.3</td><td>Open exactly one WebSocket to <code>{ws_base}/ws</code>, sending <strong>no</strong> <code>Sec-WebSocket-Protocol</code>, <strong>no</strong> <code>Authorization</code>, no cookie. OpenEnv has no authentication of any kind</td></tr>
+<tr><td class="nowrap">8.B.4</td><td>Send only masked TEXT frames (opcode 0x1, RFC 6455 §5.1) containing JSON objects. Never binary; never a non-object JSON payload, which kills the session</td></tr>
+<tr><td class="nowrap">8.B.5</td><td>Auto-reply to a server Ping with a masked Pong carrying <strong>the same payload</strong></td></tr>
+<tr><td class="nowrap">8.B.6</td><td>Keep client→server frames under 16 MiB (uvicorn's <code>ws_max_size</code>)</td></tr>
+<tr><td class="nowrap">8.B.7</td><td>Operate <strong>strictly lock-step</strong>: one request frame, then block for exactly one response frame. No pipelining, and no correlation ids exist to pipeline with</td></tr>
+<tr><td class="nowrap">8.B.8</td><td>Send <code>{"type":"step","data":{…action fields…}}</code> — the action is the direct value of <code>data</code>, <strong>not</strong> wrapped under <code>"action"</code>. That wrapping is HTTP-only</td></tr>
+<tr><td class="nowrap">8.B.9</td><td>Send <code>{"type":"state"}</code> and <code>{"type":"close"}</code> with <strong>no</strong> <code>data</code> key. Adding one is a <code>VALIDATION_ERROR</code></td></tr>
+<tr><td class="nowrap">8.B.10</td><td>Never add extra keys to the envelope — no <code>id</code>, no <code>seq</code>, no version. All five server-side models are <code>extra="forbid"</code></td></tr>
+<tr><td class="nowrap">8.B.11</td><td>Branch on <code>data.code</code>, not on <code>data.message</code>. Treat <code>CAPACITY_REACHED</code>, <code>FACTORY_ERROR</code> and <code>SESSION_ERROR</code> as terminal and the other four as recoverable</td></tr>
+<tr><td class="nowrap">8.B.12</td><td>Read <code>reward</code> and <code>done</code> from the <strong>top level of <code>data</code></strong>, never from inside <code>observation</code> — the copies in there are class defaults and read <code>null</code>/<code>false</code> forever</td></tr>
+<tr><td class="nowrap">8.B.13</td><td>Accept <code>reward</code> as <code>null</code>, <code>true</code>, <code>false</code>, an integer <strong>or</strong> a float. A <code>double</code>-only field silently invents a number nobody sent</td></tr>
+<tr><td class="nowrap">8.B.14</td><td>Treat top-level <code>metadata</code> as optional on the WebSocket and nullable on HTTP; fall back to <code>observation.metadata</code></td></tr>
+<tr><td class="nowrap">8.B.15</td><td>Tolerate unknown keys inside <code>observation</code>. Servers add environment-specific fields freely — that is what an observation <em>is</em></td></tr>
+<tr><td class="nowrap">8.B.16</td><td>Treat any socket close as terminal and reconnect for a fresh session. There is no resume, no session id and no replay</td></tr>
+<tr><td class="nowrap">8.B.17</td><td>Send <code>{"type":"close"}</code> best-effort before closing, and <strong>await nothing</strong></td></tr>
+<tr><td class="nowrap">8.B.18</td><td>If speaking <code>/mcp</code>: send exactly <code>{jsonrpc, method, params?, id?}</code> and nothing else; always give an <code>id</code>; never send a batch array; accept <strong>both</strong> <code>inputSchema</code> and <code>input_schema</code> in a <code>tools/list</code> result; expect HTTP 200 for every JSON-RPC error</td></tr>
+<tr><td class="nowrap">8.B.19</td><td>Do not assume a non-2xx HTTP response is JSON — a 500 is <code>text/plain</code> <code>Internal Server Error</code></td></tr>
+<tr><td class="nowrap">8.B.20</td><td>Set <code>content-type: application/json</code> on every POST body, including <code>{}</code></td></tr>
+</tbody></table></div>
+<p>Three of these are where a <em>plausible</em> client is wrong rather than incomplete —
+8.B.12, 8.B.13 and 8.B.15 — and <a href="../src/client/index.html"><code>../src/client/README.md</code></a>
+argues each one at the length it deserves.</p>
+<p><code>tests/t_conform.c</code> re-implements criteria 1–6 exactly as
+<code>openenv validate --url</code> does, and then prints the line the official suite has
+no equivalent of:</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> V=1 ./build/rel/tests/t_conform</span>
+  - conf_01_openapi_version_available
+  - conf_02_health_endpoint
+  - conf_03_metadata_endpoint
+  - conf_04_schema_endpoint
+  - conf_05_mcp_endpoint
+  - conf_06_mode_endpoint_consistency
+     validate --url: 6/6 required criteria passed, profile openenv-http/1.x
+     --- beyond the official suite: the WebSocket no criterion
+         opens, and the episode that exists only there ---
+  - the_handshake_the_official_suite_never_performs
+  - an_episode_round_trip_and_the_mirror_that_cannot_do_it
+  - the_error_frame_vocabulary_a_client_switches_on
+  - a_full_server_answers_101_and_then_refuses_in_a_frame
+  - a_close_message_is_answered_with_silence_then_a_close_frame
+  - the_two_encoders_disagree_about_one_observation
+<span class="ok">ok</span>   t_conform: 151 checks, 0 failed</code></pre>
+<p><strong>The official conformance suite never opens a WebSocket.</strong> Every criterion it
+checks is HTTP, and the episode — the thing OpenEnv exists for — is unverified by
+it. That is the sharpest single fact about the state of this specification, and
+it is why the six checks above are followed by six more.</p>
+<hr>
+<div class="kicker"><span class="k">§ 11 · What is deliberately absent</span><i></i></div>
+<h2 id="what-is-deliberately-absent">What is deliberately absent</h2>
+<p>Half the lesson, and it has its own document:
+<a href="NOT-THE-PROTOCOL.html"><code>NOT-THE-PROTOCOL.md</code></a>.</p>
+<ul>
+<li>no authentication, no CORS, no TLS</li>
+<li>no protocol version anywhere on the wire</li>
+<li>no action or observation <em>spaces</em> — <code>/schema</code> is the whole shape description</li>
+<li>no legal-move or action-mask concept</li>
+<li>no turn-taking or player identity</li>
+<li>no session id, no correlation id, no streaming, no server-initiated frames</li>
+<li>no episode state machine</li>
+</ul>
+<hr>
+<div class="kicker"><span class="k">§ 12 · Reading on</span><i></i></div>
+<h2 id="reading-on">Reading on</h2>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td><a href="WARTS.html"><code>WARTS.md</code></a></td><td>every reference oddity a compatible server must reproduce, with its observed bytes — <strong>generated from the source</strong></td></tr>
+<tr><td><a href="GAPS.html"><code>GAPS.md</code></a></td><td>every question this document could not answer — <strong>generated from the source</strong></td></tr>
+<tr><td><a href="NOT-THE-PROTOCOL.html"><code>NOT-THE-PROTOCOL.md</code></a></td><td>every refusal, with the reference's bytes for each</td></tr>
+<tr><td><a href="PROVENANCE.html"><code>PROVENANCE.md</code></a></td><td>how all of the above was derived, and the ten oracles that grade it</td></tr>
+<tr><td><a href="TOUR.html"><code>TOUR.md</code></a></td><td>the reading path through the implementation</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/types.h"><code>../src/proto/types.h</code> ↗</a></td><td>this document as a header, and the place it is enforced</td></tr>
+</tbody></table></div>
+<nav class="rail"><div class="kicker"><span class="k">The protocol, from five sides</span><i></i></div>
+<div class="scroll"><table><tbody>
+<tr class="here"><td>what it is</td><td><code>docs/PROTOCOL.md</code></td><td class="you">you are here</td></tr>
+<tr><td>what it is not</td><td><a href="NOT-THE-PROTOCOL.html"><code>docs/NOT-THE-PROTOCOL.md</code></a></td><td></td></tr>
+<tr><td>where the reference is an accident</td><td><a href="WARTS.html"><code>docs/WARTS.md</code></a></td><td></td></tr>
+<tr><td>where the protocol is silent</td><td><a href="GAPS.html"><code>docs/GAPS.md</code></a></td><td></td></tr>
+<tr><td>which names are protocol, and which are ours</td><td><a href="BOUNDARY.html"><code>docs/BOUNDARY.md</code></a></td><td></td></tr>
+</tbody></table></div>
+<p class="back"><a href="index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from docs/PROTOCOL.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

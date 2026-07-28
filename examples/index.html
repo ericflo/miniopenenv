@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="examples/README.md, rendered from the miniopenenv repository.">
+<title>examples/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">examples/README.md → html</p>
+
+<main>
+<h1 id="examples--the-other-end-of-the-socket">examples/ — the other end of the socket</h1>
+<pre class="lang-sh plate"><code>grep -in 'counter\|amount\|last_note\|echoed' examples/oe_agent.c   # -&gt; banner only
+grep -rn 'proto/\|client/' examples/oe_probe.c                      # -&gt; nothing</code></pre>
+<p><code>envs/</code> is what an environment author writes. This directory is what somebody
+<em>driving</em> an environment writes, and the two programs here take deliberately
+opposite approaches to the same conversation.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap"></th><th class="nowrap">Uses</th><th>Shows you</th></tr></thead>
+<tbody>
+<tr><td><code>oe_probe.c</code></td><td><code>src/wire/</code> <strong>only</strong> — sockets, HTTP, RFC 6455, JSON</td><td>the wire, byte by byte, with the rule behind each byte printed beside it</td></tr>
+<tr><td><code>oe_agent.c</code></td><td><code>&lt;openenv/openenv.h&gt;</code> and <code>&lt;openenv/embed.h&gt;</code> <strong>only</strong></td><td>what a consumer writes after <code>make install</code> — no wire at all</td></tr>
+</tbody></table></div>
+<p>Neither is built on the other, and neither knows anything about any
+environment.</p>
+<hr>
+<div class="kicker"><span class="k">§ 1 · oe_probe — the protocol, slowly and out loud</span><i></i></div>
+<h2 id="oe_probe--the-protocol-slowly-and-out-loud"><code>oe_probe</code> — the protocol, slowly and out loud</h2>
+<p>A frame dumper for <strong>any</strong> OpenEnv server: ours, the Python reference, or
+something a third party wrote. Every byte it sends and every byte it receives is
+printed, and beside each part is a line naming what that part <em>is</em> and which
+rule put it there.</p>
+<pre class="lang-sh"><code>oe_probe [URL] [--health] [--metadata] [--schema] [--episode]
+         [--steps N] [--action JSON]</code></pre>
+<p>With no mode flag it runs all four, in that order, which is the whole tour.</p>
+<p><strong>It is deliberately not built on our client.</strong> A frame dumper that showed you
+its own abstractions would be showing you the wrong thing — what scrolls past is
+the wire, not our idea of the wire. That is why it includes from <code>src/wire/</code> and
+nothing from <code>src/proto/</code> or <code>src/client/</code>, and the second <code>grep</code> at the top of
+this file is that claim.</p>
+<p>Read <code>--episode</code> top to bottom and WebSocket stops being a black box: the
+handshake is four headers and one SHA-1, and a frame header is at most fourteen
+bytes, printed here in hexadecimal with the meaning of every bit beside it. It
+is <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> step 13b for exactly that reason — the
+gentler on-ramp to reading <code>src/wire/ws.c</code>.</p>
+<p>It also makes the README's transcript <strong>falsifiable by the reader in under a
+minute</strong>, which is the real reason it is in the repository. A claim about bytes
+that you cannot reproduce is a claim you have to take on trust.</p>
+<p><strong>Two things it refuses</strong>, by name rather than by a confusing failure: TLS
+(<code>https://</code> and <code>wss://</code>), and any environment knowledge at all — the action it
+steps with is <code>{}</code> unless you pass <code>--action</code>, because an action shape is the
+environment's business and <code>GET /schema</code> is where it is published.</p>
+<p><strong>One limit it states rather than hides</strong>: a single 64 KiB input buffer, so a
+server frame larger than that is reported and ends the run. The library's own
+reader grows and refuses at <code>OE_WS_MAX_FRAME</code> instead. A demonstration should
+say which of the two it is.</p>
+<hr>
+<div class="kicker"><span class="k">§ 2 · oe_agent — the claim this repository exists to make, as a program</span><i></i></div>
+<h2 id="oe_agent--the-claim-this-repository-exists-to-make-as-a-program"><code>oe_agent</code> — the claim this repository exists to make, as a program</h2>
+<p>A random agent that has <strong>never heard of your environment</strong>. It fetches
+<code>GET /schema</code>, reads the action half, synthesises actions that satisfy it, and
+drives episodes to <code>done</code> over <code>WS /ws</code>.</p>
+<p>The transcript below stops at the end of the episode. The program then prints a
+reward census and a paragraph on what a schema-only agent cannot discover — cut
+here for length, and reproduced by running it.</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/bin/oe_agent http://127.0.0.1:8936 --episodes 1 --max-steps 2</span>
+oe_agent — a random agent that has never heard of this environment.
+  target      http://127.0.0.1:8936
+  it knows    GET /schema, and nothing else
+  it contains no field name and no fallback for any environment
+
+--- what GET /schema says an action is -----------------------------------
+  title: EchoAction
+  metadata       object     the framework's, not the environment's — left alone
+  message        string     no default, therefore REQUIRED
+
+--- episode 1 ------------------------------------------------
+  reset  -&gt; done=false
+  step 1   {"message":"todf"}
+           -&gt; reward null           done=false
+  step 2   {"message":"rly"}
+           -&gt; reward null           done=false
+  2 steps without `done`. Not an error: nothing in the protocol
+  bounds an episode, and no environment is obliged to end one.</code></pre>
+<p>Run it against all three of <code>envs/</code> and watch it not care. That output is
+against <code>envs/echo</code>; nothing in the program mentions <code>message</code>.</p>
+<p><strong>There is no fallback action.</strong> When <code>/schema</code> is not enough to build a valid
+action the agent says so, loudly, and stops — because an agent with a hardcoded
+fallback proves nothing about the protocol and everything about the one
+environment it was tested against.</p>
+<p><strong>On its randomness.</strong> A hand-written splitmix64 seeded by <code>--seed</code>, which
+defaults to a constant, so two runs against the same server produce the same
+episode. That is a feature: a reinforcement-learning demonstration you cannot
+replay is a demonstration you cannot debug. The one place in this conversation
+where unpredictability is a <em>security</em> property — the WebSocket masking key — is
+inside the library and comes from the kernel, which is why C's <code>rand</code> is banned
+repository-wide (<code>make check</code> enforces it) and this file still gets to be
+random.</p>
+<p><code>tools/interop.sh</code> oracle 3a points this program at the <strong>genuine upstream
+Python server</strong> and asserts it reaches <code>done</code>. That is the only test in the tree
+that puts our client in front of a server we did not write.</p>
+<hr>
+<div class="kicker"><span class="k">§ 3 · Not here</span><i></i></div>
+<h2 id="not-here">Not here</h2>
+<p>No environment. No server loop. No protocol decisions of any kind — both
+programs are consumers, and everything they rely on is either
+<code>src/wire/</code>'s public surface or the two installed headers.</p>
+<div class="kicker"><span class="k">§ 4 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../envs/index.html"><code>../envs/README.md</code></a> — the servers these two drive</li>
+<li><a href="../src/client/index.html"><code>../src/client/README.md</code></a> — the client <code>oe_agent</code> uses, and the three rules a plausible client gets wrong</li>
+<li><a href="../src/wire/index.html"><code>../src/wire/README.md</code></a> — the layer <code>oe_probe</code> is a viewer for</li>
+<li><a href="../docs/PROVENANCE.html"><code>../docs/PROVENANCE.md</code></a> — the ten oracles, one of which is <code>oe_agent</code> against Python</li>
+</ul>
+<nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from examples/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

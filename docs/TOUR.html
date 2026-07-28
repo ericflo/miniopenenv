@@ -1,0 +1,201 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="docs/TOUR.md, rendered from the miniopenenv repository.">
+<title>docs/TOUR.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">docs/TOUR.md → html</p>
+
+<main>
+<h1 id="the-tour">The tour</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#before-you-read-anything">Before you read anything</a> · <a href="#two-more-instruments-when-you-want-them">Two more instruments, when you want them</a> · <a href="#the-directory-readmes">The directory READMEs</a> · <a href="#the-rest-of-the-documentation">The rest of the documentation</a> · <a href="#start-here-if-you-are-not-reading-code-yet" class="sub">Start here if you are not reading code yet</a> · <a href="#the-three-generated-documents" class="sub">The three generated documents</a> · <a href="#the-models-once-each" class="sub">The models, once each</a> · <a href="#what-the-instruments-found" class="sub">What the instruments found</a></nav>
+<p><strong>The dependency graph is the compiler's order. This document is yours.</strong></p>
+<p>Sixteen numbered steps — twenty-one stops, counting 6b, 7b, 7c, 8b and 13b — about an
+hour. Steps 1–7 are the complete answer to
+"what <em>is</em> OpenEnv"; everything after them is how a server that has to survive
+strangers is built underneath it.</p>
+<p>Every step below now exists. This paragraph used to say that some of them did
+not, and listed them anyway, because a reading path with holes in it is still a
+map and a map with the destinations removed is not. The last hole — step 8 —
+closed with <code>tour/02_conformant.c</code>.</p>
+<p><strong>The path is also IN the tree, not only in this file.</strong> Every source file below
+carries its step in its opening line, so an editor is enough:</p>
+<pre class="lang-sh"><code>grep -rn 'READ:' src include envs tour examples | sort -t: -k3</code></pre>
+<p><code>tools/check.sh</code> requires the set of <code>READ:n</code> markers in the source and the set
+of numbered rows in the table below to be equal, so neither can be edited
+without the other. Step 1 is this repository's README and is the one row with
+no file to mark.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">#</th><th class="nowrap">Read</th><th>What it answers</th></tr></thead>
+<tbody>
+<tr><td class="nowrap">1</td><td><code>README.md</code></td><td>What this is, and the two-column line count</td></tr>
+<tr><td class="nowrap">2</td><td><code>tour/01_minimal.c</code> (and its cited Python twin)</td><td><strong>The protocol, entire.</strong> 64 statements of C beside 78 of Python. <code>make lines</code> prints the split</td></tr>
+<tr><td class="nowrap">3</td><td><code>include/openenv/openenv.h</code></td><td>The public API, three tags, no ceremony</td></tr>
+<tr><td class="nowrap">4</td><td><code>envs/echo.c</code></td><td>What an environment author actually writes — 45 statements, no allocator, no error branch</td></tr>
+<tr><td class="nowrap">5</td><td><code>envs/counter.c</code></td><td>... with state, and a <code>done</code> condition. A literal port of <code>interop/probe_env.py</code>, which is the environment the corpus was captured against. <code>tests/counter_env.h</code> is the same table with no <code>main</code>, because the replay links no socket</td></tr>
+<tr><td class="nowrap">6</td><td><code>src/proto/types.h</code></td><td>The message vocabulary, named once — five message types on one socket</td></tr>
+<tr><td class="nowrap">6b</td><td><code>src/proto/routes.h</code></td><td>... and the other half of it: sixteen routes, as a table</td></tr>
+<tr><td class="nowrap">7</td><td><code>src/proto/encode.c</code></td><td>The two encoders, and the diff between them. <code>envs/rewards.c</code> is that diff as a program: one <code>step</code>, <code>1.0</code> on HTTP and <code>true</code> on the WebSocket, and its banner is the shell recipe</td></tr>
+<tr><td class="nowrap">7b</td><td><code>src/proto/errors.c</code></td><td>What a refusal looks like, and the <code>url</code> rule that is not what it looks like</td></tr>
+<tr><td class="nowrap">7c</td><td><code>src/proto/validate.c</code></td><td>Lax coercion, and why a strict validator fails the replay</td></tr>
+<tr><td class="nowrap">8</td><td><code>tour/02_conformant.c</code></td><td><strong>The same environment, written with the library.</strong> 77 statements against 01's 254, no socket half at all, sixteen routes instead of two — and the same five server frames byte for byte. Its banner carries the <code>diff</code> that proves it</td></tr>
+<tr><td class="nowrap">8b</td><td><code>src/proto/client_codec.c</code></td><td><strong>The other end of the same five messages.</strong> What a client may send, what it must read from the top level of <code>data</code> rather than from inside the observation, and the URL derivation — the code behind the twenty <code>MUST 8.B.n</code> requirements in <a href="PROTOCOL.html#the-twenty-client-requirements"><code>PROTOCOL.md</code></a>. It is the client half in a pure function with no socket in it, which is why <code>tests/t_client.c</code> drives the whole client protocol without opening one. An RL trainer is a client, not a server, so this is the half that matters most if you are writing one</td></tr>
+<tr><td class="nowrap">9</td><td><code>include/openenv/embed.h</code></td><td>Using the protocol without our main loop — and the seam the corpus replays through</td></tr>
+<tr><td class="nowrap">10</td><td><code>src/server/session.c</code></td><td>One episode, one arena, five message types</td></tr>
+<tr><td class="nowrap">11</td><td><code>src/server/http_stateless.c</code></td><td>The HTTP half, and why it validates differently</td></tr>
+<tr><td class="nowrap">12</td><td><code>src/wire/limits.h</code></td><td><strong>Every hard cap, with its reason.</strong> Read this one twice</td></tr>
+<tr><td class="nowrap">13</td><td><code>src/wire/json_parse.c</code></td><td>RFC 8259 by recursive descent, and CPython's diagnostics</td></tr>
+<tr><td class="nowrap">13b</td><td><code>examples/oe_probe.c</code></td><td><strong>What a WebSocket frame actually is — run it.</strong> Every bit of every header is decoded beside the bytes it came from: FIN, RSV, opcode, which of the three length forms, the mask key and the XOR rule, and the accept token verified against its own SHA-1. The gentler on-ramp to step 14, and the only place the transport is shown rather than described</td></tr>
+<tr><td class="nowrap">14</td><td><code>src/wire/ws.c</code></td><td>RFC 6455. Last, or never — but after 13b it is survivable</td></tr>
+<tr><td class="nowrap">15</td><td><code>src/server/conn.h</code></td><td>Five states, one fixed-capacity buffer, and why a parser never sees a partial message</td></tr>
+<tr><td class="nowrap">16</td><td><code>src/server/serve.c</code></td><td>One <code>poll()</code> loop, and the wire-level reason it is not four processes</td></tr>
+</tbody></table></div>
+<p><code>examples/oe_agent.c</code> is the other end of the same thing and needs no step: it
+is what a consumer writes after <code>make install</code>, it includes nothing but
+<code>&lt;openenv/openenv.h&gt;</code> and <code>&lt;openenv/embed.h&gt;</code>, and it drives an environment it
+has never heard of using <code>GET /schema</code> alone. Run it against all three of
+<code>envs/</code> and watch it not care. <a href="../examples/index.html"><code>examples/README.md</code></a> is
+the pair of them: <code>oe_probe</code> shows the wire and uses no library, <code>oe_agent</code> uses
+the library and never sees the wire.</p>
+<p><strong>Two files answer "what do I write?", and they are not the same answer.</strong>
+Step 4 (<code>envs/echo.c</code>) is what an <em>environment author</em> writes; step 13b
+(<code>examples/oe_probe.c</code>) and <code>oe_agent.c</code> are what a <em>consumer</em> writes. The
+per-directory READMEs — <a href="../envs/index.html"><code>envs/</code></a>,
+<a href="../tour/index.html"><code>tour/</code></a>, <a href="../examples/index.html"><code>examples/</code></a> — each open
+with the one command that decides their directory's central claim.</p>
+<div class="kicker"><span class="k">§ 1 · Before you read anything</span><i></i></div>
+<h2 id="before-you-read-anything">Before you read anything</h2>
+<p>Run the suite in verbose mode:</p>
+<pre class="lang-sh"><code>V=1 make test</code></pre>
+<p>Every case name in <code>tests/</code> is a sentence, and read end to end they are the
+specification of the wire layer:
+<code>a_control_frame_may_sit_between_two_fragments</code>,
+<code>nesting_is_capped_before_the_stack_is</code>,
+<code>no_cut_changes_the_answer</code>,
+<code>a_request_becomes_slices_of_the_caller_s_own_bytes</code>. Four hundred and fifty-two
+case names per pass, and it is the cheapest orientation available.</p>
+<p>Then:</p>
+<pre class="lang-sh"><code>make lines</code></pre>
+<p>which prints the claim step 2 exists to make, as a measurement rather than a
+paragraph. And:</p>
+<pre class="lang-sh"><code>./build/rel/tests/t_replay</code></pre>
+<p>which pushes all ninety-one captured reference cases through the four
+pure functions in <code>include/openenv/embed.h</code> — no socket, no port, no Python,
+under a millisecond — and prints, by name and with its reason, every case it did
+<strong>not</strong> replay. Seventy-seven replay whole and one is split; the other thirteen
+are deliberate divergences, each named on stdout with the field that diverges
+and the Python type that produced it. Nothing is out of scope any more — that
+bucket prints zero, which is a claim rather than an absence.</p>
+<div class="kicker"><span class="k">§ 2 · Two more instruments, when you want them</span><i></i></div>
+<h2 id="two-more-instruments-when-you-want-them">Two more instruments, when you want them</h2>
+<pre class="lang-sh plate"><code>make fuzz-run              # replay the fuzz corpus under ASan + UBSan, ~1 s
+make autobahn              # 517 RFC 6455 conformance cases, in docker, ~12 s
+make check-embed           # three third-party consumers, each really built and run
+make docker                # FROM scratch, then prove the container contract</code></pre>
+<p>The first pushes 574 seed inputs through six targets — the entry points of
+<code>include/openenv/embed.h</code> and the two layers below them, plus the client codec,
+which is the only one that reads bytes a remote SERVER chose, plus the tool
+vocabulary, which is the only one whose input reaches an environment author's
+own code — checking not for crashes but for invariants — that no cut of a byte stream changes what the
+WebSocket reader answers, that writing a parsed document twice produces the same
+bytes, that an <code>oe_json_dup</code> copy survives its source arena being released. The
+second is the specification's own test suite, run against
+<code>tests/autobahn/echo.c</code>, which is <code>src/wire/ws.c</code> with a socket and nothing in
+between.</p>
+<p><code>docs/FUZZING.md</code> is what both of them found. Two library bugs, both fixed and
+both now carrying a unit test: an <code>(int64_t)</code> conversion of an out-of-range
+<code>double</code>, which is undefined behaviour one <code>POST /step</code> away; and <code>oe_json_dup</code>
+refusing, by one level, a document <code>oe_json_parse</code> accepts.</p>
+<p>The other two are about leaving the tree. <code>make check-embed</code> builds three
+strangers against this library — pkg-config after a staged <code>make install</code>, the
+sources vendored and compiled with a flag set chosen to be hostile to us, and
+<code>&lt;openenv/embed.h&gt;</code> alone — and the third one's <code>nm -u</code> output is the whole
+operating-system dependency of the OpenEnv protocol, fifteen libc functions and
+not one system call. <code>make docker</code> builds the <code>FROM scratch</code> image and then
+asserts the container contract on a running container. <code>docs/PACKAGING.md</code> is
+both, with the transcripts.</p>
+<div class="kicker"><span class="k">§ 3 · The directory READMEs</span><i></i></div>
+<h2 id="the-directory-readmes">The directory READMEs</h2>
+<pre class="lang-sh"><code>cat src/README.md src/*/README.md envs/README.md tour/README.md \
+    examples/README.md tests/README.md</code></pre>
+<p>A sixty-second architectural tour. Each one opens with a claim you can check
+with one command, and each says what is deliberately <em>not</em> in its directory.</p>
+<div class="kicker"><span class="k">§ 4 · The rest of the documentation</span><i></i></div>
+<h2 id="the-rest-of-the-documentation">The rest of the documentation</h2>
+<p>Three of these are <strong>generated from the source</strong> by <code>make docs</code>, and <code>make check</code> fails the build when they go stale — so the index cannot lie about the
+code, because it is derived from it.</p>
+<h3 id="start-here-if-you-are-not-reading-code-yet">Start here if you are not reading code yet</h3>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td><a href="PROTOCOL.html"><code>PROTOCOL.md</code></a></td><td><strong>our statement of the protocol.</strong> The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements <code>CONF-nn</code> and <code>MUST 8.A.n</code> cite, and the twenty client requirements <code>MUST 8.B.n</code> cites</td></tr>
+<tr><td><a href="NOT-THE-PROTOCOL.html"><code>NOT-THE-PROTOCOL.md</code></a></td><td>every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and eight deliberate divergences with their costs</td></tr>
+<tr><td><a href="PROVENANCE.html"><code>PROVENANCE.md</code></a></td><td>how the protocol was re-derived, the 87-case corpus, the ten oracles, and the statement that no upstream code is vendored</td></tr>
+</tbody></table></div>
+<h3 id="the-three-generated-documents">The three generated documents</h3>
+<p><code>tools/gendocs.sh</code> writes three files, not the five an earlier design named. The
+<code>CONF-</code> index folded into <code>WARTS.md</code> and the <code>SAFETY:</code> index into
+<code>BOUNDARY.md</code>, because a fourth marker taxonomy did not need a fourth file and
+an index nobody opens is worse than a section somebody scrolls past. Both merges
+are recorded in the generator's own banner.</p>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td><a href="WARTS.html"><code>WARTS.md</code></a></td><td>every <code>WART-nn</code> with its four lines verbatim, plus the <code>CONF-nn</code> citations — twenty-five of them, covering the twenty-three numbered server requirements. <strong>Generated</strong></td></tr>
+<tr><td><a href="GAPS.html"><code>GAPS.md</code></a></td><td>every <code>GAP-nn</code> with its three lines verbatim — the places where the protocol turns out not to exist. <strong>Generated</strong>, and separate from <code>WARTS.md</code> on purpose</td></tr>
+<tr><td><a href="BOUNDARY.html"><code>BOUNDARY.md</code></a></td><td>every <code>[WIRE]</code>/<code>[SDK]</code>/<code>[POLICY]</code> tag with its symbol and site, then every <code>SAFETY:</code> line. Two boundaries, one index. <strong>Generated</strong></td></tr>
+</tbody></table></div>
+<h3 id="the-models-once-each">The models, once each</h3>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td><a href="MEMORY.html"><code>MEMORY.md</code></a></td><td>the arena model, the one rule an author carries, and the three antidotes to the hazard it creates</td></tr>
+<tr><td><a href="ERRORS.html"><code>ERRORS.md</code></a></td><td>one flat enum, why none of its names ever reaches a peer, and the collapse onto what one does</td></tr>
+<tr><td><a href="SECURITY.html"><code>SECURITY.md</code></a></td><td>the threat model, every cap and why that number, and two limits that were wrong</td></tr>
+<tr><td><a href="PORTING.html"><code>PORTING.md</code></a></td><td>the one file with platform conditionals in it, and what a port has to keep true</td></tr>
+</tbody></table></div>
+<h3 id="what-the-instruments-found">What the instruments found</h3>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td><a href="FUZZING.html"><code>FUZZING.md</code></a></td><td>the six fuzz targets, their invariant oracles, and Autobahn case by case</td></tr>
+<tr><td><a href="PACKAGING.html"><code>PACKAGING.md</code></a></td><td>install, pkg-config, vendoring, embedding, and the container</td></tr>
+<tr><td><a href="evidence/OBSERVED-WIRE.html"><code>evidence/OBSERVED-WIRE.md</code></a></td><td>captured traffic, byte for byte</td></tr>
+<tr><td><a href="evidence/REFERENCE-NOTES.html"><code>evidence/REFERENCE-NOTES.md</code></a></td><td>where each measured constant came from</td></tr>
+</tbody></table></div>
+<p>And <a href="https://github.com/ericflo/miniopenenv/blob/main/CONVENTIONS.md"><code>../CONVENTIONS.md</code> ↗</a> is the contract the code is written
+under — roughly half of it enforced by <code>tools/check.sh</code> rather than by review,
+and the enforced half is marked.</p>
+<nav class="rail"><p class="back"><a href="index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from docs/TOUR.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

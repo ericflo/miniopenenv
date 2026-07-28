@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="src/README.md, rendered from the miniopenenv repository.">
+<title>src/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">src/README.md → html</p>
+
+<main>
+<h1 id="src--the-layers-and-the-line-the-whole-repository-is-about">src/ — the layers, and the line the whole repository is about</h1>
+<p><strong>Reading order is the reverse of build order.</strong> The compiler needs the bottom
+first; you do not. Start at <code>tour/01_minimal.c</code>, then read <code>src/proto/</code>, and
+come down to <code>src/wire/</code> only when you want to know what the RFCs cost.</p>
+<pre><code>                      wire/          bytes. Knows no application vocabulary.
+                        ^
+                        |
+                     proto/          THE PROTOCOL. Makes no system call.
+                      ^     ^
+                      |     |
+                 server/   client/   I/O. The only layers that touch a socket.</code></pre>
+<div class="kicker"><span class="k">§ 1 · Three claims, each with the command that decides it</span><i></i></div>
+<h2 id="three-claims-each-with-the-command-that-decides-it">Three claims, each with the command that decides it</h2>
+<p>Every one of these is checked by <code>make check</code> (<code>tools/check.sh</code>). They are
+claims and not aspirations precisely because a machine, not a reviewer, decides
+them.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Claim</th><th>Check it yourself</th></tr></thead>
+<tbody>
+<tr><td><code>wire/</code> has never heard of OpenEnv</td><td><code>grep -riE 'openenv|observation|reward|episode' src/wire --include='*.[ch]'</code> returns nothing — rule 5</td></tr>
+<tr><td><code>proto/</code> makes no system call, and only <code>wire/arena.c</code> allocates</td><td><code>grep -rnE '(^|[^A-Za-z0-9_])(malloc|calloc|realloc|free)\(' src</code> shows one file — rule 3. The leading boundary is load-bearing: without it the pattern also matches <code>oe_arena_free(</code> and <code>oe_session_free(</code> and prints seven</td></tr>
+<tr><td>the error enum cannot drift between the internal and installed headers</td><td>rule 9 compares them value for value</td></tr>
+</tbody></table></div>
+<div class="kicker"><span class="k">§ 2 · What lives where</span><i></i></div>
+<h2 id="what-lives-where">What lives where</h2>
+<ul>
+<li><strong><code>wire/</code></strong> — arena, buffers, slices, UTF-8, JSON, SHA-1, base64, sockets,
+HTTP/1.1, RFC 6455. Generic plumbing. A project that has never heard of this
+protocol could vendor this directory. See <code>src/wire/README.md</code>.</li>
+<li><strong><code>proto/</code></strong> — the message vocabulary, the two encoders, the routing table.
+This is the layer the project exists to make visible, and it contains no
+syscall: it is a pure function from one JSON frame to one JSON frame.</li>
+<li><strong><code>server/</code>, <code>client/</code></strong> — loops, descriptors, timeouts. Policy. Everything
+here is a choice about <em>when</em> to call <code>proto/</code>, never about what it means.</li>
+</ul>
+<div class="kicker"><span class="k">§ 3 · Two conventions worth knowing before you open a file</span><i></i></div>
+<h2 id="two-conventions-worth-knowing-before-you-open-a-file">Two conventions worth knowing before you open a file</h2>
+<p><strong><code>OE_TRY(expr)</code> is a <code>wire/</code> dialect.</strong> In the codecs the error checks
+outnumber the logic and explicit <code>if</code>s bury the grammar. Above the wire layer
+every branch <em>is</em> protocol semantics, and hiding a branch in a macro hides the
+lesson — so the macro is banned there, and rule 4 enforces it.</p>
+<p><strong>Every public declaration carries a <code>[WIRE]</code> / <code>[SDK]</code> / <code>[POLICY]</code> tag.</strong> That
+tag is the direct answer to the question this project was commissioned to
+answer: which of this is the protocol, and which of it is somebody's decision
+about the protocol. <code>make docs</code> turns the tags and the four sparse markers into
+<a href="../docs/BOUNDARY.html"><code>docs/BOUNDARY.md</code></a>, <a href="../docs/WARTS.html"><code>docs/WARTS.md</code></a>
+and <a href="../docs/GAPS.html"><code>docs/GAPS.md</code></a>, and <code>make check</code> fails the build when any
+of the three goes stale — so the index cannot lie about the code, because it is
+derived from it.</p>
+<div class="kicker"><span class="k">§ 4 · Where to go from here</span><i></i></div>
+<h2 id="where-to-go-from-here">Where to go from here</h2>
+<div class="scroll plate"><table>
+<tbody>
+<tr><td><a href="wire/index.html"><code>wire/README.md</code></a></td><td>the plumbing, and the order to read twenty-seven files in</td></tr>
+<tr><td><a href="proto/index.html"><code>proto/README.md</code></a></td><td>the protocol, and the order to read eleven pairs in</td></tr>
+<tr><td><a href="server/index.html"><code>server/README.md</code></a></td><td>hosting it: the seam that makes no syscall, and the loop that does</td></tr>
+<tr><td><a href="client/index.html"><code>client/README.md</code></a></td><td>driving it, and three rules a plausible client gets wrong</td></tr>
+<tr><td><a href="../docs/PROTOCOL.html"><code>../docs/PROTOCOL.md</code></a></td><td>what <code>proto/</code> is an implementation of</td></tr>
+<tr><td><a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a></td><td>the reader's order through all of it</td></tr>
+</tbody></table></div>
+<nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from src/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,263 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="docs/MEMORY.md, rendered from the miniopenenv repository.">
+<title>docs/MEMORY.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">docs/MEMORY.md → html</p>
+
+<main>
+<h1 id="memory">Memory</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-rule-an-author-has-to-carry">The rule an author has to carry</a> · <a href="#three-claims-about-the-implementation">Three claims about the implementation</a> · <a href="#three-arenas-strictly-nested">Three arenas, strictly nested</a> · <a href="#why-an-arena-at-all">Why an arena at all</a> · <a href="#strings-and-the-class-of-bug-that-disappears">Strings, and the class of bug that disappears</a> · <a href="#the-zero-copy-invariant" class="sub">The zero-copy invariant</a> · <a href="#the-hazard-this-model-creates-and-its-three-antidotes">The hazard this model creates, and its three antidotes</a> · <a href="#one-name-that-breaks-the-naming-rule-on-purpose">One name that breaks the naming rule, on purpose</a> · <a href="#what-was-open-and-how-it-closed">What was open, and how it closed</a> · <a href="#see-also">See also</a></nav>
+<div class="kicker"><span class="k">§ 1 · The rule an author has to carry</span><i></i></div>
+<h2 id="the-rule-an-author-has-to-carry">The rule an author has to carry</h2>
+<blockquote><p><strong>Nothing this library hands you needs freeing. Everything this library hands
+you dies at your next call on that handle.</strong></p></blockquote>
+<p>That is the whole contract. It is <em>temporal</em>, not structural, which is what makes
+it checkable by a human rather than by a tool: you can look at your own code and
+see whether you kept a pointer across a call.</p>
+<p>Exactly three types have a <code>_free</code>, and you can name them: <code>oe_arena</code>,
+<code>oe_server</code>, <code>oe_client</code>. Need something to outlive the next call?
+<code>oe_json_dup(v, your_arena)</code>.</p>
+<p>The proof that the rule is small enough to be true is <code>envs/echo.c</code>: a complete
+environment, 45 statements, with <strong>zero arena tokens, zero <code>malloc</code>, zero <code>free</code>
+and zero error branches</strong>. <code>tools/check.sh</code> fails the build if that stops being
+so.</p>
+<p>There is exactly one exception to the rule and it is named rather than hidden:
+<code>oe_client_pump(c, 0)</code> does <strong>not</strong> invalidate the previous result, because a
+keepalive that invalidated the observation you were reasoning about would be
+unusable in the loop it exists for. <code>src/client/README.md</code> argues it.</p>
+<hr>
+<div class="kicker"><span class="k">§ 2 · Three claims about the implementation</span><i></i></div>
+<h2 id="three-claims-about-the-implementation">Three claims about the implementation</h2>
+<ol>
+<li><strong><code>src/wire/arena.c</code> is the only translation unit in the program that calls
+<code>malloc</code> or <code>free</code>.</strong> <code>tools/check.sh</code> rule 3 enforces it.
+<pre class="lang-sh"><code>grep -rnE '(^|[^A-Za-z0-9_])(malloc|calloc|realloc|free)\(' src   # one file</code></pre></li>
+<li><strong>Every arena carries a mandatory hard byte budget, supplied at
+construction.</strong> That budget is the single place an attacker-derived size is
+refused, which is why no individual call site needs a guard of its own — and
+why the call sites are short enough to read.</li>
+<li><strong>Exhaustion returns NULL and latches; it never returns a short buffer.</strong></li>
+</ol>
+<p>The third is a security property before it is an ergonomic one:</p>
+<blockquote><p>An allocator that hands back a small scratch buffer when it cannot satisfy a
+large request is a remote heap-overflow primitive with attacker-chosen length
+and attacker-chosen contents.</p></blockquote>
+<p>Past the budget <code>oe_arena_alloc</code> returns NULL and sets <code>ok = false</code>, and it stays
+false until the next reset — even for a later request that would have fit.
+Builders test <code>oe_arena_ok()</code> first and <strong>write nothing</strong>. So fallible operations
+return <code>oe_err</code>, builders return <code>void</code> and are always safe to call, and the seam
+between the two is exactly one function called once at the encode boundary. Half
+a message is never mistaken for a message.</p>
+<hr>
+<div class="kicker"><span class="k">§ 3 · Three arenas, strictly nested</span><i></i></div>
+<h2 id="three-arenas-strictly-nested">Three arenas, strictly nested</h2>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Arena</th><th>Lifetime</th><th class="nowrap">Budget</th><th class="nowrap">Holds</th></tr></thead>
+<tbody>
+<tr><td class="nowrap"><code>perm</code></td><td>the process</td><td><code>OE_PERM_ARENA_MAX</code>, 1 MiB</td><td>constant responses, built once at startup</td></tr>
+<tr><td><code>session</code></td><td>one connection</td><td><code>OE_SESSION_ARENA_MAX</code>, 1 MiB</td><td>the zeroed per-connection state block</td></tr>
+<tr><td class="nowrap"><code>msg</code></td><td>one request or one frame</td><td><code>OE_CONN_MSG_MAX</code>, 8.31 MiB at a server; <code>OE_CLIENT_MSG_ARENA_MAX</code>, 128 MiB at a client</td><td>the parse tree, the validated action, the reply</td></tr>
+</tbody></table></div>
+<p>The message budget is the interesting one, and the interesting thing about it is
+that it is <strong>a flat ceiling and not a function of the message</strong> — which is a
+decision, taken against a measurement, and not a corner nobody turned.</p>
+<p>It is also the number a <strong>client</strong> derives its wire caps from, in that direction
+and not the other. <code>OE_WS_MAX_FRAME_CLIENT</code> and <code>OE_WS_MAX_MESSAGE</code> are
+<code>OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE</code> — 128 MiB / 256 = 512 KiB —
+because a client <em>advertises</em> what it will read, and an advertisement is only
+worth what the parser behind it can honour. Three static assertions in
+<code>src/client/client.c</code> will not compile if any of them stop agreeing; the third
+covers the thirteen HTTP describing routes, which parse into the same arena and
+had been left out. This is the one place in the program where a memory budget
+sets a wire constant rather than the other way round, and it is why: a server
+owes a stranger no parse, only a defined refusal, while a client owes its chosen
+peer the answer it asked for.</p>
+<p><strong>The numerator was 64 MiB and the divisor 128, and that pair could not deliver
+the cap it computed.</strong> 64 MiB / 128 is <em>exactly</em> 524,288, so the assertion held
+with zero slack while the multiplier itself was too small: re-measured across
+shape <em>families</em> rather than across one family's inner lengths, an array of <code>[</code>
+chains at depth 62 costs 128.23 bytes of arena per byte of source. Over a real
+socket the old pair accepted 523,774 bytes of that shape and refused 523,775 with
+<code>OE_ENOMEM</code>. Both numbers doubled; <code>SECURITY.md</code> has the sweep and what it cost.</p>
+<p>A server's number is <code>8 × (32 KiB + 1 MiB) + 64 KiB</code>: the largest request it
+will accept, times a factor, once. That bounds node amplification, which is the
+attack it exists for — a legal 1 MiB array of small integers is hundreds of
+thousands of JSON nodes, and one frame demanding its whole value be resident is
+an OOM kill rather than an error frame. Multiplied out across the connection
+cap it is the <strong>668 MiB</strong> that <code>src/wire/limits.h</code> asks you to check:
+<code>64 × (8,716,288 + 2,228,224) = 700,448,768</code> bytes. (That block said 666 until
+the close-out sweep, from rounding the second term to 2.09 MiB when it is 2.125.
+A number a document invites you to re-derive is a number somebody eventually
+re-derives.)</p>
+<p>The obvious refinement — give each message <code>8 × its own length + 64 KiB</code> instead
+— was implemented and measured, and it does not work. See
+<a href="#what-was-open-and-how-it-closed">what was decided and why</a> below.
+<a href="SECURITY.html#the-caps-and-why-each-number"><code>SECURITY.md</code></a> is the rest of the
+argument; <code>src/wire/limits.h</code> carries all of it at the <code>#define</code>.</p>
+<hr>
+<div class="kicker"><span class="k">§ 4 · Why an arena at all</span><i></i></div>
+<h2 id="why-an-arena-at-all">Why an arena at all</h2>
+<p><strong>Not for speed.</strong> An arena is here to <em>delete code</em> from the files where
+readability matters most.</p>
+<p>A codec that owns its allocations has to answer "who releases this?" at every
+early return, and the answers are the cleanup labels, the ownership comments and
+the double-release bugs that make C parsers hard to read. An arena answers the
+question once, for everything, somewhere else: memory is reclaimed in a single
+call at a boundary the caller picks, and nothing in between reclaims anything.</p>
+<p>That is what makes <code>return err;</code> a complete cleanup, and it is why <strong>this
+codebase has no <code>goto</code></strong> — a ban that is enforceable rather than aspirational
+precisely because the arena pays for it. See <a href="ERRORS.html"><code>ERRORS.md</code></a>.</p>
+<hr>
+<div class="kicker"><span class="k">§ 5 · Strings, and the class of bug that disappears</span><i></i></div>
+<h2 id="strings-and-the-class-of-bug-that-disappears">Strings, and the class of bug that disappears</h2>
+<p><code>oe_str { const char *p; size_t n; }</code> is the only internal string type:
+borrowed, never NUL-terminated, never freed.</p>
+<p>It deletes the truncation and off-by-one class outright, and it is why
+<code>&lt;ctype.h&gt;</code> is unnecessary — <code>isspace((char) 0x80)</code> is undefined behaviour, and
+every byte here came off a socket. Both are banned and both bans are checked.</p>
+<p>It also decides one wire-visible question. A JSON string may contain an interior
+NUL; <code>oe_str</code> carries it faithfully, and the <code>const char *</code> accessor
+<code>oe_as_str</code> returns your fallback rather than a truncated prefix. The truncated
+form is the dangerous one — the validator saw <code>safe ; rm -rf /</code> and your code
+would act on <code>safe</code>. <code>oe_as_slice</code> is the faithful accessor. <code>GAP-11</code>.</p>
+<h3 id="the-zero-copy-invariant">The zero-copy invariant</h3>
+<p><strong>A message buffer is fixed-capacity for the lifetime of one message. Nothing is
+ever reallocated while a slice into it is live.</strong></p>
+<p>That single discipline is what makes "unescaped JSON strings are slices of the
+input" safe, and it is stated at the top of <code>src/server/conn.h</code> because that is
+the file that could break it. An escaped string is the one that costs a copy,
+into the arena the document was parsed in. The claim is a test rather than a
+paragraph, and <code>oe_json_str_is_slice</code> is the predicate that makes it one:
+<code>unescaped_strings_are_slices_of_the_input</code> in <code>tests/t_json_parse.c</code> asserts it
+of an unescaped string and asserts its negation of an escaped one, and
+<code>a_request_becomes_slices_of_the_caller_s_own_bytes</code> in <code>tests/t_http.c</code> does the
+same for a request head.</p>
+<hr>
+<div class="kicker"><span class="k">§ 6 · The hazard this model creates, and its three antidotes</span><i></i></div>
+<h2 id="the-hazard-this-model-creates-and-its-three-antidotes">The hazard this model creates, and its three antidotes</h2>
+<p>Stated plainly, because an arena design that does not ship its antidote is
+teaching an unsafe habit:</p>
+<blockquote><p>Everything an arena hands out dies at the same instant, and the language will
+not warn you. A pointer kept across <code>oe_arena_reset()</code> is a use-after-release
+that a bump allocator will cheerfully let you read, because the bytes are
+still mapped and now belong to somebody else.</p></blockquote>
+<p>Three mechanisms make that loud instead of silent, and all three run in CI:</p>
+<div class="scroll plate"><table>
+<thead><tr><th>Antidote</th><th>What it turns the bug into</th></tr></thead>
+<tbody>
+<tr><td>the reclaimed span is <strong>poisoned for AddressSanitizer</strong> on every reset</td><td>a diagnosed read of poisoned memory</td></tr>
+<tr><td><code>OE_ARENA_DEBUG_MALLOC=1</code> switches to <strong>one real allocation per request</strong>, released on reset</td><td>a genuine dangling pointer a sanitizer recognises, rather than a bump pointer moving backwards over live-looking bytes</td></tr>
+<tr><td>every arena carries a <strong>32-bit generation</strong>, advanced on reset, which values stamp themselves with</td><td>an abort at the read site instead of a plausible lie</td></tr>
+</tbody></table></div>
+<p><code>make test</code> runs the whole suite twice — as built, then under ASan + UBSan with
+<code>OE_ARENA_DEBUG_MALLOC=1</code> — so the second and third of those are not optional.</p>
+<p>A further consequence, visible in the API: <strong>constructors keep a visible
+<code>oe_arena *</code>.</strong> The arena is never hidden inside a scalar value, so
+<code>grep -rn 'oe_arena \*' src/</code> enumerates every allocation site in the program and
+lifetime is legible at the call site. The container setters take none, because a
+container remembers where it grew and an environment author must never have to.</p>
+<hr>
+<div class="kicker"><span class="k">§ 7 · One name that breaks the naming rule, on purpose</span><i></i></div>
+<h2 id="one-name-that-breaks-the-naming-rule-on-purpose">One name that breaks the naming rule, on purpose</h2>
+<p><code>oe_*_new</code> is the only suffix that transfers ownership, and there are three of
+them. <code>oe_buf_new</code> carries the suffix and transfers nothing: the buffer header
+and its bytes both belong to the arena you passed, and there is no
+<code>oe_buf_free</code>.</p>
+<p>It is documented at the declaration rather than renamed, because the rename is
+ninety call sites of churn against a paragraph, and the rule a reader has to
+carry survives it: <strong>three things you free</strong>, and <code>oe_buf_new</code> is not one of
+them. <code>CONVENTIONS.md</code> §4 is where that exception is named.</p>
+<hr>
+<div class="kicker"><span class="k">§ 8 · What was open, and how it closed</span><i></i></div>
+<h2 id="what-was-open-and-how-it-closed">What was open, and how it closed</h2>
+<p><strong>Nothing in this project's memory model is open.</strong> The last item that was is
+recorded here rather than only in the header, because it is a decision about
+memory and this is the document about memory.</p>
+<p><strong>The question.</strong> A message arena's budget is a flat ceiling. Should each
+message instead be given <code>min(OE_MSG_ARENA_MAX, 8 × msg_len + 64 KiB)</code> — its own length,
+times a factor — so that a ten-byte request is not promised the same 8.31 MiB
+as a one-megabyte one? That needs one function the arena did not have,
+<code>oe_arena_set_budget</code>, called from <code>begin_message</code> in <code>src/server/conn.c</code>.</p>
+<p><strong>The answer is no, and it was measured rather than argued.</strong> The function and
+the call site were written, the formula was applied to the reassembled message
+length, and the tree was rebuilt and run.</p>
+<ol>
+<li><p><strong>A ceiling is not a reservation.</strong> An arena takes memory when something asks
+for it, never because of what it was permitted. Two arenas 133× apart in
+budget hold <em>the same bytes</em> for the same work — <code>t_arena.c</code>,
+<code>a_ceiling_costs_nothing_until_it_is_used</code>. So a tighter budget cannot save
+memory. All it can do is refuse messages.</p></li>
+<li><p><strong>The message arena holds the ANSWER too, and its length is not knowable in
+advance.</strong> On a server the answer is the large direction: a 41-byte <code>step</code>
+frame answered with a 400,000-byte observation costs the arena <strong>2,804,356
+bytes</strong> — 68,399× the message that asked for it, and 42× what the formula
+would have allowed that message. <code>t_conn.c</code>,
+<code>the_message_arena_is_sized_by_the_answer_and_not_by_the_message</code>, drives
+exactly that with no socket; <code>t_client.c</code> drives it over a real one. Sizing a
+budget from the message sizes it from the small direction.</p></li>
+<li><p><strong>No factor rescues it.</strong> With the formula shipped, <code>make test</code> fails on
+<code>an_observation_over_the_server_frame_cap_arrives_whole</code> — seven checks, a
+<code>1011</code> the server sent itself. Bisecting the factor with a rebuild at every
+step, the smallest one that keeps that test green is <strong>31,983</strong>. At that
+slope the formula has already saturated the flat ceiling for every frame of
+271 bytes or more, and every message this protocol carries is shorter than
+that. It would be the ceiling wherever it did not refuse — and it would still
+not be <em>safe</em>, because 31,983 is a fact about one environment's observation,
+not about any peer's message.</p></li>
+</ol>
+<p><strong>What the formula was wanted for, the peer's own length already bounds.</strong> A
+parse cannot cost more than <code>OE_JSON_ARENA_PER_BYTE</code> times its source text, and
+the flat ceiling caps that in turn: node amplification is one clean error frame,
+which is what it was always supposed to be.</p>
+<p>The section above is the long form. The author's own notes carry a longer one
+still, but they live under <code>reference/</code>, which is gitignored — so they are not
+cited here, because a citation a cloner cannot follow is worse than none.</p>
+<hr>
+<div class="kicker"><span class="k">§ 9 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/arena.h"><code>../src/wire/arena.h</code> ↗</a> — the model as a header, and the complete statement of it</li>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/limits.h"><code>../src/wire/limits.h</code> ↗</a> — every budget, with its arithmetic</li>
+<li><a href="ERRORS.html"><code>ERRORS.md</code></a> — the error model this one pays for</li>
+<li><a href="SECURITY.html"><code>SECURITY.md</code></a> — why exhaustion returns NULL rather than a buffer</li>
+<li><a href="PACKAGING.html"><code>PACKAGING.md</code></a> — <code>nm -u</code> on a program that includes only <code>&lt;openenv/embed.h&gt;</code>: seven of its fifteen undefined symbols are this one file</li>
+</ul>
+<nav class="rail"><p class="back"><a href="index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from docs/MEMORY.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

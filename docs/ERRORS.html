@@ -1,0 +1,185 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="docs/ERRORS.md, rendered from the miniopenenv repository.">
+<title>docs/ERRORS.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">docs/ERRORS.md → html</p>
+
+<main>
+<h1 id="errors">Errors</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-rule">The rule</a> · <a href="#two-vocabularies-kept-apart-on-purpose">Two vocabularies, kept apart on purpose</a> · <a href="#the-detail-a-peer-is-owed">The detail a peer <em>is</em> owed</a> · <a href="#fallible-operations-vs-builders">Fallible operations vs. builders</a> · <a href="#oe_try-and-where-it-is-legal"><code>OE_TRY</code>, and where it is legal</a> · <a href="#two-error-paths-worth-knowing-about">Two error paths worth knowing about</a> · <a href="#what-a-peer-actually-sees">What a peer actually sees</a> · <a href="#see-also">See also</a></nav>
+<div class="kicker"><span class="k">§ 1 · The rule</span><i></i></div>
+<h2 id="the-rule">The rule</h2>
+<blockquote><p><strong>Errors propagate by <code>return err;</code>. There is no <code>goto</code> in this codebase.</strong></p></blockquote>
+<p><code>tools/check.sh</code> enforces the second half. The first half is what makes the
+second half possible: the arena owns every allocation a function makes, so
+<code>return err;</code> is always complete cleanup and there is nothing for a
+<code>goto cleanup</code> to do. That is <a href="MEMORY.html"><code>MEMORY.md</code></a> paying for itself.</p>
+<hr>
+<div class="kicker"><span class="k">§ 2 · Two vocabularies, kept apart on purpose</span><i></i></div>
+<h2 id="two-vocabularies-kept-apart-on-purpose">Two vocabularies, kept apart on purpose</h2>
+<p><strong>Fourteen values in one flat enum, for the whole program.</strong> No per-layer error
+types, no negative errnos, no error objects, no out-parameter chains. A failure
+that begins as a byte in the frame parser reaches the code that owes the peer an
+answer by being <strong>returned, unchanged</strong>, through every frame in between.</p>
+<pre class="lang-c"><code>OE_OK          OE_EOF         OE_EAGAIN      OE_ETIMEDOUT   OE_EIO
+OE_EPROTO      OE_EJSON       OE_EVALID      OE_ETOOBIG     OE_ENOMEM
+OE_EDEPTH      OE_EUTF8       OE_EENV        OE_EUSAGE</code></pre>
+<p><code>src/wire/err.h</code> is sixty-six lines and fits on one screen, with a one-line
+comment per value. It is the second file on the reading order for <code>src/wire/</code>.</p>
+<p><strong>Not one of these names ever reaches a socket.</strong> The vocabulary a peer sees is
+<a href="PROTOCOL.html#the-seven-error-strings">the seven <code>WSErrorCode</code> strings</a> and the
+HTTP status codes, and it lives in a separate enum one layer up.</p>
+<p>Keeping them apart is the point rather than tidiness. Merging them would teach
+that our implementation details are on the wire — precisely the confusion this
+project exists to end — and it would leak information: a peer that can
+distinguish <code>OE_EJSON</code> from <code>OE_EVALID</code> is a peer that has learned our
+internals. <code>oe_err_name()</code> exists for logs and test output and is documented
+"never for a peer".</p>
+<p>The mapping between the two is two tables in
+<a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/errors.c"><code>../src/proto/errors.c</code> ↗</a>: fourteen internal failures
+onto the seven WebSocket codes, and onto the HTTP statuses.</p>
+<hr>
+<div class="kicker"><span class="k">§ 3 · The detail a peer is owed</span><i></i></div>
+<h2 id="the-detail-a-peer-is-owed">The detail a peer <em>is</em> owed</h2>
+<p>It travels in <code>oe_diag</code>: <strong>caller-owned, stack-allocated, fixed-size</strong>, threaded
+only through the parser and the validator.</p>
+<p>It never allocates, and that is not a micro-optimisation — it is what makes
+reporting an out-of-memory condition work. A diagnostic that needs the allocator
+cannot describe the allocator failing.</p>
+<p>Its shape follows the protocol rather than convenience:</p>
+<ul>
+<li><code>loc</code> is a <strong>3-element path of KEY or IDX</strong>, because <code>["body","action"]</code> and
+<code>["body",1]</code> are both real and a single string cannot express either</li>
+<li>32 item slots, because pydantic reports every failing field and a fixed
+ceiling that silently dropped the 33rd would be a lie in the same shape as a
+truncated string. Overflow sets a flag the caller can see</li>
+<li>environment messages are <strong>borrowed slices</strong>, not truncated buffers</li>
+</ul>
+<hr>
+<div class="kicker"><span class="k">§ 4 · Fallible operations vs. builders</span><i></i></div>
+<h2 id="fallible-operations-vs-builders">Fallible operations vs. builders</h2>
+<p>The single most load-bearing distinction in the codebase, and it is one
+sentence:</p>
+<blockquote><p><strong>Fallible operations return <code>oe_err</code>; builders return <code>void</code> and are always
+safe to call; the seam between them is exactly one function.</strong></p></blockquote>
+<p>A builder tests <code>oe_arena_ok()</code> as its first statement and writes nothing when
+the arena has latched. So the arena is tested <strong>once</strong>, at the encode boundary,
+in the library — and a poisoned arena becomes one clean error frame instead of
+an error check on every one of the eighty lines that write a key.</p>
+<p>This is why an environment author writes no error branches at all. It is not
+that failures are ignored; it is that the one place they can be observed is
+inside the library, and by construction there is nothing partial to observe.</p>
+<hr>
+<div class="kicker"><span class="k">§ 5 · OE_TRY, and where it is legal</span><i></i></div>
+<h2 id="oe_try-and-where-it-is-legal"><code>OE_TRY</code>, and where it is legal</h2>
+<p><code>OE_TRY(expr)</code> is the <strong>only</strong> control-flow macro in the codebase, and it is
+legal only under <code>src/wire/</code>. <code>tools/check.sh</code> rule 4 decides that.</p>
+<p>Down in the codecs the error checks outnumber the logic and explicit <code>if</code>s bury
+the grammar being parsed. One layer up, in <code>src/proto/</code>, <strong>every branch <em>is</em>
+protocol semantics, and a branch hidden inside a macro is a lesson hidden inside
+a macro.</strong> The ban is not stylistic; it is the same argument as the one for
+having two encoders that share no body.</p>
+<hr>
+<div class="kicker"><span class="k">§ 6 · Two error paths worth knowing about</span><i></i></div>
+<h2 id="two-error-paths-worth-knowing-about">Two error paths worth knowing about</h2>
+<p><strong>A composed row reaching the generic failure writer is a contradiction, and the
+honest answer to a contradiction is a 500.</strong> The 200 and 422 rows carry no body
+of their own — the caller supplies the items. If a handler returns <code>OE_EVALID</code>
+<em>without</em> having written its own 422, sending the row anyway produced</p>
+<pre class="lang-text"><code>HTTP/1.1 422 Unprocessable Content
+content-length: 0
+content-type: application/json</code></pre>
+<p>and returned <code>OE_OK</code>: a response that claims JSON and contains none, with no
+signal to anybody that something was missing. It was reachable from the network.
+<code>write_failure</code> in <code>src/server/http_handle.c</code> now degrades to WART-19's 500,
+which is a <em>complete</em> answer, turning a lie into a refusal.</p>
+<p><strong>A usage error is never a peer error.</strong> <code>oe_http_parse</code> returns <code>OE_EUSAGE</code>
+from its own argument guard, <em>before</em> it has set <code>*out_status</code> — so treating it
+like the peer-caused statuses would emit <code>HTTP/1.1 0 Unknown</code> for a bug that is
+ours. Returning it means every remaining failure carries a status the parser
+chose.</p>
+<hr>
+<div class="kicker"><span class="k">§ 7 · What a peer actually sees</span><i></i></div>
+<h2 id="what-a-peer-actually-sees">What a peer actually sees</h2>
+<p>Fourteen internal failures collapse onto seven HTTP answers and five WebSocket
+ones. <strong>The collapse is the point: a peer learns that its request was
+unacceptable, never which of our internal conditions decided so.</strong></p>
+<div class="scroll plate"><table>
+<thead><tr><th>Our failure</th><th>On HTTP</th><th>On <code>WS /ws</code></th></tr></thead>
+<tbody>
+<tr><td><code>OE_EOF</code>, <code>OE_EAGAIN</code>, <code>OE_ETIMEDOUT</code>, <code>OE_EIO</code></td><td><em>no answer</em> — the socket is gone or the request is unfinished</td><td><em>no frame</em></td></tr>
+<tr><td><code>OE_EJSON</code></td><td>422, one <code>json_invalid</code> item</td><td><code>INVALID_JSON</code>, stays open</td></tr>
+<tr><td><code>OE_EDEPTH</code></td><td>422 — same answer, because "this document was not acceptable" is the whole of what a peer is owed</td><td><code>INVALID_JSON</code>, stays open</td></tr>
+<tr><td><code>OE_ETOOBIG</code></td><td>413 <code>{"detail":"Content Too Large"}</code></td><td><code>INVALID_JSON</code>, stays open</td></tr>
+<tr><td><code>OE_EVALID</code></td><td>422 carrying the validator's own items</td><td><code>VALIDATION_ERROR</code> with <code>errors</code>, stays open</td></tr>
+<tr><td><code>OE_EENV</code></td><td>500 <code>text/plain</code> (WART-19)</td><td><code>EXECUTION_ERROR</code>, <strong>stays open</strong></td></tr>
+<tr><td><code>OE_ENOMEM</code>, <code>OE_EUSAGE</code></td><td>500 <code>text/plain</code></td><td><code>SESSION_ERROR</code>, <strong>closes</strong></td></tr>
+<tr><td><code>OE_EPROTO</code></td><td>400 <code>{"detail":"Bad Request"}</code></td><td>never reaches this table: RFC 6455 answers with a close code first</td></tr>
+<tr><td><code>OE_EUTF8</code></td><td>400 <code>{"detail":"There was an error parsing the body"}</code></td><td>likewise — close 1007</td></tr>
+</tbody></table></div>
+<p>The depth cap and the string cap are <strong>ours</strong>, and the reference has neither, so
+a peer that could tell them apart from a syntax error would be reading our
+configuration off the wire. That is why <code>OE_EDEPTH</code> and <code>OE_ETOOBIG</code> are
+<code>INVALID_JSON</code> on the WebSocket rather than codes of their own.</p>
+<p>Two paths are not in this table because they never reach it. The <strong>HTTP
+parser</strong> answers its own 413 / 414 / 431 / 501 / 505, because only it knows
+which cap was hit or which byte was wrong. And <code>validate_frame</code> in
+<code>../src/wire/ws.c</code> owns every close code, one numbered block per RFC 6455 rule.</p>
+<p><strong>Note the <code>OE_EENV</code> row.</strong> An environment callback reporting failure is a
+<em>recoverable</em> error frame and not a closed socket, which is why every callback
+in <code>&lt;openenv/openenv.h&gt;</code> returns <code>oe_err</code>. A <code>void</code>-returning <code>step()</code> would
+make <code>EXECUTION_ERROR</code> unreachable and a whole branch of the protocol
+untestable.</p>
+<p>And note that <code>OE_ENOMEM</code> closing the WebSocket is marked <code>POLICY</code> at the line,
+not protocol: the message arena is per-message, so a smaller next message would
+succeed. We end the session anyway, because an exhausted arena means we do not
+know the session's state is intact — and the marker says what a different
+implementer might do instead.</p>
+<hr>
+<div class="kicker"><span class="k">§ 8 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/err.h"><code>../src/wire/err.h</code> ↗</a> — the enum, one screen</li>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/errors.h"><code>../src/proto/errors.h</code> ↗</a> — the two mappings, and section 4a's argument about reflection</li>
+<li><a href="PROTOCOL.html#4-validation-errors"><code>PROTOCOL.md</code></a> — what a validation error looks like on the wire, and the <code>url</code> rule</li>
+<li><a href="MEMORY.html"><code>MEMORY.md</code></a> — the model that makes <code>return err;</code> complete</li>
+</ul>
+<nav class="rail"><p class="back"><a href="index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from docs/ERRORS.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

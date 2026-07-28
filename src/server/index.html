@@ -1,0 +1,130 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="src/server/README.md, rendered from the miniopenenv repository.">
+<title>src/server/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">src/server/README.md → html</p>
+
+<main>
+<h1 id="srcserver--hosting-the-protocol">src/server/ — hosting the protocol</h1>
+<pre class="lang-sh plate"><code>grep -rln 'wire/net.h' src/server/*.c        # -&gt; conn.c and serve.c, and nothing else
+make test                                    # t_replay.c and t_conn.c: no network at all</code></pre>
+<p>Eight source files, and the first command is the reason they are in one
+directory: two of them speak to a socket and six of them cannot.</p>
+<p><code>src/proto/</code> is a pure function from one frame to one frame. This directory is
+what turns that into a program, and it does it in two layers that are worth
+keeping apart in your head:</p>
+<ul>
+<li><strong>The seam</strong> — <code>session.c</code>, <code>mcp.c</code>, <code>http_handle.c</code>, <code>http_stateless.c</code>,
+<code>http_const.c</code>. These hold state that outlives a message (a WebSocket session
+is an environment instance) and they route, which is why they are not in
+<code>src/proto/</code>. They still touch no socket, no clock and no allocator: they are
+the four functions <code>include/openenv/embed.h</code> exports, and
+<code>tests/t_replay.c</code> replays the entire captured reference corpus through them
+with no network, no port and no Python.</li>
+<li><strong>The loop</strong> — <code>conn.c</code>, <code>serve.c</code>, <code>main.c</code>. That is where the syscalls are,
+and it is where every question the seam refuses to answer gets answered: when
+a byte moves, which descriptor it moves on, what happens when there are
+sixty-five peers and eight session slots, and what a termination signal means.</li>
+</ul>
+<p>The split is not decoration. Everything in the first layer can be embedded in
+somebody else's event loop, fuzzed without a socket, and diffed against captured
+bytes; nothing in the second can. And the second layer is split again along the
+same line — <code>oe__conn_advance</code> decides and makes no system call, while
+<code>oe__conn_recv</code> and <code>oe__conn_send</code> make system calls and decide nothing — which
+is why <code>tests/t_conn.c</code> can drive all five connection states, the capacity
+refusal and the handshake deadline without opening a port.</p>
+<div class="kicker"><span class="k">§ 1 · The files</span><i></i></div>
+<h2 id="the-files">The files</h2>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">File</th><th>The question it answers</th></tr></thead>
+<tbody>
+<tr><td><code>session.c</code></td><td>What happens to one WebSocket frame? Five message types, one environment instance, and the fact that a <code>close</code> is answered with silence.</td></tr>
+<tr><td><code>mcp.c</code></td><td><code>/mcp</code>, on all three of its wires: bare and compact over HTTP, bare and <strong>spaced</strong> over <code>WS /mcp</code>, enveloped and compact over <code>/ws</code>.</td></tr>
+<tr><td><code>http_handle.c</code></td><td>Which route, which method, and the four defaults a Starlette router emits before any application code runs.</td></tr>
+<tr><td><code>http_stateless.c</code></td><td><code>/reset</code>, <code>/step</code>, <code>/state</code> — construct, run, destroy. The filename is the lesson: an episode cannot exist here.</td></tr>
+<tr><td><code>http_const.c</code></td><td><code>/health</code>, <code>/metadata</code>, <code>/schema</code>, <code>/openapi.json</code>, and the Task API's two refusals in the order the reference makes them.</td></tr>
+<tr><td><code>handlers.h</code></td><td>The one handler shape those last three share, and why its return value is narrow.</td></tr>
+<tr><td><code>conn.h</code>/<code>conn.c</code></td><td>One connection: the fixed-capacity buffer invariant, the two framing predicates, and five states drawn as a diagram in the header.</td></tr>
+<tr><td><code>serve.c</code></td><td>The <code>poll()</code> loop: accept, dispatch, capacity, the signal self-pipe, and a shutdown that finishes inside two seconds.</td></tr>
+<tr><td><code>main.c</code></td><td><code>oe_main()</code> — four flags and the <code>healthcheck</code> subcommand, so <code>envs/echo.c</code> can end in one line. That subcommand exists for one reason: the shipped image is <code>FROM scratch</code> and has no curl for a <code>HEALTHCHECK</code> to call, so the server probes itself. <code>docs/PACKAGING.md</code> is the container half of this file.</td></tr>
+</tbody></table></div>
+<div class="kicker"><span class="k">§ 2 · One thread, and what that costs</span><i></i></div>
+<h2 id="one-thread-and-what-that-costs">One thread, and what that costs</h2>
+<p>There is no thread pool, no <code>fork</code> and no prefork, and the reason is on the wire
+rather than in a benchmark: <code>max_sessions</code> is a number the server <strong>puts in a
+frame</strong>, so four workers holding two sessions each would tell a refused client
+<code>2/2</code> while eight sessions ran. That is the server lying about itself to a peer.
+OpenEnv's own answer to parallelism is one container per environment.</p>
+<p>The cost, stated where it cannot be missed: an environment's <code>step()</code> runs
+inside the loop, so a slow step blocks every other session and <code>GET /health</code>
+with it. That matches the reference under a synchronous environment, where
+<code>timeout_s</code> is validated and then never enforced — but it makes this server the
+wrong host for an environment whose step makes a network call of its own.
+Everything else is non-blocking: reads, writes, and a parser that is only ever
+handed a complete, resident message.</p>
+<div class="kicker"><span class="k">§ 3 · Marker polarity</span><i></i></div>
+<h2 id="marker-polarity">Marker polarity</h2>
+<p><strong>Everything in this directory is our own hosting decision unless a marker says
+it is not.</strong> That is the opposite polarity from <code>src/proto/</code>, where everything
+is protocol unless marked otherwise — so here, a <code>WART-##</code> or a <code>CONF-##</code> marks
+the places where a decision was <em>not</em> free, because the reference's observable
+behaviour had already made it.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Marker</th><th class="nowrap">Means</th></tr></thead>
+<tbody>
+<tr><td><code>WART-##:</code></td><td>the reference does this odd thing and we reproduce it — four lines: claim / reference / observed / honoured-by</td></tr>
+<tr><td><code>GAP-##:</code></td><td>nobody specified this and we chose — three lines: unspecified / we chose / a different implementer might</td></tr>
+<tr><td><code>CONF-##:</code></td><td>this line satisfies numbered server MUST <em>N</em> — one line</td></tr>
+<tr><td><code>SAFETY:</code></td><td>this check exists because the input is hostile — one line</td></tr>
+<tr><td><code>POLICY:</code></td><td>this is our free choice and yours to change</td></tr>
+</tbody></table></div>
+<p><code>make docs</code> turns them into <a href="../../docs/WARTS.html"><code>docs/WARTS.md</code></a>,
+<a href="../../docs/GAPS.html"><code>docs/GAPS.md</code></a> and
+<a href="../../docs/BOUNDARY.html"><code>docs/BOUNDARY.md</code></a>, and <code>make check</code> fails when any of
+the three goes stale.</p>
+<div class="kicker"><span class="k">§ 4 · The two divergences you can see from here</span><i></i></div>
+<h2 id="the-two-divergences-you-can-see-from-here">The two divergences you can see from here</h2>
+<p><code>session.c</code> and <code>http_stateless.c</code> answer the same three questions — reset,
+step, state — and produce different bytes for the same environment. Read
+<code>write_observation</code> in each of them side by side; they are eight lines apart and
+share no body, and the table explaining why is the comment in the middle of
+<code>src/proto/encode.c</code>.</p>
+<nav class="rail"><p class="back"><a href="../../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from src/server/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

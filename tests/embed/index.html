@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="tests/embed/README.md, rendered from the miniopenenv repository.">
+<title>tests/embed/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">tests/embed/README.md → html</p>
+
+<main>
+<h1 id="testsembed--can-a-stranger-consume-this">tests/embed — can a stranger consume this?</h1>
+<p>Three third-party consumers, three routes that share no code path, each one
+<strong>actually compiled and actually run</strong> by <code>make check-embed</code>. The whole
+directory exists because every claim it tests is the kind that is easy to
+believe and easy to have broken six months ago without noticing.</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make check-embed</span></code></pre>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap"></th><th class="nowrap">Route</th><th>The claim under test</th></tr></thead>
+<tbody>
+<tr><td><strong>(a)</strong></td><td><code>pkg-config</code>, against a real <code>make install</code> into a throwaway <code>DESTDIR</code></td><td>the install path works, and <code>openenv.pc</code> records <code>PREFIX</code> rather than <code>DESTDIR</code></td></tr>
+<tr><td><strong>(b)</strong></td><td>the sources vendored into a consumer's own Makefile, compiled with a <strong>hostile</strong> flag set</td><td>our feature-test macros are in the <code>.c</code> files, not in <code>CFLAGS</code></td></tr>
+<tr><td><strong>(c)</strong></td><td><code>&lt;openenv/embed.h&gt;</code> alone</td><td>a program that speaks the whole protocol contains <strong>no system call</strong></td></tr>
+</tbody></table></div>
+<p>Two files do the work. <code>consumer.c</code> is cases (a) and (b) — one program, two
+build routes. <code>pure.c</code> is case (c).</p>
+<hr>
+<div class="kicker"><span class="k">§ 1 · (a) pkg-config</span><i></i></div>
+<h2 id="a-pkg-config">(a) pkg-config</h2>
+<p><code>tools/embed.sh</code> runs <code>make install DESTDIR=build/embed/stage PREFIX=/usr/local</code>,
+then compiles <code>consumer.c</code> <strong>from a temporary directory that is not this
+repository</strong>, with a copy of the source, so that no relative include path can
+rescue a broken install.</p>
+<p>The assertion that is easy to miss is not "it compiled". It is this:</p>
+<blockquote><p><strong><code>PREFIX</code> is where the files will BE. <code>DESTDIR</code> is where they are being PUT.</strong></p></blockquote>
+<p>Only the first belongs inside <code>openenv.pc</code>. A <code>.pc</code> that recorded the staging
+directory would send every consumer of the resulting package to a path that
+existed on the build machine for four seconds — and that is the single most
+common packaging defect there is. So the test greps the staged file and fails if
+<code>DESTDIR</code> appears in it.</p>
+<p>Pointing pkg-config at a staging tree anyway is then solved from <em>outside</em> the
+file, which is also exactly what a cross-compile does with a sysroot:</p>
+<pre class="lang-sh"><code>PKG_CONFIG_PATH=&lt;stage&gt;/usr/local/lib/pkgconfig \
+pkg-config --define-variable=prefix=&lt;stage&gt;/usr/local --cflags openenv</code></pre>
+<p>That works only because <code>openenv.pc.in</code> writes <code>libdir=${prefix}/lib</code> rather
+than expanding it, and the Makefile rewrites <code>$(LIBDIR)</code> back into terms of
+<code>${prefix}</code> on its way into the file. <code>PC_LIBDIR</code> in the Makefile is those two
+sentences as code.</p>
+<p>Finally <code>make uninstall</code> runs and the staging tree must contain <strong>no file at
+all</strong> afterwards — checkable precisely because nothing else ever wrote there.</p>
+<div class="kicker"><span class="k">§ 2 · (b) Vendored, with hostile flags</span><i></i></div>
+<h2 id="b-vendored-with-hostile-flags">(b) Vendored, with hostile flags</h2>
+<p><code>tests/embed/Makefile</code> is what a consumer's Makefile looks like after they add
+this repository as a submodule: one <code>include ../../openenv.mk</code>, one rule, and
+their own flags on the compile line. Their flags are:</p>
+<pre><code>-std=gnu17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -D_FORTIFY_SOURCE=2
+-DNDEBUG -funsigned-char -fvisibility=hidden -fno-common</code></pre>
+<p>Not one of those is ours, and <code>-std=c99</code> is deliberately absent. Every entry is
+there because it could plausibly break somebody who put their feature-test
+macros in the wrong place, or who assumed <code>char</code> was signed, or whose struct
+layout depended on <code>assert</code>. <code>-Werror</code> makes a warning from our sources under
+their flags a test failure instead of scrollback. And the resulting binary is
+<strong>run</strong>, and it diffs protocol bytes — because <code>-funsigned-char</code> changing a
+UTF-8 decision is a behaviour bug and not a compile error.</p>
+<p><strong>The honest limitation, stated rather than discovered.</strong> A consumer who pins
+<code>_POSIX_C_SOURCE</code> to an <em>old</em> value on the command line — <code>-D_POSIX_C_SOURCE=199506L</code>
+— breaks the vendored build of <code>src/wire/net.c</code>, because our <code>#ifndef</code> guard
+can lower nothing:</p>
+<pre><code>../../src/wire/net.c:213:22: error: storage size of 'hints' isn't known
+../../src/wire/net.c:229:25: error: 'AI_PASSIVE' undeclared
+../../src/wire/net.c:230:9: error: implicit declaration of function 'getaddrinfo'</code></pre>
+<p>That is real output. There are two fixes and both are the consumer's: raise the
+value (<code>200809L</code> or later), or take route (a) instead and link the archive,
+which compiles <code>net.c</code> with our flags and hands you a header that needs none.
+<code>_GNU_SOURCE</code>, <code>_XOPEN_SOURCE=700</code> and no macro at all are all fine, which
+covers essentially every project that is not deliberately pinning to POSIX.1-1996.</p>
+<div class="kicker"><span class="k">§ 3 · (c) embed.h alone, and no socket in the binary</span><i></i></div>
+<h2 id="c-embedh-alone-and-no-socket-in-the-binary">(c) <code>embed.h</code> alone, and no socket in the binary</h2>
+<p><code>pure.c</code> includes exactly one header of ours and drives <code>oe_session_frame</code>
+through a reset, a step and an error frame.</p>
+<p>It links the <strong>whole</strong> <code>libopenenv.a</code> — the archive that contains the accept
+loop, the client, and <code>src/wire/net.c</code>, the one file in the project with an
+<code>#ifdef</code> in it. A static archive is a bag of translation units and the linker
+takes only what something references, so if the protocol layer needed a socket,
+<code>socket</code> would appear in the finished program's undefined-symbol list.</p>
+<p>The test asserts a positive control first (<code>nm</code> finds <code>socket</code> in the archive,
+so there is something to exclude), then checks the program's undefined symbols
+against thirty-one forbidden names — sockets, polling, signals, clocks, <code>fork</code>,
+<code>open</code> — and then prints what <em>is</em> there:</p>
+<pre><code>abort  calloc  fflush  fprintf  free  getenv  malloc  memcmp  memcpy
+memset  printf  puts  snprintf  strlen  strtod</code></pre>
+<p><code>printf</code> and <code>puts</code> are <code>pure.c</code>'s own output — gcc rewrites a <code>printf</code> of a
+literal into <code>puts</code>. Seven of the rest are <code>src/wire/arena.c</code>: the allocator,
+the <code>OE_ARENA_DEBUG_MALLOC</code> switch behind <code>getenv</code>, and the message it prints
+before aborting on a pointer that outlived its reset. <code>strtod</code> and <code>snprintf</code>
+are JSON numbers. That list is the entire operating-system dependency of the
+OpenEnv protocol.</p>
+<hr>
+<div class="kicker"><span class="k">§ 4 · Why these files live in a directory make check also lints</span><i></i></div>
+<h2 id="why-these-files-live-in-a-directory-make-check-also-lints">Why these files live in a directory <code>make check</code> also lints</h2>
+<p><code>tools/check.sh</code> applies the project's banned-function and no-<code>goto</code> rules to
+everything under <code>tests/</code>, this directory included — so <code>consumer.c</code> obeys
+conventions a genuine stranger would not have heard of. That is a deliberate
+trade: the alternative is a lint exemption, and an exemption is a hole that
+grows. What matters for the claim is the <strong>flags</strong> and the <strong>include paths</strong>,
+and those really are a stranger's.</p>
+<p><code>make check-embed</code> is not part of <code>make check</code>, for the same reason <code>make interop</code> is not: it writes files, shells out to <code>pkg-config</code>, and takes seconds
+rather than milliseconds. Each case skips loudly, with the reason printed, when
+a tool it needs is absent — never silently, and never as a pass.</p>
+<p>See <a href="../../docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a> for the full transcript and
+for the container half of the same story.</p>
+<nav class="rail"><p class="back"><a href="../../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from tests/embed/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="docs/PORTING.md, rendered from the miniopenenv repository.">
+<title>docs/PORTING.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">docs/PORTING.md → html</p>
+
+<main>
+<h1 id="porting">Porting</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-claim">The claim</a> · <a href="#what-you-have-to-reimplement">What you have to reimplement</a> · <a href="#why-no-platform-type-appears-in-a-header">Why no platform type appears in a header</a> · <a href="#feature-test-macros-live-in-c-files">Feature-test macros live in <code>.c</code> files</a> · <a href="#what-tested-means-for-a-port">What "tested" means for a port</a> · <a href="#see-also">See also</a></nav>
+<div class="kicker"><span class="k">§ 1 · The claim</span><i></i></div>
+<h2 id="the-claim">The claim</h2>
+<blockquote><p><strong>To move this project to another platform, rewrite one file:
+<code>src/wire/net.c</code>.</strong></p></blockquote>
+<p>It is the only translation unit in the tree with a platform conditional in it,
+and the only one that makes a system call. Everything above it is a pure
+function from bytes to bytes and can be tested with no socket at all.</p>
+<p>Check it yourself:</p>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> grep -rn '#ifdef\|#if defined' src/ --include='*.[ch]'</span>
+src/wire/arena.c:41:#if defined(__has_feature)
+src/wire/arena.c:46:#if defined(__SANITIZE_ADDRESS__)
+src/wire/net.c:1:/* net.c — THE ONE FILE WITH #ifdefs. Not protocol; see docs/PORTING.md.
+src/wire/net.c:17:#if defined(__APPLE__)
+src/wire/net.c:57:#if defined(MSG_NOSIGNAL)
+src/wire/net.c:157:#if defined(SO_NOSIGPIPE)
+src/wire/net.c:179:#if defined(SO_KEEPALIVE)
+src/wire/arena.h:169:#if defined(NDEBUG)</code></pre>
+<p>Seven conditionals and one banner comment — <code>net.c</code> announcing itself, which is
+the third line. Four of the seven are in <code>net.c</code>; a fifth, <code>#if !defined (MSG_NOSIGNAL) &amp;&amp; !defined(SO_NOSIGPIPE)</code>, is an <code>#error</code> the pattern above does
+not match. The <strong>three</strong> outside <code>net.c</code> are not about an operating system at
+all:</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Where</th><th>What it tests</th><th>Why it is not a port</th></tr></thead>
+<tbody>
+<tr><td><code>src/wire/net.c</code></td><td><code>__APPLE__</code>, <code>MSG_NOSIGNAL</code>, <code>SO_NOSIGPIPE</code>, <code>SO_KEEPALIVE</code>, <code>_POSIX_C_SOURCE</code></td><td><strong>this is the port</strong></td></tr>
+<tr><td><code>src/wire/arena.h</code></td><td><code>NDEBUG</code></td><td>whether the generation stamp is asserted</td></tr>
+<tr><td><code>src/wire/arena.c</code></td><td><code>__has_feature</code>, <code>__SANITIZE_ADDRESS__</code></td><td>whether ASan poisoning is available</td></tr>
+</tbody></table></div>
+<p>Two of those three are about a <em>build</em>, not a target.</p>
+<hr>
+<div class="kicker"><span class="k">§ 2 · What you have to reimplement</span><i></i></div>
+<h2 id="what-you-have-to-reimplement">What you have to reimplement</h2>
+<p><code>src/wire/net.h</code> is the whole surface: about twenty functions, no callbacks, no
+hidden state beyond two small caller-owned structs. Grouped by what a port
+actually has to find:</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Group</th><th>Functions</th><th>The platform thing behind it</th></tr></thead>
+<tbody>
+<tr><td>listen / connect</td><td><code>oe_net_listen</code>, <code>oe_net_connect</code>, <code>oe_net_accept</code>, <code>oe_net_local_port</code></td><td>sockets, name resolution, non-blocking connect</td></tr>
+<tr><td>move bytes</td><td><code>oe_net_read</code>, <code>oe_net_write</code>, <code>oe_net_read_some</code>, <code>oe_net_write_all</code></td><td><code>recv</code>/<code>send</code>, <code>EINTR</code>, <code>EAGAIN</code>, and suppressing <code>SIGPIPE</code> per call</td></tr>
+<tr><td>readiness</td><td><code>oe_net_poll</code>, <code>oe_net_poll_events</code>, <code>oe_net_poll_revents</code></td><td><code>poll</code> or its local equivalent</td></tr>
+<tr><td>the clock</td><td><code>oe_net_now_ms</code>, <code>oe_net_sleep_ms</code></td><td>a monotonic millisecond source</td></tr>
+<tr><td class="nowrap">wakeup</td><td><code>oe_net_wake_*</code>, <code>oe_net_signal_wake</code>, <code>oe_net_signal_restore_all</code></td><td>a self-pipe (or eventfd), and signal disposition</td></tr>
+<tr><td>fd pressure</td><td><code>oe_net_reserve_open</code>, <code>oe_net_reserve_close</code></td><td>a spare descriptor for the EMFILE path</td></tr>
+<tr><td>randomness</td><td><code>oe_net_random</code></td><td>the kernel's entropy source</td></tr>
+</tbody></table></div>
+<p><strong>Five facts a port has to keep true</strong>, and they are the reason this file exists
+rather than a scattering of <code>send()</code> calls:</p>
+<ol>
+<li><strong>Nothing blocks.</strong> Every descriptor handed out is non-blocking, so a peer
+that sends one byte and stalls cannot park a single-threaded server for the
+length of its patience.</li>
+<li><strong>Sending to a departed peer returns an error and never raises <code>SIGPIPE</code>.</strong>
+Suppressed per-call (<code>MSG_NOSIGNAL</code>) or per-socket (<code>SO_NOSIGPIPE</code>) — <strong>never
+with a process-wide <code>signal()</code> disposition.</strong> That one belongs to the
+embedder and we do not get to change it behind them. If your target has
+neither mechanism, <code>net.c</code> has an <code>#error</code> waiting for you rather than a
+silent process-kill.</li>
+<li><strong><code>EINTR</code> is retried at every call site, and retrying never resets a deadline
+the caller gave us.</strong></li>
+<li><strong>A short move is normal, not an edge case.</strong> Every function reports how many
+bytes actually moved and expects the caller to come back.</li>
+<li><strong>Randomness comes from the kernel</strong>, and when it cannot, that is a hard
+failure. <code>oe_net_random</code> reads <code>/dev/urandom</code> (<code>O_CLOEXEC</code>) and returns
+<code>OE_EIO</code> with nothing usable written. A <code>Sec-WebSocket-Key</code> from a
+predictable source is not a nonce, and "just use the clock" is the bug that
+signature exists to make impossible.</li>
+</ol>
+<hr>
+<div class="kicker"><span class="k">§ 3 · Why no platform type appears in a header</span><i></i></div>
+<h2 id="why-no-platform-type-appears-in-a-header">Why no platform type appears in a header</h2>
+<p><code>src/wire/net.h</code> deliberately contains no <code>ssize_t</code>, no <code>struct pollfd</code> and no
+<code>sigaction</code>. <strong>A header here must compile standalone under a bare
+<code>-std=c99 -pedantic-errors</code> with no feature-test macros defined</strong>, and every one
+of those spellings fails that test.</p>
+<p>So the header defines its own <code>oe_pollfd</code> and its own three readiness flags, and
+<code>net.c</code> translates them. That buys a second thing worth knowing about: <code>poll</code>'s
+<code>events</code> field is a <code>short</code>, and <code>POLLIN | POLLOUT</code> promotes to <code>int</code>, so a
+<code>short</code> field would be a narrowing assignment that <code>-Wconversion</code> is right to
+complain about <em>at every call site</em>. Making the field an <code>int</code> moves that one
+narrowing into one line of <code>net.c</code>, where a reader can watch it happen.</p>
+<p>The same reasoning is why the public API says <code>oe_server_fds(int *, short *, int)</code>
+rather than taking a <code>struct pollfd *</code>: in a prototype, an undeclared struct
+type declares a <em>new</em> incomplete type at prototype scope and breaks every
+caller.</p>
+<hr>
+<div class="kicker"><span class="k">§ 4 · Feature-test macros live in .c files</span><i></i></div>
+<h2 id="feature-test-macros-live-in-c-files">Feature-test macros live in <code>.c</code> files</h2>
+<p>At the top, before the first <code>#include</code>, never in a header and <strong>never in
+<code>CFLAGS</code></strong>:</p>
+<pre class="lang-c"><code>#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#endif</code></pre>
+<p>Two different failures are being avoided:</p>
+<ul>
+<li><strong>In <code>CFLAGS</code></strong> it works right up until somebody vendors this project into a
+build with its own flag set. <code>make check-embed</code> route (b) is exactly that
+scenario: it compiles 33 of our <code>.c</code> files with
+<code>-std=gnu17 -D_GNU_SOURCE -D_FORTIFY_SOURCE=2 -DNDEBUG -funsigned-char -Werror</code>
+and <strong>not one flag of ours</strong>, then runs the result and diffs protocol bytes.</li>
+<li><strong>In an installed header</strong> it applies to the <em>consumer's</em> translation unit and
+silently changes what their <code>&lt;string.h&gt;</code> declares. <code>tools/check.sh</code> fails the
+build if a public header defines one.</li>
+</ul>
+<p><code>make check-portability</code> is what keeps the C99 claim honest: it compiles every
+translation unit and every header with exactly four flags and no <code>-D</code> of ours.</p>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> make check-portability</span>
+check-portability: 72 sources, 35 headers, flags: -std=c99 -pedantic-errors -Wall -Wextra
+check-portability: ok</code></pre>
+<p><strong>One honest limitation.</strong> A consumer who pins <code>_POSIX_C_SOURCE</code> to a <em>pre-2008</em>
+value on the command line cannot vendor <code>src/wire/net.c</code> — the <code>#ifndef</code> above
+declines to raise it, and the declarations <code>net.c</code> needs are then not there. The
+error output is pasted in <a href="PACKAGING.html"><code>PACKAGING.md</code></a>.</p>
+<hr>
+<div class="kicker"><span class="k">§ 5 · What "tested" means for a port</span><i></i></div>
+<h2 id="what-tested-means-for-a-port">What "tested" means for a port</h2>
+<p>Almost all of this project's tests do not touch your port at all, which is the
+useful consequence of the layering:</p>
+<div class="scroll"><table>
+<thead><tr><th class="nowrap">Test</th><th>Needs a socket?</th></tr></thead>
+<tbody>
+<tr><td><code>t_replay</code> — the whole 87-case reference corpus</td><td class="nowrap"><strong>no</strong></td></tr>
+<tr><td><code>t_conn</code> — all five connection states, capacity refusal, handshake deadline</td><td class="nowrap"><strong>no</strong></td></tr>
+<tr><td><code>t_json_parse</code>, <code>t_json_write</code>, <code>t_ws</code>, <code>t_http</code>, <code>t_utf8</code>, <code>t_validate</code>, …</td><td class="nowrap"><strong>no</strong></td></tr>
+<tr><td><code>t_net</code></td><td>yes — this is the port's own test</td></tr>
+<tr><td><code>t_client</code> part 6</td><td>yes — forks our server and drives a real episode</td></tr>
+</tbody></table></div>
+<p>So the sequence for a new platform is: rewrite <code>net.c</code>, run <code>t_net</code>, then run
+everything else and expect it to have been passing already.</p>
+<p>The two supported targets today are <strong>Linux and macOS</strong>, both in CI, and the
+macOS leg is also what keeps <code>tools/</code> honest: every script here is POSIX <code>sh</code>
+with no <code>grep -P</code>, no <code>sed -i</code>, no <code>readlink -f</code> and no GNU-only <code>find</code>/<code>xargs</code>.</p>
+<hr>
+<div class="kicker"><span class="k">§ 6 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/net.h"><code>../src/wire/net.h</code> ↗</a> — the surface, and the five facts, at the declarations</li>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/net.c"><code>../src/wire/net.c</code> ↗</a> — the port</li>
+<li><a href="PACKAGING.html"><code>PACKAGING.md</code></a> — vendoring, <code>pkg-config</code>, the three embedded consumers, and the container</li>
+<li><a href="MEMORY.html"><code>MEMORY.md</code></a> — the other file with a platform story: <code>arena.c</code>, and why it is the only one that allocates</li>
+</ul>
+<nav class="rail"><p class="back"><a href="index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from docs/PORTING.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

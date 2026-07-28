@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="src/wire/README.md, rendered from the miniopenenv repository.">
+<title>src/wire/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">src/wire/README.md → html</p>
+
+<main>
+<h1 id="srcwire--the-plumbing-does-not-know-what-it-is-carrying">src/wire/ — the plumbing does not know what it is carrying</h1>
+<pre class="lang-sh plate"><code>grep -riE 'openenv|observations?|rewards?|episodes?|jsonrpc' src/wire --include='*.[ch]'
+make check     # rule 5, "wire/ knows no application vocabulary"</code></pre>
+<p>The first command prints nothing. (<code>--include</code> is not a technicality: this
+README has to spell the banned words in order to explain the ban, and
+<code>tools/check.sh</code> scans <code>.c</code> and <code>.h</code> files for exactly that reason.)</p>
+<p><strong>This is the load-bearing claim of the whole repository.</strong> Not that the code is
+layered — everybody says that — but that the layering is decided by a program
+rather than by a reviewer's memory. It is checked in two tiers, because some
+words are genuinely generic:</p>
+<ul>
+<li><strong>Tier A</strong> — words with no plumbing meaning at all (<code>observation</code>, <code>reward</code>,
+<code>episode</code>, <code>openenv</code>). Banned outright, in code <em>and in comments</em>, case
+insensitively.</li>
+<li><strong>Tier B</strong> — words a byte-level layer may legitimately use (<code>oe_arena_reset</code>,
+"the next step", a connection's state machine). Banned only in their <strong>wire
+form</strong>: as a quoted JSON token or a quoted URL path, which is the only way
+they can reach a peer.</li>
+</ul>
+<p>Getting that distinction right is the difference between a check that is an
+index and a check people learn to work around.</p>
+<p><strong>The circumlocutions in these files are a consequence of the rule, not
+coyness.</strong> <code>wire/json.h</code> describes a field whose type is <code>null | bool | int | float</code> without naming it, because naming it would be a violation. When you meet
+a sentence that seems to be talking around something, that is what is happening,
+and the thing being talked around is one layer up in <code>src/proto/</code>.</p>
+<div class="kicker"><span class="k">§ 1 · The order to read the twenty-seven files in</span><i></i></div>
+<h2 id="the-order-to-read-the-twenty-seven-files-in">The order to read the twenty-seven files in</h2>
+<p>Not alphabetical, not the compiler's. This one:</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="num nowrap"></th><th class="nowrap">File</th><th>Why here</th></tr></thead>
+<tbody>
+<tr><td class="num nowrap">1</td><td><code>limits.h</code></td><td>Every hard cap with its reason. Read it before anything that uses one</td></tr>
+<tr><td class="num nowrap">2</td><td><code>err.h</code></td><td>Fourteen values, one screen, and the only control-flow macro in the project</td></tr>
+<tr><td class="num nowrap">3</td><td><code>arena.h</code></td><td>The memory model, and the three antidotes to the bug it creates</td></tr>
+<tr><td class="num nowrap">4</td><td><code>str.h</code>, <code>buf.h</code></td><td>The only string type below the application layer, and the only output buffer</td></tr>
+<tr><td class="num nowrap">5</td><td><code>bytes.h</code></td><td>Overflow-checked arithmetic on numbers a peer chose</td></tr>
+<tr><td class="num nowrap">6</td><td><code>json.h</code></td><td><strong>3 is not 3.0</strong>, the grammar, and the three encoders the reference has</td></tr>
+<tr><td class="num nowrap">7</td><td><code>json_parse.c</code></td><td>RFC 8259 by recursive descent. The grammar is six functions, in order</td></tr>
+<tr><td class="num nowrap">8</td><td><code>json.c</code>, <code>json_write.h</code>, <code>json_write.c</code></td><td>Reading a tree; writing one, including the shortest-round-trip double</td></tr>
+<tr><td class="num nowrap">9</td><td><code>utf8.h</code></td><td>Why validation is incremental — a character can span two frames</td></tr>
+<tr><td class="num nowrap">10</td><td><code>http.h</code></td><td>THE SMUGGLING RULES, which are the whole reason this parser is small</td></tr>
+<tr><td class="num nowrap">11</td><td><code>sha1.h</code>, <code>base64.h</code></td><td>Two RFC primitives the handshake needs and nothing else uses</td></tr>
+<tr><td class="num nowrap">12</td><td><code>ws.h</code>, <code>ws.c</code></td><td>RFC 6455. <code>validate_frame</code> is the file; everything else is bookkeeping</td></tr>
+<tr><td class="num nowrap">13</td><td><code>net.h</code></td><td>The operating system, wrapped. The only file below with a <code>#ifdef</code> in it</td></tr>
+</tbody></table></div>
+<div class="kicker"><span class="k">§ 2 · What is not here</span><i></i></div>
+<h2 id="what-is-not-here">What is not here</h2>
+<p>No event loop, no connection object, no session, no route table, no
+configuration, and no logging. Those are policy, and policy lives one layer up.
+Nothing in this directory reads or writes a descriptor except <code>net.c</code>.</p>
+<nav class="rail"><p class="back"><a href="../../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from src/wire/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

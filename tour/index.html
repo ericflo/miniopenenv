@@ -1,0 +1,149 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="tour/README.md, rendered from the miniopenenv repository.">
+<title>tour/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">tour/README.md → html</p>
+
+<main>
+<h1 id="tour--the-same-environment-written-twice">tour/ — the same environment, written twice</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#01_minimalc--the-whole-protocol-and-the-comparison-it-exists-for"><code>01_minimal.c</code> — the whole protocol, and the comparison it exists for</a> · <a href="#it-is-not-hardened-and-says-so-in-a-mandatory-banner" class="sub">It is not hardened, and says so in a mandatory banner</a> · <a href="#02_conformantc--the-same-thing-with-the-protocol-factored-out"><code>02_conformant.c</code> — the same thing with the protocol factored out</a> · <a href="#note-what-the-number-does-not-say" class="sub">Note what the number does <em>not</em> say</a> · <a href="#where-these-two-sit-on-the-tour">Where these two sit on the tour</a> · <a href="#see-also">See also</a></nav>
+<pre class="lang-sh"><code>make lines-tour</code></pre>
+<p>Two programs. Same counter environment, same five server frames, byte for byte
+identical on the wire. One of them contains the protocol; the other delegates
+it. <strong>That comparison is the sharpest thing this repository has, and these two
+files exist so that it is a measurement rather than a paragraph.</strong></p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">File</th><th>What it is</th><th>Statements</th></tr></thead>
+<tbody>
+<tr><td><code>01_minimal.c</code></td><td>the protocol, hand-written, as string literals. Uses <code>src/wire/</code> and <strong>nothing</strong> from <code>src/proto/</code></td><td>64 of protocol + 177 of socket</td></tr>
+<tr><td><code>02_conformant.c</code></td><td>the same environment, written with the library the way you would ship it</td><td>77, whole file</td></tr>
+</tbody></table></div>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make lines-tour</span>
+  of which: THE PROTOCOL         64
+  of which: the socket          177
+  of which: neither half         13
+  the Python: PROTOCOL           78
+  the Python: the socket         0*
+  02_conformant: WHOLE FILE      77</code></pre>
+<p>Statements only — comments and blank lines are excluded from every row, because
+comment density is not the comparison. The third row is the arithmetic closing:
+twelve <code>#include</code>s and one <code>#define</code> fall outside both fences, so <code>64 + 177</code> is
+not the file's 254 and this says where the other thirteen went. A <code>*</code> means
+<strong>recorded, not measured</strong> — the Python rows are computed only when the reference
+checkout is present, which on a fresh clone it is not.</p>
+<hr>
+<div class="kicker"><span class="k">§ 1 · 01_minimal.c — the whole protocol, and the comparison it exists for</span><i></i></div>
+<h2 id="01_minimalc--the-whole-protocol-and-the-comparison-it-exists-for"><code>01_minimal.c</code> — the whole protocol, and the comparison it exists for</h2>
+<p><strong>64 lines of C against 78 lines of Python.</strong></p>
+<p>The Python is <code>tests/test_core/aca_integration_server.py</code> in the reference
+implementation — 109 lines total, 78 of protocol, <strong>zero of socket</strong>, because
+uvicorn is its other 177. It is not copied here; nothing of the reference is.
+To read the two side by side:</p>
+<pre class="lang-sh"><code>git clone https://github.com/huggingface/OpenEnv
+$EDITOR OpenEnv/tests/test_core/aca_integration_server.py</code></pre>
+<p>That file matters because its own docstring says it "implements exactly what
+<code>GenericEnvClient</code> (simulation mode) needs" — and it is enough for the genuine
+upstream client to complete a full episode. <strong>It is the reference project's own
+admission of how small the protocol is.</strong> It is just hard to notice from inside
+164,000 lines.</p>
+<p><code>01_minimal.c</code> is two programs with a fence between them, and <code>make lines</code>
+measures both halves. Read the count before you read the code: comparing the
+file's 466 lines of C against 109 lines of Python and concluding that C is
+verbose is the exact mistake the fence exists to prevent — most of those are
+the teaching comment, and 254 of them are statements.</p>
+<p><strong>It uses <code>src/wire/</code> and nothing from <code>src/proto/</code>.</strong> So when the genuine
+Python <code>EnvClient</code> completes an episode against it, what is proved is that <em>the
+protocol</em> is small — not that our SDK is good. Those are different claims and
+this repository is careful about which one it is making.</p>
+<h3 id="it-is-not-hardened-and-says-so-in-a-mandatory-banner">It is not hardened, and says so in a mandatory banner</h3>
+<p>It validates no message, checks no envelope, and serves <strong>one connection at a
+time</strong>. Its only limits are its own: a 64 KiB input buffer and a one-second
+linger, plus <code>OE_HANDSHAKE_TIMEOUT_MS</code> so a silent peer cannot hold it forever.
+Every other refusal it makes, <code>src/wire/</code> makes on its behalf.</p>
+<p>It binds <code>127.0.0.1</code>. The library binds <code>0.0.0.0</code>, because that is the container
+contract and <strong>this is not the library</strong>. Nothing from <code>tour/</code> is installed by
+<code>make install</code>, and the packaging test asserts it.</p>
+<p>Then the tour points at <code>src/wire/limits.h</code>: <em>here is the 64 lines of protocol,
+and here are the 200 lines of paranoia that stand between it and the internet.</em></p>
+<hr>
+<div class="kicker"><span class="k">§ 2 · 02_conformant.c — the same thing with the protocol factored out</span><i></i></div>
+<h2 id="02_conformantc--the-same-thing-with-the-protocol-factored-out"><code>02_conformant.c</code> — the same thing with the protocol factored out</h2>
+<p>Same counter. The action's <code>amount</code> accumulates, the episode is done at three,
+and the reward is the running total as a float. <strong>Drive both programs through
+the same episode and the server frames are byte for byte identical:</strong></p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/bin/01_minimal    --port 8948 &amp;</span>
+<span class="cmd"><span class="sig">$</span> ./build/rel/bin/02_conformant --port 8947 &amp;</span>
+<span class="cmd"><span class="sig">$</span> for p in 8948 8947; do ./build/rel/bin/oe_probe http://127.0.0.1:$p \</span>
+    --episode --steps 3 --action '{"amount":1,"note":"step"}' \
+    | grep '^&lt;&lt; {' &gt; /tmp/frames.$p; done
+<span class="cmd"><span class="sig">$</span> diff /tmp/frames.8948 /tmp/frames.8947 &amp;&amp; echo IDENTICAL</span>
+IDENTICAL</code></pre>
+<p>Five frames each. Nothing about the protocol changed between the two files.
+What changed is <strong>who writes the bytes</strong>.</p>
+<h3 id="note-what-the-number-does-not-say">Note what the number does <em>not</em> say</h3>
+<p>77 is <strong>more</strong> than the 64 statements of hand-written protocol in <code>01_minimal.c</code>.</p>
+<p>A library does not make the two-endpoint case smaller. It makes the other
+fourteen routes free: <code>02_conformant.c</code> serves sixteen routes instead of two,
+eight concurrent sessions instead of one, and has no socket half to fence off at
+all. Every one of its 77 statements is the environment — the state, the two
+shapes, the three callbacks, the arithmetic — and not one of them is transport.</p>
+<p><strong>That is why the README prints <code>01_minimal.c</code> beside the Python and not
+<code>envs/echo.c</code>.</strong> Printing the 45-statement <code>echo.c</code> against the 78-line Python
+file would be a category error: the Python file <em>contains</em> the protocol,
+<code>echo.c</code> <em>delegates</em> it to 3,900 lines of ours, and the comparison silently
+swaps "the protocol is small" for "our API is small" — the exact conflation this
+project exists to end.</p>
+<hr>
+<div class="kicker"><span class="k">§ 3 · Where these two sit on the tour</span><i></i></div>
+<h2 id="where-these-two-sit-on-the-tour">Where these two sit on the tour</h2>
+<p>Step <strong>2</strong> and step <strong>8</strong> of <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a>. Steps 1–7 are
+the complete answer to "what <em>is</em> OpenEnv"; step 8 is the first one that is
+about this library rather than about the protocol, and the ordering is
+deliberate.</p>
+<div class="kicker"><span class="k">§ 4 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../envs/index.html"><code>../envs/README.md</code></a> — <code>echo.c</code>, <code>counter.c</code>, <code>rewards.c</code>: the same job with the protocol entirely out of sight</li>
+<li><a href="../docs/PROTOCOL.html"><code>../docs/PROTOCOL.md</code></a> — what <code>01_minimal.c</code> is a hand-written instance of</li>
+<li><a href="../src/wire/index.html"><code>../src/wire/README.md</code></a> — the layer <code>01_minimal.c</code> is built on, and none of which is OpenEnv</li>
+<li><a href="../examples/index.html"><code>../examples/README.md</code></a> — <code>oe_probe</code>, the program that produced the transcript above</li>
+</ul>
+<nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from tour/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

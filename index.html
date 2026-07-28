@@ -1,0 +1,480 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="The OpenEnv protocol, rebuilt from observed bytes in dependency-free C99 — small enough to read in an afternoon, faithful enough that Hugging Face's own client cannot tell it from the reference.">
+<title>miniopenenv — the OpenEnv protocol, alone</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+
+
+<main>
+
+
+<h1 id="miniopenenv">miniopenenv</h1>
+
+<p class="standfirst"><strong>The OpenEnv protocol, rebuilt from observed bytes
+in dependency-free C99 — small enough to read in an afternoon, faithful enough
+that Hugging Face's own client <a href="#proof">cannot tell it from the
+reference</a>.</strong></p>
+
+<p class="byline">C99 · zero dependencies · Apache-2.0</p>
+
+<p>New to OpenEnv? It is Hugging Face's standard for running
+reinforcement-learning environments as services: the classic Gym loop —
+<code>reset()</code>, <code>step(action)</code>, observation, reward — spoken
+over HTTP and WebSocket to an environment in a container, so a trainer in one
+process can drive a game, a browser, a codebase or a robot sim in another. The
+reference implementation,
+<a href="https://github.com/huggingface/OpenEnv">huggingface/OpenEnv&#8239;&#8599;</a>,
+is 752 Python files and 164,342 lines at the revision this repository captured
+(<code>60ecc7b7</code>).</p>
+
+<p>The protocol buried inside those lines is a JSON envelope with four keys,
+seven WebSocket message types, and sixteen routes. <strong>This repository is
+that protocol, alone</strong>: separated from the framework around it,
+reimplemented from captured wire traffic, with the separation <em>enforced</em>
+rather than described — <code>src/wire/</code> may not contain a single OpenEnv
+word, <code>src/proto/</code> may not contain a single system call, and
+<code>make check</code> fails the build if either stops being true.</p>
+
+<blockquote class="pull">It is written in C not because C is a good language
+for RL infrastructure, but because you cannot accidentally paraphrase Python in
+it.</blockquote>
+
+
+<div class="kicker"><span class="k">§ 1 · Pick a door</span><i></i></div>
+<h2 id="pick-a-door">Pick a door</h2>
+
+<dl class="doors">
+
+  <div class="door">
+    <dt>You want to understand OpenEnv</dt>
+    <dd>read <a href="#the-protocol-entire">What the protocol is</a>, then take
+    <a href="docs/TOUR.html">the tour</a>: sixteen steps, about an hour, and at
+    the end you will know the protocol rather than a codebase.</dd>
+  </div>
+
+  <div class="door">
+    <dt>You are implementing OpenEnv in another language</dt>
+    <dd><a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a> (the
+    numbered requirements),
+    <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code>&#8239;&#8599;</a>
+    (87 byte-exact captured cases to test against), and
+    <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> (where the protocol
+    is underspecified and you will have to choose) are the spec that does not
+    exist upstream.</dd>
+  </div>
+
+  <div class="door">
+    <dt>You are debugging any OpenEnv setup, even a pure-Python one</dt>
+    <dd><a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>examples/oe_probe.c</code>&#8239;&#8599;</a>
+    connects to <em>any</em> OpenEnv server and annotates every byte in both
+    directions: the handshake, the frame headers, the rule each field obeys.
+    <code>make &amp;&amp; build/rel/bin/oe_probe http://your-server --episode</code>.
+    One whole episode of that output, typeset, is
+    <a href="wire.html">the wire</a>.</dd>
+  </div>
+
+  <div class="door">
+    <dt>You want the smallest possible OpenEnv server</dt>
+    <dd>a complete conforming environment is
+    <a href="README.html#write-an-environment-45-statements">45 statements of
+    C</a> and ships as a
+    <a href="README.html#the-container-contract-is-two-sentences">198 kB
+    container</a>. The Python base image is 467 MB.</dd>
+  </div>
+
+  <div class="door">
+    <dt>You found a byte we got wrong</dt>
+    <dd><a href="https://github.com/ericflo/miniopenenv/issues">file
+    it&#8239;&#8599;</a>. A byte-level counterexample is the most valuable issue
+    this project can receive, and
+    <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> is the roadmap of
+    decisions most worth arguing with.</dd>
+  </div>
+
+</dl>
+
+
+<div class="kicker"><span class="k">§ 2 · Sixty seconds</span><i></i></div>
+<h2 id="sixty-seconds">Sixty seconds</h2>
+
+<p>No dependencies. No autotools, no CMake, no submodules. Any C99 compiler on
+a POSIX system: Linux, macOS, the BSDs. (Elsewhere, see
+<a href="docs/PORTING.html"><code>docs/PORTING.md</code></a>; the port is one
+file.)</p>
+
+<figure>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> git clone https://github.com/ericflo/miniopenenv &amp;&amp; cd miniopenenv</span>
+<span class="cmd"><span class="sig">$</span> make</span>
+built: rel  lib=build/rel/libopenenv.a  programs=31
+
+<span class="cmd"><span class="sig">$</span> ./build/rel/bin/echo --port 8010 &amp;</span>
+openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
+
+<span class="cmd"><span class="sig">$</span> curl -s localhost:8010/health</span>
+{"status":"healthy"}
+
+<span class="cmd"><span class="sig">$</span> curl -s -X POST localhost:8010/step -H 'content-type: application/json' \</span>
+      -d '{"action":{"message":"hello"}}'
+{"observation":{"metadata":{},"echoed":"hello"},"reward":null,"done":false,"metadata":null}
+
+<span class="cmd"><span class="sig">$</span> kill %1</span></code></pre>
+<figcaption><span class="lead">Sixty seconds.</span> A complete, conforming
+server: sixteen routes, <code>/schema</code>, WebSocket sessions. (The default
+port is 8000, the container contract; 8010 here only because this machine had
+8000 taken.) The reference's own <code>openenv validate</code> gives it 6/6.
+<span class="from">— make interop, oracle 1</span></figcaption>
+</figure>
+
+<p>The shape of what you just built:</p>
+
+<figure class="stack">
+
+  <p class="above">your trainer · your agent · curl — anything that speaks
+  HTTP</p>
+  <p class="into" aria-hidden="true">↓</p>
+
+  <div class="box">
+    <p class="tag">this repository</p>
+
+    <ol class="layers">
+      <li class="layer">
+        <p class="name"><a href="src/server/index.html">src/server/</a> ·
+        <a href="src/client/index.html">src/client/</a><span class="role">the
+        I/O hosts</span></p>
+        <p class="body">a <code>poll()</code> loop and a dialer — the only code
+        that owns a socket</p>
+      </li>
+
+      
+      <li class="seam"><span class="ok">ok</span> src/proto/ calls no syscall,
+      clock, or process function</li>
+
+      <li class="layer core">
+        <p class="name"><a href="src/proto/index.html">src/proto/</a><span
+        class="role">THE PROTOCOL</span></p>
+        <p class="body">16 routes · 7 message types · one 4-key envelope · 7
+        error codes — three pure functions: no socket, no clock, no global
+        state</p>
+      </li>
+
+      <li class="seam"><span class="ok">ok</span> wire/ knows no application
+      vocabulary (tier A: words)</li>
+
+      <li class="layer">
+        <p class="name"><a href="src/wire/index.html">src/wire/</a><span
+        class="role">plumbing (not OpenEnv)</span></p>
+        <p class="body">HTTP/1.1 · RFC 6455 · JSON · UTF-8 · SHA-1 · arena —
+        forbidden to contain a single OpenEnv word</p>
+      </li>
+    </ol>
+
+    <p class="foot">make check fails the build if either boundary breaks</p>
+  </div>
+
+<figcaption><span class="lead">The stack.</span> Two boundaries, both enforced
+rather than described: <code>src/proto/</code> may not contain a single system
+call, <code>src/wire/</code> may not contain a single OpenEnv word. The seams
+between the layers are two of <code>make check</code>'s thirty-four rules,
+quoted by the names it prints for them; each layer name links to the note that
+directory keeps about itself, and each of those opens with a claim you can
+check. <span class="from">— make check</span></figcaption>
+</figure>
+
+<p>That middle layer is the entire answer to "what is OpenEnv, exactly?" And
+because it is three pure functions, you can
+<a href="README.html#the-protocol-with-no-sockets-in-the-binary">embed it with
+no sockets at all</a>, and the test suite can replay recorded reference traffic
+through it byte-for-byte in about a millisecond.</p>
+
+
+<div class="kicker"><span class="k">§ 3 · The protocol, entire</span><i></i></div>
+<h2 id="the-protocol-entire">The protocol, entire</h2>
+
+<p>A conforming OpenEnv server is an HTTP/1.1 server that answers sixteen
+routes. Every status code below was produced by <code>envs/counter.c</code>
+while writing this table.</p>
+
+<figure>
+<div class="scroll"><table>
+<thead><tr><th>#</th><th>Method</th><th>Path</th><th>Answers</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>GET</code></td><td><code>/openapi.json</code></td><td><code>200</code> — <code>info.version</code> selects the conformance profile</td></tr>
+<tr><td>2</td><td><code>GET</code></td><td><code>/list_environments</code></td><td><code>200 ["counter_env"]</code></td></tr>
+<tr class="dim"><td>3</td><td><code>GET</code></td><td><code>/{env}/splits</code></td><td><code>501</code> — the Task API; every shipped env declines it</td></tr>
+<tr class="dim"><td class="nowrap">4–7</td><td><code>POST</code></td><td><code>/{env}/tasks</code>, <code>…/num_tasks</code>, <code>…/task</code>, <code>…/task_range</code></td><td><code>501</code>, or <code>422</code> on a missing field</td></tr>
+<tr><td>8</td><td><code>WS</code></td><td><code>/mcp</code></td><td>bare JSON-RPC, no envelope, spaced separators (<a href="docs/WARTS.html"><code>WART-13</code></a>)</td></tr>
+<tr><td>9</td><td><code>POST</code></td><td><code>/reset</code></td><td><code>200</code> — <strong>stateless</strong>: builds an environment, runs it, destroys it</td></tr>
+<tr><td>10</td><td><code>POST</code></td><td><code>/step</code></td><td><code>200</code> — stateless too; the action arrives <strong>wrapped</strong> under <code>"action"</code></td></tr>
+<tr><td>11</td><td><code>GET</code></td><td><code>/state</code></td><td><code>200</code> — truncated to the two base fields (<a href="docs/WARTS.html"><code>WART-05</code></a>)</td></tr>
+<tr><td>12</td><td><code>GET</code></td><td><code>/metadata</code></td><td><code>200</code> — six keys, fixed order</td></tr>
+<tr><td>13</td><td><code>GET</code></td><td><code>/health</code></td><td><code>200 {"status":"healthy"}</code> — the container readiness contract</td></tr>
+<tr><td>14</td><td><code>GET</code></td><td><code>/schema</code></td><td><code>200</code> — JSON Schema for action and observation; the only typing channel</td></tr>
+<tr><td>15</td><td><code>POST</code></td><td><code>/mcp</code></td><td><code>200</code> JSON-RPC 2.0, four methods</td></tr>
+<tr><td>16</td><td><code>WS</code></td><td><code>/ws</code></td><td><strong>the episode</strong> — the only route where one can exist</td></tr>
+</tbody></table></div>
+</figure>
+
+<p>Over <code>/ws</code>: text frames, one JSON object each, strictly lock-step.
+One response per request, no correlation ids, nothing server-initiated.</p>
+
+<figure>
+<pre class="lang-jsonc"><code>// CLIENT -&gt; SERVER  (five)                 // SERVER -&gt; CLIENT  (four)
+{"type":"reset" [,"data":{…}]}              {"type":"observation","data":{…}}
+{"type":"step"  , "data":{…}}               {"type":"state"      ,"data":{…}}
+{"type":"state"}                            {"type":"error"      ,"data":{…}}
+{"type":"close"}                            {"type":"mcp"        ,"data":{…}}
+{"type":"mcp"   , "data":{…}}</code></pre>
+</figure>
+
+<p>Every observation is this envelope, and it is the whole data model:</p>
+
+<pre class="lang-json"><code>{"observation": {…env-specific…}, "reward": 3, "done": false, "metadata": {…}}</code></pre>
+
+<p><code>reward</code> is <code>bool | int | float | null</code>. There is
+exactly one <code>done</code>, and no Gymnasium
+<code>terminated</code>/<code>truncated</code> pair. Errors are seven strings, a
+closed set, and their one observable difference is what happens to the
+socket:</p>
+
+<figure>
+<div class="scroll"><table>
+<thead><tr><th>The socket stays open</th><th>The socket closes</th></tr></thead>
+<tbody>
+<tr><td class="err">INVALID_JSON</td><td class="err">CAPACITY_REACHED</td></tr>
+<tr><td class="err">UNKNOWN_TYPE</td><td class="err">FACTORY_ERROR</td></tr>
+<tr><td class="err">VALIDATION_ERROR</td><td class="err">SESSION_ERROR</td></tr>
+<tr><td class="err">EXECUTION_ERROR</td><td></td></tr>
+</tbody></table></div>
+<figcaption><span class="lead">Plate 1.</span> That is the protocol. All of it.
+Sixteen routes, seven message types, one envelope, seven error strings — every
+status code above was produced by <code>envs/counter.c</code>.
+<a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/routes.c"><code>src/proto/routes.c</code>&#8239;&#8599;</a>
+is the executable form; the vocabulary is
+<a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/types.h"><code>src/proto/types.h</code>&#8239;&#8599;</a>,
+a file that is 80% comment because the comment <em>is</em> the
+specification.</figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 4 · The stateless surprise</span><i></i></div>
+<h2 id="the-stateless-surprise">The stateless surprise</h2>
+
+<p>The route table marked <code>/reset</code> and <code>/step</code>
+<strong>stateless</strong>, and that word is doing more work than it appears
+to. A counter, stepped twice over HTTP:</p>
+
+<figure>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> curl -s -X POST http://127.0.0.1:8990/step -H 'content-type: application/json' -d '{"action":{"amount":2}}'</span>
+{"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}
+
+<span class="cmd"><span class="sig">$</span> curl -s -X POST http://127.0.0.1:8990/step -H 'content-type: application/json' -d '{"action":{"amount":2}}'</span>
+{"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}</code></pre>
+</figure>
+
+<p><strong>2, then 2 again.</strong> Nothing is broken. Each HTTP call
+constructed a fresh environment, ran one step, and destroyed it; there is
+nowhere for the second step to accumulate. Now the same two steps over the
+WebSocket:</p>
+
+<figure>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8990 --episode --steps 2 --action '{"amount":2}'</span>
+  <span class="tx">&gt;&gt; {"type":"step","data":{"amount":2}}</span>
+  <span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":1},"total":2,…},"reward":2.0,"done":false,…}}</span>
+  <span class="tx">&gt;&gt; {"type":"step","data":{"amount":2}}</span>
+  <span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":2},"total":4,…},"reward":4.0,"done":true,…}}</span>
+  <span class="note">~ one connection is one session is one environment instance</span>
+  <span class="note">~ WS /ws is the only transport in OpenEnv where an episode can exist</span></code></pre>
+<figcaption><span class="lead">Plate 2.</span> The same counter, stepped twice
+on each transport: 2 then 2 over HTTP, 2 then 4 over the WebSocket. Nothing is
+broken — each HTTP call built a fresh environment, ran one step, destroyed it.
+<a href="https://github.com/ericflo/miniopenenv/blob/main/tools/demo.sh"><code>tools/demo.sh</code>&#8239;&#8599;</a>
+exits 1 unless the HTTP bodies match and the WS observations differ. A demo that
+cannot fail is a screenshot. <span class="from">— make
+demo-stateless</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 5 · Proof</span><i></i></div>
+<h2 id="proof">Does it actually interoperate?</h2>
+
+<p>Eleven oracles grade this implementation: one recorded corpus and ten live
+checks, and <strong>the judge in every live one is somebody else's
+code.</strong> Oracle zero is the corpus: 91 cases recorded off five real
+reference servers, checked in, and replayed through the three pure functions
+with no socket, no clock and no Python. The other ten ask live:</p>
+
+<figure>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> make interop</span>
+<span class="ok">ok</span>    oracle 1: reference validator — 6/6 required criteria
+<span class="ok">ok</span>    oracle 2a: upstream EnvClient drove envs/counter.c to done
+<span class="ok">ok</span>    oracle 2b: upstream EnvClient read bool/int/float rewards back as themselves
+<span class="ok">ok</span>    oracle 2c: our frame cap costs the real client a 300 KB action, exactly as limits.h says
+<span class="ok">ok</span>    oracle 2d: upstream EnvClient drove tour/01_minimal.c to done — the two-endpoint claim
+<span class="ok">ok</span>    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
+<span class="ok">ok</span>    oracle 3a: examples/oe_agent drove the real Python server to done
+<span class="ok">ok</span>    oracle 3b: same client, both servers — 5 replies identical byte for byte
+<span class="ok">ok</span>    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
+<span class="ok">ok</span>    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors</code></pre>
+<figcaption>Oracle 1 is <code>openenv validate --url</code>, the reference
+project's own conformance suite: the only judge here we did not write a line
+of. Oracle 2 is the genuine <code>openenv.core.env_client.EnvClient</code>,
+driving our C server to <code>done</code> with its own WebSocket library and
+its own pydantic models — and 2e is a <em>different</em> upstream client,
+<code>MCPToolClient</code>, reading a tool table out of a C environment into a
+pydantic model that forbids a fourth key. Oracle 4 is the only one here where
+passing means a peer FAILED: the official Model Context Protocol SDK cannot
+handshake with the reference implementation either, and the two refuse it with
+the same sentence. <span class="from">— make interop (sh
+interop/setup.sh first; it skips loudly without it)</span></figcaption>
+</figure>
+
+<p>Oracle 3 is the direction that matters most: <strong>our client in front of
+a server we did not write</strong>, because a client tested only against its
+own server is a mirror, not a measurement. Its strongest form points the same C
+client at the Python server and at ours and diffs every payload:</p>
+
+<figure>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> diff wire-python.txt wire-c.txt</span>
+<span class="cmd"><span class="sig">$</span> echo $?</span>
+0</code></pre>
+<figcaption><span class="lead">Plate 3.</span> An empty diff. Two servers
+sharing no line of code, indistinguishable to a client that reads bytes — the
+only definition of protocol compatibility that means anything.
+<span class="from">— make interop, oracle 3b</span></figcaption>
+</figure>
+
+<h3 id="made-to-fail">And each oracle was made to fail on purpose</h3>
+
+<p>Three deliberate mutations, each the <em>obvious simplification</em> a
+maintainer would reach for in six months, each caught by a different oracle:</p>
+
+<div class="scroll plate"><table>
+<thead><tr><th>The mutation</th><th>Caught by</th><th>What it reported</th></tr></thead>
+<tbody>
+<tr><td>Make WS coerce rewards to float, as HTTP does</td><td>the genuine Python client</td><td><code><span class="fail">FAIL</span> bool_true: got 1.0 (float), want True (bool)</code></td></tr>
+<tr><td>Make WS always emit <code>"metadata"</code>, as HTTP does</td><td>the byte-diff</td><td>one line differed — and <strong>every live client stayed green</strong></td></tr>
+<tr><td>Answer <code>/health</code> with <code>{"status":"ok"}</code></td><td>the reference validator</td><td><code>5/6, health_endpoint failed</code> — and <strong>every live client stayed green</strong></td></tr>
+</tbody></table></div>
+
+<p>The last two changes were each visible to exactly one oracle, and real
+clients felt neither. No single judge sees everything; that is why there are
+eight.</p>
+
+
+<div class="kicker"><span class="k">§ 6 · How big is it, really?</span><i></i></div>
+<h2 id="how-big-is-it-really">How big is it, really?</h2>
+
+<p>Don't take a paragraph's word for it. The measurement is a build target, and
+<code>make check</code> fails if this transcript drifts more than ten percent
+from what the target actually prints.</p>
+
+<figure>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make lines</span>
+GROUP / DIRECTORY              CODE   TOTAL
+-----------------------------------------------
+proto  (THE PROTOCOL)          4516   10966
+-----------------------------------------------
+wire   (RFC plumbing)          4771    9681
+server (I/O)                   2777    5300
+client (I/O)                    910    1588
+-----------------------------------------------
+envs   (YOURS)                  294     756
+tour                            331     701
+  of which: THE PROTOCOL         64
+  of which: the socket          177
+  of which: neither half         13
+  the Python: PROTOCOL           78
+  the Python: the socket         0*
+  02_conformant: WHOLE FILE      77
+examples                       1631    2243
+tests                         15814   24772
+include (public API)            265    1189</code></pre>
+<figcaption><span class="lead">Plate 4.</span> <strong>64 statements of
+protocol, 177 of socket</strong> in
+<a href="https://github.com/ericflo/miniopenenv/blob/main/tour/01_minimal.c"><code>tour/01_minimal.c</code>&#8239;&#8599;</a>,
+which serves a real episode to the genuine Python client with the JSON written
+as string literals; the 78 beside them is the reference's own minimal server in
+Python. The protocol is tiny in both languages, and everything else is plumbing
+somebody wrote once. A <code>*</code> marks a figure recorded rather than
+measured. <span class="from">— make lines</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 7 · Going deeper</span><i></i></div>
+<h2 id="going-deeper">Going deeper</h2>
+
+<p>The <a href="docs/index.html">contents page</a> is all fifteen documents and
+all ten directory notes, grouped and described one line each. The shortest
+route to the right one:</p>
+
+<div class="scroll plate"><table>
+<thead><tr><th>You want</th><th>Read</th></tr></thead>
+<tbody>
+<tr><td>the whole thing, guided</td><td><a href="docs/TOUR.html"><code>docs/TOUR.md</code></a> — sixteen steps, about an hour</td></tr>
+<tr><td>one episode, every byte</td><td><a href="wire.html">the wire</a> — the handshake, five frames, the close, annotated</td></tr>
+<tr><td>the protocol as prose</td><td><a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a> — 23 server + 20 client requirements</td></tr>
+<tr><td>what is deliberately absent</td><td><a href="docs/NOT-THE-PROTOCOL.html"><code>docs/NOT-THE-PROTOCOL.md</code></a></td></tr>
+<tr><td>where the spec runs out</td><td><a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> <em>(generated)</em></td></tr>
+<tr><td>the reference's accidents, honoured</td><td><a href="docs/WARTS.html"><code>docs/WARTS.md</code></a> <em>(generated)</em></td></tr>
+<tr><td>the protocol/library boundary, per symbol</td><td><a href="docs/BOUNDARY.html"><code>docs/BOUNDARY.md</code></a> <em>(generated)</em></td></tr>
+<tr><td>the memory model in one rule</td><td><a href="docs/MEMORY.html"><code>docs/MEMORY.md</code></a></td></tr>
+<tr><td>threat model and every cap</td><td><a href="docs/SECURITY.html"><code>docs/SECURITY.md</code></a></td></tr>
+<tr><td>install, vendor, embed, containerize</td><td><a href="docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a></td></tr>
+<tr><td>porting off POSIX</td><td><a href="docs/PORTING.html"><code>docs/PORTING.md</code></a> — rewrite one file</td></tr>
+<tr><td>how a failure travels</td><td><a href="docs/ERRORS.html"><code>docs/ERRORS.md</code></a></td></tr>
+<tr><td>the fuzzers, and what they found</td><td><a href="docs/FUZZING.html"><code>docs/FUZZING.md</code></a></td></tr>
+<tr><td>where each claim came from</td><td><a href="docs/PROVENANCE.html"><code>docs/PROVENANCE.md</code></a></td></tr>
+<tr><td>the captured bytes themselves</td><td><a href="docs/evidence/OBSERVED-WIRE.html"><code>docs/evidence/OBSERVED-WIRE.md</code></a></td></tr>
+</tbody></table></div>
+
+<p>Each directory says what it is in its own README:
+<a href="src/index.html"><code>src/</code></a>,
+<a href="src/wire/index.html"><code>src/wire/</code></a>,
+<a href="src/proto/index.html"><code>src/proto/</code></a>,
+<a href="src/server/index.html"><code>src/server/</code></a>,
+<a href="src/client/index.html"><code>src/client/</code></a>,
+<a href="envs/index.html"><code>envs/</code></a>,
+<a href="examples/index.html"><code>examples/</code></a>,
+<a href="tour/index.html"><code>tour/</code></a>,
+<a href="tests/index.html"><code>tests/</code></a>,
+<a href="tests/embed/index.html"><code>tests/embed/</code></a>. The whole
+README is <a href="README.html">here</a>; the source is
+<a href="https://github.com/ericflo/miniopenenv">on GitHub&#8239;&#8599;</a>.</p>
+
+</main>
+
+<footer>
+every transcript line quoted from README.md<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>
