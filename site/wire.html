@@ -1,0 +1,442 @@
+<!-- title: the wire — miniopenenv -->
+<!--
+  site/wire.html — one OpenEnv episode, whole, annotated frame by frame.
+
+  Every <pre> below is a verbatim slice of site/wire.txt, which is one real
+  session against envs/counter.c, recorded start to finish and never edited.
+  tools/site.py checks each line against that capture and fails the build on
+  any line the capture does not contain — so the prose around the plates can
+  be wrong, but the bytes cannot be invented.
+
+  Generated once from the capture by a scratch script and then hand-edited for
+  prose only. If the capture is re-recorded, the plates must be re-cut: the
+  nonces, masking keys and Sec-WebSocket-Accept all change.
+-->
+
+<h1 id="the-wire">The wire</h1>
+
+<p class="standfirst"><strong>One OpenEnv episode, whole: the opening
+handshake, five frames out with every frame header decoded, and the closing
+handshake at the end. Nothing here is a diagram of the protocol — it is the
+bytes.</strong></p>
+
+<p class="byline">envs/counter.c · WS /ws · GET /schema · recorded 27 July 2026</p>
+
+<p>What follows is a single session, printed by
+<a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>examples/oe_probe.c</code> ↗</a>
+and reproduced here unedited. The probe links none of this repository's
+protocol code — only sockets, HTTP/1.1, RFC 6455 and JSON — so what scrolls
+past is the wire and not our model of it. It speaks to <em>any</em> OpenEnv
+server, including a pure-Python one you are debugging:
+<code>build/rel/bin/oe_probe http://your-server --episode</code>.</p>
+
+<p>Nine plates follow, in session order. Each is a verbatim slice of one
+recording,
+<a href="https://github.com/ericflo/miniopenenv/blob/main/site/wire.txt"><code>site/wire.txt</code> ↗</a>,
+and <code>make site</code> exits nonzero if a line printed here is not a line
+of that file — the annotation included, because the annotation is the probe's
+and not this page's. Run the two commands in plate 1 yourself and the nonce,
+the accept hash and every masking key will differ; nothing else will.</p>
+
+<p>The grammar is the probe's own:</p>
+
+<dl class="legend">
+  <dt class="tx">&gt;&gt;</dt><dd>bytes this program sent</dd>
+  <dt class="rx">&lt;&lt;</dt><dd>bytes the server sent</dd>
+  <dt class="note">~</dt><dd>annotation: the probe's prose, never bytes</dd>
+</dl>
+
+
+<div class="kicker"><span class="k">§ 1 · The session</span><i></i></div>
+<h2 id="the-session">The session</h2>
+
+<p>A counter environment on port 8990, and a probe pointed at it. Both write
+to the same terminal, which is why the server's <code>session opened</code>
+lands in the middle of the probe's banner: two processes, one tty, and no
+editing afterwards.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/counter --port 8990 &
+openenv info   listening on: 0.0.0.0:8990  max_sessions=8 max_connections=64
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8990 --episode --steps 2 --action '{"amount":2}'
+openenv info   session opened
+oe_probe — http://127.0.0.1:8990
+  >> is what this program sent.  << is what the server sent.
+  ~  is annotation: our prose, never bytes.
+  It uses no protocol code of ours — only sockets, HTTP, RFC 6455 and
+  JSON — so what scrolls past is the wire itself.
+</pre>
+<figcaption><span class="lead">Plate 1.</span> The two commands the rest of
+this page is the output of. The probe knows nothing about the environment on
+the other end and asks it nothing: the action shape came from the command
+line, and every mode it has works the same against a server written in any
+language. <span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 2 · The opening handshake</span><i></i></div>
+<h2 id="the-opening-handshake">The opening handshake</h2>
+
+<p>An HTTP request whose purpose is to stop speaking HTTP. Four headers do all
+of it, and the reply is one line, one header, and a promise about every byte
+after the blank line.</p>
+
+<figure>
+<pre class="console wrap">
+=== WS /ws — the opening handshake =========================================
+>> GET /ws HTTP/1.1
+>> Host: 127.0.0.1:8990
+>> Upgrade: websocket
+>> Connection: Upgrade
+>> Sec-WebSocket-Key: OjHPcY9sdu0yulKgj4hevQ==
+>> Sec-WebSocket-Version: 13
+>>
+  ~ an HTTP request whose purpose is to stop speaking HTTP. Four headers do
+  ~   all of it: Upgrade, Connection, Sec-WebSocket-Key, -Version: 13.
+  ~ Sec-WebSocket-Key is 16 bytes from the kernel, base64-encoded. Not a
+  ~   password, not a session id, and never reused.
+  ~ No Sec-WebSocket-Protocol and no Sec-WebSocket-Extensions are offered.
+  ~   Nothing is negotiated, so nothing can be negotiated away from under
+  ~   the frame parser — which is why this program links no zlib.
+<< HTTP/1.1 101 Switching Protocols
+<< Upgrade: websocket
+<< Connection: Upgrade
+<< Sec-WebSocket-Accept: eUGvrMg/HJ6oWYLS4pILy0daWS8=
+<<
+  ~ we computed base64(SHA1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+  ~   = eUGvrMg/HJ6oWYLS4pILy0daWS8=
+  ~ the server said
+  ~   = eUGvrMg/HJ6oWYLS4pILy0daWS8=
+  ~ they match. From the next byte on, this socket carries frames.
+  ~ this proves the peer read the specification and nothing else. It
+  ~   authenticates nobody: the key is a nonce, not a secret.
+</pre>
+<figcaption><span class="lead">Plate 2.</span> The only cryptography in
+OpenEnv, and it authenticates nobody: <code>Sec-WebSocket-Accept</code> is
+<code>base64(SHA1(key + GUID))</code>, a proof that the peer read RFC 6455 and
+nothing more. Our SHA-1 is
+<a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/sha1.c"><code>src/wire/sha1.c</code> ↗</a>,
+and it exists for this one line.
+<span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 3 · Frame 1 — reset</span><i></i></div>
+<h2 id="frame-1-reset">Frame 1 — reset</h2>
+
+<p>Six bytes of header, then twenty-six of payload. The header is read here a
+bit at a time: the FIN bit, the three reserved bits nothing sets, the opcode,
+the mask bit, the seven-bit length, and the four mask bytes that make a client
+frame look like noise in a capture and a server frame look like text.</p>
+
+<figure>
+<pre class="console wrap">
+=== WS /ws — the episode ===================================================
+  ~ strictly lock-step from here: one frame out, exactly one frame back.
+  ~   Nothing is pipelined and nothing arrives unbidden.
+
+--- frame 1 -------------------------------------------------
+>> 81 9a 02 44 34 97   (6 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0x9a   MASK=1  length field = 26
+  ~ payload = 26 bytes, carried in the length field itself
+  ~ the 7-bit form: a length under 126 is the length field itself, and no
+  ~   further bytes were needed to say so.
+  ~ masking key = 02 44 34 97
+  ~ the four mask bytes: every payload byte on the wire is XORed with them,
+  ~   cycling every 4. That is why a capture of a client frame looks like
+  ~   noise and a capture of a server frame is readable text.
+  ~ a client MUST mask every frame it sends and a server MUST NOT mask any
+  ~   (RFC 6455 §5.1). Same protocol, opposite obligations, decided entirely
+  ~   by which end of the socket you are. The key is fresh for every frame.
+>> {"type":"reset","data":{}}
+  ~ the payload as we wrote it. On the wire every byte of it is XORed with
+  ~   the four-byte key above, which is why a capture looks like noise.
+  ~ `data` is optional on reset and its contents are NOT validated: the
+  ~   reference forwards them as keyword arguments and silently drops whatever
+  ~   does not fit reset()'s signature. Over HTTP the same object is a 422.
+<< 81 76   (2 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0x76   MASK=0  length field = 118
+  ~ payload = 118 bytes, carried in the length field itself
+  ~ MASK=0, as a server frame must be. A masked frame from a server is a
+  ~   protocol error and closes the socket with 1002.
+<< {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}
+  ~ two keys, always in this order: `type`, then `data`. There is no id, no
+  ~   sequence number and no correlation field — the protocol is lock-step,
+  ~   so the answer to your last frame is the next frame you read.
+  ~ the four-key envelope, and it is the whole payload: observation, reward,
+  ~   done, metadata. No terminated/truncated pair, no info dict, no episode
+  ~   object, no protocol version. The negative space teaches as much as the
+  ~   fields do.
+  ~ reward is null, and HTTP does not change that: POST /reset and
+  ~   POST /step both send "reward":null too. WART-03 is about bool and
+  ~   int, which HTTP coerces to floats; null is the one value the two
+  ~   transports agree on.
+  ~ `done` is at the TOP level of `data`, beside `observation` and not inside
+  ~   it — and it is the ONLY terminal signal this protocol has: no
+  ~   terminated/truncated pair, no info dict. `reward` sits beside it for the
+  ~   same reason. Run --schema to see the trap the schema sets around both.
+  ~ no top-level `metadata` key: it was empty, and this transport omits an
+  ~   empty one. HTTP sends `"metadata":null` instead — same value, two
+  ~   encodings. WART-04.
+  ~ `metadata` also appears INSIDE observation, unconditionally. It is emitted
+  ~   twice on purpose, and the nested copy is the one always present.
+</pre>
+<figcaption><span class="lead">Plate 3.</span> The four-key envelope, and it is
+the whole data model: <code>observation</code>, <code>reward</code>,
+<code>done</code>, <code>metadata</code>. Note what is <em>absent</em> — no id,
+no sequence number, no protocol version, no terminated/truncated pair. The
+missing top-level <code>metadata</code> is
+<a href="docs/WARTS.html"><code>WART-04</code></a>: HTTP would have sent
+<code>"metadata":null</code> here. <span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 4 · Frames 2 and 3 — the two steps</span><i></i></div>
+<h2 id="frames-2-and-3-the-two-steps">Frames 2 and 3 — the two steps</h2>
+
+<p>The same action twice, <code>{"amount":2}</code>. Over
+<code>POST /step</code> the identical object arrives wrapped under an
+<code>"action"</code> key and the counter reads 2 both times, because each HTTP
+call builds an environment, runs one step and destroys it. Here the action is
+bare and one connection is one session is one environment instance.</p>
+
+<figure>
+<pre class="console wrap">
+--- frame 2 -------------------------------------------------
+>> 81 a3 f1 5c 2e 3e   (6 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0xa3   MASK=1  length field = 35
+  ~ payload = 35 bytes, carried in the length field itself
+  ~ masking key = f1 5c 2e 3e
+>> {"type":"step","data":{"amount":2}}
+  ~ the action is the BARE value of `data`. POST /step wraps the identical
+  ~   object under an "action" key; this transport does not. That asymmetry is
+  ~   the single thing a hand-written client gets wrong first.
+<< 81 7e 00 90   (4 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0x7e   MASK=0  length field = 126
+  ~ payload = 144 bytes; 126 is the escape, so the real length is the next 2 bytes big-endian
+  ~ 126 and 127 are escapes, not lengths: they say the real length follows in
+  ~   two or eight big-endian bytes. RFC 6455 also requires the SHORTEST form
+  ~   that fits, which is why wire/ws.c refuses a padded one with 1002.
+<< {"type":"observation","data":{"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}}
+  ~ reward is a float. On this transport that means the environment
+  ~   produced a float; over HTTP it would mean nothing at all, because
+  ~   HTTP coerces every reward to one.
+</pre>
+<figcaption><span class="lead">Plate 4.</span> The second frame header is four
+bytes, not two: 126 in the length field is an escape, so the real length —
+144 — follows in two big-endian bytes. RFC 6455 also requires the shortest
+form that fits, and
+<a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/ws.c"><code>src/wire/ws.c</code> ↗</a>
+closes a padded one with 1002. <span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+<figure>
+<pre class="console wrap">
+--- frame 3 -------------------------------------------------
+>> 81 a3 26 47 65 f2   (6 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0xa3   MASK=1  length field = 35
+  ~ payload = 35 bytes, carried in the length field itself
+  ~ masking key = 26 47 65 f2
+>> {"type":"step","data":{"amount":2}}
+<< 81 7e 00 8f   (4 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0x7e   MASK=0  length field = 126
+  ~ payload = 143 bytes; 126 is the escape, so the real length is the next 2 bytes big-endian
+<< {"type":"observation","data":{"observation":{"metadata":{"steps":2},"total":4,"last_note":""},"reward":4.0,"done":true,"metadata":{"steps":2}}}
+  ~ done is true. There is no terminated/truncated pair in OpenEnv and no
+  ~   episode object: this one boolean is the whole terminal signal.
+</pre>
+<figcaption><span class="lead">Plate 5.</span> <strong>2, then 4.</strong> The
+same two steps over HTTP return 2 then 2, byte-identical, and
+<a href="https://github.com/ericflo/miniopenenv/blob/main/tools/demo.sh"><code>tools/demo.sh</code> ↗</a>
+exits 1 unless both facts hold. <code>WS /ws</code> is the only transport in
+OpenEnv where an episode can exist.
+<span class="from">— make demo-stateless</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 5 · Frame 4 — state</span><i></i></div>
+<h2 id="frame-4-state">Frame 4 — state</h2>
+
+<p>Sixteen bytes of payload, and the shortest legal message in the protocol:
+<code>state</code> carries no <code>data</code> key at all, and sending an
+empty one is a <code>VALIDATION_ERROR</code>.</p>
+
+<figure>
+<pre class="console wrap">
+--- frame 4 -------------------------------------------------
+>> 81 90 77 70 ed 4b   (6 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0x90   MASK=1  length field = 16
+  ~ payload = 16 bytes, carried in the length field itself
+  ~ masking key = 77 70 ed 4b
+>> {"type":"state"}
+  ~ `state` carries no `data` key at all. Sending "data":{} is a
+  ~   VALIDATION_ERROR at loc ["data"] — the envelope models forbid extras.
+<< 81 4a   (2 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0x4a   MASK=0  length field = 74
+  ~ payload = 74 bytes, carried in the length field itself
+<< {"type":"state","data":{"episode_id":"ep-fixed","step_count":2,"total":4}}
+  ~ the FULL state dump, every field the environment wrote. GET /state
+  ~   would have shown you exactly two keys — episode_id and step_count —
+  ~   because it truncates to the base State model. WART-05: this is the
+  ~   one place a non-Python client genuinely cannot see everything.
+</pre>
+<figcaption><span class="lead">Plate 6.</span> Three keys come back —
+<code>episode_id</code>, <code>step_count</code>, <code>total</code>. Over
+<code>GET /state</code> you would see two: the reference serialises the base
+State model and your subclass fields are dropped without a word. That is
+<a href="docs/WARTS.html"><code>WART-05</code></a>, the one place a non-Python
+client genuinely cannot see everything.
+<span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 6 · Frame 5 — close</span><i></i></div>
+<h2 id="frame-5-close">Frame 5 — close</h2>
+
+<p>The one message answered with silence. No frame comes back; the server
+breaks its loop and starts the closing handshake instead, and the reply to it
+is written by the frame reader rather than by any caller.</p>
+
+<figure>
+<pre class="console wrap">
+--- frame 5 -------------------------------------------------
+>> 81 90 59 4b b8 21   (6 bytes: the frame header)
+  ~ byte 0 = 0x81   FIN=1  RSV=000  opcode=0x1 (TEXT)
+  ~ byte 1 = 0x90   MASK=1  length field = 16
+  ~ payload = 16 bytes, carried in the length field itself
+  ~ masking key = 59 4b b8 21
+>> {"type":"close"}
+  ~ the one message answered with SILENCE. No frame comes back; the server
+  ~   breaks its loop and performs the CLOSING HANDSHAKE instead, which is what
+  ~   you are about to watch.
+<< 88 02   (2 bytes: the frame header)
+  ~ byte 0 = 0x88   FIN=1  RSV=000  opcode=0x8 (CLOSE)
+  ~ byte 1 = 0x02   MASK=0  length field = 2
+  ~ payload = 2 bytes, carried in the length field itself
+  ~ a control frame: it may arrive between the fragments of a message, it is
+  ~   never fragmented itself, and its payload is at most 125 bytes.
+>> 88 82 ad b3 f5 ee ae 5b   (8 bytes: a whole frame, header and payload)
+  ~ the reader wrote that reply itself. Three of them are not optional in
+  ~   RFC 6455 — a Pong for every Ping, an echo for every Close, and the
+  ~   Close that carries a framing error — and a caller that has to remember
+  ~   them will one day not.
+  ~ close code 1000 — 1000 is `the work is finished`.
+  ~ the reader has already echoed this Close for us. Both sides have now
+  ~   said goodbye, which is the difference between a closed socket and a
+  ~   dropped one: a drop loses whatever the peer was still saying.
+
+oe_probe: every exchange completed.
+</pre>
+<figcaption><span class="lead">Plate 7.</span> Opcode <code>0x8</code>, two
+bytes of payload, close code 1000. Both sides said goodbye, which is the
+difference between a closed socket and a dropped one — a drop loses whatever
+the peer was still saying. <span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 7 · The typing channel</span><i></i></div>
+<h2 id="the-typing-channel">The typing channel</h2>
+
+<p>Everything above assumed the shape of an action. Nothing on the WebSocket
+publishes one. <code>GET /schema</code> is the only place a non-Python client
+can learn what an environment accepts, and it answers with three JSON Schema
+objects in 1,468 bytes — one line, and much the longest on this page. Every
+plate here soft-wraps the way a terminal does; where the line breaks is the
+window's business and not the protocol's.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/oe_probe http://127.0.0.1:8990 --schema
+oe_probe — http://127.0.0.1:8990
+  >> is what this program sent.  << is what the server sent.
+  ~  is annotation: our prose, never bytes.
+  It uses no protocol code of ours — only sockets, HTTP, RFC 6455 and
+  JSON — so what scrolls past is the wire itself.
+
+=== GET /schema — the only machine-readable typing channel =================
+>> GET /schema HTTP/1.1
+>> Host: 127.0.0.1:8990
+>> Accept: application/json
+>> Connection: close
+>>
+  ~ every line above ends CRLF, and the blank line ends the head.
+  ~ Connection: close — one exchange per connection. This program does not
+  ~   pipeline, and neither does the server: it says `connection: close` on
+  ~   every response and means it.
+<< HTTP/1.1 200 OK
+<< content-length: 1468
+<< content-type: application/json
+<< connection: close
+<<
+<< {"action":{"additionalProperties":false,"properties":{"metadata":{"additionalProperties":true,"description":"Additional metadata for the action","title":"Metadata","type":"object"},"amount":{"default":1,"title":"Amount","type":"integer"},"note":{"default":"","title":"Note","type":"string"}},"title":"CounterAction","type":"object"},"observation":{"additionalProperties":false,"properties":{"done":{"default":false,"description":"Whether the episode has terminated","title":"Done","type":"boolean"},"reward":{"anyOf":[{"type":"boolean"},{"type":"integer"},{"type":"number"},{"type":"null"}],"default":null,"description":"Reward signal from the last action","title":"Reward"},"metadata":{"additionalProperties":true,"description":"Additional metadata for the observation","title":"Metadata","type":"object"},"total":{"default":0,"title":"Total","type":"integer"},"last_note":{"default":"","title":"Last Note","type":"string"}},"title":"CounterObservation","type":"object"},"state":{"additionalProperties":true,"description":"Base class for environment state.\n\nRepresents internal environment state, separate from observations.","properties":{"episode_id":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"description":"Unique identifier for the current episode","title":"Episode Id"},"step_count":{"default":0,"description":"Number of steps taken in the current episode","minimum":0,"title":"Step Count","type":"integer"}},"title":"State","type":"object"}}
+  ~ three JSON Schema objects: action, observation, state. This is the whole
+  ~   of what a non-Python client can learn about an environment's shapes.
+  ~ action: 3 properties — metadata amount note
+  ~ observation: 5 properties — done reward metadata total last_note
+  ~ state: 2 properties — episode_id step_count
+  ~ `metadata` in the action, and `done`/`reward`/`metadata` in the
+  ~   observation, are the framework's, not the author's: every OpenEnv
+  ~   environment publishes them whether or not it declared them.
+  ~ AND TWO OF THEM ARE A TRAP. `done` and `reward` are declared on the
+  ~   observation model here, and NEITHER IS EVER SERIALISED INSIDE
+  ~   `observation` on any transport — the reference dumps the inner model
+  ~   with exclude={"reward","done"}. Read both from the TOP level of
+  ~   `data`. Two shipped upstream environments read them from the wrong
+  ~   place and see the class default forever.
+  ~ `required` is derived from which properties have no `default`.
+  ~ examples/oe_agent.c turns exactly this document into an action.
+
+oe_probe: every exchange completed.
+</pre>
+<figcaption><span class="lead">Plate 8.</span> The trap the probe shouts about
+is real and shipped: <code>done</code> and <code>reward</code> are declared on
+the observation model and neither is ever serialised <em>inside</em>
+<code>observation</code> on any transport. Read both from the top level of
+<code>data</code>, as plates 3 to 5 do.
+<a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_agent.c"><code>examples/oe_agent.c</code> ↗</a>
+turns exactly this document into an action.
+<span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+<figure>
+<pre class="console wrap">
+$ kill %1
+openenv info   stopping
+</pre>
+<figcaption><span class="lead">Plate 9.</span> The end of the session, and the
+end of the recording: nine plates, no ellipsis anywhere, nothing left on the
+cutting-room floor. The server logged one line on its way out.
+<span class="from">— site/wire.txt</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">§ 8 · What to read next</span><i></i></div>
+<h2 id="what-to-read-next">What to read next</h2>
+
+<p>That was one environment on one transport. <a href="docs/TOUR.html">The
+tour</a> is sixteen steps and about an hour, and it ends with the protocol
+rather than a codebase; <a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a>
+states it as twenty-three numbered server requirements and twenty client ones.
+The probe that printed this page is
+<a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>examples/oe_probe.c</code> ↗</a>
+— one file, no protocol code of ours linked, and
+<code>--health</code>, <code>--metadata</code> and
+<code>--schema</code> beside <code>--episode</code>. The captured reference
+traffic all of this was derived from is
+<a href="docs/evidence/OBSERVED-WIRE.html"><code>docs/evidence/OBSERVED-WIRE.md</code></a>.</p>
+
+<p>Point it at something you did not write:
+<code>build/rel/bin/oe_probe http://your-server --episode</code>. If it prints
+a byte this repository gets wrong,
+<a href="https://github.com/ericflo/miniopenenv/issues">that is the most
+valuable issue this project can receive ↗</a>.</p>

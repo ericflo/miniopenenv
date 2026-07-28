@@ -1,0 +1,1484 @@
+#!/usr/bin/env python3
+# =============================================================================
+# tools/site.py — the site generator.
+#
+# WHAT THIS IS      The whole static site: a Markdown reader for exactly the
+#                   Markdown this repository writes, a link rewriter, one
+#                   template, and a dead-link check over the output. Python 3
+#                   standard library only — no pip, no venv, no lockfile. The
+#                   generator for a dependency-free C project may not itself
+#                   drag in a dependency tree, and site/BRIEF.md §5 binds it.
+#
+# WHAT THIS IS NOT  A Markdown implementation. It reads the subset the repo
+#                   uses and REFUSES the rest by name, file and line. A
+#                   converter that guesses is a converter that silently mangles
+#                   somebody's evidence, and every transcript in docs/ is
+#                   evidence. When this program does not understand a line it
+#                   stops and says which line and what it saw.
+#
+# REQUIRES          Python 3.8+. Run from the repository root.
+#
+#   python3 tools/site.py build [--out build/site]   render the site
+#   python3 tools/site.py check [--out build/site]   dead links, exit 1 on any
+#   python3 tools/site.py render FILE.md             one file to stdout
+#
+# `make site` runs build then check. See site/BRIEF.md for what the output has
+# to look like and why.
+# =============================================================================
+
+import argparse
+import os
+import posixpath
+import re
+import shutil
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BLOB = "https://github.com/ericflo/miniopenenv/blob/main/"
+TREE = "https://github.com/ericflo/miniopenenv/tree/main/"
+
+# --- the page inventory ------------------------------------------------------
+# site/BRIEF.md §2 is the authority. Every entry is a repo file; there is no
+# page here whose content this repository does not already contain, except
+# index.html, which is assembled from README material by hand.
+#
+# The generator does not glob docs/*.md. It lists them, so that a new document
+# arriving without a line here is a decision somebody made rather than a page
+# that quietly appeared. `check` reconciles the list against the tree and fails
+# if a docs/*.md is missing from it.
+
+# The contents page, docs/index.html, is this table. It is both the grouping
+# and the list: `check` fails if a docs/*.md is missing from it, so the index
+# cannot quietly stop describing the tree.
+#
+# EVERY DESCRIPTION BELOW IS A QUOTATION. `check` fails unless each one appears,
+# word for word, in README.md, in docs/TOUR.md, or in the document it describes
+# — the same discipline the door page's transcripts are held to. The site does
+# not get to describe this repository in words the repository does not use; a
+# blurb nobody can hold against a file is marketing with a smaller font.
+#
+# The grouping is the tour's, and only the last two groups are new: docs/TOUR.md
+# already indexes the documentation under "The models, once each" and "What the
+# instruments found", and re-sorting somebody's own index is how two indexes
+# start disagreeing.
+
+INDEX = [
+    ("The protocol", [
+        ("docs/PROTOCOL.md",
+         "our statement of the protocol. The sixteen routes, the five and four "
+         "message types, the envelope, the seven error strings"),
+        ("docs/NOT-THE-PROTOCOL.md",
+         "every refusal, with the reference's own observed bytes. Absences, "
+         "out-of-scope surfaces, and seven deliberate divergences with their costs"),
+        ("docs/WARTS.md",
+         "every `WART-nn` with its four lines verbatim, plus the `CONF-nn` "
+         "citations — twenty-five of them, covering the twenty-three numbered "
+         "server requirements"),
+        ("docs/GAPS.md",
+         "every `GAP-nn` with its three lines verbatim — the places where the "
+         "protocol turns out not to exist"),
+        ("docs/BOUNDARY.md",
+         "every `[WIRE]`/`[SDK]`/`[POLICY]` tag with its symbol and site, then "
+         "every `SAFETY:` line. Two boundaries, one index"),
+    ]),
+    ("The models, once each", [
+        ("docs/MEMORY.md",
+         "the arena model, the one rule an author carries, and the three "
+         "antidotes to the hazard it creates"),
+        ("docs/ERRORS.md",
+         "one flat enum, why none of its names ever reaches a peer, and the "
+         "collapse onto what one does"),
+        ("docs/SECURITY.md",
+         "the threat model, every cap and why that number, and two limits that "
+         "were wrong"),
+        ("docs/PORTING.md",
+         "the one file with platform conditionals in it, and what a port has "
+         "to keep true"),
+    ]),
+    ("Shipping it, and breaking it", [
+        ("docs/PACKAGING.md",
+         "install, pkg-config, vendoring, embedding, and the container"),
+        ("docs/FUZZING.md",
+         "the six fuzz targets, their invariant oracles, and Autobahn case by "
+         "case"),
+    ]),
+    ("The evidence", [
+        ("docs/PROVENANCE.md",
+         "how the protocol was re-derived, the 87-case corpus, the ten "
+         "oracles, and the statement that no upstream code is vendored"),
+        ("docs/evidence/OBSERVED-WIRE.md",
+         "captured traffic, byte for byte"),
+        ("docs/evidence/REFERENCE-NOTES.md",
+         "where each measured constant came from"),
+    ]),
+]
+
+# docs/TOUR.md is not in a group. It is the lead of the contents page and door
+# one of the front page, because it is the only document that orders the others
+# — every other document here answers a question, and this one says which
+# question to have. Its standfirst is quoted whole, and held to the same rule as
+# every other description on the page.
+TOUR = ("docs/TOUR.md", "sixteen steps, about an hour")
+TOUR_LEAD = (
+    "Sixteen numbered steps — twenty-one stops, counting 6b, 7b, 7c, 8b and "
+    "13b — about an hour. Steps 1–7 are the complete answer to \"what *is* "
+    "OpenEnv\"; everything after them is how a server that has to survive "
+    "strangers is built underneath it."
+)
+
+DOCS = [TOUR[0]] + [path for _, items in INDEX for path, _ in items]
+
+# The protocol cluster — five documents that answer five different questions
+# about one subject, and a reader who has finished any of them is usually after
+# another. Each label is that document's own definition of itself, compressed:
+#
+#   PROTOCOL.md         "our statement of the protocol"
+#   NOT-THE-PROTOCOL.md "what a conforming implementation does not have to do"
+#   WARTS.md            "something no designer would have chosen ... a
+#                        compatible server therefore has to do it too"
+#   GAPS.md             "a question the protocol does not answer"
+#   BOUNDARY.md         "which of these names is *the protocol*, and which is
+#                        *us*?"
+CLUSTER = [
+    ("docs/PROTOCOL.md", "what it is"),
+    ("docs/NOT-THE-PROTOCOL.md", "what it is not"),
+    ("docs/WARTS.md", "where the reference is an accident"),
+    ("docs/GAPS.md", "where the protocol is silent"),
+    ("docs/BOUNDARY.md", "which names are protocol, and which are ours"),
+]
+
+# The sub-READMEs. Each becomes <dir>/index.html, because a README is what a
+# directory says about itself and a directory index is where a reader looks.
+READMES = [
+    "src/README.md",
+    "src/wire/README.md",
+    "src/proto/README.md",
+    "src/server/README.md",
+    "src/client/README.md",
+    "envs/README.md",
+    "examples/README.md",
+    "tests/README.md",
+    "tests/embed/README.md",
+    "tour/README.md",
+]
+
+# --- the hand-written pages --------------------------------------------------
+# Two pages on this site are not a rendered repository file: the door page and
+# the wire page. Both are assembled by hand, and both are held to the same bar
+# the rest of the tree is held to — every transcript line on them has to be a
+# line of a file this repository already contains.
+#
+#   fragment        the source in site/, wrapped by the same template
+#   out             where it lands in build/site/
+#   quotes          the file whose lines its <pre> blocks must be drawn from
+#   ours            whether `~` annotation lines are the page's to write. On
+#                   index.html they are (the site's grammar says a `~` line is
+#                   never a byte). On wire.html they are NOT: every `~` there
+#                   was printed by examples/oe_probe.c, so it is checked like
+#                   any other line and the page cannot put words in the
+#                   probe's mouth.
+#   desc            the <meta name="description">: what a search result and a
+#                   link preview show, which is otherwise whatever a crawler
+#                   decides to excerpt. Both of these are the page's own
+#                   standfirst — the door page's is README.md's, word for word
+#                   — so the sentence a stranger meets first is the sentence
+#                   the page opens with.
+
+HAND_WRITTEN = [
+    ("site/index.html", "index.html", "README.md", True,
+     "The OpenEnv protocol, rebuilt from observed bytes in dependency-free "
+     "C99 — small enough to read in an afternoon, faithful enough that Hugging "
+     "Face's own client cannot tell it from the reference."),
+    ("site/wire.html", "wire.html", "site/wire.txt", False,
+     "One OpenEnv episode, whole: the opening handshake, five frames out with "
+     "every frame header decoded, and the closing handshake at the end."),
+]
+
+
+def page_map():
+    """repo-relative markdown path -> site-relative html path."""
+    pages = {"README.md": "README.html"}
+    for d in DOCS:
+        pages[d] = d[: -len(".md")] + ".html"
+    for r in READMES:
+        pages[r] = posixpath.dirname(r) + "/index.html"
+    return pages
+
+
+# --- failure -----------------------------------------------------------------
+# One exception type, one message shape: FILE:LINE: what was seen. A build that
+# fails without naming the line is a build that gets ignored.
+
+
+class SiteError(Exception):
+    pass
+
+
+def die(where, line, what):
+    raise SiteError("%s:%d: %s" % (where, line, what))
+
+
+# =============================================================================
+# Slugs.
+#
+# GitHub's algorithm, because docs/*.md already contains anchors written for
+# GitHub (`#the-other-boundary--safety` — the double hyphen is the em dash
+# being deleted from between two spaces) and the site has to honour them or
+# every cross-reference in the tree breaks on the web.
+#
+# lowercase, drop everything that is not a letter, digit, underscore, hyphen or
+# space, then spaces to hyphens. Markdown markup is removed first: `code`,
+# [link](target) and the emphasis runs are not part of the visible text.
+# =============================================================================
+
+_SLUG_STRIP = re.compile(r"[^\w\- ]", re.UNICODE)
+
+
+def strip_markup(text):
+    """The visible text of a heading: no backticks, no link syntax, no stars."""
+    t = re.sub(r"`+([^`]*)`+", r"\1", text)
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    return t.replace("**", "").replace("*", "")
+
+
+def slugify(text):
+    t = _SLUG_STRIP.sub("", strip_markup(text).strip().lower())
+    return t.replace(" ", "-")
+
+
+# =============================================================================
+# Inline.
+#
+# One left-to-right scanner, no regex passes layered over each other. That
+# ordering is the whole correctness argument: docs/BOUNDARY.md writes
+# `{"session_id":"<id>"}` as prose and `<openenv/embed.h>` inside a code span,
+# and only a scanner that decides what a character IS before deciding what it
+# MEANS gets both right.
+#
+# Supported: code spans (any backtick run, may cross a line), links, **strong**,
+# *em*, backslash escapes, and <br>. Everything else — every other angle
+# bracket, every ampersand — is text and is escaped as text. There is no raw
+# inline HTML in this repository and the converter does not invent a way to
+# smuggle some in.
+# =============================================================================
+
+ESCAPABLE = "\\`*_{}[]()#+-.!|<>&~\"'"
+BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
+
+
+def esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def esc_attr(s):
+    return esc(s).replace('"', "&quot;")
+
+
+def _close_run(text, start, run):
+    """Index of the next backtick run of exactly len(run), at or after start."""
+    n = len(text)
+    i = start
+    while i < n:
+        if text[i] == "`":
+            j = i
+            while j < n and text[j] == "`":
+                j += 1
+            if j - i == len(run):
+                return i
+            i = j
+        else:
+            i += 1
+    return -1
+
+
+def _emph_close(text, start, mark):
+    """Index of a closing emphasis run: not preceded by space, not opening."""
+    n = len(text)
+    k = len(mark)
+    i = start
+    while i < n:
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == "`":  # a code span is opaque to emphasis
+            j = i
+            while j < n and text[j] == "`":
+                j += 1
+            c = _close_run(text, j, text[i:j])
+            i = j if c < 0 else c + (j - i)
+            continue
+        if text.startswith(mark, i) and not text[i - 1].isspace():
+            # `**` must not be read as the close of a `*` run.
+            if k == 1 and i + 1 < n and text[i + 1] == "*":
+                i += 2
+                continue
+            return i
+        i += 1
+    return -1
+
+
+def _link_text_end(text, start):
+    """Index of the `]` matching the `[` at start-1, honouring code spans."""
+    n = len(text)
+    depth = 1
+    i = start
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "`":
+            j = i
+            while j < n and text[j] == "`":
+                j += 1
+            close = _close_run(text, j, text[i:j])
+            i = j if close < 0 else close + (j - i)
+            continue
+        if c == "[":
+            depth += 1
+        elif c == "]":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def inline(text, ctx, allow_link=True):
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+
+        if c == "\\" and i + 1 < n and text[i + 1] in ESCAPABLE:
+            out.append(esc(text[i + 1]))
+            i += 2
+            continue
+
+        if c == "`":
+            j = i
+            while j < n and text[j] == "`":
+                j += 1
+            run = text[i:j]
+            close = _close_run(text, j, run)
+            if close < 0:
+                out.append(esc(run))
+                i = j
+                continue
+            body = text[j:close].replace("\n", " ")
+            if len(body) > 1 and body[0] == " " and body[-1] == " " and body.strip():
+                body = body[1:-1]
+            out.append("<code>%s</code>" % esc(body))
+            i = close + len(run)
+            continue
+
+        if c == "*":
+            mark = "**" if text.startswith("**", i) else "*"
+            after = i + len(mark)
+            if after < n and not text[after].isspace():
+                close = _emph_close(text, after, mark)
+                if close > 0:
+                    tag = "strong" if mark == "**" else "em"
+                    out.append(
+                        "<%s>%s</%s>"
+                        % (tag, inline(text[after:close], ctx, allow_link), tag)
+                    )
+                    i = close + len(mark)
+                    continue
+            out.append(esc(mark))
+            i += len(mark)
+            continue
+
+        if c == "!" and text.startswith("![", i):
+            die(ctx["path"], ctx["line"], "image — the site has no images: %s"
+                % text[i:i + 40])
+
+        if c == "~" and text.startswith("~~", i):
+            die(ctx["path"], ctx["line"], "strikethrough (~~), which this "
+                "reader does not render: %s" % text[i:i + 40])
+
+        if c == "[" and text.startswith("[^", i):
+            die(ctx["path"], ctx["line"], "footnote reference: %s"
+                % text[i:i + 40])
+
+        if c == "[" and allow_link:
+            end = _link_text_end(text, i + 1)
+            if end > 0 and end + 1 < n and text[end + 1] == "[":
+                die(ctx["path"], ctx["line"],
+                    "reference link — write the target inline: %s"
+                    % text[i:end + 12])
+            if end > 0 and end + 1 < n and text[end + 1] == "(":
+                depth = 1
+                k = end + 2
+                while k < n and depth:
+                    if text[k] == "(":
+                        depth += 1
+                    elif text[k] == ")":
+                        depth -= 1
+                    k += 1
+                if depth == 0:
+                    target = text[end + 2 : k - 1]
+                    label = text[i + 1 : end]
+                    if " " in target or "\n" in target:
+                        die(
+                            ctx["path"],
+                            ctx["line"],
+                            "link target contains whitespace (link titles are "
+                            "not supported): [%s](%s)" % (label, target),
+                        )
+                    href, external = rewrite(target, ctx)
+                    body = inline(label, ctx, allow_link=False)
+                    if external:
+                        body += "\u202f\u2197"
+                    out.append('<a href="%s">%s</a>' % (esc_attr(href), body))
+                    i = k
+                    continue
+            out.append("[")
+            i += 1
+            continue
+
+        if c == "<":
+            m = BR.match(text, i)
+            if m:
+                out.append("<br>")
+                i = m.end()
+                continue
+            if re.match(r"<(https?|mailto):", text[i:]):
+                die(ctx["path"], ctx["line"],
+                    "autolink — write it as [text](url): %s" % text[i:i + 40])
+            out.append("&lt;")
+            i += 1
+            continue
+
+        out.append(esc(c))
+        i += 1
+
+    return "".join(out)
+
+
+# =============================================================================
+# Link rewriting.
+#
+# Three destinations and no fourth:
+#   #anchor          stays, and `check` proves the anchor exists
+#   a rendered .md   becomes the .html, relative to THIS page's directory, so
+#                    the site works from file:// and from /miniopenenv/ alike
+#   any other repo
+#   path             becomes github.com/…/blob/main/<path> (tree/ for a
+#                    directory), fragment kept — `#L67` is a line number and
+#                    GitHub honours it
+# A relative target that resolves to nothing in the tree is a dead link in the
+# SOURCE, and this program says so rather than emitting it.
+# =============================================================================
+
+
+def rewrite(target, ctx):
+    """-> (href, is_external)"""
+    if target.startswith("#"):
+        return target, False
+
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
+        if not target.startswith(("http://", "https://")):
+            die(ctx["path"], ctx["line"], "non-http(s) URL scheme: %s" % target)
+        return target, True
+
+    if target.startswith("/"):
+        die(ctx["path"], ctx["line"], "absolute site path (use a relative one): %s" % target)
+
+    path, _, frag = target.partition("#")
+    frag = ("#" + frag) if frag else ""
+    if not path:
+        return target, False
+
+    src_dir = posixpath.dirname(ctx["path"])
+    repo_path = posixpath.normpath(posixpath.join(src_dir, path))
+    if repo_path.startswith(".."):
+        die(ctx["path"], ctx["line"], "link escapes the repository: %s" % target)
+
+    pages = ctx["pages"]
+    if repo_path in pages:
+        here = posixpath.dirname(ctx["out"])
+        return posixpath.relpath(pages[repo_path], here or ".") + frag, False
+
+    on_disk = os.path.join(ctx["root"], repo_path)
+    if os.path.isdir(on_disk):
+        return TREE + repo_path + "/" + frag, True
+    if os.path.isfile(on_disk):
+        return BLOB + repo_path + frag, True
+
+    die(ctx["path"], ctx["line"], "link target does not exist in the tree: %s" % target)
+
+
+# =============================================================================
+# Console line classes — site/BRIEF.md §3.4.
+#
+# The five-class grammar is the entire highlighting system on this site, and it
+# is the grammar examples/oe_probe.c already prints: `>>` is a byte the client
+# sent, `<<` is a byte the server sent, `~` is annotation and never a byte,
+# `ok`/`FAIL` are verdicts. Colour means direction and verdict. It does not
+# mean `for` and `while`; there is no tokenizer here and there will not be one.
+# =============================================================================
+
+FENCE_LANGS = ("", "text", "console", "sh", "c", "json", "jsonc", "make", "dockerfile")
+
+
+def console_line(raw):
+    pad = len(raw) - len(raw.lstrip(" "))
+    lead, body = raw[:pad], raw[pad:]
+    if not body:
+        return esc(raw)
+    if body.startswith("$ "):
+        return '%s<span class="cmd"><span class="sig">$</span>%s</span>' % (
+            lead,
+            esc(body[1:]),
+        )
+    for prefix, cls in ((">>", "tx"), ("<<", "rx"), ("~", "note")):
+        if body.startswith(prefix):
+            return '%s<span class="%s">%s</span>' % (lead, cls, esc(body))
+    head = body.split(" ", 1)[0]
+    for token, cls in (("ok", "ok"), ("FAIL", "fail")):
+        if head == token:
+            return '%s<span class="%s">%s</span>%s' % (
+                lead,
+                cls,
+                esc(token),
+                esc(body[len(token) :]),
+            )
+    return esc(raw)
+
+
+def sh_line(raw):
+    if raw.lstrip(" ").startswith("#"):
+        return '<span class="rem">%s</span>' % esc(raw)
+    return esc(raw)
+
+
+# The hand-written pages hold their transcripts as RAW TEXT inside
+# <pre class="console"> — unescaped, unmarked-up, exactly as the terminal
+# printed them — and this turns them into the same markup a ``` fence gets.
+# One grammar, one implementation, and site/index.html stays a file you can
+# diff against `make demo-stateless` without reading past any HTML.
+#
+# One modifier is allowed after the language: `wrap`, which soft-wraps long
+# lines instead of scrolling them. It is for GET /schema's 1,468-byte reply,
+# which no phone is going to scroll sideways. Wrapping changes where the eye
+# goes and not one byte of what it reads, which is the only reason it is here.
+RAW_PRE = re.compile(r'<pre class="([a-z]+)(?: (wrap))?">\n?(.*?)</pre>', re.S)
+
+
+def hand_written_pres(frag, where):
+    def one(m):
+        lang, mod, body = m.group(1), m.group(2), m.group(3)
+        if lang not in FENCE_LANGS:
+            raise SiteError('%s: <pre class="%s"> — unknown transcript language'
+                            % (where, lang))
+        return code_block(lang, body[:-1].split("\n") if body.endswith("\n")
+                          else body.split("\n"), mod)
+    return RAW_PRE.sub(one, frag)
+
+
+# How many characters of mono 0.8125rem fit the 42rem text measure. Measured,
+# not guessed: 42rem is 672px, the padding is 32px, and DejaVu Sans Mono at 13px
+# advances 7.8px, so 640/7.8 = 82. It is the one number that decides which
+# blocks are PLATES — wide enough to be worth floating into the margins — and
+# which are a line of shell that would look absurd stretched to 56rem. BRIEF
+# §3.3 gives plates the wider measure; this is the test for being one.
+COLUMN = 82
+
+
+def is_plate(lines):
+    return any(len(l) > COLUMN for l in lines)
+
+
+def code_block(lang, lines, mod=None):
+    if lang == "console":
+        body = "\n".join(console_line(l) for l in lines)
+    elif lang == "sh":
+        body = "\n".join(sh_line(l) for l in lines)
+    else:
+        body = "\n".join(esc(l) for l in lines)
+    names = [x for x in (("lang-%s" % lang) if lang else "", mod or "",
+                         "plate" if is_plate(lines) else "") if x]
+    cls = (' class="%s"' % " ".join(names)) if names else ""
+    return "<pre%s><code>%s</code></pre>" % (cls, body)
+
+
+# =============================================================================
+# Blocks.
+#
+# A hand-written recursive descent over lines, which is the same shape as
+# src/wire/json_parse.c and for the same reason: the failure message can name
+# the construct, and a reader can follow the control flow without a debugger.
+# =============================================================================
+
+FENCE = re.compile(r"^(\s*)(`{3,})\s*([A-Za-z0-9_+-]*)\s*$")
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+HRULE = re.compile(r"^ {0,3}(-{3,}|\*{3,}|_{3,})\s*$")
+BULLET = re.compile(r"^(\s*)([-*+])(\s+)(.*)$")
+ORDERED = re.compile(r"^(\s*)(\d{1,9})([.)])(\s+)(.*)$")
+TABLE_DELIM = re.compile(r"^\s*\|?(\s*:?-{1,}:?\s*\|)+(\s*:?-{1,}:?\s*)\|?\s*$")
+SETEXT_EQ = re.compile(r"^ {0,3}={3,}\s*$")
+SETEXT_DASH = re.compile(r"^ {0,3}-{3,}\s*$")
+LINKDEF = re.compile(r"^ {0,3}\[[^\]]+\]:\s+\S")
+
+# Block-level raw HTML is passed through only for these tags. Nothing in this
+# repository uses any of them today; the allowlist exists so that a document
+# that starts to is a decision, and a document that reaches for <script> is a
+# build failure.
+HTML_BLOCK_OK = ("details", "summary", "figure", "figcaption", "div", "table", "p")
+HTML_OPEN = re.compile(r"^<(/?)([a-zA-Z][a-zA-Z0-9]*)")
+
+
+def is_block_start(raw):
+    """Does this line end the paragraph above it?
+
+    CommonMark's rule for ordered lists is load-bearing here and not a detail:
+    a numbered list interrupts a paragraph only when it starts at 1. Without
+    it, docs/NOT-THE-PROTOCOL.md's wrapped line `45) while leaving ...` — the
+    tail of "corpus cases 43, 44, 45)" — becomes an ordered list beginning at
+    forty-five, which is precisely the silent mangling this reader refuses to
+    do."""
+    if not raw.strip():
+        return True
+    if FENCE.match(raw) or HEADING.match(raw) or HRULE.match(raw):
+        return True
+    s = raw.lstrip(" ")
+    if s.startswith(">") or s.startswith("|"):
+        return True
+    if s.startswith("<") and HTML_OPEN.match(s):
+        return True
+    if BULLET.match(raw):
+        return True
+    m = ORDERED.match(raw)
+    return bool(m) and m.group(2) == "1"
+
+
+def split_row(raw, ctx):
+    """A table row into cells. `\\|` is a literal pipe and is not a separator."""
+    cells, cur, i = [], [], 0
+    while i < len(raw):
+        c = raw[i]
+        if c == "\\" and i + 1 < len(raw) and raw[i + 1] == "|":
+            cur.append("|")
+            i += 2
+            continue
+        if c == "|":
+            cells.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    cells.append("".join(cur))
+    if cells and not cells[0].strip():
+        cells.pop(0)
+    if cells and not cells[-1].strip():
+        cells.pop()
+    return [c.strip() for c in cells]
+
+
+NUMERIC = re.compile(r"^[+-]?[0-9][0-9,]*(\.[0-9]+)?%?$")
+
+
+def render(lines, ctx, tight=False, depth=0):
+    """lines is a list of (lineno, text). Returns HTML."""
+    out = []
+    i = 0
+    while i < len(lines):
+        no, raw = lines[i]
+        ctx["line"] = no
+
+        if not raw.strip():
+            i += 1
+            continue
+
+        m = FENCE.match(raw)
+        if m:
+            indent, ticks, lang = m.group(1), m.group(2), m.group(3)
+            if lang not in FENCE_LANGS:
+                die(ctx["path"], no, "unknown fence language `%s` (known: %s)"
+                    % (lang, ", ".join(x or "<none>" for x in FENCE_LANGS)))
+            body, j = [], i + 1
+            while j < len(lines):
+                t = lines[j][1]
+                if t.strip().startswith(ticks) and not t.strip().rstrip("`"):
+                    break
+                body.append(t[len(indent):] if t.startswith(indent) else t.lstrip(" "))
+                j += 1
+            if j >= len(lines):
+                die(ctx["path"], no, "unterminated ``` fence")
+            out.append(code_block(lang, body))
+            i = j + 1
+            continue
+
+        m = HEADING.match(raw)
+        if m:
+            level, text = len(m.group(1)), m.group(2)
+            if depth:
+                die(ctx["path"], no, "heading inside a list or quote: %s" % raw.strip())
+            out.append(heading(level, text, ctx))
+            i += 1
+            continue
+
+        if HRULE.match(raw):
+            out.append("<hr>")
+            i += 1
+            continue
+
+        if raw.lstrip(" ").startswith(">"):
+            body, j = [], i
+            while j < len(lines) and lines[j][1].lstrip(" ").startswith(">"):
+                t = lines[j][1].lstrip(" ")[1:]
+                body.append((lines[j][0], t[1:] if t.startswith(" ") else t))
+                j += 1
+            out.append("<blockquote>%s</blockquote>" % render(body, ctx, depth=depth + 1))
+            i = j
+            continue
+
+        if BULLET.match(raw) or ORDERED.match(raw):
+            html, i = list_block(lines, i, ctx, depth)
+            out.append(html)
+            continue
+
+        if raw.lstrip(" ").startswith("|"):
+            if i + 1 < len(lines) and TABLE_DELIM.match(lines[i + 1][1]):
+                html, i = table_block(lines, i, ctx)
+                out.append(html)
+                continue
+            die(ctx["path"], no, "table without a delimiter row: %s" % raw.strip())
+
+        if TABLE_DELIM.match(raw) and "|" in raw:
+            die(ctx["path"], no, "table delimiter row with no header above it")
+
+        if raw.startswith("<"):
+            html, i = html_block(lines, i, ctx)
+            out.append(html)
+            continue
+
+        if not depth and raw.startswith("    "):
+            die(ctx["path"], no,
+                "indented code block (four spaces) — use a ``` fence so the "
+                "language is named: %s" % raw.strip()[:48])
+
+        if SETEXT_EQ.match(raw):
+            die(ctx["path"], no, "setext heading (===) — use `# `")
+
+        if LINKDEF.match(raw):
+            die(ctx["path"], no,
+                "link reference definition — write the target inline: %s"
+                % raw.strip()[:48])
+
+        # Paragraph. Lines are joined with a newline and handed to the inline
+        # scanner whole, because docs/PORTING.md wraps a code span across a
+        # line break and a per-line scanner would split it in half.
+        body, j = [], i
+        while j < len(lines) and lines[j][1].strip():
+            # `text` then `---` with no blank line between them is a setext
+            # heading in CommonMark and a paragraph-then-rule here. The two
+            # readings are not close, so both underlines are refused rather
+            # than chosen between.
+            if j > i and (SETEXT_DASH.match(lines[j][1])
+                          or SETEXT_EQ.match(lines[j][1])):
+                die(ctx["path"], lines[j][0],
+                    "setext heading (an underline under a paragraph) — use "
+                    "`# `, or leave a blank line if a rule was meant")
+            if j > i and is_block_start(lines[j][1]):
+                break
+            body.append(lines[j][1].strip())
+            j += 1
+        ctx["line"] = no
+        text = inline("\n".join(body), ctx)
+        out.append(text if tight else "<p>%s</p>" % text)
+        i = j
+
+    return "\n".join(out)
+
+
+def heading(level, text, ctx):
+    slug = slugify(text)
+    if slug in ctx["slugs"]:
+        n = ctx["slugs"][slug] = ctx["slugs"][slug] + 1
+        slug = "%s-%d" % (slug, n)
+    else:
+        ctx["slugs"][slug] = 0
+    body = inline(text, ctx)
+    ctx["headings"].append((level, slug, body))
+
+    if level == 1:
+        return '<h1 id="%s">%s</h1>' % (slug, body)
+
+    kick = ""
+    if level == 2 and ctx["numbered"]:
+        ctx["section"] += 1
+        label = text
+        # A heading that numbers itself keeps that number in the h2 below and
+        # loses it from the kicker, whatever the number is. Not only when it
+        # agrees with the running count: docs/evidence/REFERENCE-NOTES.md
+        # numbers its sections 2..9 to preserve upstream citations, and a
+        # kicker reading `§ 1 · 2. THE PROTOCOL LINE` carries two competing
+        # numbers and looks like a typo.
+        lead = re.match(r"^(\d+)\.\s+", label)
+        if lead:
+            label = label[lead.end():]
+        kick = (
+            '<div class="kicker"><span class="k">§ %d · %s</span><i></i></div>\n'
+            % (ctx["section"], esc(strip_markup(label)))
+        )
+    return '%s<h%d id="%s">%s</h%d>' % (kick, level, slug, body, level)
+
+
+def list_block(lines, i, ctx, depth):
+    first = lines[i][1]
+    ordered = bool(ORDERED.match(first))
+    m = ORDERED.match(first) if ordered else BULLET.match(first)
+    indent = len(m.group(1))
+    items, loose = [], False
+
+    while i < len(lines):
+        raw = lines[i][1]
+        if not raw.strip():
+            # A blank line ends the list unless the next line continues it.
+            j = i + 1
+            while j < len(lines) and not lines[j][1].strip():
+                j += 1
+            if j >= len(lines):
+                break
+            nxt = lines[j][1]
+            nm = ORDERED.match(nxt) if ORDERED.match(nxt) else BULLET.match(nxt)
+            if nm and len(nm.group(1)) == indent:
+                loose = True
+                i = j
+                continue
+            if len(nxt) - len(nxt.lstrip(" ")) > indent:
+                loose = True
+                items[-1].append((lines[i][0], ""))
+                i += 1
+                continue
+            break
+
+        m = ORDERED.match(raw) if ordered else BULLET.match(raw)
+        other = BULLET.match(raw) if ordered else ORDERED.match(raw)
+        if m and len(m.group(1)) == indent:
+            rest = m.group(5) if ordered else m.group(4)
+            width = len(m.group(1)) + len(m.group(2)) + (1 if ordered else 0) + len(
+                m.group(4) if ordered else m.group(3)
+            )
+            items.append([(lines[i][0], " " * width + rest)])
+            i += 1
+            continue
+        if other and len(other.group(1)) == indent:
+            die(ctx["path"], lines[i][0],
+                "list changes from %s to %s mid-list"
+                % ("ordered" if ordered else "bulleted",
+                   "bulleted" if ordered else "ordered"))
+        cur_indent = len(raw) - len(raw.lstrip(" "))
+        if cur_indent > indent and items:
+            items[-1].append((lines[i][0], raw))
+            i += 1
+            continue
+        if items and not is_block_start(raw):
+            items[-1].append((lines[i][0], raw))  # lazy continuation
+            i += 1
+            continue
+        break
+
+    html = []
+    for item in items:
+        body = dedent(item)
+        html.append("<li>%s</li>" % render(body, ctx, tight=not loose, depth=depth + 1))
+    tag = "ol" if ordered else "ul"
+    return "<%s>\n%s\n</%s>" % (tag, "\n".join(html), tag), i
+
+
+def dedent(item):
+    widths = [len(t) - len(t.lstrip(" ")) for _, t in item if t.strip()]
+    cut = min(widths) if widths else 0
+    return [(n, t[cut:] if len(t) >= cut else t.lstrip(" ")) for n, t in item]
+
+
+def table_block(lines, i, ctx):
+    head = split_row(lines[i][1].strip(), ctx)
+    spec = split_row(lines[i + 1][1].strip(), ctx)
+    align = []
+    for s in spec:
+        left, right = s.startswith(":"), s.endswith(":")
+        align.append("center" if left and right else "right" if right else "")
+    if len(align) != len(head):
+        die(ctx["path"], lines[i][0],
+            "table header has %d cells, delimiter has %d" % (len(head), len(align)))
+
+    rows, j = [], i + 2
+    while j < len(lines) and lines[j][1].strip().startswith("|"):
+        cells = split_row(lines[j][1].strip(), ctx)
+        if len(cells) != len(head):
+            die(ctx["path"], lines[j][0],
+                "table row has %d cells, header has %d: %s"
+                % (len(cells), len(head), lines[j][1].strip()[:60]))
+        rows.append((lines[j][0], cells))
+        j += 1
+
+    # A column whose every filled body cell is a number is set right-aligned
+    # with tabular figures — BRIEF §3.5. Detected, because no table in the tree
+    # spells its alignment out.
+    for c in range(len(head)):
+        if align[c]:
+            continue
+        vals = [r[1][c] for r in rows if r[1][c]]
+        if vals and all(NUMERIC.match(v) for v in vals):
+            align[c] = "num"
+
+    def cell(tag, text, c):
+        # A cell of six characters or fewer never wraps: "4–7" broken across
+        # two lines after the en dash is not a narrower table, it is a wrong
+        # one. Anything longer wraps as usual, and .scroll catches the rest.
+        cls = [x for x in (align[c], "nowrap" if len(text) <= 6 else "") if x]
+        a = (' class="%s"' % " ".join(cls)) if cls else ""
+        return "<%s%s>%s</%s>" % (tag, a, inline(text, ctx), tag)
+
+    # A table is a plate when its widest row would not fit the text measure —
+    # the same test a transcript gets, run over the row rendered as text.
+    widths = [sum(len(strip_markup(c)) for c in cells) + 3 * (len(cells) - 1)
+              for cells in [head] + [r[1] for r in rows]]
+    out = ['<div class="scroll%s"><table>'
+           % (" plate" if max(widths) > COLUMN else "")]
+    if any(h for h in head):
+        ctx["line"] = lines[i][0]
+        out.append("<thead><tr>%s</tr></thead>"
+                   % "".join(cell("th", h, c) for c, h in enumerate(head)))
+    out.append("<tbody>")
+    for no, cells in rows:
+        ctx["line"] = no
+        out.append("<tr>%s</tr>" % "".join(cell("td", t, c) for c, t in enumerate(cells)))
+    out.append("</tbody></table></div>")
+    return "\n".join(out), j
+
+
+def html_block(lines, i, ctx):
+    m = HTML_OPEN.match(lines[i][1])
+    if not m or m.group(2).lower() not in HTML_BLOCK_OK:
+        die(ctx["path"], lines[i][0],
+            "raw HTML block, and %s is not on the allowlist (%s): %s"
+            % (("`%s`" % m.group(2)) if m else "this",
+               ", ".join(HTML_BLOCK_OK), lines[i][1].strip()[:48]))
+    body, j = [], i
+    while j < len(lines) and lines[j][1].strip():
+        body.append(lines[j][1])
+        j += 1
+    return "\n".join(body), j
+
+
+# =============================================================================
+# Pages.
+# =============================================================================
+
+
+def convert(path, out_rel, pages, numbered=True, root=REPO):
+    """Render one markdown file. Returns (html, ctx)."""
+    with open(os.path.join(root, path), "r", encoding="utf-8") as fh:
+        text = fh.read()
+    # A tab outside a fence is an indentation this reader would have to guess
+    # at; inside one it is a Makefile recipe, and docs/PACKAGING.md prints a
+    # real Makefile. So the rule is scoped rather than absolute.
+    lines = [(n, l.rstrip("\n")) for n, l in enumerate(text.split("\n"), 1)]
+    fenced = False
+    for no, raw in lines:
+        if FENCE.match(raw):
+            fenced = not fenced
+        elif "\t" in raw and not fenced:
+            die(path, no, "tab character outside a code fence")
+    ctx = {
+        "path": path,
+        "root": root,
+        "out": out_rel,
+        "pages": pages,
+        "line": 1,
+        "slugs": {},
+        "headings": [],
+        "section": 0,
+        "numbered": numbered,
+    }
+    return render(lines, ctx), ctx
+
+
+def contents(ctx):
+    """BRIEF §5: five or more headings gets a contents line, in the README's
+    own idiom — one mono run, separated by `·`, h3 dimmed."""
+    hs = [h for h in ctx["headings"] if h[0] in (2, 3)]
+    if len(hs) < 5:
+        return ""
+    items = [
+        '<a href="#%s"%s>%s</a>' % (slug, ' class="sub"' if lv == 3 else "", body)
+        for lv, slug, body in hs
+    ]
+    return ('<nav class="contents"><span class="lbl">Contents</span>%s</nav>'
+            % " · ".join(items))
+
+
+H1_END = re.compile(r"</h1>")
+
+
+def page_body(html, head, tail):
+    """Assemble a rendered document: `head` goes after the h1 (BRIEF §5 puts
+    the contents under the title, where a book puts it), `tail` after
+    everything. A document with no h1 has nothing to go under, and gets its
+    head first — which no document in this tree does, and it should not be a
+    crash if one arrives."""
+    m = H1_END.search(html)
+    if head:
+        at = m.end() if m else 0
+        html = html[:at] + "\n" + head + html[at:]
+    return html + ("\n" + tail if tail else "")
+
+
+# =============================================================================
+# The protocol cluster rail, and the contents page.
+#
+# Navigation is the one thing on this site that is not a repository file, and
+# it is allowed to exist for one reason: the tree's own cross-references are
+# written for a reader with the whole directory in front of them, and a
+# stranger with one tab does not have that. The rail says nothing about the
+# documents it lists that they do not say about themselves — see CLUSTER — and
+# the contents page quotes rather than describes. Neither is prose.
+# =============================================================================
+
+
+def tail_nav(src, pages, out_rel):
+    """What is under every rendered document: a way back to the contents page,
+    and — on the five documents of the protocol cluster — the other four.
+
+    The masthead is thirty screens away by the time somebody finishes
+    docs/WARTS.md, and a document that ends in nothing is a document that ends
+    in the back button.
+    """
+    here = posixpath.dirname(out_rel)
+    back = ('<p class="back"><a href="%s">every document, described one line '
+            'each</a></p>' % esc_attr(posixpath.relpath("docs/index.html",
+                                                        here or ".")))
+    if src not in dict(CLUSTER):
+        return '<nav class="rail">%s</nav>' % back
+    rows = []
+    for path, label in CLUSTER:
+        cell = "<code>%s</code>" % esc(path)
+        if path == src:
+            rows.append('<tr class="here"><td>%s</td><td>%s</td>'
+                        '<td class="you">you are here</td></tr>' % (esc(label), cell))
+        else:
+            href = posixpath.relpath(pages[path], here or ".")
+            rows.append('<tr><td>%s</td><td><a href="%s">%s</a></td><td></td></tr>'
+                        % (esc(label), esc_attr(href), cell))
+    return (
+        '<nav class="rail">'
+        '<div class="kicker"><span class="k">The protocol, from five sides</span>'
+        '<i></i></div>\n'
+        '<div class="scroll"><table><tbody>\n%s\n</tbody></table></div>\n%s'
+        '</nav>' % ("\n".join(rows), back))
+
+
+def h1_text(path, root=REPO):
+    """A file's own title, for the contents page. The sub-READMEs all open
+    `# <dir>/ — <the claim>`, so the tail after the dash is the description
+    they wrote for themselves and there is nothing here to invent."""
+    with open(os.path.join(root, path), encoding="utf-8") as fh:
+        for line in fh:
+            m = HEADING.match(line.rstrip("\n"))
+            if m and len(m.group(1)) == 1:
+                return m.group(2)
+    raise SiteError("%s: no `# ` heading — the contents page has no title for it"
+                    % path)
+
+
+def is_generated(path, root=REPO):
+    """Generated documents say so in their own second paragraph, in the words
+    tools/gendocs.sh writes. The label on the contents page is read out of the
+    file rather than kept in a list, so it cannot be right about a document
+    that stopped being generated."""
+    with open(os.path.join(root, path), encoding="utf-8") as fh:
+        return "**GENERATED by `tools/gendocs.sh`" in fh.read(600)
+
+
+def entry(path, blurb, pages, out_rel):
+    href = posixpath.relpath(pages[path], posixpath.dirname(out_rel) or ".")
+    tag = (' <span class="gen">generated</span>' if is_generated(path) else "")
+    ctx = {"path": "tools/site.py", "root": REPO, "out": out_rel,
+           "pages": pages, "line": 0, "slugs": {}, "headings": [],
+           "section": 0, "numbered": False}
+    return ('<tr><td class="what"><a href="%s"><code>%s</code></a>%s</td>'
+            '<td>%s</td></tr>' % (esc_attr(href), esc(path), tag,
+                                  inline(blurb, ctx)))
+
+
+def contents_page(pages):
+    """docs/index.html — the whole documentation, grouped, one line each.
+
+    The one page on this site that exists because of the web rather than
+    because of the repository: `docs/` on GitHub is a file listing with no
+    order in it, and the orders that do exist are inside README.md and
+    docs/TOUR.md, which a reader has to already be in to use. This is that
+    order, standing on its own, and every word of it is theirs.
+    """
+    out_rel = "docs/index.html"
+    ctx = {"path": "tools/site.py", "root": REPO, "out": out_rel,
+           "pages": pages, "line": 0, "slugs": {}, "headings": [],
+           "section": 0, "numbered": False}
+    gen = sum(1 for p in DOCS if is_generated(p))
+    parts = [
+        '<h1 id="the-documentation">The documentation</h1>',
+        '<p class="standfirst">Every document in the repository, rendered from '
+        'the file of the same name. Three of them are <strong>generated from '
+        'the source</strong> by <code>make docs</code>, and <code>make '
+        'check</code> fails the build when they go stale — so those three '
+        'cannot drift from the code they index.</p>',
+        '<p class="byline">%d documents · %d directory notes · %d generated '
+        'by <code>make docs</code></p>' % (len(DOCS), len(READMES), gen),
+        # The lead. docs/TOUR.md gets the width of the column and its own
+        # standfirst, because it is the document that orders the others and a
+        # contents page that files it alphabetically has hidden its own map.
+        '<div class="lead">\n'
+        '<p class="what"><a href="TOUR.html"><code>docs/TOUR.md</code></a>'
+        ' — %s</p>\n<p>%s</p>\n'
+        '<p class="next">Step one of the tour is this repository\'s README, '
+        'and the whole of it is <a href="../README.html">here</a>.</p>\n'
+        '</div>' % (esc(TOUR[1]), inline(TOUR_LEAD, ctx)),
+    ]
+    n = 0
+    for group, items in INDEX:
+        n += 1
+        parts.append('<div class="kicker"><span class="k">§ %d · %s</span>'
+                     '<i></i></div>\n<h2 id="%s">%s</h2>'
+                     % (n, esc(group.upper()), slugify(group), esc(group)))
+        parts.append('<div class="scroll plate"><table><tbody>\n%s\n</tbody>'
+                     '</table></div>'
+                     % "\n".join(entry(p, b, pages, out_rel) for p, b in items))
+        if group == "The protocol":
+            parts.append(
+                '<p>Those five are one subject from five sides, and every one '
+                'of them carries a rail to the other four: what it is, what it '
+                'is not, where the reference is an accident, where the protocol '
+                'is silent, and which names are protocol and which are '
+                'ours.</p>')
+    n += 1
+    parts.append('<div class="kicker"><span class="k">§ %d · THE DIRECTORIES</span>'
+                 '<i></i></div>\n<h2 id="the-directories">The directories</h2>' % n)
+    parts.append(
+        '<p>Each of these is a directory\'s own README, and each opens with a '
+        'claim you can check with one command.</p>')
+    rows = []
+    for r in READMES:
+        title = h1_text(r)
+        tail = title.split(" — ", 1)
+        rows.append(entry(r, tail[1] if len(tail) == 2 else title, pages, out_rel))
+    parts.append('<div class="scroll plate"><table><tbody>\n%s\n</tbody></table>'
+                 '</div>' % "\n".join(rows))
+    return "\n".join(parts)
+
+
+def rel_root(out_rel):
+    d = posixpath.dirname(out_rel)
+    return "../" * len(d.split("/")) if d else ""
+
+
+def fill(template, values):
+    out = template
+    for k, v in values.items():
+        out = out.replace("{{%s}}" % k, v)
+    left = re.search(r"\{\{([a-z_]+)\}\}", out)
+    if left:
+        raise SiteError("site/template.html: no value for {{%s}}" % left.group(1))
+    return out
+
+
+def write(outdir, rel, html):
+    dest = os.path.join(outdir, rel)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as fh:
+        fh.write(html)
+
+
+def build(outdir):
+    with open(os.path.join(REPO, "site/template.html"), encoding="utf-8") as fh:
+        template = fh.read()
+
+    on_disk = sorted(
+        posixpath.join(root[len(REPO) + 1:].replace(os.sep, "/"), f)
+        for root, _, files in os.walk(os.path.join(REPO, "docs"))
+        for f in files if f.endswith(".md")
+    )
+    missing = [d for d in on_disk if d not in DOCS]
+    if missing:
+        raise SiteError(
+            "docs/ contains %s, which tools/site.py does not list. Add it to "
+            "DOCS (and to the masthead if it belongs there)." % ", ".join(missing))
+
+    pages = page_map()
+    # The output directory is wiped, so it had better be one of ours: every
+    # site this program writes ends with a .nojekyll in its root, and an
+    # existing directory without one is somebody's real files.
+    if os.path.isdir(outdir):
+        if os.listdir(outdir) and not os.path.exists(os.path.join(outdir, ".nojekyll")):
+            raise SiteError(
+                "%s is not empty and has no .nojekyll — refusing to erase a "
+                "directory this program did not write" % outdir)
+        shutil.rmtree(outdir)
+    os.makedirs(outdir)
+
+    n = 0
+    for src, rel in sorted(pages.items(), key=lambda kv: kv[1]):
+        html, ctx = convert(src, rel, pages)
+        write(outdir, rel, fill(template, {
+            "title": esc(src) + " — miniopenenv",
+            "desc": esc_attr("%s, rendered from the miniopenenv repository."
+                             % src),
+            "root": rel_root(rel),
+            "breadcrumb": '<p class="crumb">%s → html</p>' % esc(src),
+            "content": page_body(html, contents(ctx), tail_nav(src, pages, rel)),
+            "provenance": "rendered from %s by tools/site.py<br>" % esc(src),
+        }))
+        n += 1
+
+    # docs/index.html — the contents page. Not a repository file, and the only
+    # page the generator writes out of its own tables; see contents_page().
+    write(outdir, "docs/index.html", fill(template, {
+        "title": "The documentation — miniopenenv",
+        "desc": "Every document in the miniopenenv repository, described one "
+                "line each.",
+        "root": "../",
+        "breadcrumb": '<p class="crumb">docs/ → index</p>',
+        "content": contents_page(pages),
+        "provenance": "every description quoted from README.md, docs/TOUR.md, "
+                      "or the document it describes<br>",
+    }))
+    n += 1
+
+    # The hand-written pages — the two that are not a repo file. Each is a
+    # fragment in site/, wrapped by the same template, so the masthead and
+    # footer cannot drift between the door and everything behind it.
+    for src, rel, quotes, _ours, desc in HAND_WRITTEN:
+        with open(os.path.join(REPO, src), encoding="utf-8") as fh:
+            frag = fh.read()
+        m = re.match(r"\s*<!--\s*title:\s*(.*?)\s*-->\s*", frag)
+        if not m:
+            raise SiteError(
+                "%s: first line must be `<!-- title: … -->` "
+                "(the page's <title>)" % src)
+        # Comments in the fragment are notes to whoever edits it, not to the
+        # reader, and they are dropped before anything else looks at the text —
+        # a comment that discusses <pre class="console"> must not be mistaken
+        # for one.
+        body = re.sub(r"<!--.*?-->", "", frag[m.end():], flags=re.S)
+        write(outdir, rel, fill(template, {
+            "title": m.group(1),
+            "desc": esc_attr(desc),
+            "root": rel_root(rel),
+            "breadcrumb": "",
+            "content": hand_written_pres(body, src),
+            "provenance": "every transcript line quoted from %s<br>" % esc(quotes),
+        }))
+        n += 1
+
+    shutil.copyfile(os.path.join(REPO, "site/site.css"), os.path.join(outdir, "site.css"))
+    open(os.path.join(outdir, ".nojekyll"), "w").close()
+    print("site: %d pages -> %s" % (n, os.path.relpath(outdir, REPO)))
+    return 0
+
+
+# =============================================================================
+# The dead-link check.
+#
+# Over the OUTPUT, not the input, because the output is what a stranger clicks.
+# Every href is resolved on disk; every #fragment is resolved against the ids
+# the target page actually emitted. Exits 1 on the first page that has any, and
+# prints all of them, because a check that reports one dead link per run is a
+# check somebody runs once.
+# =============================================================================
+
+HREF = re.compile(r'(?:href|src)="([^"]+)"')
+ID = re.compile(r'id="([^"]+)"')
+
+
+def quoted_transcripts():
+    """A hand-written page may only print bytes this repository already prints.
+
+    Every line of every <pre> on site/index.html has to appear, verbatim, as a
+    line of README.md — which `make check` in turn holds against `make lines`,
+    `make demo-stateless` and the corpus. Annotation is exempt there, and the
+    site's own grammar is what says which is which: a `~` line is annotation
+    and never a byte, so it is the page's to write.
+
+    site/wire.html quotes site/wire.txt, one recorded session, and gets no
+    exemption at all: its `~` lines were printed by examples/oe_probe.c, so a
+    page that reworded one would be putting words in the probe's mouth. That
+    is the whole reason the wire page is allowed to exist as a page rather
+    than as prose about a transcript — it cannot say anything the transcript
+    did not.
+
+    Returns a list of (page, line) for every line that is not a quotation.
+    """
+    bad = []
+    for src, _rel, quotes, ours, _desc in HAND_WRITTEN:
+        with open(os.path.join(REPO, quotes), encoding="utf-8") as fh:
+            known = {l.rstrip() for l in fh}
+        with open(os.path.join(REPO, src), encoding="utf-8") as fh:
+            frag = re.sub(r"<!--.*?-->", "", fh.read(), flags=re.S)
+        for m in RAW_PRE.finditer(frag):
+            for line in m.group(3).split("\n"):
+                t = line.rstrip()
+                if not t or (ours and t.lstrip().startswith("~")) or t in known:
+                    continue
+                bad.append((src, t))
+    return bad
+
+
+def _words(text):
+    """Text with its markdown removed and its line breaks closed up, so that a
+    quotation can be recognised across the wrap it was written at."""
+    return re.sub(r"\s+", " ", text.replace("*", "").replace("`", "")).strip()
+
+
+def quoted_blurbs():
+    """Every description on the contents page is somebody else's sentence.
+
+    A blurb has to appear, word for word, in README.md, in docs/TOUR.md, or in
+    the document it describes. That is what keeps docs/index.html a contents
+    page rather than an opinion about the documentation: it cannot say anything
+    about a file that the repository does not already say, and a document that
+    is rewritten out from under a blurb fails the build instead of being
+    quietly misdescribed.
+    """
+    haystacks = {}
+    for path in ("README.md", "docs/TOUR.md"):
+        with open(os.path.join(REPO, path), encoding="utf-8") as fh:
+            haystacks[path] = _words(fh.read())
+    bad = []
+    for path, blurb in ([TOUR, (TOUR[0], TOUR_LEAD)]
+                        + [e for _, items in INDEX for e in items]):
+        if path not in haystacks:
+            with open(os.path.join(REPO, path), encoding="utf-8") as fh:
+                haystacks[path] = _words(fh.read())
+        where = ("README.md", "docs/TOUR.md", path)
+        if not any(_words(blurb) in haystacks[w] for w in where):
+            bad.append((path, blurb))
+    return bad
+
+
+def orphans(outdir, files, linked):
+    """A page nothing links to is a page nobody reaches.
+
+    Every .html in the output has to be the target of a link from some other
+    page. index.html is the door and is exempt: it is what the domain resolves
+    to, and nothing on the site is above it.
+    """
+    return [rel for rel in files if rel != "index.html" and rel not in linked]
+
+
+def check(outdir):
+    if not os.path.isdir(outdir):
+        print("site-check: %s does not exist — run `make site` first"
+              % os.path.relpath(outdir, REPO), file=sys.stderr)
+        return 1
+
+    files = sorted(
+        os.path.join(r, f)[len(outdir) + 1:].replace(os.sep, "/")
+        for r, _, fs in os.walk(outdir) for f in fs if f.endswith(".html")
+    )
+    ids = {}
+    for rel in files:
+        with open(os.path.join(outdir, rel), encoding="utf-8") as fh:
+            ids[rel] = set(ID.findall(fh.read()))
+
+    bad, checked, linked = [], 0, set()
+    for rel in files:
+        with open(os.path.join(outdir, rel), encoding="utf-8") as fh:
+            text = fh.read()
+        here = posixpath.dirname(rel)
+        for href in HREF.findall(text):
+            checked += 1
+            if href.startswith(("http://", "https://", "mailto:")):
+                continue
+            if href.startswith("/"):
+                bad.append((rel, href, "absolute path — breaks under /miniopenenv/"))
+                continue
+            path, _, frag = href.partition("#")
+            target = rel if not path else posixpath.normpath(posixpath.join(here, path))
+            if target != rel and target.endswith(".html"):
+                linked.add(target)
+            if path and not os.path.exists(os.path.join(outdir, target)):
+                bad.append((rel, href, "no such file in the output"))
+                continue
+            if frag:
+                if target not in ids:
+                    bad.append((rel, href, "fragment into a non-page"))
+                elif frag not in ids[target]:
+                    bad.append((rel, href, "no id=\"%s\" on %s" % (frag, target)))
+
+    for rel, href, why in bad:
+        print("site-check: %s -> %s: %s" % (rel, href, why), file=sys.stderr)
+
+    quotes = dict((h[0], h[2]) for h in HAND_WRITTEN)
+    unquoted = quoted_transcripts()
+    for src, line in unquoted:
+        print("site-check: %s prints a line %s does not: %s"
+              % (src, quotes[src], line), file=sys.stderr)
+
+    loose = orphans(outdir, files, linked)
+    for rel in loose:
+        print("site-check: %s: no page links to it — an orphan is a 404 with a "
+              "file behind it" % rel, file=sys.stderr)
+
+    misquoted = quoted_blurbs()
+    for path, blurb in misquoted:
+        print("site-check: docs/index.html describes %s in words neither "
+              "README.md, docs/TOUR.md nor %s uses: %s"
+              % (path, path, blurb), file=sys.stderr)
+
+    if bad or unquoted or loose or misquoted:
+        print("site-check: %d dead of %d links, %d unquoted transcript lines, "
+              "%d orphans, %d unquoted descriptions, %d pages"
+              % (len(bad), checked, len(unquoted), len(loose), len(misquoted),
+                 len(files)), file=sys.stderr)
+        return 1
+    print("site-check: %d links across %d pages, none dead and none orphaned; "
+          "every transcript line on %s is a line of the file it quotes, and "
+          "every description on docs/index.html is a sentence from the tree"
+          % (checked, len(files), " and ".join(h[0] for h in HAND_WRITTEN)))
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description="the miniopenenv site")
+    sub = ap.add_subparsers(dest="cmd")
+    for name in ("build", "check"):
+        p = sub.add_parser(name)
+        p.add_argument("--out", default=os.path.join(REPO, "build/site"))
+    r = sub.add_parser("render")
+    r.add_argument("file")
+    args = ap.parse_args(argv)
+
+    try:
+        if args.cmd == "build":
+            return build(os.path.abspath(args.out))
+        if args.cmd == "check":
+            return check(os.path.abspath(args.out))
+        if args.cmd == "render":
+            # `render` is the smoke test: one markdown file to stdout, or one
+            # named failure to stderr. A file outside the tree resolves its
+            # links against its own directory, so a scratch page can be tried
+            # without being committed anywhere.
+            full = os.path.abspath(args.file)
+            rel = os.path.relpath(full, REPO).replace(os.sep, "/")
+            root = REPO
+            if rel.startswith(".."):
+                root, rel = os.path.dirname(full), os.path.basename(full)
+            html, _ = convert(rel, "render.html", page_map(),
+                              numbered=False, root=root)
+            print(html)
+            return 0
+    except SiteError as e:
+        print("site.py: %s" % e, file=sys.stderr)
+        return 1
+    ap.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

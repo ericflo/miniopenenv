@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="{{desc}}">
+<title>{{title}}</title>
+<link rel="stylesheet" href="{{root}}site.css">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="{{root}}index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="{{root}}docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="{{root}}wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="{{root}}docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="{{root}}docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="{{root}}docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="{{root}}docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="{{root}}README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+{{breadcrumb}}
+
+<main>
+{{content}}
+</main>
+
+<footer>
+{{provenance}}corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>
