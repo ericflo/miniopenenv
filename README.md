@@ -4,7 +4,7 @@
 enough to read in an afternoon, faithful enough that Hugging Face's own client
 [cannot tell it from the reference](#does-it-actually-interoperate).**
 
-*C99 · zero dependencies · Apache-2.0*
+*C99 · zero dependencies · Apache-2.0 · [ericflo.github.io/miniopenenv](https://ericflo.github.io/miniopenenv/)*
 
 New to OpenEnv? It is Hugging Face's standard for running reinforcement-learning
 environments as services: the classic Gym loop — `reset()`, `step(action)`,
