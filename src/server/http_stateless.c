@@ -26,6 +26,8 @@
 #include "proto/encode.h"
 #include "proto/errors.h"
 #include "proto/routes.h"
+#include "proto/schema.h"
+#include "proto/tool.h"
 #include "proto/types.h"
 #include "proto/validate.h"
 #include "server/handlers.h"
@@ -185,6 +187,95 @@ static oe_err do_reset(const oe_env *env, oe_str body, oe_str content_type,
     return write_observation(&obs, a, res);
 }
 
+/* --- POST /step, when the action is one of the two tool actions ------------
+ *
+ * The SAME question, asked of the SAME object, as the one src/server/session.c
+ * asks — `oe__decode_tool_action` is one function and both step doors call it,
+ * which is the point of it being a function at all (WART-16 wraps the action
+ * differently on the two doors and this is what comes after the unwrapping).
+ * What differs below is only what always differs between these two files: the
+ * HTTP encoders, and the fact that the environment here lives for one request.
+ *
+ * `stepwise` is TRUE here too. It says which DOOR the call arrived on, not
+ * whether anything can accumulate — and on this door nothing can, because
+ * WART-01 destroys the instance before the response is written. An environment
+ * that returns a reward from a tool called over `POST /step` gets that reward
+ * in the answer and gets a fresh state block next time, exactly as `POST /step`
+ * already behaves for an ordinary action. */
+static oe_err do_list_tools(const oe_env *env, oe_arena *a, oe_http_res *res)
+{
+    oe_buf         *body = oe_buf_new(a);
+    oe_schema_fault fault;
+    oe_jw           w;
+    oe_err          e;
+
+    if (body == NULL) {
+        return OE_ENOMEM;
+    }
+    oe__encode_begin_http(&w, body);
+    e = oe__encode_tools_http(&w, env, a, &fault);
+    if (e != OE_OK) {
+        return oe__srv_our_fault(e); /* the author's table; serve.c saw it first */
+    }
+    /* Composed from the environment's own const table, so a refused string is
+     * OUR fault and not the peer's — the same rule write_observation applies to
+     * an observation the environment composed. */
+    e = oe__srv_our_fault(oe_jw_finish(&w));
+    if (e != OE_OK) {
+        return e;
+    }
+    oe_http_res_json(res, 200, oe_buf_str(body));
+    return OE_OK;
+}
+
+/* GAP-21 is stated at the twin of this line in src/server/mcp.c: `arguments`
+ * reaches the handler exactly as the peer sent it, and the `input_schema` this
+ * environment publishes enforces nothing. */
+static oe_err do_call_tool(const oe_env *env, const oe_tool_action *act,
+                           oe_arena *a, oe_http_res *res)
+{
+    const oe_tool *tool = oe__tool_find(env->tools, act->tool_name);
+    oe_buf        *body = oe_buf_new(a);
+    oe_tool_out    out;
+    oe_tool_msg    msg;
+    void          *self = NULL;
+    oe_jw          w;
+    oe_err         e;
+
+    if (body == NULL) {
+        return OE_ENOMEM;
+    }
+    if (!oe__tool_out_init(&out, a, true)) {
+        return OE_ENOMEM;
+    }
+
+    if (tool == NULL) {
+        oe_tool_fail(&out, OE_TOOLERR_NOT_FOUND,
+                     oe__tool_unknown_message(&msg, act->tool_name));
+    } else if (tool->call == NULL) {
+        return OE_EUSAGE; /* before with_env; see the note in do_reset */
+    } else {
+        e = with_env(env, a, &self);
+        if (e != OE_OK) {
+            return e;
+        }
+        if (tool->call(self, act->arguments, &out) != OE_OK
+            && out.error == OE_TOOLERR_NONE) {
+            oe_tool_fail(&out, OE_TOOLERR_EXECUTION, NULL);
+        }
+        without_env(env, self);
+    }
+
+    oe__encode_begin_http(&w, body);
+    oe__encode_call_tool_http(&w, act->tool_name, &out);
+    e = oe__srv_our_fault(oe_jw_finish(&w));
+    if (e != OE_OK) {
+        return e;
+    }
+    oe_http_res_json(res, 200, oe_buf_str(body));
+    return OE_OK;
+}
+
 /* --- POST /step ------------------------------------------------------------ */
 
 /* TWO validators run here, in this order, and their outputs differ on the wire.
@@ -202,6 +293,7 @@ static oe_err do_step(const oe_env *env, oe_str body, oe_str content_type,
 {
     const oe_json  *validated = NULL;
     oe_http_decoded dec;
+    oe_tool_action  act;
     oe_diag         d;
     oe_obs          obs;
     void           *self = NULL;
@@ -213,6 +305,20 @@ static oe_err do_step(const oe_env *env, oe_str body, oe_str content_type,
     }
     if (e != OE_OK) {
         return e;
+    }
+
+    /* After the envelope's validator and before the action's, for the reason
+     * session.c gives at the same line: the two tool actions are the protocol's
+     * shapes and not this environment's, so `action_fields` has nothing to say
+     * about them. An environment with no tool table never sees a non-NONE
+     * verdict here (GAP-22, at the sniff in src/proto/decode.c). */
+    switch (oe__decode_tool_action(env, dec.action, &act)) {
+    case OE_TOOL_ACTION_LIST:
+        return do_list_tools(env, a, res);
+    case OE_TOOL_ACTION_CALL:
+        return do_call_tool(env, &act, a, res);
+    case OE_TOOL_ACTION_NONE:
+        break;
     }
 
     oe__diag_init(&d, OE_ERRS_PYDANTIC);

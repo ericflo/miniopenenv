@@ -301,13 +301,18 @@ void oe__diag_loc_idx(oe_diag_item *item, int64_t idx);
 /* =============================================================================
  * 4a. REFLECTION — the peer's own bytes, back inside one of our sentences
  *
- * Three places in this program interpolate something the peer sent into a
- * message: the `type` of an UNKNOWN_TYPE frame, a JSON-RPC method name or
- * session id, and the Task API's `unknown environment '<name>'`. THE REFERENCE
- * CAPS NONE OF THEM — every one is an f-string with the value dropped straight
- * in — so the cap below is ours, and it exists because reflection is the one
- * place an attacker writes into our output and a bound on it is the difference
- * between a mirror and an amplifier.
+ * Four CALL SITES, six sentences. The sites: the `type` of an UNKNOWN_TYPE
+ * frame, `put_reflected` in src/proto/jsonrpc.c, the Task API's `unknown
+ * environment '<name>'`, and the trainer door's `Unknown tool: '<name>'`
+ * (src/proto/tool.c, the newest of the four). `put_reflected` is one site and
+ * three sentences — a JSON-RPC method name, a session id, and the AGENT door's
+ * `Tool not found: <name>` — and the two tool-name sentences are the ones an
+ * attacker reaches most cheaply, since a tool name is a string a peer picks
+ * outright rather than a field it has to guess.
+ * THE REFERENCE CAPS NONE OF THEM — every one is an f-string with the value
+ * dropped straight in — so the cap below is ours, and it exists because
+ * reflection is the one place an attacker writes into our output and a bound on
+ * it is the difference between a mirror and an amplifier.
  *
  * The MARKER is the other half, and it is the half a cap alone gets wrong. A
  * bare sixty-four bytes is indistinguishable from a peer that really sent
@@ -324,7 +329,7 @@ void oe__diag_loc_idx(oe_diag_item *item, int64_t idx);
  * `*cut` is set when the cap fired, and a caller that sees it MUST append
  * OE_REFLECT_MARK. The two are separate so that the marker can be a piece of
  * whatever composer the call site already has rather than needing a buffer of
- * its own; all three call sites are one `if` long. */
+ * its own; all four call sites are one `if` long. */
 #define OE_REFLECT_MARK "..."
 oe_str oe__reflect(oe_str s, bool *cut);
 

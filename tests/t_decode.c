@@ -898,6 +898,214 @@ static void a_null_argument_is_our_bug_and_not_the_peers(void)
     oe_arena_free(a);
 }
 
+/* =============================================================================
+ * 4. THE TOOL SNIFF — one question, asked of the action, by both step doors
+ *
+ * ORACLE: corpus case 74 frames 2-4 for the shapes, and `serialization.py:29-38`
+ * for the rule. The gate is ours and is GAP-22, whose evidence is a live
+ * disagreement I ran on 127.0.0.1:8908: an environment the reference serves a
+ * tool table for on `POST /mcp` answered `POST /step
+ * {"action":{"type":"list_tools"}}` with an ordinary observation and no `tools`
+ * key. Two doors, one environment, two answers to "do you have tools".
+ * ========================================================================== */
+
+static const oe_field SNIFF_ARGS[] = {
+    { "message", OE_F_STR, NULL, "The message to echo back" },
+    OE_FIELDS_END
+};
+
+static const oe_tool SNIFF_TOOLS[] = {
+    { "echo_message", "Echo back the provided message.", SNIFF_ARGS, NULL,
+      NULL },
+    OE_TOOLS_END
+};
+
+static oe_env sniff_env(bool with_tools)
+{
+    oe_env env;
+
+    memset(&env, 0, sizeof env);
+    env.name  = "EchoEnvironment";
+    env.tools = with_tools ? SNIFF_TOOLS : NULL;
+    return env;
+}
+
+/* One action object, parsed, so the cases below read as the bytes a peer sent
+ * rather than as a tree somebody built. */
+static const oe_json *action_of(oe_arena *a, const char *doc)
+{
+    oe_err   st = OE_OK;
+    oe_json *v  = oe_json_parse(a, doc, strlen(doc), &st);
+
+    T_EQ_INT(st, OE_OK);
+    return v;
+}
+
+/* THE GATE IS THE TABLE, AND NOTHING ELSE. The same two documents, sniffed
+ * against two environments that differ in one member.
+ *
+ * The second half is the more important one: an environment with no tool table
+ * does not merely refuse to run these — it does not RECOGNISE them, so
+ * `{"type":"list_tools"}` reaches validate.c as an ordinary action and comes
+ * back `extra_forbidden` on `type` if the environment declared no such field.
+ * That is exactly what envs/echo.c and envs/counter.c did before tools existed
+ * and exactly what they still do. */
+static void the_tool_sniff_is_gated_on_the_table_alone(void)
+{
+    oe_arena      *a       = arena_new();
+    oe_env         with    = sniff_env(true);
+    oe_env         without = sniff_env(false);
+    const oe_json *list    = action_of(a, "{\"type\": \"list_tools\"}");
+    const oe_json *call    = action_of(a, "{\"type\": \"call_tool\","
+                                          " \"tool_name\": \"echo_message\","
+                                          " \"arguments\": {\"message\": "
+                                          "\"Hello!\"}}");
+    oe_tool_action act;
+
+    T_EQ_INT(oe__decode_tool_action(&with, list, &act), OE_TOOL_ACTION_LIST);
+    T_EQ_INT(act.kind, OE_TOOL_ACTION_LIST);
+    T_EQ_INT(oe__decode_tool_action(&with, call, &act), OE_TOOL_ACTION_CALL);
+    T_SLICE_IS(act.tool_name, "echo_message");
+    T_TRUE(act.arguments != NULL);
+
+    T_EQ_INT(oe__decode_tool_action(&without, list, &act), OE_TOOL_ACTION_NONE);
+    T_EQ_INT(oe__decode_tool_action(&without, call, &act), OE_TOOL_ACTION_NONE);
+    /* And the out-parameter is fully written on the NONE path too, so a caller
+     * that switches on `kind` never reads a stale name. */
+    T_EQ_INT(act.tool_name.n, 0);
+    T_TRUE(act.arguments == NULL);
+
+    oe_arena_free(a);
+}
+
+/* The discriminator is two exact strings and everything else is an ordinary
+ * action. The reference compares Python strings, which fold nothing and trim
+ * nothing, so an environment that declares its own `type` field keeps every
+ * value of it except these two — which is the narrow collision GAP-22 costs. */
+static void only_two_type_values_are_tool_actions(void)
+{
+    oe_arena *a   = arena_new();
+    oe_env    env = sniff_env(true);
+    size_t    i;
+
+    static const char *const ordinary[] = {
+        "{}",                          /* no `type` at all                  */
+        "{\"type\": \"List_Tools\"}",  /* case folds nothing                */
+        "{\"type\": \"list_tools \"}", /* and trims nothing                 */
+        "{\"type\": \"listtools\"}",
+        "{\"type\": 5}",               /* not a string: not a discriminator */
+        "{\"type\": null}",
+        "{\"type\": [\"list_tools\"]}",
+        "{\"amount\": 1, \"note\": \"hi\"}" /* an ordinary counter action   */
+    };
+
+    for (i = 0; i < sizeof ordinary / sizeof ordinary[0]; i++) {
+        T_EQ_INT(oe__decode_tool_action(&env, action_of(a, ordinary[i]), NULL),
+                 OE_TOOL_ACTION_NONE);
+    }
+
+    /* Not an object, and not there at all: both are ordinary too, and neither
+     * crashes. The two step doors reach this with whatever the peer sent. */
+    T_EQ_INT(oe__decode_tool_action(&env, action_of(a, "5"), NULL),
+             OE_TOOL_ACTION_NONE);
+    T_EQ_INT(oe__decode_tool_action(&env, NULL, NULL), OE_TOOL_ACTION_NONE);
+    T_EQ_INT(oe__decode_tool_action(NULL, action_of(a, "{\"type\": "
+                                                      "\"list_tools\"}"),
+                                    NULL),
+             OE_TOOL_ACTION_NONE);
+
+    oe_arena_free(a);
+}
+
+/* NOTHING VALIDATES A `call_tool`, and the two ways that shows are both here.
+ * The reference would answer both of these 422 from a pydantic model; we take
+ * what is there, and an absent or non-string name becomes the empty slice that
+ * matches no row in any table. GAP-21 is the same choice for `arguments`, and
+ * the branch of the reference whose tool shape we emit makes it too — a
+ * declared `integer` accepted the string "seven" on 8908 and the tool ran. */
+static void a_call_tool_is_not_validated(void)
+{
+    oe_arena      *a   = arena_new();
+    oe_env         env = sniff_env(true);
+    oe_tool_action act;
+
+    T_EQ_INT(oe__decode_tool_action(&env, action_of(a, "{\"type\": "
+                                                      "\"call_tool\"}"),
+                                    &act),
+             OE_TOOL_ACTION_CALL);
+    T_EQ_INT(act.tool_name.n, 0);
+    T_TRUE(act.arguments == NULL);
+
+    T_EQ_INT(oe__decode_tool_action(&env, action_of(a, "{\"type\": "
+                                                      "\"call_tool\","
+                                                      " \"tool_name\": 5,"
+                                                      " \"arguments\": 7}"),
+                                    &act),
+             OE_TOOL_ACTION_CALL);
+    T_EQ_INT(act.tool_name.n, 0);
+    T_TRUE(act.arguments != NULL); /* taken as sent; the handler reads it */
+
+    /* A name that is not in any table is still a name: the sniff answers CALL
+     * and the HOST answers `tool_not_found`. Corpus case 74 frame 4 is that
+     * exchange, and its message is FastMCP's `f"Unknown tool: {name!r}"`. */
+    T_EQ_INT(oe__decode_tool_action(&env, action_of(a, "{\"type\": "
+                                                      "\"call_tool\","
+                                                      " \"tool_name\": \"nope\","
+                                                      " \"arguments\": {}}"),
+                                    &act),
+             OE_TOOL_ACTION_CALL);
+    T_SLICE_IS(act.tool_name, "nope");
+
+    oe_arena_free(a);
+}
+
+/* BOTH STEP DOORS ASK THE SAME QUESTION OF THE SAME OBJECT, and the two
+ * decoders above hand it over in their own spellings. WART-16 is the reason
+ * this is worth an assertion: the WebSocket's action is BARE inside `data` and
+ * HTTP's is WRAPPED under `action`, so the two paths reach the sniff through
+ * different members, and a reader should see them agree. */
+static void both_step_doors_reach_the_same_sniff(void)
+{
+    oe_arena       *a   = arena_new();
+    oe_env          env = sniff_env(true);
+    oe_ws_decoded   ws;
+    oe_http_decoded http;
+    oe_tool_action  from_ws;
+    oe_tool_action  from_http;
+
+    T_TRUE(oe__decode_ws(a, OE_STR("{\"type\": \"step\", \"data\": "
+                                   "{\"type\": \"call_tool\", "
+                                   "\"tool_name\": \"echo_message\", "
+                                   "\"arguments\": {\"message\": \"Hi!\"}}}"),
+                         &ws));
+    T_EQ_INT(ws.msg.kind, OE_MSG_STEP);
+    T_EQ_INT(oe__decode_tool_action(&env, ws.msg.data, &from_ws),
+             OE_TOOL_ACTION_CALL);
+
+    T_EQ_INT(oe__decode_step_http(a, OE_STR("{\"action\": {\"type\": "
+                                            "\"call_tool\", \"tool_name\": "
+                                            "\"echo_message\", \"arguments\": "
+                                            "{\"message\": \"Hi!\"}}}"),
+                                  oe_str_cstr(JSON_CT), &http),
+             OE_OK);
+    T_EQ_INT(oe__decode_tool_action(&env, http.action, &from_http),
+             OE_TOOL_ACTION_CALL);
+
+    T_TRUE(oe_str_eq(from_ws.tool_name, from_http.tool_name));
+    T_SLICE_IS(from_http.tool_name, "echo_message");
+
+    /* And the HTTP wrapping sent over the WebSocket is still WART-16's error
+     * and not a tool call: `data` is then an action whose only key is
+     * `action`, which has no `type` at all. */
+    T_TRUE(oe__decode_ws(a, OE_STR("{\"type\": \"step\", \"data\": "
+                                   "{\"action\": {\"type\": \"list_tools\"}}}"),
+                         &ws));
+    T_EQ_INT(oe__decode_tool_action(&env, ws.msg.data, NULL),
+             OE_TOOL_ACTION_NONE);
+
+    oe_arena_free(a);
+}
+
 int main(void)
 {
     T_RUN(an_unknown_type_is_answered_before_the_envelope_is_validated);
@@ -930,6 +1138,11 @@ int main(void)
     T_RUN(the_envelope_fields_are_coerced_laxly_too);
     T_RUN(an_id_is_bounded_in_characters_and_not_in_bytes);
     T_RUN(a_null_argument_is_our_bug_and_not_the_peers);
+
+    T_RUN(the_tool_sniff_is_gated_on_the_table_alone);
+    T_RUN(only_two_type_values_are_tool_actions);
+    T_RUN(a_call_tool_is_not_validated);
+    T_RUN(both_step_doors_reach_the_same_sniff);
 
     return T_SUMMARY("t_decode");
 }

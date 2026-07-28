@@ -24,6 +24,8 @@
 #include "proto/encode.h"
 #include "proto/errors.h"
 #include "proto/jsonrpc.h"
+#include "proto/schema.h"
+#include "proto/tool.h"
 #include "proto/types.h"
 #include "proto/validate.h"
 #include "server/handlers.h"
@@ -294,6 +296,110 @@ static oe_err do_reset(oe_session *s, const oe_json *data, oe_arena *a,
     return write_observation(out, &obs);
 }
 
+/* --- the two tool actions, which are steps and are not `step` --------------
+ *
+ * `{"type":"list_tools"}` and `{"type":"call_tool",…}` arrive inside an
+ * ordinary `{"type":"step"}` frame and are answered with an ordinary
+ * observation frame. Nothing about the envelope changes; what changes is that
+ * `s->env->step` is never called, because the tool table exists precisely so
+ * that an environment does not have to dispatch its own tools.
+ *
+ * THIS IS THE TRAINER DOOR, SO `stepwise` IS TRUE AND `reward`/`done` ARE READ.
+ * The same table through `{"type":"mcp"}` on this same socket answers a bare
+ * JSON-RPC result with nowhere to put either — MCP-STORY §2.6 is eleven frames on
+ * one WebSocket showing exactly that, and src/server/mcp.c is the other half. */
+
+/* `{"type":"observation","data":{"observation":{"metadata":{},"tools":[…]},
+ *   "reward":null,"done":false}}` — corpus case 74 frame 2.
+ *
+ * DIVERGENCE: DISCOVERY DOES NOT ADVANCE ANYTHING. In the reference `step
+ * list_tools` moved `step_count` 0->1, because its list arrives through the
+ * environment's own `step()`. Ours is a pure function of the const table and
+ * calls no environment code at all, so a trainer that counts steps sees one
+ * fewer per discovery call. The alternative is routing discovery through
+ * `env->step`, which would require every environment to know that tools exist —
+ * the exact coupling the table removes — and `mcp_types.py:10-13` says
+ * discovery "does NOT require reset() first", so counting it was arguably the
+ * reference contradicting itself. */
+static oe_err do_list_tools(oe_session *s, oe_arena *a, oe_buf *out)
+{
+    oe_schema_fault fault;
+    oe_jw           w;
+    oe_err          e;
+
+    oe__encode_begin_ws(&w, out);
+    oe__encode_frame_open(&w, OE_RES_OBSERVATION);
+    e = oe__encode_tools_ws(&w, s->env, a, &fault);
+    if (e != OE_OK) {
+        /* A fault in the environment's own tool table. src/server/serve.c
+         * writes every tool schema once at boot and refuses to bind on one, so
+         * a server that started cannot reach this line; an embedder that
+         * skipped that check gets a discarded frame and a closed socket, which
+         * is what the non-OK return of oe_session_frame means.
+         *
+         * NOT wrapped in oe__srv_our_fault, and the asymmetry with the HTTP
+         * twin of this function is deliberate: over there the code picks a
+         * STATUS, so blaming the peer's body for the author's table is a real
+         * defect. Here every non-OK ends in the same 1011 close and the code
+         * reaches only a log line, where the more specific one is worth more.
+         * write_observation above takes the same view of the same question. */
+        return e;
+    }
+    oe__encode_frame_close(&w);
+    return oe_jw_finish(&w);
+}
+
+/* `{"type":"observation","data":{"observation":{"metadata":{},"tool_name":…,
+ *   "result":…,"error":…},"reward":…,"done":…}}` — corpus case 74 frames 3
+ * (the value diverges) and 4 (byte for byte).
+ *
+ * The argument path is GAP-21, and it is stated in full at the same line in
+ * src/server/mcp.c because it is ONE decision on two doors: the handler
+ * receives `act->arguments` as the peer sent it, NULL and all, and nothing
+ * between the socket and the author's function looks at the schema this
+ * environment publishes. */
+static oe_err do_call_tool(oe_session *s, const oe_tool_action *act,
+                           oe_arena *a, oe_buf *out, bool *should_close)
+{
+    const oe_tool *tool = oe__tool_find(s->env->tools, act->tool_name);
+    oe_tool_out    tout;
+    oe_tool_msg    msg;
+    oe_jw          w;
+
+    /* true: the trainer door. This is the bool an author can print, and the
+     * only place in the program that sets it to true. */
+    if (!oe__tool_out_init(&tout, a, true)) {
+        return OE_ENOMEM;
+    }
+
+    if (tool == NULL) {
+        /* No handler ran, and the framework — not an environment — is what
+         * says so. The sentence is composed in src/proto/tool.c because it is a
+         * captured byte, quoting rules and all. */
+        oe_tool_fail(&tout, OE_TOOLERR_NOT_FOUND,
+                     oe__tool_unknown_message(&msg, act->tool_name));
+    } else if (tool->call == NULL) {
+        /* A declared tool with no function is a mistake in the environment's
+         * own declaration rather than a message from a peer — the same class as
+         * a missing `step` two functions up, and answered the same way. */
+        return write_env_failure(s->env, OE_EUSAGE, out, should_close);
+    } else if (tool->call(s->self, act->arguments, &tout) != OE_OK
+               && tout.error == OE_TOOLERR_NONE) {
+        /* A handler that failed without saying anything still failed, and the
+         * observation has one field for the fact and one for the sentence. The
+         * word is the framework's guess and the sentence stays empty, because
+         * inventing prose on an author's behalf is how a diagnostic becomes a
+         * lie. A handler that calls oe_tool_fail chooses both. */
+        oe_tool_fail(&tout, OE_TOOLERR_EXECUTION, NULL);
+    }
+
+    oe__encode_begin_ws(&w, out);
+    oe__encode_frame_open(&w, OE_RES_OBSERVATION);
+    oe__encode_call_tool_ws(&w, act->tool_name, &tout);
+    oe__encode_frame_close(&w);
+    return oe_jw_finish(&w);
+}
+
 /* The action arrives BARE here — `data` IS the action — where HTTP wraps the
  * same object under an "action" key. WART-16 is at the line in each decoder
  * that reads it; this one is downstream of both and sees only the object.
@@ -305,10 +411,26 @@ static oe_err do_step(oe_session *s, const oe_json *action, oe_arena *a,
                       oe_buf *out, bool *should_close)
 {
     const oe_json *validated = NULL;
+    oe_tool_action act;
     oe_wserr_frame f;
     oe_diag        d;
     oe_obs         obs;
     oe_err         e;
+
+    /* THE SNIFF COMES BEFORE THE VALIDATOR, and it is the whole of GAP-22 on
+     * this door: an environment with `tools == NULL` never gets here with
+     * anything but OE_TOOL_ACTION_NONE, so its bytes are unchanged, and one
+     * with a table spends two values of `type` on the two tool actions.
+     * Neither action is validated against `action_fields` — they are not this
+     * environment's action, they are the protocol's. */
+    switch (oe__decode_tool_action(s->env, action, &act)) {
+    case OE_TOOL_ACTION_LIST:
+        return do_list_tools(s, a, out);
+    case OE_TOOL_ACTION_CALL:
+        return do_call_tool(s, &act, a, out, should_close);
+    case OE_TOOL_ACTION_NONE:
+        break;
+    }
 
     oe__diag_init(&d, OE_ERRS_PYDANTIC);
     e = oe__validate_action(a, action, s->env->action_fields, &d, &validated);
@@ -433,8 +555,15 @@ oe_err oe_session_frame(oe_session *s, const char *in_json, size_t in_len,
         /* The same dispatcher POST /mcp and WS /mcp use, in the framing that
          * wraps its answer in this transport's envelope and encodes it compact.
          * Corpus cases 67 and 68 are the identical JSON-RPC value on two wires,
-         * differing in exactly the spaces. */
-        return oe__srv_mcp_value(s->env, dec.msg.data,
+         * differing in exactly the spaces.
+         *
+         * `s->self` IS THE INTERESTING ARGUMENT, AND IT IS THE ONE SOCKET WHERE
+         * BOTH DOORS MEET. A tool called through this envelope runs against the
+         * very same state block the `step`s above have been mutating — and
+         * answers a bare JSON-RPC result, with no reward and no `done`, and
+         * advances nothing this session counts. That is the dual API boundary
+         * in one line, and MCP-STORY §2.6 is the eleven frames that measured it. */
+        return oe__srv_mcp_value(s->env, s->self, dec.msg.data,
                                  OE_RPC_FRAMING_WS_ENVELOPE, a, out);
 
     case OE_MSG_UNKNOWN:

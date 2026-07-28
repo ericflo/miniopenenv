@@ -4,8 +4,10 @@
  * WHAT THIS IS      Six parts, in the order the document is built: the two
  *                   ordering regimes and the Title Case derivation; the
  *                   protocol's own injected fields; the author's fields; the
- *                   model that wraps them; the constant `state`; and the
- *                   three-key document.
+ *                   model that wraps them — four of them now, because a tool's
+ *                   argument schema is the same model with a different
+ *                   envelope; the constant `state`; and the three-key
+ *                   document.
  * WHAT THIS IS NOT  A schema library. Every keyword this file can emit is
  *                   written out below in sorted order at the one site that
  *                   emits it, which is also how the sort is implemented: there
@@ -17,8 +19,11 @@
  *                   — parsing the `json_default` literals — and the result of
  *                   that parse is written out as bytes before the function
  *                   returns.
- * EVIDENCE          Corpus case 2. Every literal string in this file was copied
- *                   out of it; none was copied out of a Python source file.
+ * EVIDENCE          Corpus case 2, and corpus case 74 for the tool envelope's
+ *                   four keywords. Every literal string in this file was copied
+ *                   out of one of them; none was copied out of a Python source
+ *                   file, and the tool envelope added no string that case 2 had
+ *                   not already pinned.
  * ========================================================================== */
 
 #include "proto/schema.h"
@@ -272,6 +277,7 @@ void oe__schema_fault_init(oe_schema_fault *f)
     }
     f->kind       = OE_SCHEMA_FAULT_NONE;
     f->env_name   = NULL;
+    f->tool_name  = NULL;
     f->field_name = NULL;
     oe_json_diag_init(&f->diag);
 }
@@ -284,6 +290,8 @@ const char *oe__schema_fault_name(oe_schema_fault_kind kind)
     case OE_SCHEMA_FAULT_BAD_LITERAL:   return "malformed schema literal";
     case OE_SCHEMA_FAULT_NAME_TOO_LONG: return "name too long";
     case OE_SCHEMA_FAULT_NO_NAME:       return "missing name";
+    case OE_SCHEMA_FAULT_NO_HANDLER:    return "tool declared with no call";
+    case OE_SCHEMA_FAULT_DUPLICATE_NAME: return "two tools with one name";
     }
     return "?"; /* not reachable through the enum; a logger must not crash */
 }
@@ -397,25 +405,44 @@ static void write_reward_field(oe_jw *w)
     oe_jw_obj_close(w);
 }
 
-/* The names the protocol owns in each model. An author who declares one of them
- * is describing a field that already exists, so the protocol's declaration wins
- * and the author's row is skipped — the alternative is emitting the key twice,
- * which is a JSON object with a duplicate member and a document whose meaning
- * depends on which parser reads it.
+/* WHICH FIELDS THE PROTOCOL INJECTS AHEAD OF THE AUTHOR'S, which is also
+ * exactly which NAMES the protocol owns in that model. One enum for both
+ * questions, because they are one question: a name is the protocol's here if
+ * and only if this file already wrote it.
+ *
+ * The third value is what a tool's arguments are, and it is not a degenerate
+ * case of the other two. A `CallToolAction` carries `metadata` — the arguments
+ * OBJECT INSIDE IT does not, because it is not an Action at all, it is a plain
+ * JSON object of the tool's own parameters. So nothing is injected and nothing
+ * is reserved: a tool argument named `metadata` is an ordinary argument. */
+typedef enum {
+    INJECT_ACTION = 0,  /* `metadata`                                        */
+    INJECT_OBSERVATION, /* `done`, `reward`, `metadata`, in that order       */
+    INJECT_NONE         /* a tool's arguments                                */
+} injected;
+
+/* An author who declares an injected name is describing a field that already
+ * exists, so the protocol's declaration wins and the author's row is skipped —
+ * the alternative is emitting the key twice, which is a JSON object with a
+ * duplicate member and a document whose meaning depends on which parser reads
+ * it.
  *
  * The observation trio is the same three names encode.c hoists out of a
  * serialised observation (is_hoisted_key), for the same reason: they are the
  * protocol's, not the environment's. */
-static bool is_protocol_field(oe_str key, bool is_action)
+static bool is_protocol_field(oe_str key, injected inject)
 {
-    if (oe_str_eq(key, OE_STR(OE_K_METADATA))) {
-        return true;
-    }
-    if (is_action) {
+    switch (inject) {
+    case INJECT_NONE:
         return false;
+    case INJECT_ACTION:
+        return oe_str_eq(key, OE_STR(OE_K_METADATA));
+    case INJECT_OBSERVATION:
+        return oe_str_eq(key, OE_STR(OE_K_METADATA))
+            || oe_str_eq(key, OE_STR(OE_K_DONE))
+            || oe_str_eq(key, OE_STR(OE_K_REWARD));
     }
-    return oe_str_eq(key, OE_STR(OE_K_DONE))
-        || oe_str_eq(key, OE_STR(OE_K_REWARD));
+    return false; /* not reachable through the enum */
 }
 
 /* =============================================================================
@@ -551,30 +578,29 @@ static oe_err write_literal_model(oe_jw *w, const char *literal,
  * an unexpected key in a request a 422 with `type:"extra_forbidden"` rather
  * than something quietly ignored. The `state` schema below says `true` for the
  * opposite reason, and the two values are the difference between "this is the
- * complete list of your fields" and "this describes nothing in particular". */
-static oe_err write_model(oe_jw *w, const oe_env *env, bool is_action,
+ * complete list of your fields" and "this describes nothing in particular".
+ *
+ * FOUR THINGS ARE PARAMETERS AND NOT DERIVED FROM `env`, AND THAT IS WHAT MAKES
+ * A THIRD CALLER POSSIBLE. The table, the literal hatch, the title and the
+ * injected fields are the entire difference between an action model, an
+ * observation model and a tool's argument schema — everything else in this
+ * function, and all of write_declared_field beneath it, is common. `env` stays
+ * only for the fault, exactly as it does one level down.
+ *
+ * AN EMPTY `title` OMITS THE KEYWORD. That is the tool case and it is
+ * unambiguous rather than clever: a model title is derived from a non-empty
+ * environment name and is therefore never empty ("Action" at worst), so the
+ * empty slice can mean only one thing. A tool's arguments have no class to be
+ * named after, and the captured bytes have no `title`. */
+static oe_err write_model(oe_jw *w, const oe_field *fields, const char *literal,
+                          oe_str title, injected inject, const oe_env *env,
                           oe_arena *a, oe_schema_fault *fault)
 {
-    const oe_field *fields  = is_action ? env->action_fields
-                                        : env->observation_fields;
-    const char     *literal = is_action ? env->action_schema_json
-                                        : env->observation_schema_json;
-    char            title[OE_SCHEMA_NAME_MAX + 16]; /* + "Observation" */
-    size_t          title_n = 0;
-    size_t          i;
-    bool            any_required = false;
+    size_t i;
+    bool   any_required = false;
 
     if (literal != NULL) {
         return write_literal_model(w, literal, env, a, fault);
-    }
-    if (env->name == NULL || env->name[0] == '\0') {
-        set_fault(fault, OE_SCHEMA_FAULT_NO_NAME, env, NULL, NULL);
-        return OE_EUSAGE;
-    }
-    if (oe_str_cstr(env->name).n > OE_SCHEMA_NAME_MAX
-        || !model_title(env->name, is_action, title, sizeof title, &title_n)) {
-        set_fault(fault, OE_SCHEMA_FAULT_NAME_TOO_LONG, env, NULL, NULL);
-        return OE_EUSAGE;
     }
 
     oe_jw_obj_open(w);
@@ -583,13 +609,18 @@ static oe_err write_model(oe_jw *w, const oe_env *env, bool is_action,
 
     oe_jw_key(w, OE_STR("properties"));
     oe_jw_obj_open(w);
-    if (is_action) {
+    switch (inject) {
+    case INJECT_ACTION:
         write_metadata_field(w, OE_STR("Additional metadata for the action"));
-    } else {
+        break;
+    case INJECT_OBSERVATION:
         write_done_field(w);
         write_reward_field(w);
         write_metadata_field(w,
                              OE_STR("Additional metadata for the observation"));
+        break;
+    case INJECT_NONE:
+        break;
     }
     /* THE SECOND REGIME, and the only loop in this file that emits an order it
      * did not choose. The table ends at OE_FIELDS_END — a row whose name is
@@ -597,7 +628,7 @@ static oe_err write_model(oe_jw *w, const oe_env *env, bool is_action,
     for (i = 0; fields != NULL && fields[i].name != NULL; i++) {
         oe_err e;
 
-        if (is_protocol_field(oe_str_cstr(fields[i].name), is_action)) {
+        if (is_protocol_field(oe_str_cstr(fields[i].name), inject)) {
             continue;
         }
         e = write_declared_field(w, &fields[i], env, a, fault);
@@ -616,7 +647,7 @@ static oe_err write_model(oe_jw *w, const oe_env *env, bool is_action,
      * and the keyword sorts after `properties`. */
     for (i = 0; fields != NULL && fields[i].name != NULL; i++) {
         if (fields[i].json_default == NULL
-            && !is_protocol_field(oe_str_cstr(fields[i].name), is_action)) {
+            && !is_protocol_field(oe_str_cstr(fields[i].name), inject)) {
             any_required = true;
         }
     }
@@ -627,18 +658,57 @@ static oe_err write_model(oe_jw *w, const oe_env *env, bool is_action,
             oe_str name = oe_str_cstr(fields[i].name);
 
             if (fields[i].json_default == NULL
-                && !is_protocol_field(name, is_action)) {
+                && !is_protocol_field(name, inject)) {
                 oe_jw_str(w, name); /* declaration order here too */
             }
         }
         oe_jw_arr_close(w);
     }
 
-    kw_str(w, OE_STR("title"), oe_str_of(title, title_n));
+    if (title.n > 0) {
+        kw_str(w, OE_STR("title"), title);
+    }
     kw_str(w, OE_STR("type"), OE_STR("object"));
 
     oe_jw_obj_close(w);
     return OE_OK;
+}
+
+/* The environment's two models, which differ from each other in one bool and
+ * from a tool's arguments in all four parameters.
+ *
+ * THE ORDER OF THE TWO TESTS BELOW IS THE OLD ONE AND IT IS LOAD-BEARING: the
+ * literal hatch is consulted BEFORE the environment name, so an author who
+ * hands us a whole schema never has to satisfy a derivation whose output would
+ * be discarded. Deriving the title first — the obvious shape once the title is
+ * a parameter — would turn a nameless environment with a literal schema from
+ * working into a boot failure. */
+static oe_err write_env_model(oe_jw *w, const oe_env *env, bool is_action,
+                              oe_arena *a, oe_schema_fault *fault)
+{
+    const oe_field *fields  = is_action ? env->action_fields
+                                        : env->observation_fields;
+    const char     *literal = is_action ? env->action_schema_json
+                                        : env->observation_schema_json;
+    char            buf[OE_SCHEMA_NAME_MAX + 16]; /* + "Observation" */
+    size_t          n     = 0;
+    oe_str          title = oe_str_empty();
+
+    if (literal == NULL) {
+        if (env->name == NULL || env->name[0] == '\0') {
+            set_fault(fault, OE_SCHEMA_FAULT_NO_NAME, env, NULL, NULL);
+            return OE_EUSAGE;
+        }
+        if (oe_str_cstr(env->name).n > OE_SCHEMA_NAME_MAX
+            || !model_title(env->name, is_action, buf, sizeof buf, &n)) {
+            set_fault(fault, OE_SCHEMA_FAULT_NAME_TOO_LONG, env, NULL, NULL);
+            return OE_EUSAGE;
+        }
+        title = oe_str_of(buf, n);
+    }
+    return write_model(w, fields, literal, title,
+                       is_action ? INJECT_ACTION : INJECT_OBSERVATION, env, a,
+                       fault);
 }
 
 oe_err oe__schema_write_action(oe_jw *w, const oe_env *env, oe_arena *a,
@@ -648,7 +718,7 @@ oe_err oe__schema_write_action(oe_jw *w, const oe_env *env, oe_arena *a,
     if (env == NULL) {
         return OE_EUSAGE;
     }
-    return write_model(w, env, true, a, fault);
+    return write_env_model(w, env, true, a, fault);
 }
 
 oe_err oe__schema_write_observation(oe_jw *w, const oe_env *env, oe_arena *a,
@@ -658,7 +728,53 @@ oe_err oe__schema_write_observation(oe_jw *w, const oe_env *env, oe_arena *a,
     if (env == NULL) {
         return OE_EUSAGE;
     }
-    return write_model(w, env, false, a, fault);
+    return write_env_model(w, env, false, a, fault);
+}
+
+/* THE FOURTH MODEL, and the whole of what a second schema consumer costs: one
+ * call, with the four parameters set differently.
+ *
+ * `{}` for a tool with no argument table is not this function taking a
+ * shortcut. It is the reference's `tool.parameters or {}` (http_server.py:952),
+ * measured on a duck-typed environment whose tool declared no parameters:
+ * `{"name":"cat","description":"","inputSchema":{}}`. A tool that declares an
+ * EMPTY table has said something different — a model with no fields — and gets
+ * `{"additionalProperties":false,"properties":{},"type":"object"}`, which is
+ * what a pydantic model with no fields produces.
+ *
+ * The tool's name is stamped onto the fault on the way out rather than threaded
+ * down through write_model and write_declared_field. Those two are the
+ * generator this file already had; they describe a FIELD TABLE and know nothing
+ * about tools, and the one fact only this function has is the one it adds. */
+oe_err oe__schema_write_tool_args(oe_jw *w, const oe_tool *tool,
+                                  const oe_env *env, oe_arena *a,
+                                  oe_schema_fault *fault)
+{
+    oe_err e;
+
+    oe__schema_fault_init(fault);
+    if (tool == NULL || env == NULL) {
+        return OE_EUSAGE;
+    }
+    /* A NULL name is how OE_TOOLS_END is spelled, so the host's walk stops
+     * before it ever gets here; arriving with one is a mistake in the table and
+     * is reported as one rather than treated as a terminator. */
+    if (oe_str_cstr(tool->name).n == 0) {
+        set_fault(fault, OE_SCHEMA_FAULT_NO_NAME, env, NULL, NULL);
+        return OE_EUSAGE;
+    }
+    if (tool->args_schema_json == NULL && tool->args == NULL) {
+        oe_jw_obj_open(w);
+        oe_jw_obj_close(w);
+        return OE_OK;
+    }
+
+    e = write_model(w, tool->args, tool->args_schema_json, oe_str_empty(),
+                    INJECT_NONE, env, a, fault);
+    if (e != OE_OK && fault != NULL) {
+        fault->tool_name = tool->name;
+    }
+    return e;
 }
 
 /* =============================================================================

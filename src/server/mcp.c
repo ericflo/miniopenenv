@@ -2,12 +2,13 @@
  * src/server/README.md.
  *
  * WHERE THE INTERESTING PART IS. There is one decision function in
- * src/proto/jsonrpc.c and this file is the twenty lines that stand between it
- * and three different sockets: `POST /mcp` (bare, compact), `WS /mcp` (bare,
- * SPACED), and `{"type":"mcp"}` over `/ws` (wrapped in that transport's
- * envelope, compact). Corpus cases 33, 67 and 68 are the same JSON-RPC value on
- * those three wires, and two of them differ only in the spaces after `:` and
- * `,`.
+ * src/proto/jsonrpc.c and this file is what stands between it and three
+ * different sockets: `POST /mcp` (bare, compact), `WS /mcp` (bare, SPACED), and
+ * `{"type":"mcp"}` over `/ws` (wrapped in that transport's envelope, compact).
+ * Corpus cases 33, 67 and 68 are the same JSON-RPC value on those three wires,
+ * and two of them differ only in the spaces after `:` and `,`. It used to be
+ * twenty lines of framing; the rest of it arrived with tools, because a tool
+ * call is the one thing on this door that a pure function cannot answer.
  *
  * WHY THE SESSION METHODS ARE HERE AND NOT IN proto/. `openenv/session/create`
  * and `openenv/session/close` are answered from a table of live environment
@@ -15,11 +16,28 @@
  * the dispatcher hands those two BACK, as a `todo`, and this file — which is
  * still a pure function, and still holds no table — answers them the way a
  * server with an empty table has to.
+ *
+ * AND WHY `tools/call` IS HERE FOR THE SAME REASON, WITH ONE MORE. It needs a
+ * `self` — a live block of an environment's state — which is the thing a
+ * directory with no writable memory cannot own either. But `tools/call` also
+ * RUNS AUTHOR CODE, and that is the line src/proto/ does not cross: everything
+ * there is a pure function of the bytes that arrived, and a function pointer out
+ * of an author's const table is not. `tools/list` stays in the dispatcher
+ * precisely because listing needs neither.
+ *
+ * THIS IS THE AGENT DOOR, AND `stepwise` IS FALSE ON EVERY LINE OF IT. A tool
+ * called here answers a bare JSON-RPC `result` — there is nowhere in that
+ * document to put a reward or a `done`, which is the reference's shape and not
+ * our omission. src/server/session.c is the same tool table through the other
+ * door, where both mean something. MCP-STORY §2.6 measured the asymmetry on one
+ * socket: two calls on the trainer door moved `step_count` 0->1->2, and two more
+ * on this one left it at 2.
  */
 
 #include "openenv/embed.h"
 #include "openenv/openenv.h"
 #include "proto/jsonrpc.h"
+#include "proto/tool.h"
 #include "proto/types.h"
 #include "server/handlers.h"
 #include "wire/arena.h"
@@ -51,12 +69,253 @@
  *              the answer until a caller supplies one. */
 #define OE_MCP_NO_SESSIONS "Session creation is not supported on this transport"
 
+/* WHOSE `self` THE HANDLER RUNS AGAINST — the whole of the door asymmetry, as
+ * two members.
+ *
+ * `{"type":"mcp"}` on `/ws` arrives with a session behind it, so the handler
+ * gets that session's live state block and sees exactly what the connection's
+ * `step`s have been doing to it. That is the reference's behaviour and it is
+ * what makes the eleven-frame transcript in MCP-STORY §2.6 a proof rather than a
+ * coincidence: `episode_id` is constant across all of it.
+ *
+ * `POST /mcp` and `WS /mcp` have no session at all, so a tool call there gets an
+ * environment built for that one message and destroyed before the answer is
+ * written. On HTTP that is WART-01 exactly — the same three lines
+ * http_stateless.c calls `with_env` — and it is the reference's own behaviour
+ * for a request with no `session_id` (http_server.py:871-873). On `WS /mcp` it
+ * is OURS and it is a divergence: the reference gives that socket a session for
+ * its lifetime (http_server.py:1170), and src/server/conn.c decided long before
+ * tools existed that `/mcp` "creates no environment instance and holds no
+ * state", because a socket that consumed a session slot without being counted as
+ * one is what the connection cap could not bound. The cost is stated where it is
+ * paid: two `tools/call`s on one `WS /mcp` socket accumulate nothing. */
+typedef struct {
+    void *live;      /* the session's block, on the one door that has one   */
+    bool  construct; /* build one for this message, run it, destroy it      */
+} host_self;
+
+/* The per-message environment, and it is `with_env` in http_stateless.c with a
+ * different comment above it. `self` is `state_size` zeroed bytes out of the
+ * MESSAGE arena, so the instance dies when the caller resets that arena whether
+ * or not anybody remembers to say so.
+ *
+ * A construction failure is NOT a JSON-RPC error. Nothing about the request was
+ * wrong, so answering `-32603` would blame the peer for our factory; the caller
+ * gets a non-OK return, discards the partial document, and the router renders
+ * WART-19's 500 — which is what `POST /step` does for the same failure. */
+static oe_err build_self(const oe_env *env, oe_arena *a, void **out_self)
+{
+    void *self = NULL;
+
+    if (env->state_size > 0) {
+        self = oe_arena_alloc_zero(a, env->state_size);
+        if (self == NULL) {
+            return OE_ENOMEM;
+        }
+    }
+    if (env->init != NULL) {
+        oe_err e = env->init(self);
+
+        if (e != OE_OK) {
+            return e;
+        }
+    }
+    *out_self = self;
+    return OE_OK;
+}
+
+/* THE FIVE ROWS OF `tools/call`, OF WHICH FOUR ARE THIS FUNCTION'S, captured
+ * live from the reference's `mcp_server`-only branch on 8908 before any of this
+ * was written:
+ *
+ *   params                              answer
+ *   ----------------------------------  ---------------------------------------
+ *   {}                                  -32602 Missing 'name' in params
+ *   {"name":"nope"}, no table           -32603 Environment does not support MCP
+ *   {"name":"nope"}, table without it   -32602 Tool not found: nope
+ *   the handler failed                  -32603 <the handler's own sentence>
+ *   {"name":"bump","arguments":{…}}     the return value, BARE
+ *
+ * Row 1 is the dispatcher's (WART-27) and never reaches here. The other four are
+ * this function, and every sentence in them is spelled by src/proto/jsonrpc.c —
+ * a server that composes its own JSON-RPC prose is a server whose prose drifts.
+ *
+ * GAP-21: whether `arguments` is validated against the published `inputSchema`.
+ * unspecified: no document says, and the reference's two branches DISAGREE:
+ *              the FastMCP branch validates through pydantic, and the branch
+ *              whose tool shape we emit does not check the schema at all.
+ *              Measured on 8908 against a tool declaring `amount: integer`:
+ *                {"name":"bump","arguments":{"amount":"seven"}}
+ *                -> {"jsonrpc":"2.0","id":5,"result":"sevenseven"}
+ *              A declared integer accepted a string and the tool RAN.
+ *
+ *              THAT BRANCH IS NOT PERMISSIVE, THOUGH, AND AN EARLIER REVISION
+ *              OF THIS PARAGRAPH SAID IT "VALIDATES NOTHING AT ALL", WHICH IS
+ *              FALSE. It reaches the handler through `f(**arguments)`, and
+ *              CPython's calling convention rejects two input classes before
+ *              the body runs: `arguments` that is not a mapping, and any key
+ *              the tool does not declare. Four rows, live against 8906
+ *              (interop/mcp_srvonly_env.py, checked in), beside ours:
+ *
+ *                arguments             reference 8906              ours
+ *                --------------------  --------------------------  ----------
+ *                null                  -32603 "…argument after **  {"result":2}
+ *                                      must be a mapping, not
+ *                                      NoneType"
+ *                [1]                   -32603 "…must be a          {"result":2}
+ *                                      mapping, not list"
+ *                {"nope":1}            -32603 "_bump() got an      {"result":2}
+ *                                      unexpected keyword
+ *                                      argument 'nope'"
+ *                cat {"x":1}           -32603 "_cat() got an       {"result":
+ *                                      unexpected keyword           "meow"}
+ *                                      argument 'x'"
+ *
+ *              So the real shape of the reference's branch 3 is: the SCHEMA is
+ *              advertisement, the SIGNATURE is enforced. We enforce neither.
+ *              Four wire divergences on a shipped path, all in the direction
+ *              this project usually treats as the dangerous one — we answer a
+ *              result where a conforming server answers an error.
+ *
+ *              The trainer door is stricter still, because it does not go
+ *              through `**` at all: 8902 validates the call with pydantic and
+ *              answers `error_type:"invalid_args"` where we answer a result.
+ *                {"type":"call_tool","tool_name":"echo_message",
+ *                 "arguments":{"message":"x","z":1}}
+ *                8902 -> …"error":{"error_type":"invalid_args","message":
+ *                        "1 validation error for call[echo_message]\nz\n
+ *                         Unexpected keyword argument …"}
+ *                ours -> …"result":"x","error":null
+ *                {"type":"call_tool","tool_name":"echo_message"}  (no arguments)
+ *                8902 -> invalid_args / "message\n  Missing required argument"
+ *                ours -> "result":""
+ *              OE_TOOLERR_INVALID_ARGS exists because the reference emits it;
+ *              this framework never raises it, and an author who wants those
+ *              bytes calls oe_tool_fail(out, OE_TOOLERR_INVALID_ARGS, …).
+ * we chose:    no validation of any kind — not the schema, not the signature,
+ *              because C has no signature to check against. `call->arguments`
+ *              goes to the handler exactly as the peer sent it, including NULL
+ *              when the key was absent and including a non-object, which is
+ *              `params.get("arguments", {})` one language over except that
+ *              Python's `**` would then have refused it. It costs an author
+ *              nothing because every getter in section 3 of
+ *              <openenv/openenv.h> takes a fallback and answers it for any
+ *              node shape, so `{"amount":"seven"}` and `arguments:[1]` both
+ *              reach `oe_obj_get_int(args,"amount",1)` and both get the 1.
+ * a different implementer might: validate against the schema they published,
+ *              and would then reject traffic a conforming server accepts —
+ *              the GAP-01 failure mode in a new place. Or reproduce just the
+ *              `**` half, which is the narrower and better-evidenced of the
+ *              two: refuse a non-mapping `arguments` and any undeclared key.
+ *              That is a real option and we did not take it, because the key
+ *              set a C tool "declares" is whatever its handler reads, and
+ *              nothing in `struct oe_tool` knows it. The published
+ *              `inputSchema` is advertisement, and this line is where you can
+ *              see that nothing enforces it. */
+static oe_err tool_call(const oe_env *env, const host_self *hs,
+                        oe_rpc_call *call, oe_arena *a, oe_jw *w)
+{
+    const oe_tool *tool;
+    oe_tool_out    tout;
+    void          *self = hs->live;
+    oe_str         name = oe_str_empty();
+    oe_err         e;
+
+    if (env->tools == NULL) {
+        /* Still the whole answer for envs/echo.c, envs/counter.c and
+         * envs/rewards.c, and it always will be: a tool table is opt-in per
+         * environment and this is the reference's own terminal answer for one
+         * that declined. */
+        oe__rpc_fail_no_mcp(call);
+        oe__rpc_write_call(w, call);
+        return OE_OK;
+    }
+
+    /* The name is taken as a STRING and a non-string finds nothing, which is
+     * the same answer the reference reaches by a different route: its guard is
+     * Python's `if not tool_name:`, so `{"name":5}` sails past and is answered
+     * "Tool not found: 5". The raw node is kept in the call so the sentence can
+     * still spell what arrived. */
+    (void) oe_json_str(call->tool_name, &name);
+    tool = oe__tool_find(env->tools, name);
+    if (tool == NULL) {
+        oe__rpc_fail_tool_not_found(call, call->tool_name, a);
+        oe__rpc_write_call(w, call);
+        return OE_OK;
+    }
+    if (tool->call == NULL) {
+        /* A declared tool with no function is a mistake in the environment's
+         * own const table, not a message from a peer — the same class as a
+         * missing `step`, and answered the same way: no JSON-RPC error at all,
+         * because none of the six codes means "the author of this server
+         * forgot something". */
+        return OE_EUSAGE;
+    }
+    /* false: the agent door. See the banner — there is nowhere in a bare
+     * `result` to put a reward, so the handler is told so and the two members
+     * it might have filled are never read.
+     *
+     * CHECKED, AS session.c AND http_stateless.c BOTH CHECK IT. It used to be
+     * `(void)`, on the argument that an exhausted arena would be caught by
+     * `oe_jw_finish` further down — which is true today, and was verified by
+     * sweeping the message-arena hard limit byte by byte looking for a budget
+     * where this door answers `"result":null` to a real call, and finding
+     * none. It was still the wrong line to leave alone. On failure
+     * `tout.result` is NULL, every setter becomes a silent no-op, and the
+     * handler would RUN anyway — against `hs->live`, the caller's real session
+     * state, on the `{"type":"mcp"}` route. That is side effects nobody can see
+     * followed by an answer that was thrown away, and the reachability argument
+     * that makes it survivable lives in a different function. Three
+     * near-identical call sites disagreeing about a return value is how a real
+     * one gets introduced later, so all three now say the same thing.
+     *
+     * IT IS ABOVE `build_self` RATHER THAN BELOW IT, and that is the whole
+     * reason the order changed: `build_self` is paired with the `env->fini`
+     * below, and a `return` between them would skip the author's teardown. It
+     * depends on nothing but the arena, so hoisting it costs nothing and leaves
+     * the construct/fini pair with no early exit inside it. */
+    if (!oe__tool_out_init(&tout, a, false)) {
+        return OE_ENOMEM;
+    }
+    if (hs->construct) {
+        e = build_self(env, a, &self);
+        if (e != OE_OK) {
+            return e;
+        }
+    }
+    e = tool->call(self, call->arguments, &tout);
+    if (hs->construct && env->fini != NULL) {
+        env->fini(self);
+    }
+
+    if (e != OE_OK || tout.error != OE_TOOLERR_NONE) {
+        /* EITHER of those is a failure, and the second is how a handler reports
+         * one it wants to describe. An empty message is legal and means the
+         * environment said nothing — which is the honest report for a handler
+         * that returned non-OK without calling oe_tool_fail, and for one whose
+         * sentence the arena could not hold. */
+        oe__rpc_fail_tool_error(call, oe_str_cstr(tout.message));
+        oe__rpc_write_call(w, call);
+        return OE_OK;
+    }
+
+    /* THE WHOLE OF A SUCCESSFUL tools/call ON THIS DOOR. No content array, no
+     * structuredContent, no isError: `{"jsonrpc":"2.0","id":2,"result":"Hello!"}`
+     * is the complete answer, because the branch of the reference we emit has
+     * none of those either and the only client that exists reads `result` (or
+     * `result["data"]` when it happens to be a dict with that key). */
+    oe__rpc_write_result(w, call->id, tout.result);
+    return OE_OK;
+}
+
 /* One dispatched call, resolved against our session table and written in one
  * framing. The table is empty and always will be, which is the whole of what
  * "resolved" means here. Every writer below returns void and is safe on an
  * exhausted arena, so the single oe_jw_finish at the bottom is this file's whole
- * error surface. */
-static oe_err answer(oe_rpc_call *call, oe_rpc_framing framing, oe_buf *out)
+ * error surface — plus the two calls that can report a fault in the
+ * environment's own const table, which is not an answer any peer is owed. */
+static oe_err answer(const oe_env *env, const host_self *hs, oe_rpc_call *call,
+                     oe_rpc_framing framing, oe_arena *a, oe_buf *out)
 {
     oe_jw w;
 
@@ -66,18 +325,66 @@ static oe_err answer(oe_rpc_call *call, oe_rpc_framing framing, oe_buf *out)
      * `{"method":"foo/bar","params":{"session_id":"zzz"}}` is -32602 "Unknown
      * session_id: zzz" and never -32601. The ordering could not live in
      * src/proto/ because the table it consults cannot. */
+    if (env == NULL || call == NULL) {
+        return OE_EUSAGE;
+    }
     if (call->session_id.n > 0) {
         oe__rpc_fail_unknown_session(call, call->session_id);
     }
 
     oe__rpc_open(&w, out, framing);
 
+    /* THE ONE SUBSTITUTION, AND ITS ORDER IS LOAD-BEARING. `tools/list` is
+     * answered by the dispatcher with `-32603 "Environment does not support
+     * MCP"` — the right answer for every environment that declares no table —
+     * and an environment WITH one replaces it here. Asking
+     * oe__rpc_wants_tool_table rather than `call->method == OE_RPC_TOOLS_LIST`
+     * is what keeps WART-26 intact: the session resolution three lines above
+     * can have turned this very method into "Unknown session_id: zzz", and that
+     * is a real answer about a real question, not something a tool table gets
+     * to overwrite. */
+    if (env->tools != NULL && oe__rpc_wants_tool_table(call)) {
+        oe_schema_fault fault;
+        oe_err          e = oe__rpc_write_tools_list(&w, call->id, env, a,
+                                                     &fault);
+
+        if (e != OE_OK) {
+            /* A mistake in the author's own const table, already named down to
+             * the tool and the field. src/server/serve.c writes every tool
+             * schema once at boot and refuses to bind on a fault, so a server
+             * that started cannot reach this line — and a caller that embeds
+             * the protocol without that check gets a discarded document rather
+             * than a half-written one. */
+            return oe__srv_our_fault(e);
+        }
+        oe__rpc_close(&w, framing);
+        /* WHOSE FAULT A REFUSED STRING IS, and this is the first answer in this
+         * dialect where it is not the peer's. Every other document here is
+         * composed from constants and from the peer's own bytes, which the
+         * parser has already validated as UTF-8; a tool row's `name` and
+         * `description` come out of the environment's const table instead, so a
+         * writer that refuses one is reporting OUR fault. Unwrapped, that
+         * answers `400 There was an error parsing the body` to a request whose
+         * body was perfect — the exact failure oe__srv_our_fault exists for. */
+        return oe__srv_our_fault(oe_jw_finish(&w));
+    }
+
     switch (call->todo) {
     case OE_RPC_DO_ERROR:
         /* Every request a non-MCP environment can be sent lands here, which is
-         * every request this project ships an environment for. */
+         * every request the three environments this project shipped before
+         * tools existed can be sent. */
         oe__rpc_write_call(&w, call);
         break;
+
+    case OE_RPC_DO_TOOL_CALL: {
+        oe_err e = tool_call(env, hs, call, a, &w);
+
+        if (e != OE_OK) {
+            return e; /* a prefix; the caller discards the whole document */
+        }
+        break;
+    }
 
     case OE_RPC_DO_SESSION_CREATE:
         oe__rpc_write_error(&w, call->id, OE_RPC_SERVER_ERROR,
@@ -98,16 +405,21 @@ static oe_err answer(oe_rpc_call *call, oe_rpc_framing framing, oe_buf *out)
     }
 
     oe__rpc_close(&w, framing);
-    return oe_jw_finish(&w);
+    /* The same rule as the tool-table branch above, for the same reason: a
+     * successful `tools/call` puts an ENVIRONMENT'S value in this document. */
+    return oe__srv_our_fault(oe_jw_finish(&w));
 }
 
 oe_err oe__srv_mcp_bytes(const oe_env *env, oe_str doc, oe_rpc_framing framing,
                          oe_arena *a, oe_buf *out)
 {
+    /* The two doors with no session behind them. `construct` is what that
+     * sentence costs: a tool called here runs against an environment that was
+     * built for this message and is gone before the answer is written. */
+    host_self   hs = { NULL, true };
     oe_rpc_call call;
     oe_err      e;
 
-    (void) env;
     if (out == NULL) {
         return OE_EUSAGE;
     }
@@ -117,20 +429,24 @@ oe_err oe__srv_mcp_bytes(const oe_env *env, oe_str doc, oe_rpc_framing framing,
          * document, so it cannot hold a reply either. */
         return e;
     }
-    return answer(&call, framing, out);
+    return answer(env, &hs, &call, framing, a, out);
 }
 
-oe_err oe__srv_mcp_value(const oe_env *env, const oe_json *req,
+oe_err oe__srv_mcp_value(const oe_env *env, void *self, const oe_json *req,
                          oe_rpc_framing framing, oe_arena *a, oe_buf *out)
 {
+    /* The one door that arrives with an environment instance already open, and
+     * therefore the one place on this side of the boundary where a tool sees
+     * the state a trainer's `step`s have been building. */
+    host_self   hs = { NULL, false };
     oe_rpc_call call;
 
-    (void) env;
     if (out == NULL) {
         return OE_EUSAGE;
     }
+    hs.live = self;
     oe__rpc_dispatch(a, req, &call);
-    return answer(&call, framing, out);
+    return answer(env, &hs, &call, framing, a, out);
 }
 
 oe_err oe__srv_mcp_route(const oe_env *env, const oe_http_req *req, oe_arena *a,

@@ -28,9 +28,12 @@
 
 #include "proto/jsonrpc.h"
 
+#include "openenv/openenv.h"
 #include "proto/encode.h"
 #include "proto/errors.h"
 #include "proto/pyrepr.h"
+#include "proto/schema.h"
+#include "proto/tool.h"
 #include "proto/types.h"
 #include "proto/validate.h"
 #include "wire/arena.h"
@@ -48,12 +51,25 @@
 #include <string.h>
 
 /* Every key this file can put on a wire, named once. `grep -n OE_RK_
- * src/proto/jsonrpc.c` is the complete list, and it is eleven names long.
+ * src/proto/jsonrpc.c` is the complete list, and it is twelve names long.
+ *
+ * OE_RK_NAME is the odd one: it is the only key here this file READS and never
+ * WRITES. `tools/call` looks `params.name` up to decide between two codes
+ * (WART-27) and hands the value BACK to the caller in `oe_rpc_call` rather than
+ * putting it on a wire. The peer's `name` does reach a wire eventually — inside
+ * "Tool not found: <it>", reflected and capped — but under no key of ours. It
+ * is spelled here rather than as tool.h's OE_TK_TOOL_NAME because it is a
+ * different four letters: this door names a tool `name` and the trainer door
+ * names it `tool_name`, which is the protocol having two spellings and not this
+ * file having two constants.
  *
  * OE_RK_DATA is spelled here rather than reused from proto/types.h even though
  * the bytes are identical: `data` on a `/ws` frame is the payload of an
  * envelope and `data` inside an `error` is JSON-RPC's own optional detail
- * member. Two facts that happen to share four letters are two constants. */
+ * member. Two facts that happen to share four letters are two constants. And
+ * `tools` is NOT here at all, for the mirror-image reason: it is the tool
+ * vocabulary's key, spelled once as OE_TK_TOOLS in src/proto/tool.h, because
+ * the trainer door writes the same one. */
 /* clang-format off */
 #define OE_RK_JSONRPC    "jsonrpc"
 #define OE_RK_METHOD     "method"
@@ -66,6 +82,7 @@
 #define OE_RK_DATA       "data"
 #define OE_RK_SESSION_ID "session_id"
 #define OE_RK_CLOSED     "closed"
+#define OE_RK_NAME       "name"
 /* clang-format on */
 
 /* The one literal `jsonrpc` may hold, and the model's name as it appears
@@ -540,6 +557,8 @@ static void call_init(oe_rpc_call *c)
     c->id         = NULL;
     c->params     = NULL;
     c->session_id = oe_str_empty();
+    c->tool_name  = NULL;
+    c->arguments  = NULL;
     c->code       = OE_RPC_INTERNAL_ERROR;
     c->msg_n      = 0;
     c->msg_capped = false;
@@ -599,6 +618,127 @@ void oe__rpc_fail_unknown_session(oe_rpc_call *call, oe_str session_id)
     put_cstr(call, "Unknown session_id: ");
     put_reflected(call, session_id);
     msg_end(call);
+}
+
+/* --- the three answers a tool table decides -------------------------------
+ *
+ * All three are fail_simple or one line more, and they are exported rather than
+ * left to the host for one reason: a server that spells its own JSON-RPC
+ * sentence is a server whose sentences drift. jsonrpc.h's banner has said so
+ * since the two session methods were handed back, and these are the same
+ * argument applied to three more rows. */
+
+void oe__rpc_fail_no_mcp(oe_rpc_call *call)
+{
+    if (call == NULL) {
+        return;
+    }
+    fail_simple(call, OE_RPC_INTERNAL_ERROR, "Environment does not support MCP");
+}
+
+void oe__rpc_fail_tool_not_found(oe_rpc_call *call, const oe_json *name,
+                                 oe_arena *a)
+{
+    oe_pyrepr rendered;
+
+    if (call == NULL) {
+        return;
+    }
+    call->todo = OE_RPC_DO_ERROR;
+    call->code = OE_RPC_INVALID_PARAMS;
+
+    msg_begin(call);
+    put_cstr(call, "Tool not found: ");
+    /* `f"Tool not found: {tool_name}"` — an f-string, so `str()` and not
+     * `repr()`, which is why a name that IS a string comes back bare and one
+     * that is not comes back as Python would print it. Measured on 8908:
+     * `{"name": 5}` -> "Tool not found: 5", `{"name": true}` -> "... True".
+     * oe__pyrepr_str is that rule, already owned for the `Unknown message type`
+     * sentence, and put_reflected then applies this file's own cap. */
+    put_reflected(call, oe__pyrepr_str(&rendered, name, a));
+    msg_end(call);
+}
+
+void oe__rpc_fail_tool_error(oe_rpc_call *call, oe_str message)
+{
+    if (call == NULL) {
+        return;
+    }
+    call->todo = OE_RPC_DO_ERROR;
+    call->code = OE_RPC_INTERNAL_ERROR;
+
+    msg_begin(call);
+    /* NOT reflected, and the difference from the two above is worth a line: a
+     * session id and a tool name are the PEER'S bytes coming back, and this is
+     * the ENVIRONMENT'S own sentence. Capping an author's diagnostic at
+     * sixty-four bytes would lose the half that says what went wrong. The
+     * composer's own OE_RPC_MSG_MAX is still the backstop, and it cuts on a
+     * character boundary. */
+    put(call, message);
+    msg_end(call);
+}
+
+bool oe__rpc_wants_tool_table(const oe_rpc_call *call)
+{
+    return call != NULL && call->todo == OE_RPC_DO_ERROR
+        && call->method == OE_RPC_TOOLS_LIST
+        && call->code == OE_RPC_INTERNAL_ERROR;
+}
+
+/* `if not x:` — CPython's truth test, over a parsed JSON value.
+ *
+ * This exists for exactly one caller, `tools/call`, whose guard in the
+ * reference is `if not tool_name:` and not `if tool_name is None:` or
+ * `isinstance(tool_name, str)`. The difference is observable, so it is
+ * reproduced rather than approximated: eight distinct documents take the
+ * `-32602` arm and three that a stricter reading would also reject do not.
+ *
+ * The rule is CPython's, per type, and the reference venv answers it:
+ *
+ *   falsy      absent   None   False   0   0.0   ""   []   {}
+ *   truthy     True     5      -1      0.5      "x"      [0]      {"a":1}
+ *
+ * Two consequences are worth naming because a reader will not expect them.
+ * `{"name": 5}` is TRUTHY, so it passes this gate and is answered by whatever
+ * is downstream — `-32603` on an environment with no tools, and a pydantic
+ * `string_type` complaint on one that has them (measured, §6 of this file's
+ * evidence). And `{"name": {"a": 1}}` is truthy too: a dict is not a tool name
+ * in any sense, and the reference does not look.
+ *
+ * NaN is truthy in Python and `x != 0.0` is true for NaN in C, so the two
+ * agree without a special case. JSON cannot spell NaN, so no document reaches
+ * it — the agreement is free, and it is why this is a comparison and not a
+ * classification. */
+static bool py_truthy(const oe_json *v)
+{
+    oe_str s;
+
+    switch (oe_json_kind_of(v)) {
+    case OE_NULL:
+        /* Both `None` and an absent key: `params.get("name")` cannot tell them
+         * apart either, and `oe_json_kind_of(NULL)` is OE_NULL by contract. */
+        return false;
+
+    case OE_BOOL:
+        return oe_json_bool(v, false);
+
+    case OE_INT:
+    case OE_REAL:
+        /* `-0.0 != 0.0` is false in C and `not -0.0` is true in Python: the
+         * two negative zeros agree, and neither needs to be mentioned. */
+        return oe_json_real(v, 0.0) != 0.0;
+
+    case OE_STR:
+        /* Bytes, not characters. `"\x00"` is one byte and Python calls it
+         * truthy, which is what this measures (GAP-11). */
+        return oe_json_str(v, &s) && s.n > 0;
+
+    case OE_ARR:
+    case OE_OBJ:
+        return oe_json_len(v) > 0;
+    }
+
+    return false; /* unreachable: -Wswitch-enum proves the seven above */
 }
 
 void oe__rpc_dispatch(oe_arena *a, const oe_json *req, oe_rpc_call *call)
@@ -686,13 +826,95 @@ void oe__rpc_dispatch(oe_arena *a, const oe_json *req, oe_rpc_call *call)
      * -32601 "Method not found: <m>". */
     switch (call->method) {
     case OE_RPC_TOOLS_LIST:
-    case OE_RPC_TOOLS_CALL:
-        /* The finished answer for every environment this project ships. See
-         * the KEY FACT in jsonrpc.h: the reference emits these exact bytes for
-         * any environment with no tool surface, and inventing a tool shape
-         * would be inventing protocol. Corpus cases 33, 37, 67 and 68 are all
-         * this one branch, on three different wires. */
+        /* The answer for an environment with no tool surface, which is what
+         * every environment this project shipped before tools existed has.
+         * The reference emits these exact bytes for the same case. Corpus
+         * cases 33, 37, 67 and 68 are all this one line, on three different
+         * wires — and a caller WITH a table replaces it, which is what
+         * oe__rpc_wants_tool_table above is for.
+         *
+         * `tools/list` has NO params to read — the reference's arm goes
+         * straight to the `mcp_client is None and mcp_server is None` test at
+         * http_server.py:899 — which is why it is one line and the arm below
+         * is four. The asymmetry is the reference's, not a tidiness lapse, and
+         * it is the whole reason listing is answered here while calling is
+         * handed back: a list is a function of a const table, and a call is a
+         * function of a live environment instance. */
         fail_simple(call, OE_RPC_INTERNAL_ERROR, "Environment does not support MCP");
+        break;
+
+    case OE_RPC_TOOLS_CALL:
+        /* WART-27: `tools/call` answers about its PARAMS before it answers
+         * about the environment, so an environment with no tools at all still
+         * complains about a missing name.
+         * claim:       an environment that supports no tools can answer every
+         *              tools/call the same way, because there is nothing a
+         *              name could have selected.
+         * reference:   http_server.py:967 reads `params.get("name")` and
+         *              returns INVALID_PARAMS "Missing 'name' in params" at
+         *              :970-975 — ABOVE the `mcp_client is None and
+         *              mcp_server is None` test at :977 that produces
+         *              "Environment does not support MCP". The tool-surface
+         *              question is never reached by a request with no name.
+         * observed:    reference interop/probe_env.py (no tool surface) on
+         *              8901, POST /mcp:
+         *                {"jsonrpc":"2.0","method":"tools/call","id":2,
+         *                 "params":{}}
+         *                -> {"jsonrpc":"2.0","id":2,"error":{"code":-32602,
+         *                    "message":"Missing 'name' in params",
+         *                    "data":null}}
+         *                {"jsonrpc":"2.0","method":"tools/call","id":3,
+         *                 "params":{"name":"x"}}
+         *                -> {"jsonrpc":"2.0","id":3,"error":{"code":-32603,
+         *                    "message":"Environment does not support MCP",
+         *                    "data":null}}
+         *              Ours, build/rel/bin/counter on 8994, answered the FIRST
+         *              request with the SECOND answer until this branch
+         *              existed: one input, one wrong code, one wrong message.
+         *              Both `-32602` rows re-measured on all three framings
+         *              (POST /mcp, WS /mcp, `{"type":"mcp"}` on /ws) against
+         *              8901 and 8902 before this line was written.
+         * honoured-by: this arm, whose ORDER is the whole of it. The name test
+         *              is first and the tool-surface answer is second, which is
+         *              the reference's source order and is the reason
+         *              `tools/list` above cannot share the branch.
+         *
+         * The session id is resolved before EITHER of these, by the caller and
+         * not here — `{"params":{"session_id":"zzz"}}` with no name answers
+         * "Unknown session_id: zzz" and not "Missing 'name' in params", which
+         * is WART-26 measured on this very method. Three orderings, one
+         * request; this file owns the second and third.
+         *
+         * WHAT COMES AFTER THE NAME TEST IS NOT A DECISION THIS FILE CAN MAKE.
+         * The four rows below all begin here and end somewhere else, because
+         * three of them need something a pure function of the request does not
+         * have — a const table, or an environment instance to run a handler
+         * against. Captured live from the `mcp_server`-only branch on 8908,
+         * which is the branch whose tool SHAPE we emit:
+         *
+         *   params                              answer
+         *   ----------------------------------  --------------------------------
+         *   {}                                  -32602 Missing 'name' in params
+         *   {"name":"nope"}, no table           -32603 Environment does not …
+         *   {"name":"nope"}, table without it   -32602 Tool not found: nope
+         *   {"name":"bump","arguments":{…}} and
+         *     the handler raised                -32603 _bump() got an unexpected
+         *                                              keyword argument 'nope'
+         *   {"name":"bump","arguments":{…}}     result, BARE: {"…","result":2}
+         *
+         * Row 1 is here. Rows 2-4 are oe__rpc_fail_no_mcp,
+         * oe__rpc_fail_tool_not_found and oe__rpc_fail_tool_error, called by
+         * whoever holds the table. */
+        if (!py_truthy(oe_json_get(call->params, OE_STR(OE_RK_NAME)))) {
+            fail_simple(call, OE_RPC_INVALID_PARAMS, "Missing 'name' in params");
+            break;
+        }
+        /* Both members are BORROWED slices into the request's parse tree, like
+         * `params` and `id` above them, so this struct stays exactly as valid
+         * as the arena the request was parsed into and not one call longer. */
+        call->tool_name = oe_json_get(call->params, OE_STR(OE_RK_NAME));
+        call->arguments = oe_json_get(call->params, OE_STR(OE_TK_ARGUMENTS));
+        call->todo      = OE_RPC_DO_TOOL_CALL;
         break;
 
     case OE_RPC_SESSION_CREATE:
@@ -964,4 +1186,47 @@ void oe__rpc_write_session_closed(oe_jw *w, const oe_json *id, oe_str session_id
     oe_jw_obj_close(w);
 
     oe_jw_obj_close(w);
+}
+
+/* The one writer here that can fail, and the one whose answer is longer than a
+ * sentence. Both facts come from the same place: `tools` is the only `result`
+ * in this dialect that is GENERATED rather than echoed, so the generator's
+ * fault has to travel back out.
+ *
+ * THE SPACING RIDES ALONG FOR FREE, and that is worth watching. Every writer
+ * below the caller's `oe_jw` inherits its style, so a `tools/list` answered on
+ * WS /mcp comes out with CPython's default separators all the way down into the
+ * nested `properties` object — `{"jsonrpc": "2.0", …, "inputSchema":
+ * {"additionalProperties": false, …` — which is the first SPACED NESTED
+ * document this program has ever had to produce. I checked it against the real
+ * 8902 before writing the call: the reference's own WS /mcp frame spaces the
+ * schema too, because it is one json.dumps of one dict. */
+oe_err oe__rpc_write_tools_list(oe_jw *w, const oe_json *id, const oe_env *env,
+                                oe_arena *a, oe_schema_fault *fault)
+{
+    oe_err e;
+
+    oe__schema_fault_init(fault);
+    if (env == NULL) {
+        return OE_EUSAGE;
+    }
+
+    write_head(w, id);
+
+    oe_jw_key(w, OE_STR(OE_RK_RESULT));
+    oe_jw_obj_open(w);
+    oe_jw_key(w, OE_STR(OE_TK_TOOLS));
+    /* OE_TOOL_CAMEL, spelled here and nowhere else on this door. §2.5 of the
+     * design note has four independent citations for it; the sharpest is that
+     * the reference's own agent-side converter (llm_client.py:462-463) reads
+     * `inputSchema` with no snake fallback, so an agent handed the trainer
+     * door's payload is told every tool takes no arguments. */
+    e = oe__tool_write_table(w, env->tools, OE_TOOL_CAMEL, env, a, fault);
+    if (e != OE_OK) {
+        return e; /* a prefix; the caller discards the whole document */
+    }
+    oe_jw_obj_close(w);
+
+    oe_jw_obj_close(w);
+    return OE_OK;
 }

@@ -48,8 +48,8 @@ because it is also declared in an installed header.
 |---|---|---|
 | `oe_session_open` | `include/openenv/embed.h:113` | Open a session, and produce the frame that says you could not. |
 | `oe_session_frame` | `include/openenv/embed.h:151` | THE PROTOCOL, LITERALLY. |
-| `oe_ws_mcp_frame` | `include/openenv/embed.h:181` | One frame on WS /mcp: bare JSON-RPC 2.0, spaced, always exactly one response frame. |
-| `oe_http_handle` | `include/openenv/embed.h:191` | One complete HTTP/1.1 request in, one complete HTTP/1.1 response out: status line, headers and body, ready to write to a socket. |
+| `oe_ws_mcp_frame` | `include/openenv/embed.h:186` | One frame on WS /mcp: bare JSON-RPC 2.0, spaced, always exactly one response frame. |
+| `oe_http_handle` | `include/openenv/embed.h:196` | One complete HTTP/1.1 request in, one complete HTTP/1.1 response out: status line, headers and body, ready to write to a socket. |
 | `oe_wserr` | `include/openenv/openenv.h:102` | The seven WSErrorCode strings. |
 | `oe_wserr` | `include/openenv/openenv.h:107` |  |
 | `oe_wserr_name` | `include/openenv/openenv.h:118` | "VALIDATION_ERROR", "CAPACITY_REACHED", ... — the bytes themselves. |
@@ -60,26 +60,34 @@ because it is also declared in an installed header.
 | `name` | `include/openenv/openenv.h:366` | The JSON-Schema property key, and the key the validator matches a request's members against, both verbatim. |
 | `json_default` | `include/openenv/openenv.h:376` | JSON TEXT, e.g. |
 | `description` | `include/openenv/openenv.h:389` | The schema's `description` string, verbatim. |
-| `name` | `include/openenv/openenv.h:421` | GET /metadata .name — the reference reports the Python CLASS name here, not the manifest name, so "CounterEnvironment" is the right answer and "counter_env" is not. |
-| `description` | `include/openenv/openenv.h:425` | GET /metadata .description |
-| `task_env_name` | `include/openenv/openenv.h:427` | The name the TASK API answers to: the single element of GET /list_environments, and the name `/{env_name}/splits` is matched against, case-insensitively. |
-| `version` | `include/openenv/openenv.h:441` | NULL => "1.0.0" |
-| `readme_content` | `include/openenv/openenv.h:442` | NULL => JSON null |
-| `author` | `include/openenv/openenv.h:443` | NULL => JSON null |
-| `documentation_url` | `include/openenv/openenv.h:444` | NULL => JSON null |
-| `reset` | `include/openenv/openenv.h:457` |  |
-| `step` | `include/openenv/openenv.h:458` |  |
-| `state` | `include/openenv/openenv.h:460` | YOU write episode_id and step_count here; they are base `State` fields the reference's environments construct too. |
-| `last_error` | `include/openenv/openenv.h:469` | Set this before returning non-OK from a callback. |
-| `max_sessions` | `include/openenv/openenv.h:508` | 0 => 8. |
-| `oe_result` | `include/openenv/openenv.h:615` |  |
-| `oe_client_wait_healthy` | `include/openenv/openenv.h:628` | Poll GET {base}/health until it answers 200. |
-| `oe_client_open` | `include/openenv/openenv.h:634` | base -> ws: strip trailing '/', http->ws, https->wss, a bare host becomes ws://, then append the literal "/ws". |
-| `oe_client_reset` | `include/openenv/openenv.h:652` |  |
-| `oe_client_step` | `include/openenv/openenv.h:653` |  |
-| `oe_client_state` | `include/openenv/openenv.h:657` | `{"type":"state"}` — no data key, and the WebSocket answers the FULL state dump where GET /state whitelists two fields (WART-05). |
-| `oe_client_pump` | `include/openenv/openenv.h:668` | Answer the peer's heartbeat without making a call. |
-| `oe_client_close` | `include/openenv/openenv.h:684` | Sends {"type":"close"} and awaits nothing: it is the single message the reference answers with silence. |
+| `name` | `include/openenv/openenv.h:429` | GET /metadata .name — the reference reports the Python CLASS name here, not the manifest name, so "CounterEnvironment" is the right answer and "counter_env" is not. |
+| `description` | `include/openenv/openenv.h:433` | GET /metadata .description |
+| `task_env_name` | `include/openenv/openenv.h:435` | The name the TASK API answers to: the single element of GET /list_environments, and the name `/{env_name}/splits` is matched against, case-insensitively. |
+| `version` | `include/openenv/openenv.h:449` | NULL => "1.0.0" |
+| `readme_content` | `include/openenv/openenv.h:450` | NULL => JSON null |
+| `author` | `include/openenv/openenv.h:451` | NULL => JSON null |
+| `documentation_url` | `include/openenv/openenv.h:452` | NULL => JSON null |
+| `tools` | `include/openenv/openenv.h:462` | The tool table, OE_TOOLS_END-terminated — section 9. |
+| `reset` | `include/openenv/openenv.h:475` |  |
+| `step` | `include/openenv/openenv.h:476` |  |
+| `state` | `include/openenv/openenv.h:478` | YOU write episode_id and step_count here; they are base `State` fields the reference's environments construct too. |
+| `last_error` | `include/openenv/openenv.h:487` | Set this before returning non-OK from a callback. |
+| `max_sessions` | `include/openenv/openenv.h:526` | 0 => 8. |
+| `oe_result` | `include/openenv/openenv.h:633` |  |
+| `oe_client_wait_healthy` | `include/openenv/openenv.h:646` | Poll GET {base}/health until it answers 200. |
+| `oe_client_open` | `include/openenv/openenv.h:652` | base -> ws: strip trailing '/', http->ws, https->wss, a bare host becomes ws://, then append the literal "/ws". |
+| `oe_client_reset` | `include/openenv/openenv.h:670` |  |
+| `oe_client_step` | `include/openenv/openenv.h:671` |  |
+| `oe_client_state` | `include/openenv/openenv.h:675` | `{"type":"state"}` — no data key, and the WebSocket answers the FULL state dump where GET /state whitelists two fields (WART-05). |
+| `oe_client_pump` | `include/openenv/openenv.h:686` | Answer the peer's heartbeat without making a call. |
+| `oe_client_close` | `include/openenv/openenv.h:702` | Sends {"type":"close"} and awaits nothing: it is the single message the reference answers with silence. |
+| `oe_toolerr` | `include/openenv/openenv.h:784` | ToolErrorType — five strings, a CLOSED set, from OpenEnv's own `mcp_types.py:198-205` and not from any library it imports. |
+| `oe_toolerr` | `include/openenv/openenv.h:787` |  |
+| `oe_toolerr_name` | `include/openenv/openenv.h:809` | The five spellings, verbatim, as the `error_type` member of a ToolError object. |
+| `oe_tool_out` | `include/openenv/openenv.h:825` |  |
+| `name` | `include/openenv/openenv.h:928` | as published, exact bytes. |
+| `description` | `include/openenv/openenv.h:942` | NULL => "", never an omitted key — http_server.py:951 `or ""` |
+| `call` | `include/openenv/openenv.h:953` |  |
 | `authority` | `src/client/client.h:41` | The authority exactly as it was written, brackets and port included, which is the Host header's value. |
 | `path` | `src/client/client.h:49` | The request target for the upgrade — always ending in the literal `/ws`, because oe__client_ws_url appended it. |
 | `base` | `src/client/client.h:53` | The same path without that trailing `/ws`: the prefix every HTTP route hangs off, so that a server behind a path-prefixing proxy is reachable at `{base}/health` as well as at `{base}/ws`. |
@@ -91,22 +99,28 @@ because it is also declared in an installed header.
 | `oe__reward_of` | `src/proto/client_codec.h:139` | The four JSON shapes `reward` arrives in, as the tagged union that keeps all four (MUST 8.B.13). |
 | `oe__wserr_of_name` | `src/proto/client_codec.h:145` | The seven WSErrorCode strings, read rather than written. |
 | `oe__client_ws_url` | `src/proto/client_codec.h:174` | base URL -> the WebSocket URL to dial, allocated in `a`. |
-| `oe_msg_kind_name` | `src/proto/decode.c:101` | The five wire spellings. |
-| `oe_msg_kind_of` | `src/proto/decode.c:118` | The reverse. |
+| `oe_msg_kind_name` | `src/proto/decode.c:102` | The five wire spellings. |
+| `oe_msg_kind_of` | `src/proto/decode.c:119` | The reverse. |
 | `oe__decode_ws` | `src/proto/decode.h:118` | Decode one text frame from WS /ws. |
 | `oe__decode_body` | `src/proto/decode.h:181` | The body-reading rule ALONE, with no request model behind it: is there a body at all, does its Content-Type make it one, is it JSON, and is that JSON an object. |
 | `oe__decode_reset_http` | `src/proto/decode.h:198` | `POST /reset` — request model ResetRequest, `extra="allow"`. |
 | `oe__decode_step_http` | `src/proto/decode.h:213` | `POST /step` — request model StepRequest, `extra="allow"`. |
-| `oe_res_kind_name` | `src/proto/encode.c:516` | Declared in proto/types.h; defined here because this is the only file that puts one of these four words on a wire. |
-| `oe__encode_begin_http` | `src/proto/encode.h:78` | Compact separators, CPython's float repr. |
-| `oe__encode_begin_ws` | `src/proto/encode.h:82` | Compact separators, pydantic's float rule. |
-| `oe__encode_obs_http` | `src/proto/encode.h:98` | `reward` is coerced to a JSON float and `metadata` is ALWAYS present, as `null` when it is empty. |
-| `oe__encode_obs_ws` | `src/proto/encode.h:102` | `reward` reaches the peer exactly as the environment wrote it — null, true, 3 and 1.5 are all legal — and `metadata` is OMITTED when empty. |
-| `oe__encode_state_http` | `src/proto/encode.h:116` | Exactly `episode_id` then `step_count`, and nothing else, whatever the environment wrote. |
-| `oe__encode_state_ws` | `src/proto/encode.h:120` | The two base fields first, then every other member the environment wrote, in the order it wrote them. |
-| `oe__encode_frame_open` | `src/proto/encode.h:133` | Writes `{"type":"...","data":` and leaves the writer expecting exactly one value: the payload. |
-| `oe__encode_frame_close` | `src/proto/encode.h:137` | Closes the object the frame opened. |
-| `oe__encode_frame_json` | `src/proto/encode.h:140` | The one-call form, for the two frame types whose payload is a tree somebody else already built — an error's `data` from errors.c, a JSON-RPC response from jsonrpc.c. |
+| `oe_tool_action_kind` | `src/proto/decode.h:265` |  |
+| `oe_tool_action` | `src/proto/decode.h:271` | What a `call_tool` action carried. |
+| `oe_tool_action` | `src/proto/decode.h:284` |  |
+| `oe__decode_tool_action` | `src/proto/decode.h:290` | Sniff one action object. |
+| `oe_res_kind_name` | `src/proto/encode.c:521` | Declared in proto/types.h; defined here because this is the only file that puts one of these four words on a wire. |
+| `oe__encode_begin_http` | `src/proto/encode.h:85` | Compact separators, CPython's float repr. |
+| `oe__encode_begin_ws` | `src/proto/encode.h:89` | Compact separators, pydantic's float rule. |
+| `oe__encode_obs_http` | `src/proto/encode.h:105` | `reward` is coerced to a JSON float and `metadata` is ALWAYS present, as `null` when it is empty. |
+| `oe__encode_obs_ws` | `src/proto/encode.h:109` | `reward` reaches the peer exactly as the environment wrote it — null, true, 3 and 1.5 are all legal — and `metadata` is OMITTED when empty. |
+| `oe__encode_state_http` | `src/proto/encode.h:123` | Exactly `episode_id` then `step_count`, and nothing else, whatever the environment wrote. |
+| `oe__encode_state_ws` | `src/proto/encode.h:127` | The two base fields first, then every other member the environment wrote, in the order it wrote them. |
+| `oe__encode_frame_open` | `src/proto/encode.h:140` | Writes `{"type":"...","data":` and leaves the writer expecting exactly one value: the payload. |
+| `oe__encode_frame_close` | `src/proto/encode.h:144` | Closes the object the frame opened. |
+| `oe__encode_frame_json` | `src/proto/encode.h:147` | The one-call form, for the two frame types whose payload is a tree somebody else already built — an error's `data` from errors.c, a JSON-RPC response from jsonrpc.c. |
+| `oe__encode_tools_http` | `src/proto/encode.h:196` | ListToolsObservation. |
+| `oe__encode_call_tool_http` | `src/proto/encode.h:210` | CallToolObservation. |
 | `oe_wserr_name` | `src/proto/errors.h:80` | "VALIDATION_ERROR", "CAPACITY_REACHED", ... — the bytes themselves. |
 | `oe_wserr_terminal` | `src/proto/errors.h:85` | True when the reference sends this frame and then closes. |
 | `oe__wserr_of` | `src/proto/errors.h:89` | Our failure, in the peer's vocabulary. |
@@ -124,38 +138,49 @@ because it is also declared in an installed header.
 | `oe_diag_input` | `src/proto/errors.h:235` |  |
 | `oe_diag_item` | `src/proto/errors.h:241` | One error item. |
 | `oe_diag_item` | `src/proto/errors.h:244` |  |
-| `oe__diag_write_items` | `src/proto/errors.h:331` | The bare array, `[{...},{...}]`. |
-| `oe__diag_write_detail` | `src/proto/errors.h:335` | The whole 422 body, `{"detail":[...]}`. |
-| `oe_wserr_frame` | `src/proto/errors.h:364` |  |
-| `oe__error_write_data` | `src/proto/errors.h:386` | The `data` object alone: `{"message":...,"code":...[,extras]}`. |
-| `oe__error_write_frame` | `src/proto/errors.h:389` | The whole frame: `{"type":"error","data":{...}}`. |
-| `oe_rpc_method_name` | `src/proto/jsonrpc.c:83` | Declared in proto/types.h; defined here because this is the only file that compares one of these four strings. |
-| `oe_rpc_method_of` | `src/proto/jsonrpc.c:99` | Exact byte match, and nothing else. |
-| `oe_rpc_framing` | `src/proto/jsonrpc.h:139` |  |
-| `oe__rpc_dispatch` | `src/proto/jsonrpc.h:217` | Dispatch one already-parsed request. |
-| `oe__rpc_dispatch_bytes` | `src/proto/jsonrpc.h:228` | Parse `doc` and dispatch it. |
-| `oe__rpc_fail_unknown_session` | `src/proto/jsonrpc.h:240` | Turn a dispatched session-close into the `-32602` the reference emits for an id its table does not hold: `"Unknown session_id: <id>"`. |
-| `oe__rpc_open` | `src/proto/jsonrpc.h:263` | Open a writer in this framing's style, and for the enveloped framing write `{"type":"mcp","data":` as well. |
-| `oe__rpc_close` | `src/proto/jsonrpc.h:267` | Close whatever oe__rpc_open opened. |
-| `oe__rpc_write_error` | `src/proto/jsonrpc.h:272` | `{"jsonrpc":"2.0","id":<id>,"error":{"code":<c>,"message":<m>, "data":<d>}}`. |
-| `oe__rpc_write_call` | `src/proto/jsonrpc.h:277` | The same, for a call the dispatcher already decided. |
-| `oe__rpc_write_result` | `src/proto/jsonrpc.h:280` | `{"jsonrpc":"2.0","id":<id>,"result":<result>}`. |
-| `oe__rpc_write_session_created` | `src/proto/jsonrpc.h:284` | The two session results, spelled here so that a server never writes a JSON-RPC key of its own: create -> {"session_id":"<id>"} close -> {"session_id":"<id>","closed":true} `closed` is always true, because a close that failed is one of the errors above rather than a result with a false in it. |
+| `oe__diag_write_items` | `src/proto/errors.h:336` | The bare array, `[{...},{...}]`. |
+| `oe__diag_write_detail` | `src/proto/errors.h:340` | The whole 422 body, `{"detail":[...]}`. |
+| `oe_wserr_frame` | `src/proto/errors.h:369` |  |
+| `oe__error_write_data` | `src/proto/errors.h:391` | The `data` object alone: `{"message":...,"code":...[,extras]}`. |
+| `oe__error_write_frame` | `src/proto/errors.h:394` | The whole frame: `{"type":"error","data":{...}}`. |
+| `oe_rpc_method_name` | `src/proto/jsonrpc.c:100` | Declared in proto/types.h; defined here because this is the only file that compares one of these four strings. |
+| `oe_rpc_method_of` | `src/proto/jsonrpc.c:116` | Exact byte match, and nothing else. |
+| `oe_rpc_framing` | `src/proto/jsonrpc.h:161` |  |
+| `oe__rpc_dispatch` | `src/proto/jsonrpc.h:282` | Dispatch one already-parsed request. |
+| `oe__rpc_dispatch_bytes` | `src/proto/jsonrpc.h:293` | Parse `doc` and dispatch it. |
+| `oe__rpc_fail_unknown_session` | `src/proto/jsonrpc.h:305` | Turn a dispatched session-close into the `-32602` the reference emits for an id its table does not hold: `"Unknown session_id: <id>"`. |
+| `oe__rpc_fail_no_mcp` | `src/proto/jsonrpc.h:324` | `-32603 "Environment does not support MCP"` — the answer for an environment whose `tools` member is NULL, reached by a `tools/call` that carried a name. |
+| `oe__rpc_fail_tool_not_found` | `src/proto/jsonrpc.h:330` | `-32602 "Tool not found: <name>"`, with `name` rendered as Python's `str()` renders it inside an f-string — bare for a string, `5` for an int, `True` for a bool. |
+| `oe__rpc_fail_tool_error` | `src/proto/jsonrpc.h:351` | `-32603 "<message>"` — a tool that ran and failed. |
+| `oe__rpc_wants_tool_table` | `src/proto/jsonrpc.h:380` | True when `call` is a `tools/list` still carrying the dispatcher's own "no tool surface" answer, and therefore the one request a caller WITH a table should answer differently. |
+| `oe__rpc_open` | `src/proto/jsonrpc.h:413` | Open a writer in this framing's style, and for the enveloped framing write `{"type":"mcp","data":` as well. |
+| `oe__rpc_close` | `src/proto/jsonrpc.h:417` | Close whatever oe__rpc_open opened. |
+| `oe__rpc_write_error` | `src/proto/jsonrpc.h:422` | `{"jsonrpc":"2.0","id":<id>,"error":{"code":<c>,"message":<m>, "data":<d>}}`. |
+| `oe__rpc_write_call` | `src/proto/jsonrpc.h:427` | The same, for a call the dispatcher already decided. |
+| `oe__rpc_write_result` | `src/proto/jsonrpc.h:430` | `{"jsonrpc":"2.0","id":<id>,"result":<result>}`. |
+| `oe__rpc_write_session_created` | `src/proto/jsonrpc.h:434` | The two session results, spelled here so that a server never writes a JSON-RPC key of its own: create -> {"session_id":"<id>"} close -> {"session_id":"<id>","closed":true} `closed` is always true, because a close that failed is one of the errors above rather than a result with a false in it. |
+| `oe__rpc_write_tools_list` | `src/proto/jsonrpc.h:443` | The whole of a successful `tools/list`: |
 | `oe__openapi_write` | `src/proto/openapi.h:90` | Append the whole document as one JSON value to a writer the caller opened. |
 | `oe__openapi_build` | `src/proto/openapi.h:99` | The whole `GET /openapi.json` body, appended to `out`. |
 | `oe__pyrepr_input` | `src/proto/pyrepr.h:54` | pydantic's `input_value=<repr>`, truncated exactly as pydantic truncates it: at most OE_PYREPR_LIMIT bytes pass through whole, and anything longer comes back as the first OE_PYREPR_HEAD bytes, `...`, and the last OE_PYREPR_TAIL — each end moved to a UTF-8 character boundary, so the result is always a legal string in a text frame. |
 | `oe__pyrepr_str` | `src/proto/pyrepr.h:66` | Python's `str(value)`, as it appears interpolated into an f-string. |
+| `oe__pyrepr_of_str` | `src/proto/pyrepr.h:76` | `repr()` of a STRING, which is the one thing the two above cannot spell: `oe__pyrepr_input` reprs it and then applies pydantic's fifty-byte cut, and `oe__pyrepr_str` is the arm that deliberately drops the quotes. |
 | `oe_route_id` | `src/proto/routes.h:33` | One identifier per row, in registration order. |
 | `oe_route_id` | `src/proto/routes.h:37` |  |
 | `oe_route` | `src/proto/routes.h:62` | One row. |
 | `oe_route` | `src/proto/routes.h:64` |  |
 | `oe__route_match` | `src/proto/routes.h:121` | Match a request path against the table, FIRST MATCH WINS, in table order. |
 | `oe__route_allow` | `src/proto/routes.h:152` | The union of the method bits of every HTTP row whose path matches, or 0 when no row does. |
-| `oe__schema_build` | `src/proto/schema.h:165` | The whole `GET /schema` body, appended to `out`. |
-| `oe__schema_write_action` | `src/proto/schema.h:211` | The `action` model: the injected `metadata` field, then the author's action fields in declaration order. |
-| `oe__schema_write_observation` | `src/proto/schema.h:216` | The `observation` model: the injected `done`, `reward` and `metadata` fields, then the author's observation fields in declaration order. |
-| `oe__schema_write_state` | `src/proto/schema.h:221` | The `state` model — a CONSTANT. |
-| `oe__schema_title` | `src/proto/schema.h:232` | Title Case, pydantic's rule: `name.title().replace('_', ' ')`. |
+| `oe__schema_build` | `src/proto/schema.h:196` | The whole `GET /schema` body, appended to `out`. |
+| `oe__schema_write_action` | `src/proto/schema.h:242` | The `action` model: the injected `metadata` field, then the author's action fields in declaration order. |
+| `oe__schema_write_observation` | `src/proto/schema.h:247` | The `observation` model: the injected `done`, `reward` and `metadata` fields, then the author's observation fields in declaration order. |
+| `oe__schema_write_state` | `src/proto/schema.h:252` | The `state` model — a CONSTANT. |
+| `oe__schema_write_tool_args` | `src/proto/schema.h:288` | One tool's argument schema, appended to `out`. |
+| `oe__schema_title` | `src/proto/schema.h:306` | Title Case, pydantic's rule: `name.title().replace('_', ' ')`. |
+| `oe_tool_spelling` | `src/proto/tool.h:141` |  |
+| `oe__tool_write_table` | `src/proto/tool.h:146` | The whole table as a JSON ARRAY of three-key rows, appended to `w`: |
+| `oe__tool_find` | `src/proto/tool.h:191` | The row whose `name` is exactly `name`, or NULL. |
+| `oe__tool_unknown_message` | `src/proto/tool.h:236` | `Unknown tool: 'nope'`, NUL-terminated, pointing into `*out`. |
 | `oe_transport` | `src/proto/types.h:159` |  |
 | `oe_msg_kind` | `src/proto/types.h:190` |  |
 | `oe_msg_kind_name` | `src/proto/types.h:199` | The five wire spellings. |
@@ -237,28 +262,39 @@ because it is also declared in an installed header.
 | `OE_REWARD_REAL` | `include/openenv/openenv.h:284` |  |
 | `oe_fkind` | `include/openenv/openenv.h:356` |  |
 | `kind` | `include/openenv/openenv.h:371` | Which of the six `type` keywords the field publishes and which coercion the validator applies. |
-| `oe_env` | `include/openenv/openenv.h:420` |  |
-| `action_fields` | `include/openenv/openenv.h:446` | OE_FIELDS_END-terminated |
-| `observation_fields` | `include/openenv/openenv.h:447` | schema only; the bytes we emit come from oe_obs, not here |
-| `action_schema_json` | `include/openenv/openenv.h:449` | the one escape hatch: |
-| `observation_schema_json` | `include/openenv/openenv.h:450` | a literal schema, sent verbatim. |
-| `state_size` | `include/openenv/openenv.h:454` | zeroed per session; may be 0 |
-| `init` | `include/openenv/openenv.h:456` | optional |
-| `fini` | `include/openenv/openenv.h:467` | optional |
-| `oe_server` | `include/openenv/openenv.h:548` |  |
-| `oe_serve` | `include/openenv/openenv.h:550` | blocks |
-| `oe_serve_stop` | `include/openenv/openenv.h:552` | Async-signal-safe. |
-| `oe_server_new` | `include/openenv/openenv.h:561` | Build a server without running it. |
-| `oe_server_fds` | `include/openenv/openenv.h:563` |  |
-| `oe_server_tick` | `include/openenv/openenv.h:564` | Advance the server by whatever the descriptors above just reported. |
-| `oe_server_poll` | `include/openenv/openenv.h:566` | polls internally |
-| `oe_server_free` | `include/openenv/openenv.h:567` |  |
-| `oe_main` | `include/openenv/openenv.h:569` | main() for an environment binary: four flags plus a `healthcheck` subcommand, so a FROM-scratch container with no shell can still HEALTHCHECK itself by re-executing its own binary. |
-| `oe_client` | `include/openenv/openenv.h:607` |  |
-| `oe_client_reset_raw` | `include/openenv/openenv.h:654` |  |
-| `oe_client_step_raw` | `include/openenv/openenv.h:655` |  |
-| `oe_client_get` | `include/openenv/openenv.h:662` | One of the thirteen HTTP routes, on a connection of its own — the WebSocket is upgraded and is no longer an HTTP connection. |
-| `oe_client_arena` | `include/openenv/openenv.h:688` | Results are borrowed and die at your next call on this handle. |
+| `oe_tool` | `include/openenv/openenv.h:398` | One tool, declared here and DEFINED in section 9. |
+| `oe_env` | `include/openenv/openenv.h:428` |  |
+| `action_fields` | `include/openenv/openenv.h:454` | OE_FIELDS_END-terminated |
+| `observation_fields` | `include/openenv/openenv.h:455` | schema only; the bytes we emit come from oe_obs, not here |
+| `action_schema_json` | `include/openenv/openenv.h:457` | the one escape hatch: |
+| `observation_schema_json` | `include/openenv/openenv.h:458` | a literal schema, sent verbatim. |
+| `state_size` | `include/openenv/openenv.h:472` | zeroed per session; may be 0 |
+| `init` | `include/openenv/openenv.h:474` | optional |
+| `fini` | `include/openenv/openenv.h:485` | optional |
+| `oe_server` | `include/openenv/openenv.h:566` |  |
+| `oe_serve` | `include/openenv/openenv.h:568` | blocks |
+| `oe_serve_stop` | `include/openenv/openenv.h:570` | Async-signal-safe. |
+| `oe_server_new` | `include/openenv/openenv.h:579` | Build a server without running it. |
+| `oe_server_fds` | `include/openenv/openenv.h:581` |  |
+| `oe_server_tick` | `include/openenv/openenv.h:582` | Advance the server by whatever the descriptors above just reported. |
+| `oe_server_poll` | `include/openenv/openenv.h:584` | polls internally |
+| `oe_server_free` | `include/openenv/openenv.h:585` |  |
+| `oe_main` | `include/openenv/openenv.h:587` | main() for an environment binary: four flags plus a `healthcheck` subcommand, so a FROM-scratch container with no shell can still HEALTHCHECK itself by re-executing its own binary. |
+| `oe_client` | `include/openenv/openenv.h:625` |  |
+| `oe_client_reset_raw` | `include/openenv/openenv.h:672` |  |
+| `oe_client_step_raw` | `include/openenv/openenv.h:673` |  |
+| `oe_client_get` | `include/openenv/openenv.h:680` | One of the thirteen HTTP routes, on a connection of its own — the WebSocket is upgraded and is no longer an HTTP connection. |
+| `oe_client_arena` | `include/openenv/openenv.h:706` | Results are borrowed and die at your next call on this handle. |
+| `oe_tool_null` | `include/openenv/openenv.h:873` |  |
+| `oe_tool_bool` | `include/openenv/openenv.h:874` |  |
+| `oe_tool_int` | `include/openenv/openenv.h:875` |  |
+| `oe_tool_real` | `include/openenv/openenv.h:876` |  |
+| `oe_tool_str` | `include/openenv/openenv.h:877` | copies |
+| `oe_tool_obj` | `include/openenv/openenv.h:878` | empty object, fill and forget |
+| `oe_tool_arr` | `include/openenv/openenv.h:880` |  |
+| `oe_tool_fail` | `include/openenv/openenv.h:882` | The failure channel. |
+| `args` | `include/openenv/openenv.h:944` | the SAME table an action uses; it generates the argument schema. |
+| `args_schema_json` | `include/openenv/openenv.h:949` | the per-tool escape hatch, and the only way to publish a schema this generator cannot produce. |
 | `host` | `src/client/client.h:35` | The name or numeric address to resolve: no brackets, no port, and NUL-terminated because the resolver is a C library function and takes a C string. |
 | `port` | `src/client/client.h:59` | The TCP port: the one in the URL, or the scheme's default (80 for ws, 443 for wss). |
 | `tls` | `src/client/client.h:63` | The URL said `wss://`. |
@@ -271,21 +307,24 @@ because it is also declared in an installed header.
 | `oe__diag_init` | `src/proto/errors.h:268` | Zero the report and fix its origin. |
 | `oe__diag_add` | `src/proto/errors.h:274` | Append one zeroed item and return it, or NULL when the report is full (which also latches `overflowed`). |
 | `oe__diag_loc_key` | `src/proto/errors.h:279` | Append one element to an item's `loc` path. |
-| `oe_rpc_todo` | `src/proto/jsonrpc.h:151` |  |
-| `oe_rpc_call` | `src/proto/jsonrpc.h:168` | One dispatched request. |
-| `oe_rpc_call` | `src/proto/jsonrpc.h:175` |  |
-| `oe__rpc_message` | `src/proto/jsonrpc.h:207` | The composed message as a slice. |
+| `oe_rpc_todo` | `src/proto/jsonrpc.h:181` |  |
+| `oe_rpc_call` | `src/proto/jsonrpc.h:212` | One dispatched request. |
+| `oe_rpc_call` | `src/proto/jsonrpc.h:219` |  |
+| `oe__rpc_message` | `src/proto/jsonrpc.h:272` | The composed message as a slice. |
 | `oe_pyrepr` | `src/proto/pyrepr.h:46` | The result, and the storage behind it. |
 | `oe_pyrepr` | `src/proto/pyrepr.h:49` |  |
 | `oe__routes` | `src/proto/routes.h:109` | The table itself, in registration order, and its length. |
 | `oe__route_by_id` | `src/proto/routes.h:115` | A row by id, or NULL for OE_ROUTE_NONE and for anything out of range. |
 | `oe__route_id_name` | `src/proto/routes.h:118` | The identifier as text, for logs and test output. |
-| `OE_SCHEMA_NAME_MAX` | `src/proto/schema.h:107` | The longest field name, and the longest environment name, this generator will render a title for. |
-| `oe_schema_fault_kind` | `src/proto/schema.h:123` |  |
-| `oe_schema_fault` | `src/proto/schema.h:144` | Everything the server needs to name the mistake in one log line: |
-| `oe_schema_fault` | `src/proto/schema.h:151` |  |
-| `oe__schema_fault_init` | `src/proto/schema.h:158` |  |
-| `oe__schema_fault_name` | `src/proto/schema.h:159` |  |
+| `OE_SCHEMA_NAME_MAX` | `src/proto/schema.h:112` | The longest field name, and the longest environment name, this generator will render a title for. |
+| `oe_schema_fault_kind` | `src/proto/schema.h:130` |  |
+| `oe_schema_fault` | `src/proto/schema.h:168` | Everything the server needs to name the mistake in one log line: |
+| `oe_schema_fault` | `src/proto/schema.h:176` |  |
+| `oe__schema_fault_init` | `src/proto/schema.h:189` |  |
+| `oe__schema_fault_name` | `src/proto/schema.h:190` |  |
+| `oe__tool_out_init` | `src/proto/tool.h:59` | Zero `out`, record which door this call arrived on, and pre-create the result as JSON null in `a`. |
+| `oe_tool_msg` | `src/proto/tool.h:229` | The storage, on the caller's stack, exactly like `oe_pyrepr`: the result is a C string inside it and dies with it. |
+| `oe_tool_msg` | `src/proto/tool.h:232` |  |
 | `oe__verr_add` | `src/proto/validate.h:119` | Append one item to a report and stamp its `type` and `msg` from the slug, which is the only pair of fields that must always agree. |
 | `oe__validate_check_defaults` | `src/proto/validate.h:181` | Parse every json_default in a table and coerce it to its declared kind. |
 | `oe_version` | `src/proto/value.c:56` | OUR version, and not the protocol's — there is no protocol version anywhere in OpenEnv. |
@@ -316,25 +355,25 @@ because it is also declared in an installed header.
 | `oe__srv_stateless_route` | `src/server/handlers.h:51` | The stateless mirror: POST /reset, POST /step, GET /state. |
 | `oe__srv_mcp_route` | `src/server/handlers.h:58` | POST /mcp. |
 | `oe__srv_mcp_bytes` | `src/server/handlers.h:65` | The JSON-RPC exchange itself, in whichever framing the caller arrived in. |
-| `oe__srv_detail_body` | `src/server/handlers.h:86` | `{"detail":"<text>"}` — Starlette's shape for a plain HTTP error, inferred from the two the corpus pins (`{"detail":"Not Found"}` and `{"detail":"Method Not Allowed"}`) and applied to the three bodies this program composes: the reason phrase of a status the corpus does not contain, the Task API's second 404, and its 501. |
-| `oe__srv_our_fault` | `src/server/handlers.h:96` | WHOSE FAULT WAS IT — the one thing an error code cannot say on its own. |
-| `oe__srv_http_refusal` | `src/server/handlers.h:115` | THE ONE ANSWER THAT CAN STILL BE COMPOSED WHEN NOTHING ELSE CAN. |
+| `oe__srv_detail_body` | `src/server/handlers.h:94` | `{"detail":"<text>"}` — Starlette's shape for a plain HTTP error, inferred from the two the corpus pins (`{"detail":"Not Found"}` and `{"detail":"Method Not Allowed"}`) and applied to the three bodies this program composes: the reason phrase of a status the corpus does not contain, the Task API's second 404, and its 501. |
+| `oe__srv_our_fault` | `src/server/handlers.h:104` | WHOSE FAULT WAS IT — the one thing an error code cannot say on its own. |
+| `oe__srv_http_refusal` | `src/server/handlers.h:123` | THE ONE ANSWER THAT CAN STILL BE COMPOSED WHEN NOTHING ELSE CAN. |
 
 ## `[POLICY]`
 
 | Symbol | Where | Note |
 |---|---|---|
-| `oe_log_fn` | `include/openenv/openenv.h:492` | Where our diagnostics go. |
-| `port` | `include/openenv/openenv.h:501` | 0 => 8000. |
-| `host` | `include/openenv/openenv.h:506` | NULL => "0.0.0.0" (the observed value) |
-| `max_connections` | `include/openenv/openenv.h:514` | 0 => 64. |
-| `trace` | `include/openenv/openenv.h:519` | dump every frame, both directions |
-| `log` | `include/openenv/openenv.h:520` | NULL means silence |
-| `log_ctx` | `include/openenv/openenv.h:521` | handed back to `log` untouched |
-| `install_signals` | `include/openenv/openenv.h:523` | default true for the shipped binaries; false leaves SIGTERM/SIGINT/SIGPIPE untouched, which an embedder needs. |
-| `stop` | `include/openenv/openenv.h:534` | NULL => we use our own self-pipe. |
-| `oe_client_opts` | `include/openenv/openenv.h:609` |  |
-| `OE_RPC_MSG_MAX` | `src/proto/jsonrpc.h:98` | The longest `message` this file will compose, in bytes. |
+| `oe_log_fn` | `include/openenv/openenv.h:510` | Where our diagnostics go. |
+| `port` | `include/openenv/openenv.h:519` | 0 => 8000. |
+| `host` | `include/openenv/openenv.h:524` | NULL => "0.0.0.0" (the observed value) |
+| `max_connections` | `include/openenv/openenv.h:532` | 0 => 64. |
+| `trace` | `include/openenv/openenv.h:537` | dump every frame, both directions |
+| `log` | `include/openenv/openenv.h:538` | NULL means silence |
+| `log_ctx` | `include/openenv/openenv.h:539` | handed back to `log` untouched |
+| `install_signals` | `include/openenv/openenv.h:541` | default true for the shipped binaries; false leaves SIGTERM/SIGINT/SIGPIPE untouched, which an embedder needs. |
+| `stop` | `include/openenv/openenv.h:552` | NULL => we use our own self-pipe. |
+| `oe_client_opts` | `include/openenv/openenv.h:627` |  |
+| `OE_RPC_MSG_MAX` | `src/proto/jsonrpc.h:120` | The longest `message` this file will compose, in bytes. |
 | `oe__serve_log_stderr` | `src/server/serve.h:21` | The log sink the shipped binaries install: one line per record on stderr, prefixed with its level, and nothing at all when tracing is off. |
 | `oe__serve_probe_health` | `src/server/serve.h:27` | One HTTP request against a running server, for the `healthcheck` subcommand: connect, GET /health, read the status line, hang up. |
 
@@ -354,16 +393,18 @@ them. [`SECURITY.md`](SECURITY.md) is the argument these are the conclusion of.
 | `src/client/client.c:276` | the two spans below are written into the request line and the Host header by src/wire/ws.c, which does not inspect them. A CR or LF here would let a caller's URL write a header of its own choosing into our request, so the alphabet is checked once, here, at the parse. |
 | `src/client/client.c:647` | the declared length is a claim. It is checked against the ceiling by SUBTRACTION, so the comparison cannot itself overflow, and the buffer is only grown to a length that has already passed. |
 | `src/client/client.c:1413` | this is spliced into a request line. It is our own caller's string rather than a peer's, and it is checked all the same — the alphabet is the one the dial parser applies to a URL, for the same reason: a space would end the target early and a CR would end the line. |
-| `src/proto/decode.c:302` | the dedup test below is a backwards scan of this same object, so the loop is O(n^2) in the number of keys the peer sent — 128,000 of them measured at eighteen seconds of single-threaded CPU, from one unauthenticated 1.8 MB frame, on a program that runs one process by design (see OE_MAX_SESSIONS in wire/limits.h) — so that is the whole server wedged. Once the report has overflowed no later key can change a byte of the answer, so stopping here is byte-identical and bounds the total work at 33 scans. |
-| `src/proto/decode.c:331` | `loc` is the peer's own key and `input` is the peer's own value. Neither is formatted into anything — both reach the wire only as JSON nodes handed to the writer, which escapes them. |
-| `src/proto/decode.c:561` | the peer's bytes, reflected. They reach the wire only as a JSON string node handed to the writer, which escapes them and refuses to emit them if they are not UTF-8 — in which case the caller's one error check turns the 422 into the 400 of H_BAD_BODY (src/proto/errors.c, the OE_EUTF8 row), because on this path OE_EUTF8 means exactly what it says: the REQUEST BODY was not UTF-8. Observed: `POST /step` with `content-type: text/plain` and a body of `\xff\xfe\xff` answers `400 {"detail":"There was an error parsing the body"}`. This is the one place that mapping is right; server-composed strings take the other route, through oe__srv_our_fault in src/server/handlers.h, and land on WART-19's 500. |
+| `src/proto/decode.c:303` | the dedup test below is a backwards scan of this same object, so the loop is O(n^2) in the number of keys the peer sent — 128,000 of them measured at eighteen seconds of single-threaded CPU, from one unauthenticated 1.8 MB frame, on a program that runs one process by design (see OE_MAX_SESSIONS in wire/limits.h) — so that is the whole server wedged. Once the report has overflowed no later key can change a byte of the answer, so stopping here is byte-identical and bounds the total work at 33 scans. |
+| `src/proto/decode.c:332` | `loc` is the peer's own key and `input` is the peer's own value. Neither is formatted into anything — both reach the wire only as JSON nodes handed to the writer, which escapes them. |
+| `src/proto/decode.c:562` | the peer's bytes, reflected. They reach the wire only as a JSON string node handed to the writer, which escapes them and refuses to emit them if they are not UTF-8 — in which case the caller's one error check turns the 422 into the 400 of H_BAD_BODY (src/proto/errors.c, the OE_EUTF8 row), because on this path OE_EUTF8 means exactly what it says: the REQUEST BODY was not UTF-8. Observed: `POST /step` with `content-type: text/plain` and a body of `\xff\xfe\xff` answers `400 {"detail":"There was an error parsing the body"}`. This is the one place that mapping is right; server-composed strings take the other route, through oe__srv_our_fault in src/server/handlers.h, and land on WART-19's 500. |
 | `src/proto/errors.c:650` | an `extra_forbidden` loc is the attacker's own key. It reaches the wire only here, as a JSON string node handed to the writer, which escapes it and refuses it if it is not UTF-8. |
-| `src/proto/errors.c:765` | the cap and the marker, argued in errors.h section 4a and applied at all three of the program's reflection sites from here. |
-| `src/proto/errors.h:367` | for UNKNOWN_TYPE this is the peer's own `type` value, rendered by src/proto/pyrepr.c and echoed back. It reaches the output only as a JSON string node handed to the writer, and errors.c puts it through oe__reflect — cap plus marker — before it goes anywhere. Every other code's detail is ours or the embedder's. |
-| `src/proto/jsonrpc.c:201` | the two places this file echoes a peer's bytes back INSIDE a sentence rather than as a value of its own — an unknown method name, and an unknown session id. Capped at OE_REFLECT_MAX, the same cap the Task API's reflected environment name gets, with the cut moved back to a character boundary. Everything else in a message is ours. |
-| `src/proto/jsonrpc.h:105` | the composer fills this buffer and stops, then moves the cut back to a UTF-8 character boundary, so an over-long message reaches the peer as a PREFIX of the right message rather than as an invalid string that would cost the whole frame (RFC 6455 section 8.1). The longest message the corpus pins is 352 bytes, so a kibibyte is threefold slack and still a fixed member of a struct a caller declares on its stack. |
-| `src/proto/jsonrpc.h:244` | the id is the peer's own bytes coming back, capped at OE_REFLECT_MAX on a character boundary, and it reaches the wire only as a JSON string node handed to the writer. |
+| `src/proto/errors.c:765` | the cap and the marker, argued in errors.h section 4a and applied at all FOUR of the program's reflection sites from here — errors.c:799 (the UNKNOWN_TYPE detail), src/server/http_const.c (the Task API's environment name), src/proto/jsonrpc.c's `put_reflected` (which serves three sentences: an unknown session id, an unknown method, and the agent door's `Tool not found: <name>`), and src/proto/tool.c (the trainer door's `Unknown tool: '<name>'`). The last is the newest and the one an attacker reaches most cheaply, since a tool name is a string a peer picks outright. |
+| `src/proto/errors.h:372` | for UNKNOWN_TYPE this is the peer's own `type` value, rendered by src/proto/pyrepr.c and echoed back. It reaches the output only as a JSON string node handed to the writer, and errors.c puts it through oe__reflect — cap plus marker — before it goes anywhere. Every other code's detail is ours or the embedder's. |
+| `src/proto/jsonrpc.c:218` | the two places this file echoes a peer's bytes back INSIDE a sentence rather than as a value of its own — an unknown method name, and an unknown session id. Capped at OE_REFLECT_MAX, the same cap the Task API's reflected environment name gets, with the cut moved back to a character boundary. Everything else in a message is ours. |
+| `src/proto/jsonrpc.h:127` | the composer fills this buffer and stops, then moves the cut back to a UTF-8 character boundary, so an over-long message reaches the peer as a PREFIX of the right message rather than as an invalid string that would cost the whole frame (RFC 6455 section 8.1). The longest message the corpus pins is 352 bytes, so a kibibyte is threefold slack and still a fixed member of a struct a caller declares on its stack. |
+| `src/proto/jsonrpc.h:309` | the id is the peer's own bytes coming back, capped at OE_REFLECT_MAX on a character boundary, and it reaches the wire only as a JSON string node handed to the writer. |
+| `src/proto/jsonrpc.h:345` | the name is the peer's own bytes coming back inside a sentence, capped at OE_REFLECT_MAX on a character boundary, exactly like the two reflections above it. |
 | `src/proto/routes.h:146` | `env_name` is attacker-controlled and reaches an output buffer only as a JSON string node handed to the writer. `*env_name` is left untouched when the match is not a templated one, so a caller that forgets to check `templated` gets whatever it initialised, never a stale slice. |
+| `src/proto/tool.c:282` | THE PEER'S OWN TOOL NAME, REFLECTED — the newest of the four sites errors.h section 4a governs, and the one an attacker reaches most cheaply, since a tool name is a string a peer picks outright. `oe__reflect` caps it at OE_REFLECT_MAX on a UTF-8 character boundary and OE_REFLECT_MARK says that it did, so a truncation cannot be read as a short name. The buffer bound is not argued but PROVED, by the `oe__tool_msg_fits` array below: prefix + cap + marker + terminator must fit OE_TOOL_MSG_MAX or the file stops compiling. Measured against build/san/bin/echo_tools: a 300-byte name comes back as 64 bytes and `...`, where the reference echoes all 300. |
 | `src/proto/validate.c:354` | the ceiling is fixed before the loop so the overflow test can be a division, which cannot itself overflow, rather than a multiplication that has already wrapped by the time it is examined. |
 | `src/proto/validate.c:483` | THE RANGE IS DECIDED ON THE DOUBLE SIDE, BEFORE A CAST EXISTS TO BE UNDEFINED. C99 6.3.1.4 says a floating-to-integer conversion whose integral part is outside the target type's range is UNDEFINED — not lossy, not implementation-defined — and the idiom this replaces, `d != (double)(int64_t) d`, is that undefined conversion written twice. It is reachable from one unauthenticated request: the JSON grammar has no bound on a number's length, so `{"action":{"amount":1e400}}` arrives as OE_REAL holding +inf, and a ninety-five-digit integer arrives as OE_REAL holding 6.7e94, because a number too large for int64_t is kept as a real (which is what CPython's arbitrary- precision ints degrade to here). On a sanitized build the conversion aborts, which makes one POST a remote kill. |
 | `src/proto/validate.c:832` | the duplicate-key test below is a backwards scan of this same object, so without this the loop is O(n^2) in the number of keys the peer sent — measured at 4.7 seconds of CPU for one 900 KB action. Once the report has overflowed no later key can change a byte, so stopping is byte-identical and bounds the work at 33 scans. The same three lines guard the other two extra="forbid" loops, in src/proto/decode.c and src/server/http_const.c. |

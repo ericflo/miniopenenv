@@ -319,7 +319,7 @@ reproduces it, in a fixed four-line form:
 
 **A wart states a fact and never a judgement.** The `observed:` line supplies
 the justification implicitly: a real client sees these bytes, therefore we emit
-them. That is how twenty-six of them avoid reading as twenty-six apologies.
+them. That is how twenty-eight of them avoid reading as twenty-eight apologies.
 
 A **conformance citation** (`CONF-nn`) is one line naming the numbered server
 requirement a piece of code satisfies. The numbering is not ours: `CONF-nn` is
@@ -590,7 +590,16 @@ HDR
                         }
                         for (j = j + 1; j <= last && j < i + 60; j++) {
                             if (L[j] ~ /^[ \t]*$/ || L[j] ~ /^[ \t]*[\/*]/) { continue }
-                            if (L[j] ~ /typedef[ \t]+(struct|enum)/) {
+                            # THE BRACE IS PART OF THIS TEST TOO, for the reason
+                            # spelled out at (a): `typedef struct oe_tool
+                            # oe_tool;` is a FORWARD declaration, so without the
+                            # guard the scan ran on to the next `} name;` in the
+                            # file and indexed the tool typedef under `oe_env`,
+                            # a type declared sixty lines further down. Rule 20b
+                            # cannot catch that one — the name it lands on
+                            # really is declared below it — so the guard is the
+                            # only thing that does.
+                            if (L[j] ~ /typedef[ \t]+(struct|enum)/ && L[j] ~ /\{/) {
                                 for (k = j; k <= last && k < j + 200; k++) {
                                     if (match(L[k], /^\}[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*;/)) {
                                         sym = L[k]

@@ -3,15 +3,33 @@
 # tools/interop.sh — the half of correctness `make test` deliberately cannot
 # reach: a second implementation.
 #
-# WHAT THIS IS      Seven oracles, and the judge in every one of them is
-#                   somebody else's code: the reference project's own
-#                   conformance validator (1), the genuine upstream Python
-#                   client driving three different servers of ours (2a-2d), and
-#                   our client driving the genuine upstream Python server (3a,
-#                   3b). Between them they close both directions of the
-#                   protocol. The count is 1 + 4 + 2 and not 1 + 3 + 2: oracle 2
-#                   drives three servers with four scripts, because 2b and 2c
-#                   ask different questions of the same one.
+# WHAT THIS IS      Ten oracles, and the judge in every one of them is somebody
+#                   else's code: the reference project's own conformance
+#                   validator (1), the genuine upstream Python client driving
+#                   four different servers of ours (2a-2e), our client driving
+#                   the genuine upstream Python server (3a, 3b), the official
+#                   Model Context Protocol SDK refusing both servers the same
+#                   way (4), and a stdlib-only Python server that bounds how
+#                   small a tool surface can be (5). Between them they close
+#                   both directions of the protocol and both doors of the
+#                   architecture.
+#
+# THE NUMBERING, BECAUSE THERE ARE TWO SCHEMES AND THEY DISAGREE.
+# `MCP-STORY.md` SS4 numbers eight acceptance oracles for the whole project,
+# most of which are C tests. This file numbers the ones that need a second
+# implementation, and it has done so since before that document existed. Where
+# they overlap the mapping is stated at each section rather than reconciled:
+#
+#   here            MCP-STORY.md SS4
+#   oracle 1   ==   oracle 4    `openenv validate --url` still reports 6/6
+#   oracle 2e  ==   oracle 1    the genuine MCPToolClient drives echo_tools
+#   oracle 4   ==   oracle 6    a real MCP client fails identically to the
+#                               reference
+#   oracle 5   ==   oracle 8    the minimality twin
+#
+# Oracles 2 and 3 predate MCP-STORY.md and have no number there; its oracles 2,
+# 3, 5 and 7 are hermetic C tests and live in `make test`, which is where a
+# check that needs no peer belongs.
 # WHAT THIS IS NOT  Part of `make test`. `make test` is hermetic on purpose —
 #                   no Python, no network, no clock — so it can run anywhere and
 #                   never flake. This target is the opposite by design: it needs
@@ -23,7 +41,7 @@
 #                   gitignored reference/ directory. Without it this script
 #                   prints SKIP, which is honest and is not evidence.
 #
-# WHY A SECOND IMPLEMENTATION IS THE POINT. tests/t_replay.c replays 79 captured
+# WHY A SECOND IMPLEMENTATION IS THE POINT. tests/t_replay.c replays 91 captured
 # exchanges byte for byte, which proves we still agree with what the reference
 # said in the past. It cannot prove we agree with what the reference DOES —
 # a capture is a fossil, and a fossil cannot be asked a new question. Only a
@@ -55,6 +73,7 @@ PIDS=''
 PORT_COUNTER=${PORT_COUNTER:-8960}
 PORT_REWARDS=${PORT_REWARDS:-8961}
 PORT_MINIMAL=${PORT_MINIMAL:-8962}
+PORT_TOOLS=${PORT_TOOLS:-8963}
 PORT_PYTHON=${PORT_PYTHON:-8901}
 
 TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oeinterop.XXXXXX") || exit 1
@@ -200,7 +219,7 @@ if ! command -v curl >/dev/null 2>&1; then
     skip 'every oracle' 'curl is not installed'
     exit 0
 fi
-for b in counter rewards oe_agent oe_probe 01_minimal; do
+for b in counter rewards echo_tools oe_agent oe_probe 01_minimal; do
     if [ ! -x "$BIN/$b" ]; then
         fail 'our binaries exist' "$BIN/$b is missing — run make first" ''
         exit 1
@@ -214,6 +233,7 @@ done
 require_free_port "$PORT_COUNTER" counter || exit 1
 require_free_port "$PORT_REWARDS" rewards || exit 1
 require_free_port "$PORT_MINIMAL" minimal || exit 1
+require_free_port "$PORT_TOOLS"   tools   || exit 1
 require_free_port "$PORT_PYTHON"  python  || exit 1
 
 "$BIN/counter" --host 127.0.0.1 --port "$PORT_COUNTER" >"$TMPD/counter.log" 2>&1 &
@@ -227,18 +247,33 @@ PIDS="$PIDS $PID_REWARDS"
 "$BIN/01_minimal" --port "$PORT_MINIMAL" >"$TMPD/minimal.log" 2>&1 &
 PID_MINIMAL=$!
 PIDS="$PIDS $PID_MINIMAL"
+# envs/echo_tools.c: the only environment here that declares a tool table, and
+# the only one the agent door has anything to say about.
+"$BIN/echo_tools" --host 127.0.0.1 --port "$PORT_TOOLS" >"$TMPD/tools.log" 2>&1 &
+PID_TOOLS=$!
+PIDS="$PIDS $PID_TOOLS"
 wait_health "$PORT_COUNTER" counter "$PID_COUNTER" || exit 1
 wait_health "$PORT_REWARDS" rewards "$PID_REWARDS" || exit 1
 wait_health "$PORT_MINIMAL" minimal "$PID_MINIMAL" || exit 1
+wait_health "$PORT_TOOLS"   tools   "$PID_TOOLS"   || exit 1
 require_server_header "$PORT_COUNTER" none 'envs/counter.c' || exit 1
 require_server_header "$PORT_REWARDS" none 'envs/rewards.c' || exit 1
+require_server_header "$PORT_TOOLS"   none 'envs/echo_tools.c' || exit 1
 
 # =============================================================================
 # ORACLE 1 — the reference project's own conformance validator.
+# (MCP-STORY.md §4 oracle 4.)
 #
 # `openenv.cli validate` is upstream's answer to "is this thing an OpenEnv
 # environment?". It is the only judge in this file we did not write a single
 # line of, and it grades six required criteria.
+#
+# AND IT IS NOT AN ARGUMENT FOR TOOL SUPPORT, which has to be said because the
+# opposite was once assumed here. `_validation.py:340-378` posts `{}` to /mcp
+# and checks only `status_code == 200 and mcp_json["jsonrpc"] == "2.0"` — the
+# `-32600` body an environment with no tool surface answers already satisfies
+# it, and did before any of this landed. The oracle exists to prove the tool
+# vocabulary did not BREAK it.
 # =============================================================================
 
 out=$(cd "$REF" && PYTHONPATH=src "$PY" -m openenv.cli validate \
@@ -332,6 +367,33 @@ else
 fi
 
 # =============================================================================
+# ORACLE 2e — THE AGENT HALF OF THE DUAL API BOUNDARY.
+# (MCP-STORY.md §4 oracle 1 — the one that would embarrass us most if it
+# failed, because the judge is a peer we did not write.)
+#
+# A different upstream client from the one 2a-2d use: `openenv.core.mcp_client.
+# MCPToolClient`, the reference's only consumer of a tool table, unmodified and
+# in its shipped default mode, against `envs/echo_tools.c`. It reads the table
+# into a pydantic model with `extra="forbid"` and exactly three fields, so a
+# fourth key on the wire fails before any assertion of ours runs.
+#
+# Its default door is the TRAINER's WebSocket and not `POST /mcp`
+# (`mcp_client.py:157`), which is the finding in MCP-STORY.md §1.2 and is why
+# this grades the step door. The agent door's bytes are graded by t_replay.c
+# against captured reference traffic instead — there is no shipped client that
+# drives it, and inventing one to grade ourselves with would be a mirror.
+# =============================================================================
+
+if out=$(cd "$REF" && PYTHONPATH=src "$PY" "$ROOT/interop/interop_tools.py" \
+         "http://127.0.0.1:$PORT_TOOLS" 2>&1) \
+   && printf '%s\n' "$out" | grep -q '^INTEROP TOOLS OK$'; then
+    ok 'oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c'
+else
+    fail 'oracle 2e: upstream MCPToolClient -> envs/echo_tools.c' \
+         'no INTEROP TOOLS OK' "$out"
+fi
+
+# =============================================================================
 # ORACLE 3 — OUR client driving the genuine upstream Python server.
 #
 # The reverse direction, and the only test in this project that puts our client
@@ -374,6 +436,74 @@ if wait_health "$PORT_PYTHON" python "$PID_PYTHON" \
         fail 'oracle 3b: our server and the Python server differ on the wire' \
              'the same client saw different payloads' "$d"
     fi
+
+    # =========================================================================
+    # ORACLE 4 — A REAL MCP CLIENT FAILS, ON PURPOSE, IDENTICALLY TO THE
+    # REFERENCE.  (MCP-STORY.md §4 oracle 6.)
+    #
+    # Every other oracle in this file is a peer succeeding. This one is a peer
+    # FAILING, at both servers, with the same sentence — which is the only form
+    # of evidence that can distinguish "we did not implement spec-MCP" from "we
+    # implemented it badly". `initialize` is the single measured blocker, and it
+    # blocks the reference exactly as hard as it blocks us.
+    #
+    # It lives inside this block because it needs BOTH servers up, and the
+    # reference one is started above for oracle 3.
+    # =========================================================================
+    if ! "$PY" -c 'import mcp' >/dev/null 2>&1; then
+        skip 'oracle 4: the official mcp SDK refuses both servers alike' \
+             "no `mcp` in $PY — pip install -r interop/requirements.txt"
+    elif out=$(cd "$REF" && PYTHONPATH=src "$PY" \
+               "$ROOT/interop/interop_specmcp.py" \
+               "reference=http://127.0.0.1:$PORT_PYTHON" \
+               "ours=http://127.0.0.1:$PORT_COUNTER" \
+               "ours+tools=http://127.0.0.1:$PORT_TOOLS" 2>&1) \
+         && printf '%s\n' "$out" | grep -q '^SPEC-MCP IDENTICAL'; then
+        ok "oracle 4: $(printf '%s\n' "$out" | sed -n 's/^SPEC-MCP IDENTICAL: //p' \
+            | sed 's/^/the official mcp SDK dies the same way on all three servers — /')"
+    else
+        fail 'oracle 4: the official mcp SDK refuses both servers alike' \
+             'the two implementations do not decline a real MCP client the same way' \
+             "$out"
+    fi
+fi
+
+# =============================================================================
+# ORACLE 5 — THE MINIMALITY TWIN.  (MCP-STORY.md §4 oracle 8.)
+#
+# `interop/mcp_minimal_server.py` is a stdlib-only Python server — socket,
+# hashlib, base64, struct, json, and nothing else — that the genuine
+# `MCPToolClient` completes against on BOTH doors with identical tool tables. It
+# imports no openenv, no fastapi, no fastmcp, no uvicorn and no websockets, so
+# what it measures is the SURFACE rather than any implementation of it.
+#
+# WHY THAT IS AN ORACLE AND NOT A CURIOSITY. This project's central claim is
+# that the tool half of OpenEnv is small. A C implementation cannot demonstrate
+# that on its own — a reader has no way to tell a small protocol from a large
+# one implemented tersely. A second, independent, dependency-free
+# implementation that the same client completes against is the demonstration,
+# and it is the same argument `tour/01_minimal.c` makes one layer down.
+#
+# It binds its own port (8981) rather than taking one from this script, because
+# it is a fixture a reader runs by hand and a fixture with a command line is a
+# fixture with a manual.
+# =============================================================================
+
+if out=$(cd "$REF" && PYTHONPATH=src "$PY" \
+         "$ROOT/interop/mcp_minimal_server.py" 2>&1) \
+   && printf '%s\n' "$out" | grep -q '^RESULT: IDENTICAL TOOL TABLE VIA BOTH DOORS$'; then
+    # CODE LINES, which means: past the module docstring, and not blank or a
+    # comment. Counted here rather than hardcoded for the same reason
+    # tools/check.sh rule 19c counts envs/*.c rather than trusting a README —
+    # a size claim beside the command that refutes it is the worst kind of
+    # stale. Roughly half of those lines are the two doors' framing (RFC 6455
+    # and HTTP/1.1); the tool surface itself is under forty.
+    n=$(sed '1,/^"""$/d' "$ROOT/interop/mcp_minimal_server.py" \
+        | grep -cvE '^[[:space:]]*(#|$)')
+    ok "oracle 5: $n lines of stdlib Python satisfy the genuine MCPToolClient on both doors"
+else
+    fail 'oracle 5: the minimality twin' \
+         'no RESULT: IDENTICAL TOOL TABLE VIA BOTH DOORS' "$out"
 fi
 
 # --- verdict -----------------------------------------------------------------

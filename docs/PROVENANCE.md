@@ -74,10 +74,10 @@ runs everything in `make check`.
 
 ---
 
-## The corpus — 79 byte-exact cases
+## The corpus — 87 byte-exact cases
 
 [`tests/fixtures/reference-corpus.json`](../tests/fixtures/reference-corpus.json)
-is the fossil record: 55 HTTP exchanges and 24 WebSocket sessions, captured from
+is the fossil record: 62 HTTP exchanges and 25 WebSocket sessions, captured from
 a running reference server, byte for byte. HTTP entries carry the status line
 and every header. WebSocket entries carry the RFC 6455 handshake, the expected
 `Sec-WebSocket-Accept` token, and every frame in both directions.
@@ -88,13 +88,14 @@ something that happens by accident on somebody's laptop — which is why the fil
 is checked in rather than produced by the test.
 
 **It is not a one-command regeneration, and the script's own docstring says so
-rather than leaving it to be discovered.** Four servers must already be
-listening: `interop/probe_env.py` on 8901 and `interop/reward_env.py` on 8905,
-both ours and both with their exact `uvicorn` command written down; and the
-reference's own `echo_env` on 8902 plus a production-mode registration on 8903,
-for neither of which this repository ships a launcher. Those two hold ten of the
-seventy-nine cases, and eight of the ten are already among the nine
-`tests/t_replay.c` prints as not replayed.
+rather than leaving it to be discovered.** Five servers must already be
+listening: `interop/probe_env.py` on 8901, `interop/prod_env.py` on 8903,
+`interop/reward_env.py` on 8905 and `interop/mcp_srvonly_env.py` on 8906 — all
+four ours, all four with their exact `uvicorn` command written down — plus the
+reference's own `echo_env` on 8902, for which this repository ships no launcher
+because it is the reference's environment and not ours. That last one holds
+nine of the ninety-one cases, eight of the fourteen exchanges `tests/t_replay.c`
+prints as divergent, and every byte of FastMCP's serialisation in the corpus.
 
 **How the corpus is used**, and this is the part that makes it more than a
 directory of `.json` files: `tests/t_replay.c` pushes every case through the two
@@ -103,42 +104,64 @@ no socket, no port, no Python, no clock — and diffs the bytes.
 
 ```console
 $ ./build/rel/tests/t_replay
-  79 cases from tests/fixtures/reference-corpus.json
+  91 cases from tests/fixtures/reference-corpus.json
   captured from 60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542
   ...
-  REPLAYED             70 cases (82 exchanges), byte for byte
-  EXPECTED-DIVERGENT    5 cases
-  OUT-OF-SCOPE          4 cases
+  REPLAYED             92 exchanges, byte for byte
+  EXPECTED-DIVERGENT   14 exchanges
+  OUT-OF-SCOPE          0 exchanges
+  91 cases -> 106 exchanges: 77 replay whole, 13 do not, 1 split
 ```
 
-The nine that do not replay are **printed by name with the reason**, and the
-test asserts all four counts — so a case the classifier ever quietly dropped is
-a test failure and not a shrinking number nobody watches. Five are deliberate
-divergences (`/openapi.json`, and production mode's four rows); four are the MCP
-tool-table cases this project refuses to implement.
+The fourteen that do not replay are **printed by name with the reason**, and the
+test asserts every count — so an exchange the classifier ever quietly dropped is
+a test failure and not a shrinking number nobody watches.
+
+**The verdict is per EXCHANGE and not per case**, which is the difference
+between this table and the one it replaced. A WebSocket case is a CONNECTION of
+up to eight frames, and while a case stood or fell whole, one frame could take
+three others out of the corpus with it — corpus case 74 sat entirely outside the
+replay while three of its four frames were OpenEnv's own shapes carrying
+OpenEnv's own values. Hence the *split* row: exactly one case is partly
+reproduced and partly diverged, and rounding it to either whole verdict would be
+the arithmetic that hid it.
+
+Of the eleven: two `/openapi.json` documents this project answers minimally,
+three production-mode rows it does not serve, and six MCP rows where the
+reference's answer is a Python library's serialisation rather than OpenEnv's —
+`mcp.types.Tool.model_dump()`'s nine keys on each of the two agent doors,
+`fastmcp.client.client.CallToolResult` in two `result` values, the session
+extension, and one error code where the reference's own two branches disagree
+with each other. Each names the field and the type in the classifier's own
+words, on every run. **`OUT-OF-SCOPE` is zero for the first time**, and the
+bucket is printed rather than deleted so that setting a future capture aside
+still costs somebody a line.
 
 ---
 
 ## A fossil cannot be asked a new question
 
 A corpus proves you still agree with what the reference *said*. It cannot prove
-you agree with what the reference *does*. So seven more oracles grade this
+you agree with what the reference *does*. So ten more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:
 
-Seven, in three families — the count is `1 + 4 + 2`, because family 2 drives
-three different servers with four scripts:
+Ten, in five families — the count is `1 + 5 + 2 + 1 + 1`, because family 2
+drives four different servers with five scripts:
 
 | # | Oracle | What only it can prove |
 |---|---|---|
-| 1 | `openenv validate --url` | the reference project's own conformance suite, run against our server. Six required criteria |
+| 1 | `openenv validate --url` | the reference project's own conformance suite, run against our server. Six required criteria. **It is not an argument for tool support**: `_validation.py:340-378` posts `{}` to `/mcp` and checks only that the answer is a 200 carrying `"jsonrpc": "2.0"`, which the `-32600` body already satisfied. The oracle exists to prove the tool vocabulary did not BREAK it |
 | 2a–2d | the genuine upstream Python `EnvClient` completing an episode against our server — against `envs/counter.c`, against `envs/rewards.c`, at the frame cap, and against **`tour/01_minimal.c`**, which links no protocol library at all | that a real client, with none of our code in it, gets what it expects |
+| 2e | the genuine upstream `MCPToolClient` — a *different* client, the reference's only consumer of a tool table — listing and calling two tools on `envs/echo_tools.c` | the agent half of the dual API boundary. It reads the table into a pydantic model with `extra="forbid"` and three fields, so a fourth key on the wire fails before any assertion of ours runs |
 | 3a, 3b | **our client completing an episode against the genuine upstream Python server**, and the same client's bytes diffed across both servers | the reverse direction. A client tested only against its own server is a mirror, not a measurement |
+| 4 | the **official Model Context Protocol SDK** driven at the reference and at both of our servers, all three dying on `McpError: Method not found: initialize` | that "we are not an MCP server" is a *reproduction* and not a shortfall. Neither is the reference, and this is the byte-level proof of it |
+| 5 | `interop/mcp_minimal_server.py` — a stdlib-only Python server the same `MCPToolClient` completes against on both doors with identical tool tables | how small a tool surface can be and still be real. A C implementation cannot demonstrate that alone: a reader has no way to tell a small protocol from a large one implemented tersely |
 
 They are `make interop` rather than part of `make check`, because each needs a
 second implementation running. **`sh interop/setup.sh` is what builds that second
 implementation** — it clones the reference at the pinned revision, makes the
 venv, installs the reference package's own dependency set, and then installs
-`interop/requirements.txt` over the top so the five recorded versions win — and
+`interop/requirements.txt` over the top so the six pinned versions win — and
 without it every oracle prints SKIP, which is honest and is not evidence.
 `tools/interop.sh` refuses a venv whose pydantic differs from the pin rather than
 grading against it, because a byte diff produced by a different pydantic is
@@ -147,7 +170,7 @@ upstream's change reported as our regression.
 Real output, this machine, this tree:
 
 ```console
-$ PORT_COUNTER=8970 PORT_REWARDS=8971 PORT_MINIMAL=8973 PORT_PYTHON=8972 sh tools/interop.sh
+$ PORT_PYTHON=8950 sh tools/interop.sh
 interop.sh — /home/ericflo/Development/miniopenenv
 
 ok    oracle 1: reference validator — 6/6 required criteria
@@ -155,8 +178,11 @@ ok    oracle 2a: upstream EnvClient drove envs/counter.c to done
 ok    oracle 2b: upstream EnvClient read bool/int/float rewards back as themselves
 ok    oracle 2c: our frame cap costs the real client a 300 KB action, exactly as limits.h says
 ok    oracle 2d: upstream EnvClient drove tour/01_minimal.c to done — the two-endpoint claim
+ok    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
 ok    oracle 3a: examples/oe_agent drove the real Python server to done
 ok    oracle 3b: same client, both servers — 5 replies identical byte for byte
+ok    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
+ok    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors
 
 interop.sh: every oracle passed
 ```
@@ -181,6 +207,15 @@ nobody can argue with; [`SECURITY.md`](SECURITY.md) is where the argument is.
 **Oracle 3b runs one client against both servers and diffs.** Five replies,
 identical byte for byte. That is the strongest statement in this repository that
 does not involve the word "corpus".
+
+**Oracle 4 is the only one here where PASSING means a peer failed**, and that
+inversion is the point. `initialize` is the single measured blocker — not the
+`_meta` explanation this project's own notes once carried, which is wrong:
+`mcp.types.JSONRPCRequest.model_fields` is `['method','params','jsonrpc','id']`
+and `_meta` travels inside `params`, which OpenEnv accepts and ignores. The
+script unwraps the SDK's two nested `ExceptionGroup`s before comparing, because
+a comparison of the outermost message would have matched "unhandled errors in a
+TaskGroup" against itself and passed whatever either server said.
 
 ---
 

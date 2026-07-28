@@ -2,6 +2,21 @@
   "captured_with": {
     "reference_revision": "60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542",
     "python": "3.13.7",
+    "packages": {
+      "fastmcp": "3.4.4",
+      "mcp": "1.28.1",
+      "pydantic": "2.13.4",
+      "fastapi": "0.140.0",
+      "starlette": "1.3.1",
+      "uvicorn": "0.51.0"
+    },
+    "servers": {
+      "8901": "interop/probe_env.py         counter_env, simulation",
+      "8902": "reference envs/echo_env      the reference's own MCP env",
+      "8903": "interop/prod_env.py          counter_env, production",
+      "8905": "interop/reward_env.py        reward typing",
+      "8906": "interop/mcp_srvonly_env.py   mcp_server only, branch 3"
+    },
     "note": "Byte-exact capture. HTTP entries include the status line and headers. WS entries include the RFC 6455 handshake."
   },
   "cases": [
@@ -11,7 +26,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /health HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 20\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"status\":\"healthy\"}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 20\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"status\":\"healthy\"}"
     },
     {
       "kind": "http",
@@ -19,7 +34,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /metadata HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 155\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"name\":\"CounterEnvironment\",\"description\":\"CounterEnvironment environment\",\"readme_content\":null,\"version\":\"1.0.0\",\"author\":null,\"documentation_url\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 155\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"name\":\"CounterEnvironment\",\"description\":\"CounterEnvironment environment\",\"readme_content\":null,\"version\":\"1.0.0\",\"author\":null,\"documentation_url\":null}"
     },
     {
       "kind": "http",
@@ -27,7 +42,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /schema HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 1468\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"action\":{\"additionalProperties\":false,\"properties\":{\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the action\",\"title\":\"Metadata\",\"type\":\"object\"},\"amount\":{\"default\":1,\"title\":\"Amount\",\"type\":\"integer\"},\"note\":{\"default\":\"\",\"title\":\"Note\",\"type\":\"string\"}},\"title\":\"CounterAction\",\"type\":\"object\"},\"observation\":{\"additionalProperties\":false,\"properties\":{\"done\":{\"default\":false,\"description\":\"Whether the episode has terminated\",\"title\":\"Done\",\"type\":\"boolean\"},\"reward\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"integer\"},{\"type\":\"number\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Reward signal from the last action\",\"title\":\"Reward\"},\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the observation\",\"title\":\"Metadata\",\"type\":\"object\"},\"total\":{\"default\":0,\"title\":\"Total\",\"type\":\"integer\"},\"last_note\":{\"default\":\"\",\"title\":\"Last Note\",\"type\":\"string\"}},\"title\":\"CounterObservation\",\"type\":\"object\"},\"state\":{\"additionalProperties\":true,\"description\":\"Base class for environment state.\\n\\nRepresents internal environment state, separate from observations.\",\"properties\":{\"episode_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Unique identifier for the current episode\",\"title\":\"Episode Id\"},\"step_count\":{\"default\":0,\"description\":\"Number of steps taken in the current episode\",\"minimum\":0,\"title\":\"Step Count\",\"type\":\"integer\"}},\"title\":\"State\",\"type\":\"object\"}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 1468\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"action\":{\"additionalProperties\":false,\"properties\":{\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the action\",\"title\":\"Metadata\",\"type\":\"object\"},\"amount\":{\"default\":1,\"title\":\"Amount\",\"type\":\"integer\"},\"note\":{\"default\":\"\",\"title\":\"Note\",\"type\":\"string\"}},\"title\":\"CounterAction\",\"type\":\"object\"},\"observation\":{\"additionalProperties\":false,\"properties\":{\"done\":{\"default\":false,\"description\":\"Whether the episode has terminated\",\"title\":\"Done\",\"type\":\"boolean\"},\"reward\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"integer\"},{\"type\":\"number\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Reward signal from the last action\",\"title\":\"Reward\"},\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the observation\",\"title\":\"Metadata\",\"type\":\"object\"},\"total\":{\"default\":0,\"title\":\"Total\",\"type\":\"integer\"},\"last_note\":{\"default\":\"\",\"title\":\"Last Note\",\"type\":\"string\"}},\"title\":\"CounterObservation\",\"type\":\"object\"},\"state\":{\"additionalProperties\":true,\"description\":\"Base class for environment state.\\n\\nRepresents internal environment state, separate from observations.\",\"properties\":{\"episode_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Unique identifier for the current episode\",\"title\":\"Episode Id\"},\"step_count\":{\"default\":0,\"description\":\"Number of steps taken in the current episode\",\"minimum\":0,\"title\":\"Step Count\",\"type\":\"integer\"}},\"title\":\"State\",\"type\":\"object\"}}"
     },
     {
       "kind": "http",
@@ -35,7 +50,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /state HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 34\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"episode_id\":null,\"step_count\":0}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 34\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"episode_id\":null,\"step_count\":0}"
     },
     {
       "kind": "http",
@@ -43,7 +58,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /openapi.json HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 17082\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"OpenEnv Environment HTTP API\",\"description\":\"\\n# OpenEnv Environment HTTP API\\n\\nHTTP API for interacting with OpenEnv environments through a standardized interface.\\n\\n## Features\\n\\n* **Environment Reset**: Initialize or restart episodes\\n* **Action Execution**: Send actions and receive observations\\n* **State Inspection**: Query current environment state\\n* **Schema Access**: Retrieve JSON schemas for actions and observations\\n\\n## Workflow\\n\\n1. Call `/reset` to start a new episode and get initial observation\\n2. Call `/step` repeatedly with actions to interact with environment\\n3. Episode ends when observation returns `done: true`\\n4. Call `/state` anytime to inspect current environment state\\n\\n## Documentation\\n\\n* **Swagger UI**: Available at `/docs`\\n* **ReDoc**: Available at `/redoc`\\n* **OpenAPI Schema**: Available at `/openapi.json`\\n        \",\"contact\":{\"name\":\"OpenEnv Team\",\"url\":\"https://github.com/huggingface/OpenEnv\"},\"license\":{\"name\":\"BSD-3-Clause\",\"url\":\"https://github.com/huggingface/OpenEnv/blob/main/LICENSE\"},\"version\":\"1.0.0\"},\"paths\":{\"/list_environments\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Environments\",\"operationId\":\"list_environments_list_environments_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Response List Environments List Environments Get\"}}}}}}},\"/{env_name}/splits\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Splits\",\"operationId\":\"list_splits__env_name__splits_get\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":true},\"title\":\"Response List Splits  Env Name  Splits Get\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"List Tasks\",\"operationId\":\"list_tasks__env_name__tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ListTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response List Tasks  Env Name  Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/num_tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Num Tasks\",\"operationId\":\"num_tasks__env_name__num_tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/NumTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Num Tasks  Env Name  Num Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task\",\"operationId\":\"get_task__env_name__task_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task  Env Name  Task Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task_range\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task Range\",\"operationId\":\"get_task_range__env_name__task_range_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRangeRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task Range  Env Name  Task Range Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/reset\":{\"post\":{\"tags\":[\"Environment Control\"],\"summary\":\"Reset the environment\",\"description\":\"Reset the environment to its initial state and return the first observation.\\n\\nYou can optionally provide a seed for reproducibility and an episode_id for tracking.\",\"operationId\":\"reset_reset_post\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ResetRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Environment reset successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ResetResponse\"},\"example\":{\"observation\":{\"status\":\"ready\",\"data\":{}},\"done\":false}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/step\":{\"post\":{\"tags\":[\"Environment Control\"],\"summary\":\"Execute an action in the environment\",\"description\":\"Execute an action in the environment and receive the resulting observation.\\n\\nThe action must conform to the environment's action schema, which can be\\nretrieved from the `/schema` endpoint. If the action is invalid,\\nthe endpoint will return HTTP 422 with detailed validation errors.\\n\\nThe response includes:\\n- **observation**: The environment's response to the action\\n- **reward**: Optional reward signal (float or None)\\n- **done**: Boolean indicating if the episode has terminated\",\"operationId\":\"step_step_post\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/StepRequest\"}}},\"required\":true},\"responses\":{\"200\":{\"description\":\"Action executed successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/StepResponse\"},\"example\":{\"observation\":{\"status\":\"success\",\"data\":{}},\"reward\":1.0,\"done\":false}}}},\"422\":{\"description\":\"Validation error - invalid action format or values\",\"content\":{\"application/json\":{\"example\":{\"detail\":[{\"type\":\"string_too_short\",\"loc\":[\"body\",\"action\",\"message\"],\"msg\":\"String should have at least 1 character\",\"input\":\"\"}]}}}},\"500\":{\"description\":\"Internal server error during action execution\"}}}},\"/state\":{\"get\":{\"tags\":[\"State Management\"],\"summary\":\"Get current environment state\",\"description\":\"Retrieve the current internal state of the environment.\\n\\nThe structure of the state object is defined by the environment's State model.\",\"operationId\":\"endpoint_state_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/State\"}}}}}}},\"/metadata\":{\"get\":{\"tags\":[\"Environment Info\"],\"summary\":\"Get environment metadata\",\"description\":\"Get metadata about this environment.\\n\\nReturns information about the environment including name, description,\\nversion, author, and documentation links.\",\"operationId\":\"endpoint_metadata_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/EnvironmentMetadata\"}}}}}}},\"/health\":{\"get\":{\"tags\":[\"Health\"],\"summary\":\"Health check\",\"description\":\"Check if the environment server is running and healthy.\",\"operationId\":\"endpoint_health_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HealthResponse\"}}}}}}},\"/schema\":{\"get\":{\"tags\":[\"Schema\"],\"summary\":\"Get all JSON schemas\",\"description\":\"Get JSON schemas for actions, observations, and state in a single response.\\n\\nReturns a combined schema object containing:\\n- **action**: JSON schema for actions accepted by this environment\\n- **observation**: JSON schema for observations returned by this environment\\n- **state**: JSON schema for environment state objects\\n\\nThis is more efficient than calling individual schema endpoints and provides\\nall schema information needed to interact with the environment.\",\"operationId\":\"get_schemas_schema_get\",\"responses\":{\"200\":{\"description\":\"Combined schemas retrieved successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/SchemaResponse\"},\"example\":{\"action\":{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"}}},\"observation\":{\"type\":\"object\",\"properties\":{\"response\":{\"type\":\"string\"}}},\"state\":{\"type\":\"object\",\"properties\":{\"step_count\":{\"type\":\"integer\"}}}}}}}}}},\"/mcp\":{\"post\":{\"summary\":\"Mcp Endpoint\",\"description\":\"MCP JSON-RPC endpoint for production mode.\\n\\nBypasses step() overhead and provides direct access to MCP tools.\\nSupports tools/list and tools/call methods.\",\"operationId\":\"mcp_endpoint_mcp_post\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Response Mcp Endpoint Mcp Post\"}}}}}}}},\"components\":{\"schemas\":{\"EnvironmentMetadata\":{\"properties\":{\"name\":{\"type\":\"string\",\"title\":\"Name\",\"description\":\"Name of the environment\"},\"description\":{\"type\":\"string\",\"title\":\"Description\",\"description\":\"Description of what the environment does\"},\"readme_content\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Readme Content\",\"description\":\"Content of the README file for the environment\"},\"version\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Version\",\"description\":\"Version of the environment\"},\"author\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Author\",\"description\":\"Author of the environment\"},\"documentation_url\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Documentation Url\",\"description\":\"URL to the environment's documentation\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"name\",\"description\"],\"title\":\"EnvironmentMetadata\",\"description\":\"Metadata about an environment for documentation and UI purposes.\"},\"GetTaskRangeRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"start\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Start\",\"description\":\"Inclusive start index\"},\"stop\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Stop\",\"description\":\"Exclusive stop index\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"GetTaskRangeRequest\",\"description\":\"Request model for ORS-compatible task range lookup.\"},\"GetTaskRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"index\":{\"type\":\"integer\",\"title\":\"Index\",\"description\":\"Task index within the split\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\",\"index\"],\"title\":\"GetTaskRequest\",\"description\":\"Request model for ORS-compatible task lookup.\"},\"HTTPValidationError\":{\"properties\":{\"detail\":{\"items\":{\"$ref\":\"#/components/schemas/ValidationError\"},\"type\":\"array\",\"title\":\"Detail\"}},\"type\":\"object\",\"title\":\"HTTPValidationError\"},\"HealthResponse\":{\"properties\":{\"status\":{\"$ref\":\"#/components/schemas/HealthStatus\",\"description\":\"Health status of the environment server\",\"default\":\"healthy\"}},\"additionalProperties\":false,\"type\":\"object\",\"title\":\"HealthResponse\",\"description\":\"Response model for health check endpoint.\"},\"HealthStatus\":{\"type\":\"string\",\"enum\":[\"healthy\",\"unhealthy\",\"degraded\"],\"title\":\"HealthStatus\",\"description\":\"Server health status values.\"},\"ListTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"ListTasksRequest\",\"description\":\"Request model for ORS-compatible task listing.\"},\"NumTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"NumTasksRequest\",\"description\":\"Request model for ORS-compatible task counts.\"},\"ResetRequest\":{\"properties\":{\"seed\":{\"anyOf\":[{\"type\":\"integer\",\"minimum\":0.0},{\"type\":\"null\"}],\"title\":\"Seed\",\"description\":\"Random seed for reproducible episodes\"},\"episode_id\":{\"anyOf\":[{\"type\":\"string\",\"maxLength\":255},{\"type\":\"null\"}],\"title\":\"Episode Id\",\"description\":\"Custom episode identifier\"}},\"additionalProperties\":true,\"type\":\"object\",\"title\":\"ResetRequest\",\"description\":\"Request model for environment reset.\",\"examples\":[{\"episode_id\":\"episode-001\",\"seed\":42},{}]},\"ResetResponse\":{\"properties\":{\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"Initial observation from the environment\"},\"reward\":{\"anyOf\":[{\"type\":\"number\"},{\"type\":\"null\"}],\"title\":\"Reward\",\"description\":\"Initial reward (typically None at reset)\"},\"done\":{\"type\":\"boolean\",\"title\":\"Done\",\"description\":\"Whether episode is already done (typically False)\",\"default\":false},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"title\":\"Metadata\",\"description\":\"Additional metadata from the environment\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"observation\"],\"title\":\"ResetResponse\",\"description\":\"Response model for environment reset.\"},\"SchemaResponse\":{\"properties\":{\"action\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Action\",\"description\":\"JSON schema for actions accepted by this environment\"},\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"JSON schema for observations returned by this environment\"},\"state\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"State\",\"description\":\"JSON schema for environment state objects\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"action\",\"observation\",\"state\"],\"title\":\"SchemaResponse\",\"description\":\"Response model for the combined schema endpoint.\"},\"State\":{\"properties\":{\"episode_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Episode Id\",\"description\":\"Unique identifier for the current episode\"},\"step_count\":{\"type\":\"integer\",\"minimum\":0.0,\"title\":\"Step Count\",\"description\":\"Number of steps taken in the current episode\",\"default\":0}},\"additionalProperties\":true,\"type\":\"object\",\"title\":\"State\",\"description\":\"Base class for environment state.\\n\\nRepresents internal environment state, separate from observations.\"},\"StepRequest\":{\"properties\":{\"action\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Action\",\"description\":\"Action to execute, must conform to environment's action schema\"},\"timeout_s\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":0.0},{\"type\":\"null\"}],\"title\":\"Timeout S\",\"description\":\"Optional timeout in seconds for action execution\"},\"request_id\":{\"anyOf\":[{\"type\":\"string\",\"maxLength\":255},{\"type\":\"null\"}],\"title\":\"Request Id\",\"description\":\"Optional request identifier for tracking\"}},\"additionalProperties\":true,\"type\":\"object\",\"required\":[\"action\"],\"title\":\"StepRequest\",\"description\":\"Request model for environment step.\",\"examples\":[{\"action\":{\"value\":1},\"timeout_s\":30.0},{\"action\":{\"value\":1},\"render\":true,\"verbose\":false}]},\"StepResponse\":{\"properties\":{\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"Observation resulting from the action\"},\"reward\":{\"anyOf\":[{\"type\":\"number\"},{\"type\":\"null\"}],\"title\":\"Reward\",\"description\":\"Reward signal from the action\"},\"done\":{\"type\":\"boolean\",\"title\":\"Done\",\"description\":\"Whether the episode has terminated\",\"default\":false},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"title\":\"Metadata\",\"description\":\"Additional metadata from the environment\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"observation\"],\"title\":\"StepResponse\",\"description\":\"Response model for environment step.\"},\"ValidationError\":{\"properties\":{\"loc\":{\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"integer\"}]},\"type\":\"array\",\"title\":\"Location\"},\"msg\":{\"type\":\"string\",\"title\":\"Message\"},\"type\":{\"type\":\"string\",\"title\":\"Error Type\"},\"input\":{\"title\":\"Input\"},\"ctx\":{\"type\":\"object\",\"title\":\"Context\"}},\"type\":\"object\",\"required\":[\"loc\",\"msg\",\"type\"],\"title\":\"ValidationError\"}}},\"tags\":[{\"name\":\"Environment Control\",\"description\":\"Core operations for environment interaction (reset, step)\"},{\"name\":\"State Management\",\"description\":\"Operations for inspecting environment state\"},{\"name\":\"Environment Info\",\"description\":\"Information about the environment\"},{\"name\":\"Schema\",\"description\":\"JSON Schema endpoints for actions, observations, and state\"},{\"name\":\"Health\",\"description\":\"Service health and status checks\"}]}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 17082\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"OpenEnv Environment HTTP API\",\"description\":\"\\n# OpenEnv Environment HTTP API\\n\\nHTTP API for interacting with OpenEnv environments through a standardized interface.\\n\\n## Features\\n\\n* **Environment Reset**: Initialize or restart episodes\\n* **Action Execution**: Send actions and receive observations\\n* **State Inspection**: Query current environment state\\n* **Schema Access**: Retrieve JSON schemas for actions and observations\\n\\n## Workflow\\n\\n1. Call `/reset` to start a new episode and get initial observation\\n2. Call `/step` repeatedly with actions to interact with environment\\n3. Episode ends when observation returns `done: true`\\n4. Call `/state` anytime to inspect current environment state\\n\\n## Documentation\\n\\n* **Swagger UI**: Available at `/docs`\\n* **ReDoc**: Available at `/redoc`\\n* **OpenAPI Schema**: Available at `/openapi.json`\\n        \",\"contact\":{\"name\":\"OpenEnv Team\",\"url\":\"https://github.com/huggingface/OpenEnv\"},\"license\":{\"name\":\"BSD-3-Clause\",\"url\":\"https://github.com/huggingface/OpenEnv/blob/main/LICENSE\"},\"version\":\"1.0.0\"},\"paths\":{\"/list_environments\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Environments\",\"operationId\":\"list_environments_list_environments_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Response List Environments List Environments Get\"}}}}}}},\"/{env_name}/splits\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Splits\",\"operationId\":\"list_splits__env_name__splits_get\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":true},\"title\":\"Response List Splits  Env Name  Splits Get\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"List Tasks\",\"operationId\":\"list_tasks__env_name__tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ListTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response List Tasks  Env Name  Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/num_tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Num Tasks\",\"operationId\":\"num_tasks__env_name__num_tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/NumTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Num Tasks  Env Name  Num Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task\",\"operationId\":\"get_task__env_name__task_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task  Env Name  Task Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task_range\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task Range\",\"operationId\":\"get_task_range__env_name__task_range_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRangeRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task Range  Env Name  Task Range Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/reset\":{\"post\":{\"tags\":[\"Environment Control\"],\"summary\":\"Reset the environment\",\"description\":\"Reset the environment to its initial state and return the first observation.\\n\\nYou can optionally provide a seed for reproducibility and an episode_id for tracking.\",\"operationId\":\"reset_reset_post\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ResetRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Environment reset successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ResetResponse\"},\"example\":{\"observation\":{\"status\":\"ready\",\"data\":{}},\"done\":false}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/step\":{\"post\":{\"tags\":[\"Environment Control\"],\"summary\":\"Execute an action in the environment\",\"description\":\"Execute an action in the environment and receive the resulting observation.\\n\\nThe action must conform to the environment's action schema, which can be\\nretrieved from the `/schema` endpoint. If the action is invalid,\\nthe endpoint will return HTTP 422 with detailed validation errors.\\n\\nThe response includes:\\n- **observation**: The environment's response to the action\\n- **reward**: Optional reward signal (float or None)\\n- **done**: Boolean indicating if the episode has terminated\",\"operationId\":\"step_step_post\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/StepRequest\"}}},\"required\":true},\"responses\":{\"200\":{\"description\":\"Action executed successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/StepResponse\"},\"example\":{\"observation\":{\"status\":\"success\",\"data\":{}},\"reward\":1.0,\"done\":false}}}},\"422\":{\"description\":\"Validation error - invalid action format or values\",\"content\":{\"application/json\":{\"example\":{\"detail\":[{\"type\":\"string_too_short\",\"loc\":[\"body\",\"action\",\"message\"],\"msg\":\"String should have at least 1 character\",\"input\":\"\"}]}}}},\"500\":{\"description\":\"Internal server error during action execution\"}}}},\"/state\":{\"get\":{\"tags\":[\"State Management\"],\"summary\":\"Get current environment state\",\"description\":\"Retrieve the current internal state of the environment.\\n\\nThe structure of the state object is defined by the environment's State model.\",\"operationId\":\"endpoint_state_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/State\"}}}}}}},\"/metadata\":{\"get\":{\"tags\":[\"Environment Info\"],\"summary\":\"Get environment metadata\",\"description\":\"Get metadata about this environment.\\n\\nReturns information about the environment including name, description,\\nversion, author, and documentation links.\",\"operationId\":\"endpoint_metadata_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/EnvironmentMetadata\"}}}}}}},\"/health\":{\"get\":{\"tags\":[\"Health\"],\"summary\":\"Health check\",\"description\":\"Check if the environment server is running and healthy.\",\"operationId\":\"endpoint_health_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HealthResponse\"}}}}}}},\"/schema\":{\"get\":{\"tags\":[\"Schema\"],\"summary\":\"Get all JSON schemas\",\"description\":\"Get JSON schemas for actions, observations, and state in a single response.\\n\\nReturns a combined schema object containing:\\n- **action**: JSON schema for actions accepted by this environment\\n- **observation**: JSON schema for observations returned by this environment\\n- **state**: JSON schema for environment state objects\\n\\nThis is more efficient than calling individual schema endpoints and provides\\nall schema information needed to interact with the environment.\",\"operationId\":\"get_schemas_schema_get\",\"responses\":{\"200\":{\"description\":\"Combined schemas retrieved successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/SchemaResponse\"},\"example\":{\"action\":{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"}}},\"observation\":{\"type\":\"object\",\"properties\":{\"response\":{\"type\":\"string\"}}},\"state\":{\"type\":\"object\",\"properties\":{\"step_count\":{\"type\":\"integer\"}}}}}}}}}},\"/mcp\":{\"post\":{\"summary\":\"Mcp Endpoint\",\"description\":\"MCP JSON-RPC endpoint for production mode.\\n\\nBypasses step() overhead and provides direct access to MCP tools.\\nSupports tools/list and tools/call methods.\",\"operationId\":\"mcp_endpoint_mcp_post\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Response Mcp Endpoint Mcp Post\"}}}}}}}},\"components\":{\"schemas\":{\"EnvironmentMetadata\":{\"properties\":{\"name\":{\"type\":\"string\",\"title\":\"Name\",\"description\":\"Name of the environment\"},\"description\":{\"type\":\"string\",\"title\":\"Description\",\"description\":\"Description of what the environment does\"},\"readme_content\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Readme Content\",\"description\":\"Content of the README file for the environment\"},\"version\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Version\",\"description\":\"Version of the environment\"},\"author\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Author\",\"description\":\"Author of the environment\"},\"documentation_url\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Documentation Url\",\"description\":\"URL to the environment's documentation\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"name\",\"description\"],\"title\":\"EnvironmentMetadata\",\"description\":\"Metadata about an environment for documentation and UI purposes.\"},\"GetTaskRangeRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"start\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Start\",\"description\":\"Inclusive start index\"},\"stop\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Stop\",\"description\":\"Exclusive stop index\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"GetTaskRangeRequest\",\"description\":\"Request model for ORS-compatible task range lookup.\"},\"GetTaskRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"index\":{\"type\":\"integer\",\"title\":\"Index\",\"description\":\"Task index within the split\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\",\"index\"],\"title\":\"GetTaskRequest\",\"description\":\"Request model for ORS-compatible task lookup.\"},\"HTTPValidationError\":{\"properties\":{\"detail\":{\"items\":{\"$ref\":\"#/components/schemas/ValidationError\"},\"type\":\"array\",\"title\":\"Detail\"}},\"type\":\"object\",\"title\":\"HTTPValidationError\"},\"HealthResponse\":{\"properties\":{\"status\":{\"$ref\":\"#/components/schemas/HealthStatus\",\"description\":\"Health status of the environment server\",\"default\":\"healthy\"}},\"additionalProperties\":false,\"type\":\"object\",\"title\":\"HealthResponse\",\"description\":\"Response model for health check endpoint.\"},\"HealthStatus\":{\"type\":\"string\",\"enum\":[\"healthy\",\"unhealthy\",\"degraded\"],\"title\":\"HealthStatus\",\"description\":\"Server health status values.\"},\"ListTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"ListTasksRequest\",\"description\":\"Request model for ORS-compatible task listing.\"},\"NumTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"NumTasksRequest\",\"description\":\"Request model for ORS-compatible task counts.\"},\"ResetRequest\":{\"properties\":{\"seed\":{\"anyOf\":[{\"type\":\"integer\",\"minimum\":0.0},{\"type\":\"null\"}],\"title\":\"Seed\",\"description\":\"Random seed for reproducible episodes\"},\"episode_id\":{\"anyOf\":[{\"type\":\"string\",\"maxLength\":255},{\"type\":\"null\"}],\"title\":\"Episode Id\",\"description\":\"Custom episode identifier\"}},\"additionalProperties\":true,\"type\":\"object\",\"title\":\"ResetRequest\",\"description\":\"Request model for environment reset.\",\"examples\":[{\"episode_id\":\"episode-001\",\"seed\":42},{}]},\"ResetResponse\":{\"properties\":{\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"Initial observation from the environment\"},\"reward\":{\"anyOf\":[{\"type\":\"number\"},{\"type\":\"null\"}],\"title\":\"Reward\",\"description\":\"Initial reward (typically None at reset)\"},\"done\":{\"type\":\"boolean\",\"title\":\"Done\",\"description\":\"Whether episode is already done (typically False)\",\"default\":false},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"title\":\"Metadata\",\"description\":\"Additional metadata from the environment\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"observation\"],\"title\":\"ResetResponse\",\"description\":\"Response model for environment reset.\"},\"SchemaResponse\":{\"properties\":{\"action\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Action\",\"description\":\"JSON schema for actions accepted by this environment\"},\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"JSON schema for observations returned by this environment\"},\"state\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"State\",\"description\":\"JSON schema for environment state objects\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"action\",\"observation\",\"state\"],\"title\":\"SchemaResponse\",\"description\":\"Response model for the combined schema endpoint.\"},\"State\":{\"properties\":{\"episode_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Episode Id\",\"description\":\"Unique identifier for the current episode\"},\"step_count\":{\"type\":\"integer\",\"minimum\":0.0,\"title\":\"Step Count\",\"description\":\"Number of steps taken in the current episode\",\"default\":0}},\"additionalProperties\":true,\"type\":\"object\",\"title\":\"State\",\"description\":\"Base class for environment state.\\n\\nRepresents internal environment state, separate from observations.\"},\"StepRequest\":{\"properties\":{\"action\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Action\",\"description\":\"Action to execute, must conform to environment's action schema\"},\"timeout_s\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":0.0},{\"type\":\"null\"}],\"title\":\"Timeout S\",\"description\":\"Optional timeout in seconds for action execution\"},\"request_id\":{\"anyOf\":[{\"type\":\"string\",\"maxLength\":255},{\"type\":\"null\"}],\"title\":\"Request Id\",\"description\":\"Optional request identifier for tracking\"}},\"additionalProperties\":true,\"type\":\"object\",\"required\":[\"action\"],\"title\":\"StepRequest\",\"description\":\"Request model for environment step.\",\"examples\":[{\"action\":{\"value\":1},\"timeout_s\":30.0},{\"action\":{\"value\":1},\"render\":true,\"verbose\":false}]},\"StepResponse\":{\"properties\":{\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"Observation resulting from the action\"},\"reward\":{\"anyOf\":[{\"type\":\"number\"},{\"type\":\"null\"}],\"title\":\"Reward\",\"description\":\"Reward signal from the action\"},\"done\":{\"type\":\"boolean\",\"title\":\"Done\",\"description\":\"Whether the episode has terminated\",\"default\":false},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"title\":\"Metadata\",\"description\":\"Additional metadata from the environment\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"observation\"],\"title\":\"StepResponse\",\"description\":\"Response model for environment step.\"},\"ValidationError\":{\"properties\":{\"loc\":{\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"integer\"}]},\"type\":\"array\",\"title\":\"Location\"},\"msg\":{\"type\":\"string\",\"title\":\"Message\"},\"type\":{\"type\":\"string\",\"title\":\"Error Type\"},\"input\":{\"title\":\"Input\"},\"ctx\":{\"type\":\"object\",\"title\":\"Context\"}},\"type\":\"object\",\"required\":[\"loc\",\"msg\",\"type\"],\"title\":\"ValidationError\"}}},\"tags\":[{\"name\":\"Environment Control\",\"description\":\"Core operations for environment interaction (reset, step)\"},{\"name\":\"State Management\",\"description\":\"Operations for inspecting environment state\"},{\"name\":\"Environment Info\",\"description\":\"Information about the environment\"},{\"name\":\"Schema\",\"description\":\"JSON Schema endpoints for actions, observations, and state\"},{\"name\":\"Health\",\"description\":\"Service health and status checks\"}]}"
     },
     {
       "kind": "http",
@@ -51,7 +66,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /list_environments HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 15\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n[\"counter_env\"]"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 15\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n[\"counter_env\"]"
     },
     {
       "kind": "http",
@@ -59,7 +74,7 @@
       "note": "307 with Location header",
       "port": 8901,
       "request": "GET /health/ HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 307 Temporary Redirect\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 0\r\nlocation: http://127.0.0.1:8901/health\r\nconnection: close\r\n\r\n"
+      "response": "HTTP/1.1 307 Temporary Redirect\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 0\r\nlocation: http://127.0.0.1:8901/health\r\nconnection: close\r\n\r\n"
     },
     {
       "kind": "http",
@@ -67,7 +82,7 @@
       "note": "405 with Allow: POST",
       "port": 8901,
       "request": "GET /reset HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\nallow: POST\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Method Not Allowed\"}"
+      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\nallow: POST\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Method Not Allowed\"}"
     },
     {
       "kind": "http",
@@ -75,7 +90,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /nope HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
     },
     {
       "kind": "http",
@@ -83,7 +98,7 @@
       "note": "",
       "port": 8901,
       "request": "GET / HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
     },
     {
       "kind": "http",
@@ -91,7 +106,7 @@
       "note": "",
       "port": 8901,
       "request": "HEAD /health HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\nallow: GET\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n"
+      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\nallow: GET\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n"
     },
     {
       "kind": "http",
@@ -99,7 +114,7 @@
       "note": "",
       "port": 8901,
       "request": "OPTIONS /health HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\nallow: GET\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Method Not Allowed\"}"
+      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\nallow: GET\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Method Not Allowed\"}"
     },
     {
       "kind": "http",
@@ -107,7 +122,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /reset HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 104\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"total\":0,\"last_note\":\"reset\"},\"reward\":null,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 104\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"total\":0,\"last_note\":\"reset\"},\"reward\":null,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -115,7 +130,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /reset HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 33\r\n\r\n{\"seed\": 7, \"episode_id\": \"ep-1\"}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 104\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"total\":0,\"last_note\":\"reset\"},\"reward\":null,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 104\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"total\":0,\"last_note\":\"reset\"},\"reward\":null,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -123,7 +138,7 @@
       "note": "200 - body is optional entirely",
       "port": 8901,
       "request": "POST /reset HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 104\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"total\":0,\"last_note\":\"reset\"},\"reward\":null,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 104\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"total\":0,\"last_note\":\"reset\"},\"reward\":null,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -131,7 +146,7 @@
       "note": "422 model_attributes_type",
       "port": 8901,
       "request": "POST /reset HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 149\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"model_attributes_type\",\"loc\":[\"body\"],\"msg\":\"Input should be a valid dictionary or object to extract fields from\",\"input\":\"{}\"}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 149\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"model_attributes_type\",\"loc\":[\"body\"],\"msg\":\"Input should be a valid dictionary or object to extract fields from\",\"input\":\"{}\"}]}"
     },
     {
       "kind": "http",
@@ -139,7 +154,7 @@
       "note": "422",
       "port": 8901,
       "request": "POST /reset HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 149\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"model_attributes_type\",\"loc\":[\"body\"],\"msg\":\"Input should be a valid dictionary or object to extract fields from\",\"input\":\"{}\"}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 149\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"model_attributes_type\",\"loc\":[\"body\"],\"msg\":\"Input should be a valid dictionary or object to extract fields from\",\"input\":\"{}\"}]}"
     },
     {
       "kind": "http",
@@ -147,7 +162,7 @@
       "note": "422 greater_than_equal",
       "port": 8901,
       "request": "POST /reset HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"seed\": -1}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 141\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"greater_than_equal\",\"loc\":[\"body\",\"seed\"],\"msg\":\"Input should be greater than or equal to 0\",\"input\":-1,\"ctx\":{\"ge\":0}}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 141\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"greater_than_equal\",\"loc\":[\"body\",\"seed\"],\"msg\":\"Input should be greater than or equal to 0\",\"input\":-1,\"ctx\":{\"ge\":0}}]}"
     },
     {
       "kind": "http",
@@ -155,7 +170,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 39\r\n\r\n{\"action\": {\"amount\": 2, \"note\": \"hi\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 116\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{\"steps\":1},\"total\":2,\"last_note\":\"hi\"},\"reward\":2.0,\"done\":false,\"metadata\":{\"steps\":1}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 116\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{\"steps\":1},\"total\":2,\"last_note\":\"hi\"},\"reward\":2.0,\"done\":false,\"metadata\":{\"steps\":1}}"
     },
     {
       "kind": "http",
@@ -163,7 +178,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 39\r\n\r\n{\"action\": {\"amount\": 2}, \"foo\": \"bar\"}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 114\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{\"steps\":1},\"total\":2,\"last_note\":\"\"},\"reward\":2.0,\"done\":false,\"metadata\":{\"steps\":1}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 114\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{\"steps\":1},\"total\":2,\"last_note\":\"\"},\"reward\":2.0,\"done\":false,\"metadata\":{\"steps\":1}}"
     },
     {
       "kind": "http",
@@ -171,7 +186,7 @@
       "note": "422 int_parsing, loc action-relative, HAS url",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 27\r\n\r\n{\"action\": {\"amount\": \"x\"}}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 197\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"amount\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"x\",\"url\":\"https://errors.pydantic.dev/2.13/v/int_parsing\"}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 197\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"amount\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"x\",\"url\":\"https://errors.pydantic.dev/2.13/v/int_parsing\"}]}"
     },
     {
       "kind": "http",
@@ -179,7 +194,7 @@
       "note": "422 missing, loc=[body,action], NO url  <-- the url discriminator",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 89\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"action\"],\"msg\":\"Field required\",\"input\":{}}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 89\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"action\"],\"msg\":\"Field required\",\"input\":{}}]}"
     },
     {
       "kind": "http",
@@ -187,7 +202,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 40\r\n\r\n{\"action\": {\"amount\": 1, \"bogus\": true}}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 166\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"extra_forbidden\",\"loc\":[\"bogus\"],\"msg\":\"Extra inputs are not permitted\",\"input\":true,\"url\":\"https://errors.pydantic.dev/2.13/v/extra_forbidden\"}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 166\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"extra_forbidden\",\"loc\":[\"bogus\"],\"msg\":\"Extra inputs are not permitted\",\"input\":true,\"url\":\"https://errors.pydantic.dev/2.13/v/extra_forbidden\"}]}"
     },
     {
       "kind": "http",
@@ -195,7 +210,7 @@
       "note": "422 json_invalid",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 9\r\n\r\n{not json",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 158\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"json_invalid\",\"loc\":[\"body\",1],\"msg\":\"JSON decode error\",\"input\":{},\"ctx\":{\"error\":\"Expecting property name enclosed in double quotes\"}}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 158\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"json_invalid\",\"loc\":[\"body\",1],\"msg\":\"JSON decode error\",\"input\":{},\"ctx\":{\"error\":\"Expecting property name enclosed in double quotes\"}}]}"
     },
     {
       "kind": "http",
@@ -203,7 +218,7 @@
       "note": "422 greater_than",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 41\r\n\r\n{\"action\": {\"amount\": 1}, \"timeout_s\": 0}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 129\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"greater_than\",\"loc\":[\"body\",\"timeout_s\"],\"msg\":\"Input should be greater than 0\",\"input\":0,\"ctx\":{\"gt\":0.0}}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 129\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"greater_than\",\"loc\":[\"body\",\"timeout_s\"],\"msg\":\"Input should be greater than 0\",\"input\":0,\"ctx\":{\"gt\":0.0}}]}"
     },
     {
       "kind": "http",
@@ -211,7 +226,7 @@
       "note": "\"42\" accepted for an int field",
       "port": 8901,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 28\r\n\r\n{\"action\": {\"amount\": \"42\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 115\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{\"steps\":1},\"total\":42,\"last_note\":\"\"},\"reward\":42.0,\"done\":true,\"metadata\":{\"steps\":1}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 115\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{\"steps\":1},\"total\":42,\"last_note\":\"\"},\"reward\":42.0,\"done\":true,\"metadata\":{\"steps\":1}}"
     },
     {
       "kind": "http",
@@ -219,7 +234,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /CounterEnvironment/splits HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 53\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'CounterEnvironment'\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 53\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'CounterEnvironment'\"}"
     },
     {
       "kind": "http",
@@ -227,7 +242,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /counterenvironment/splits HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 53\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'counterenvironment'\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 53\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'counterenvironment'\"}"
     },
     {
       "kind": "http",
@@ -235,7 +250,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /nope/splits HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 39\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'nope'\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 39\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'nope'\"}"
     },
     {
       "kind": "http",
@@ -243,7 +258,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /CounterEnvironment/tasks HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"split\": \"train\"}",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 53\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'CounterEnvironment'\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 53\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"unknown environment 'CounterEnvironment'\"}"
     },
     {
       "kind": "http",
@@ -251,7 +266,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /CounterEnvironment/tasks HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 88\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"split\"],\"msg\":\"Field required\",\"input\":{}}]}"
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 88\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"split\"],\"msg\":\"Field required\",\"input\":{}}]}"
     },
     {
       "kind": "http",
@@ -259,7 +274,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 7\r\n\r\nnotjson",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 87\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 87\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -267,7 +282,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 436\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request: 2 validation errors for JsonRpcRequest\\njsonrpc\\n  Field required [type=missing, input_value={}, input_type=dict]\\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\\nmethod\\n  Field required [type=missing, input_value={}, input_type=dict]\\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 436\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request: 2 validation errors for JsonRpcRequest\\njsonrpc\\n  Field required [type=missing, input_value={}, input_type=dict]\\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\\nmethod\\n  Field required [type=missing, input_value={}, input_type=dict]\\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -275,7 +290,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 51\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\", \"id\": 1}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 105\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"Environment does not support MCP\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 105\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"Environment does not support MCP\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -283,7 +298,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 48\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"foo/bar\", \"id\": 3}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 98\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32601,\"message\":\"Method not found: foo/bar\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 98\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32601,\"message\":\"Method not found: foo/bar\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -291,7 +306,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 51\r\n\r\n{\"jsonrpc\": \"1.0\", \"method\": \"tools/list\", \"id\": 1}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 304\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request: 1 validation error for JsonRpcRequest\\njsonrpc\\n  Input should be '2.0' [type=literal_error, input_value='1.0', input_type=str]\\n    For further information visit https://errors.pydantic.dev/2.13/v/literal_error\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 304\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request: 1 validation error for JsonRpcRequest\\njsonrpc\\n  Input should be '2.0' [type=literal_error, input_value='1.0', input_type=str]\\n    For further information visit https://errors.pydantic.dev/2.13/v/literal_error\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -299,7 +314,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 53\r\n\r\n[{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\", \"id\": 1}]",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 87\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 87\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -307,7 +322,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 42\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\"}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 108\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32603,\"message\":\"Environment does not support MCP\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 108\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32603,\"message\":\"Environment does not support MCP\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -315,7 +330,7 @@
       "note": "",
       "port": 8901,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 66\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\", \"params\": [1], \"id\": 1}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 307\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request: 1 validation error for JsonRpcRequest\\nparams\\n  Input should be a valid dictionary [type=dict_type, input_value=[1], input_type=list]\\n    For further information visit https://errors.pydantic.dev/2.13/v/dict_type\",\"data\":null}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 307\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request: 1 validation error for JsonRpcRequest\\nparams\\n  Input should be a valid dictionary [type=dict_type, input_value=[1], input_type=list]\\n    For further information visit https://errors.pydantic.dev/2.13/v/dict_type\",\"data\":null}}"
     },
     {
       "kind": "http",
@@ -323,7 +338,7 @@
       "note": "",
       "port": 8901,
       "request": "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\nallow: POST\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Method Not Allowed\"}"
+      "response": "HTTP/1.1 405 Method Not Allowed\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\nallow: POST\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Method Not Allowed\"}"
     },
     {
       "kind": "http",
@@ -331,7 +346,7 @@
       "note": "camelCase inputSchema",
       "port": 8902,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 51\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\", \"id\": 1}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 909\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"echo_message\",\"title\":null,\"description\":\"Echo back the provided message.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"The message to echo back\"}},\"required\":[\"message\"],\"type\":\"object\"},\"outputSchema\":{\"properties\":{\"result\":{\"type\":\"string\"}},\"required\":[\"result\"],\"type\":\"object\",\"x-fastmcp-wrap-result\":true},\"icons\":null,\"annotations\":null,\"meta\":{\"fastmcp\":{\"tags\":[]}},\"execution\":null},{\"name\":\"echo_with_length\",\"title\":null,\"description\":\"Echo back the message with its length.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"The message to echo back\"}},\"required\":[\"message\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"icons\":null,\"annotations\":null,\"meta\":{\"fastmcp\":{\"tags\":[]}},\"execution\":null}]}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 909\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"echo_message\",\"title\":null,\"description\":\"Echo back the provided message.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"The message to echo back\"}},\"required\":[\"message\"],\"type\":\"object\"},\"outputSchema\":{\"properties\":{\"result\":{\"type\":\"string\"}},\"required\":[\"result\"],\"type\":\"object\",\"x-fastmcp-wrap-result\":true},\"icons\":null,\"annotations\":null,\"meta\":{\"fastmcp\":{\"tags\":[]}},\"execution\":null},{\"name\":\"echo_with_length\",\"title\":null,\"description\":\"Echo back the message with its length.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"The message to echo back\"}},\"required\":[\"message\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"icons\":null,\"annotations\":null,\"meta\":{\"fastmcp\":{\"tags\":[]}},\"execution\":null}]}}"
     },
     {
       "kind": "http",
@@ -339,7 +354,7 @@
       "note": "snake_case structured_content / is_error",
       "port": 8902,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 123\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 2, \"params\": {\"name\": \"echo_message\", \"arguments\": {\"message\": \"Hello!\"}}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 224\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Hello!\",\"annotations\":null,\"meta\":null}],\"structured_content\":{\"result\":\"Hello!\"},\"meta\":{\"fastmcp\":{\"wrap_result\":true}},\"data\":\"Hello!\",\"is_error\":false}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 224\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Hello!\",\"annotations\":null,\"meta\":null}],\"structured_content\":{\"result\":\"Hello!\"},\"meta\":{\"fastmcp\":{\"wrap_result\":true}},\"data\":\"Hello!\",\"is_error\":false}}"
     },
     {
       "kind": "http",
@@ -347,7 +362,7 @@
       "note": "",
       "port": 8902,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 63\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"openenv/session/create\", \"id\": 1}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 87\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"session_id\":\"7f919318-7327-42b3-8578-0d0e73c83380\"}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 87\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"session_id\":\"718358f1-7d14-4387-a306-6da10a6ab09f\"}}"
     },
     {
       "kind": "http",
@@ -355,7 +370,7 @@
       "note": "",
       "port": 8903,
       "request": "POST /reset HTTP/1.1\r\nHost: 127.0.0.1:8903\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:35 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
     },
     {
       "kind": "http",
@@ -363,7 +378,7 @@
       "note": "",
       "port": 8903,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8903\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:35 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
     },
     {
       "kind": "http",
@@ -371,7 +386,7 @@
       "note": "",
       "port": 8903,
       "request": "GET /state HTTP/1.1\r\nHost: 127.0.0.1:8903\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 404 Not Found\r\ndate: Mon, 27 Jul 2026 05:54:35 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
+      "response": "HTTP/1.1 404 Not Found\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 22\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Not Found\"}"
     },
     {
       "kind": "http",
@@ -379,7 +394,7 @@
       "note": "",
       "port": 8903,
       "request": "GET /health HTTP/1.1\r\nHost: 127.0.0.1:8903\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:35 GMT\r\nserver: uvicorn\r\ncontent-length: 20\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"status\":\"healthy\"}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 20\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"status\":\"healthy\"}"
     },
     {
       "kind": "http",
@@ -387,7 +402,7 @@
       "note": "",
       "port": 8903,
       "request": "GET /openapi.json HTTP/1.1\r\nHost: 127.0.0.1:8903\r\nConnection: close\r\n\r\n",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:35 GMT\r\nserver: uvicorn\r\ncontent-length: 9962\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"FastAPI\",\"version\":\"0.1.0\"},\"paths\":{\"/list_environments\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Environments\",\"operationId\":\"list_environments_list_environments_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Response List Environments List Environments Get\"}}}}}}},\"/{env_name}/splits\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Splits\",\"operationId\":\"list_splits__env_name__splits_get\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":true},\"title\":\"Response List Splits  Env Name  Splits Get\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"List Tasks\",\"operationId\":\"list_tasks__env_name__tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ListTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response List Tasks  Env Name  Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/num_tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Num Tasks\",\"operationId\":\"num_tasks__env_name__num_tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/NumTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Num Tasks  Env Name  Num Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task\",\"operationId\":\"get_task__env_name__task_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task  Env Name  Task Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task_range\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task Range\",\"operationId\":\"get_task_range__env_name__task_range_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRangeRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task Range  Env Name  Task Range Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/metadata\":{\"get\":{\"tags\":[\"Environment Info\"],\"summary\":\"Get environment metadata\",\"description\":\"Get metadata about this environment.\\n\\nReturns information about the environment including name, description,\\nversion, author, and documentation links.\",\"operationId\":\"endpoint_metadata_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/EnvironmentMetadata\"}}}}}}},\"/health\":{\"get\":{\"tags\":[\"Health\"],\"summary\":\"Health check\",\"description\":\"Check if the environment server is running and healthy.\",\"operationId\":\"endpoint_health_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HealthResponse\"}}}}}}},\"/schema\":{\"get\":{\"tags\":[\"Schema\"],\"summary\":\"Get all JSON schemas\",\"description\":\"Get JSON schemas for actions, observations, and state in a single response.\\n\\nReturns a combined schema object containing:\\n- **action**: JSON schema for actions accepted by this environment\\n- **observation**: JSON schema for observations returned by this environment\\n- **state**: JSON schema for environment state objects\\n\\nThis is more efficient than calling individual schema endpoints and provides\\nall schema information needed to interact with the environment.\",\"operationId\":\"get_schemas_schema_get\",\"responses\":{\"200\":{\"description\":\"Combined schemas retrieved successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/SchemaResponse\"},\"example\":{\"action\":{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"}}},\"observation\":{\"type\":\"object\",\"properties\":{\"response\":{\"type\":\"string\"}}},\"state\":{\"type\":\"object\",\"properties\":{\"step_count\":{\"type\":\"integer\"}}}}}}}}}},\"/mcp\":{\"post\":{\"summary\":\"Mcp Endpoint\",\"description\":\"MCP JSON-RPC endpoint for production mode.\\n\\nBypasses step() overhead and provides direct access to MCP tools.\\nSupports tools/list and tools/call methods.\",\"operationId\":\"mcp_endpoint_mcp_post\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Response Mcp Endpoint Mcp Post\"}}}}}}}},\"components\":{\"schemas\":{\"EnvironmentMetadata\":{\"properties\":{\"name\":{\"type\":\"string\",\"title\":\"Name\",\"description\":\"Name of the environment\"},\"description\":{\"type\":\"string\",\"title\":\"Description\",\"description\":\"Description of what the environment does\"},\"readme_content\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Readme Content\",\"description\":\"Content of the README file for the environment\"},\"version\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Version\",\"description\":\"Version of the environment\"},\"author\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Author\",\"description\":\"Author of the environment\"},\"documentation_url\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Documentation Url\",\"description\":\"URL to the environment's documentation\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"name\",\"description\"],\"title\":\"EnvironmentMetadata\",\"description\":\"Metadata about an environment for documentation and UI purposes.\"},\"GetTaskRangeRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"start\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Start\",\"description\":\"Inclusive start index\"},\"stop\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Stop\",\"description\":\"Exclusive stop index\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"GetTaskRangeRequest\",\"description\":\"Request model for ORS-compatible task range lookup.\"},\"GetTaskRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"index\":{\"type\":\"integer\",\"title\":\"Index\",\"description\":\"Task index within the split\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\",\"index\"],\"title\":\"GetTaskRequest\",\"description\":\"Request model for ORS-compatible task lookup.\"},\"HTTPValidationError\":{\"properties\":{\"detail\":{\"items\":{\"$ref\":\"#/components/schemas/ValidationError\"},\"type\":\"array\",\"title\":\"Detail\"}},\"type\":\"object\",\"title\":\"HTTPValidationError\"},\"HealthResponse\":{\"properties\":{\"status\":{\"$ref\":\"#/components/schemas/HealthStatus\",\"description\":\"Health status of the environment server\",\"default\":\"healthy\"}},\"additionalProperties\":false,\"type\":\"object\",\"title\":\"HealthResponse\",\"description\":\"Response model for health check endpoint.\"},\"HealthStatus\":{\"type\":\"string\",\"enum\":[\"healthy\",\"unhealthy\",\"degraded\"],\"title\":\"HealthStatus\",\"description\":\"Server health status values.\"},\"ListTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"ListTasksRequest\",\"description\":\"Request model for ORS-compatible task listing.\"},\"NumTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"NumTasksRequest\",\"description\":\"Request model for ORS-compatible task counts.\"},\"SchemaResponse\":{\"properties\":{\"action\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Action\",\"description\":\"JSON schema for actions accepted by this environment\"},\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"JSON schema for observations returned by this environment\"},\"state\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"State\",\"description\":\"JSON schema for environment state objects\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"action\",\"observation\",\"state\"],\"title\":\"SchemaResponse\",\"description\":\"Response model for the combined schema endpoint.\"},\"ValidationError\":{\"properties\":{\"loc\":{\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"integer\"}]},\"type\":\"array\",\"title\":\"Location\"},\"msg\":{\"type\":\"string\",\"title\":\"Message\"},\"type\":{\"type\":\"string\",\"title\":\"Error Type\"},\"input\":{\"title\":\"Input\"},\"ctx\":{\"type\":\"object\",\"title\":\"Context\"}},\"type\":\"object\",\"required\":[\"loc\",\"msg\",\"type\"],\"title\":\"ValidationError\"}}}}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 9962\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"FastAPI\",\"version\":\"0.1.0\"},\"paths\":{\"/list_environments\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Environments\",\"operationId\":\"list_environments_list_environments_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Response List Environments List Environments Get\"}}}}}}},\"/{env_name}/splits\":{\"get\":{\"tags\":[\"Task API\"],\"summary\":\"List Splits\",\"operationId\":\"list_splits__env_name__splits_get\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":true},\"title\":\"Response List Splits  Env Name  Splits Get\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"List Tasks\",\"operationId\":\"list_tasks__env_name__tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ListTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response List Tasks  Env Name  Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/num_tasks\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Num Tasks\",\"operationId\":\"num_tasks__env_name__num_tasks_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/NumTasksRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Num Tasks  Env Name  Num Tasks Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task\",\"operationId\":\"get_task__env_name__task_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task  Env Name  Task Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/{env_name}/task_range\":{\"post\":{\"tags\":[\"Task API\"],\"summary\":\"Get Task Range\",\"operationId\":\"get_task_range__env_name__task_range_post\",\"parameters\":[{\"name\":\"env_name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Env Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/GetTaskRangeRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Get Task Range  Env Name  Task Range Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/metadata\":{\"get\":{\"tags\":[\"Environment Info\"],\"summary\":\"Get environment metadata\",\"description\":\"Get metadata about this environment.\\n\\nReturns information about the environment including name, description,\\nversion, author, and documentation links.\",\"operationId\":\"endpoint_metadata_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/EnvironmentMetadata\"}}}}}}},\"/health\":{\"get\":{\"tags\":[\"Health\"],\"summary\":\"Health check\",\"description\":\"Check if the environment server is running and healthy.\",\"operationId\":\"endpoint_health_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HealthResponse\"}}}}}}},\"/schema\":{\"get\":{\"tags\":[\"Schema\"],\"summary\":\"Get all JSON schemas\",\"description\":\"Get JSON schemas for actions, observations, and state in a single response.\\n\\nReturns a combined schema object containing:\\n- **action**: JSON schema for actions accepted by this environment\\n- **observation**: JSON schema for observations returned by this environment\\n- **state**: JSON schema for environment state objects\\n\\nThis is more efficient than calling individual schema endpoints and provides\\nall schema information needed to interact with the environment.\",\"operationId\":\"get_schemas_schema_get\",\"responses\":{\"200\":{\"description\":\"Combined schemas retrieved successfully\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/SchemaResponse\"},\"example\":{\"action\":{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"}}},\"observation\":{\"type\":\"object\",\"properties\":{\"response\":{\"type\":\"string\"}}},\"state\":{\"type\":\"object\",\"properties\":{\"step_count\":{\"type\":\"integer\"}}}}}}}}}},\"/mcp\":{\"post\":{\"summary\":\"Mcp Endpoint\",\"description\":\"MCP JSON-RPC endpoint for production mode.\\n\\nBypasses step() overhead and provides direct access to MCP tools.\\nSupports tools/list and tools/call methods.\",\"operationId\":\"mcp_endpoint_mcp_post\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Response Mcp Endpoint Mcp Post\"}}}}}}}},\"components\":{\"schemas\":{\"EnvironmentMetadata\":{\"properties\":{\"name\":{\"type\":\"string\",\"title\":\"Name\",\"description\":\"Name of the environment\"},\"description\":{\"type\":\"string\",\"title\":\"Description\",\"description\":\"Description of what the environment does\"},\"readme_content\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Readme Content\",\"description\":\"Content of the README file for the environment\"},\"version\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Version\",\"description\":\"Version of the environment\"},\"author\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Author\",\"description\":\"Author of the environment\"},\"documentation_url\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Documentation Url\",\"description\":\"URL to the environment's documentation\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"name\",\"description\"],\"title\":\"EnvironmentMetadata\",\"description\":\"Metadata about an environment for documentation and UI purposes.\"},\"GetTaskRangeRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"start\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Start\",\"description\":\"Inclusive start index\"},\"stop\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Stop\",\"description\":\"Exclusive stop index\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"GetTaskRangeRequest\",\"description\":\"Request model for ORS-compatible task range lookup.\"},\"GetTaskRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"},\"index\":{\"type\":\"integer\",\"title\":\"Index\",\"description\":\"Task index within the split\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\",\"index\"],\"title\":\"GetTaskRequest\",\"description\":\"Request model for ORS-compatible task lookup.\"},\"HTTPValidationError\":{\"properties\":{\"detail\":{\"items\":{\"$ref\":\"#/components/schemas/ValidationError\"},\"type\":\"array\",\"title\":\"Detail\"}},\"type\":\"object\",\"title\":\"HTTPValidationError\"},\"HealthResponse\":{\"properties\":{\"status\":{\"$ref\":\"#/components/schemas/HealthStatus\",\"description\":\"Health status of the environment server\",\"default\":\"healthy\"}},\"additionalProperties\":false,\"type\":\"object\",\"title\":\"HealthResponse\",\"description\":\"Response model for health check endpoint.\"},\"HealthStatus\":{\"type\":\"string\",\"enum\":[\"healthy\",\"unhealthy\",\"degraded\"],\"title\":\"HealthStatus\",\"description\":\"Server health status values.\"},\"ListTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"ListTasksRequest\",\"description\":\"Request model for ORS-compatible task listing.\"},\"NumTasksRequest\":{\"properties\":{\"split\":{\"type\":\"string\",\"title\":\"Split\",\"description\":\"Task split name\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"split\"],\"title\":\"NumTasksRequest\",\"description\":\"Request model for ORS-compatible task counts.\"},\"SchemaResponse\":{\"properties\":{\"action\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Action\",\"description\":\"JSON schema for actions accepted by this environment\"},\"observation\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Observation\",\"description\":\"JSON schema for observations returned by this environment\"},\"state\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"State\",\"description\":\"JSON schema for environment state objects\"}},\"additionalProperties\":false,\"type\":\"object\",\"required\":[\"action\",\"observation\",\"state\"],\"title\":\"SchemaResponse\",\"description\":\"Response model for the combined schema endpoint.\"},\"ValidationError\":{\"properties\":{\"loc\":{\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"integer\"}]},\"type\":\"array\",\"title\":\"Location\"},\"msg\":{\"type\":\"string\",\"title\":\"Message\"},\"type\":{\"type\":\"string\",\"title\":\"Error Type\"},\"input\":{\"title\":\"Input\"},\"ctx\":{\"type\":\"object\",\"title\":\"Context\"}},\"type\":\"object\",\"required\":[\"loc\",\"msg\",\"type\"],\"title\":\"ValidationError\"}}}}"
     },
     {
       "kind": "http",
@@ -395,7 +410,7 @@
       "note": "compare with the ws case of the same name",
       "port": 8905,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 28\r\n\r\n{\"action\": {\"kind\": \"null\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 88\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"null\"},\"reward\":null,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 88\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"null\"},\"reward\":null,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -403,7 +418,7 @@
       "note": "compare with the ws case of the same name",
       "port": 8905,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 33\r\n\r\n{\"action\": {\"kind\": \"bool_true\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 92\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"bool_true\"},\"reward\":1.0,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 92\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"bool_true\"},\"reward\":1.0,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -411,7 +426,7 @@
       "note": "compare with the ws case of the same name",
       "port": 8905,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 34\r\n\r\n{\"action\": {\"kind\": \"bool_false\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 93\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"bool_false\"},\"reward\":0.0,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 93\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"bool_false\"},\"reward\":0.0,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -419,7 +434,7 @@
       "note": "compare with the ws case of the same name",
       "port": 8905,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 27\r\n\r\n{\"action\": {\"kind\": \"int\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 86\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"int\"},\"reward\":3.0,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 86\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"int\"},\"reward\":3.0,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -427,7 +442,7 @@
       "note": "compare with the ws case of the same name",
       "port": 8905,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 32\r\n\r\n{\"action\": {\"kind\": \"int_zero\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 91\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"int_zero\"},\"reward\":0.0,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 91\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"int_zero\"},\"reward\":0.0,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -435,7 +450,7 @@
       "note": "compare with the ws case of the same name",
       "port": 8905,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 29\r\n\r\n{\"action\": {\"kind\": \"float\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 88\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"float\"},\"reward\":1.5,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 88\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"float\"},\"reward\":1.5,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "http",
@@ -443,7 +458,7 @@
       "note": "compare with the ws case of the same name",
       "port": 8905,
       "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 33\r\n\r\n{\"action\": {\"kind\": \"float_int\"}}",
-      "response": "HTTP/1.1 200 OK\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn\r\ncontent-length: 92\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"float_int\"},\"reward\":2.0,\"done\":false,\"metadata\":null}"
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 92\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"observation\":{\"metadata\":{},\"kind\":\"float_int\"},\"reward\":2.0,\"done\":false,\"metadata\":null}"
     },
     {
       "kind": "ws",
@@ -452,7 +467,7 @@
       "port": 8905,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8905\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -504,7 +519,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -541,7 +556,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -558,7 +573,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -575,7 +590,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -592,7 +607,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -609,7 +624,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -626,7 +641,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -643,7 +658,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -660,7 +675,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -677,7 +692,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -694,7 +709,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -711,7 +726,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -728,7 +743,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -745,7 +760,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -762,7 +777,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -779,7 +794,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -796,7 +811,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -813,7 +828,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -835,7 +850,7 @@
       "port": 8902,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -867,7 +882,7 @@
       "port": 8901,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -884,7 +899,7 @@
       "port": 8901,
       "path": "/mcp",
       "handshake_request": "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -901,7 +916,7 @@
       "port": 8901,
       "path": "/mcp",
       "handshake_request": "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:34 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -918,7 +933,7 @@
       "port": 8903,
       "path": "/ws",
       "handshake_request": "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:8903\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
-      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Mon, 27 Jul 2026 05:54:35 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Mon, 27 Jul 2026 05:54:35 GMT\r\nserver: uvicorn",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
       "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
       "frames": [
         {
@@ -927,6 +942,111 @@
           "response": "{\"type\":\"observation\",\"data\":{\"observation\":{\"metadata\":{},\"total\":0,\"last_note\":\"reset\"},\"reward\":null,\"done\":false}}"
         }
       ]
+    },
+    {
+      "kind": "ws",
+      "label": "ws /mcp(echo): tools/list - the first spaced NESTED document",
+      "note": "spaces after ':' and ',' at EVERY depth, four levels down to a property's `\"type\": \"string\"`. Contrast the flat error object captured from the same door on 8901. THE SHAPE HERE IS NOT OURS - 8902 is branch 2, so this is the nine-key FastMCP dump again, exactly as case 40. What this case pins is the SPACING; case 80 pins the shape",
+      "port": 8902,
+      "path": "/mcp",
+      "handshake_request": "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+      "handshake_response": "HTTP/1.1 101 Switching Protocols\r\nDate: Tue, 28 Jul 2026 09:45:38 GMT\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn",
+      "expected_sec_websocket_accept": "BACScCJPNqyz+UBoqMH89VmURoA=",
+      "frames": [
+        {
+          "request": "{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\", \"id\": 1}",
+          "opcode": 1,
+          "response": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {\"tools\": [{\"name\": \"echo_message\", \"title\": null, \"description\": \"Echo back the provided message.\", \"inputSchema\": {\"additionalProperties\": false, \"properties\": {\"message\": {\"type\": \"string\", \"description\": \"The message to echo back\"}}, \"required\": [\"message\"], \"type\": \"object\"}, \"outputSchema\": {\"properties\": {\"result\": {\"type\": \"string\"}}, \"required\": [\"result\"], \"type\": \"object\", \"x-fastmcp-wrap-result\": true}, \"icons\": null, \"annotations\": null, \"meta\": {\"fastmcp\": {\"tags\": []}}, \"execution\": null}, {\"name\": \"echo_with_length\", \"title\": null, \"description\": \"Echo back the message with its length.\", \"inputSchema\": {\"additionalProperties\": false, \"properties\": {\"message\": {\"type\": \"string\", \"description\": \"The message to echo back\"}}, \"required\": [\"message\"], \"type\": \"object\"}, \"outputSchema\": {\"additionalProperties\": true, \"type\": \"object\"}, \"icons\": null, \"annotations\": null, \"meta\": {\"fastmcp\": {\"tags\": []}}, \"execution\": null}]}}"
+        }
+      ]
+    },
+    {
+      "kind": "http",
+      "label": "mcp(srvonly): tools/list - branch 3, camelCase, THREE keys",
+      "note": "http_server.py:945-958. No FastMCP object in the process: inputSchema is tool.parameters verbatim, including the non-ASCII key order and the title key we wrote. 'cat' shows description->\"\" and inputSchema->{} (WART-28)",
+      "port": 8906,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8906\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 51\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\", \"id\": 1}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 303\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"bump\",\"description\":\"Double the amount.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"amount\":{\"type\":\"integer\",\"description\":\"How much\",\"default\":1,\"title\":\"Amount\"}},\"type\":\"object\"}},{\"name\":\"cat\",\"description\":\"\",\"inputSchema\":{}}]}}"
+    },
+    {
+      "kind": "http",
+      "label": "mcp(srvonly): tools/call - the BARE return value",
+      "note": "http_server.py:1034-1039. `\"result\":42` is a whole JSON-RPC answer: no content array, no structuredContent, no isError. Compare case 41, where FastMCP's CallToolResult dataclass supplies five keys instead",
+      "port": 8906,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8906\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 108\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 2, \"params\": {\"name\": \"bump\", \"arguments\": {\"amount\": 21}}}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 36\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":42}"
+    },
+    {
+      "kind": "http",
+      "label": "mcp(srvonly): tools/call unknown tool -> -32602",
+      "note": "http_server.py:1020-1025, `Tool not found: nope`, unquoted and -32602. Branch 2 answers -32603 `Unknown tool: 'nope'` for the same input - two branches of ONE dispatcher disagreeing on both the code and the message. We take this one, because we emit this branch's tool shape (MCP-STORY.md §2.5)",
+      "port": 8906,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8906\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 96\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 3, \"params\": {\"name\": \"nope\", \"arguments\": {}}}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 93\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602,\"message\":\"Tool not found: nope\",\"data\":null}}"
+    },
+    {
+      "kind": "http",
+      "label": "mcp(echo): tools/call with EMPTY params -> -32602",
+      "note": "`Missing 'name' in params`, decided by the dispatcher above the has-tools test. Identical on both ports - a tool table changes nothing here",
+      "port": 8902,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 65\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 2, \"params\": {}}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 97\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"Missing 'name' in params\",\"data\":null}}"
+    },
+    {
+      "kind": "http",
+      "label": "mcp(counter): tools/call with EMPTY params -> -32602",
+      "note": "`Missing 'name' in params`, decided by the dispatcher above the has-tools test. Identical on both ports - a tool table changes nothing here",
+      "port": 8901,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 65\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 2, \"params\": {}}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 97\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"Missing 'name' in params\",\"data\":null}}"
+    },
+    {
+      "kind": "http",
+      "label": "mcp(echo): tools/call unknown tool -> -32603 (branch 2)",
+      "note": "`Unknown tool: 'x'` - FastMCP's f\"...{name!r}\", so the name is Python-repr quoted. Contrast the srvonly case above: same question, different branch, different code AND different message",
+      "port": 8902,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 76\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 3, \"params\": {\"name\": \"x\"}}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 90\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32603,\"message\":\"Unknown tool: 'x'\",\"data\":null}}"
+    },
+    {
+      "kind": "http",
+      "label": "mcp(counter): tools/call named tool, no tool surface -> -32603",
+      "note": "`Environment does not support MCP` - the canned answer, reached only once params.name is present. This is the ONE row the refusal cited, and it is the row that is right; the case above it is the row that was wrong",
+      "port": 8901,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 76\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 3, \"params\": {\"name\": \"x\"}}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 105\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32603,\"message\":\"Environment does not support MCP\",\"data\":null}}"
+    },
+    {
+      "kind": "http",
+      "label": "GET /schema (echo, branch 2) - the action model HAS the tool fields",
+      "note": "3061 bytes; action.title is CallToolAction and its properties are metadata/type/tool_name/arguments. Ours is 1234 bytes and its properties are metadata alone, while the step door takes both tool actions anyway - divergence 8",
+      "port": 8902,
+      "request": "GET /schema HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nConnection: close\r\n\r\n",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 3061\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"action\":{\"additionalProperties\":false,\"description\":\"Call a specific tool via MCP.\\n\\nThis action triggers MCP's tools/call operation with the\\nspecified tool name and arguments.\",\"properties\":{\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the action\",\"title\":\"Metadata\",\"type\":\"object\"},\"type\":{\"const\":\"call_tool\",\"default\":\"call_tool\",\"description\":\"Action type discriminator\",\"title\":\"Type\",\"type\":\"string\"},\"tool_name\":{\"description\":\"Name of the tool to call\",\"title\":\"Tool Name\",\"type\":\"string\"},\"arguments\":{\"additionalProperties\":true,\"description\":\"Arguments to pass to the tool\",\"title\":\"Arguments\",\"type\":\"object\"}},\"required\":[\"tool_name\"],\"title\":\"CallToolAction\",\"type\":\"object\"},\"observation\":{\"$defs\":{\"ToolError\":{\"additionalProperties\":false,\"description\":\"Structured error for tool execution failures.\\n\\nThis is used for transport/framework errors, NOT for errors returned\\nby the tool itself (those go in the result field).\",\"properties\":{\"error_type\":{\"$ref\":\"#/$defs/ToolErrorType\",\"description\":\"Category of the error\"},\"message\":{\"description\":\"Human-readable error message\",\"title\":\"Message\",\"type\":\"string\"}},\"required\":[\"error_type\",\"message\"],\"title\":\"ToolError\",\"type\":\"object\"},\"ToolErrorType\":{\"description\":\"Types of errors that can occur during tool execution.\",\"enum\":[\"execution_error\",\"invalid_args\",\"transport_error\",\"tool_not_found\",\"timeout\"],\"title\":\"ToolErrorType\",\"type\":\"string\"}},\"additionalProperties\":false,\"description\":\"Response from tool execution.\\n\\nContains the tool's result or an error if the call failed.\\nTool-specific errors (from the tool itself) are included in the result.\\nTransport/framework errors use the error field.\",\"properties\":{\"done\":{\"default\":false,\"description\":\"Whether the episode has terminated\",\"title\":\"Done\",\"type\":\"boolean\"},\"reward\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"integer\"},{\"type\":\"number\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Reward signal from the last action\",\"title\":\"Reward\"},\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the observation\",\"title\":\"Metadata\",\"type\":\"object\"},\"tool_name\":{\"description\":\"Name of the tool that was called\",\"title\":\"Tool Name\",\"type\":\"string\"},\"result\":{\"default\":null,\"description\":\"Tool-specific result (may include tool errors)\",\"title\":\"Result\"},\"error\":{\"anyOf\":[{\"$ref\":\"#/$defs/ToolError\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Transport/framework error if call failed\"}},\"required\":[\"tool_name\"],\"title\":\"CallToolObservation\",\"type\":\"object\"},\"state\":{\"additionalProperties\":true,\"description\":\"Base class for environment state.\\n\\nRepresents internal environment state, separate from observations.\",\"properties\":{\"episode_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Unique identifier for the current episode\",\"title\":\"Episode Id\"},\"step_count\":{\"default\":0,\"description\":\"Number of steps taken in the current episode\",\"minimum\":0,\"title\":\"Step Count\",\"type\":\"integer\"}},\"title\":\"State\",\"type\":\"object\"}}"
+    },
+    {
+      "kind": "http",
+      "label": "GET /schema (srvonly, branch 3) - tools on /mcp, none on /step",
+      "note": "1352 bytes; action.title is SrvOnlyAction, properties metadata/amount. This environment publishes two tools on /mcp and REFUSES {\"type\":\"list_tools\"} on /step with 422 extra_forbidden on `type`. Schema and behaviour agree here; on ours they do not",
+      "port": 8906,
+      "request": "GET /schema HTTP/1.1\r\nHost: 127.0.0.1:8906\r\nConnection: close\r\n\r\n",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 1352\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"action\":{\"additionalProperties\":false,\"properties\":{\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the action\",\"title\":\"Metadata\",\"type\":\"object\"},\"amount\":{\"default\":1,\"title\":\"Amount\",\"type\":\"integer\"}},\"title\":\"SrvOnlyAction\",\"type\":\"object\"},\"observation\":{\"additionalProperties\":false,\"properties\":{\"done\":{\"default\":false,\"description\":\"Whether the episode has terminated\",\"title\":\"Done\",\"type\":\"boolean\"},\"reward\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"integer\"},{\"type\":\"number\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Reward signal from the last action\",\"title\":\"Reward\"},\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional metadata for the observation\",\"title\":\"Metadata\",\"type\":\"object\"},\"total\":{\"default\":0,\"title\":\"Total\",\"type\":\"integer\"}},\"title\":\"SrvOnlyObservation\",\"type\":\"object\"},\"state\":{\"additionalProperties\":true,\"description\":\"Base class for environment state.\\n\\nRepresents internal environment state, separate from observations.\",\"properties\":{\"episode_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Unique identifier for the current episode\",\"title\":\"Episode Id\"},\"step_count\":{\"default\":0,\"description\":\"Number of steps taken in the current episode\",\"minimum\":0,\"title\":\"Step Count\",\"type\":\"integer\"}},\"title\":\"State\",\"type\":\"object\"}}"
+    },
+    {
+      "kind": "http",
+      "label": "step(echo): list_tools with an EXTRA key -> 422",
+      "note": "The other half of the case above. 8902 accepts {\"type\":\"list_tools\"} and refuses this, because its action model is a real pydantic class with extra='forbid'. We answer 200 and the full tool table, because our tool sniff runs ahead of the validator - divergence 8",
+      "port": 8902,
+      "request": "POST /step HTTP/1.1\r\nHost: 127.0.0.1:8902\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 46\r\n\r\n{\"action\": {\"type\": \"list_tools\", \"extra\": 1}}",
+      "response": "HTTP/1.1 422 Unprocessable Content\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 163\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":[{\"type\":\"extra_forbidden\",\"loc\":[\"extra\"],\"msg\":\"Extra inputs are not permitted\",\"input\":1,\"url\":\"https://errors.pydantic.dev/2.13/v/extra_forbidden\"}]}"
+    },
+    {
+      "kind": "http",
+      "label": "mcp(srvonly): an argument the tool does not declare -> -32603",
+      "note": "`_bump() got an unexpected keyword argument 'nope'` - CPython's calling convention, not a validator, and not the schema. We answer {\"result\":2}: nothing here inspects `arguments` at all. GAP-21's evidence",
+      "port": 8906,
+      "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8906\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 105\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 4, \"params\": {\"name\": \"bump\", \"arguments\": {\"nope\": 1}}}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 122\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32603,\"message\":\"_bump() got an unexpected keyword argument 'nope'\",\"data\":null}}"
     }
   ]
 }

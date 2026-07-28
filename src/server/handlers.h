@@ -74,13 +74,21 @@ oe_err oe__srv_mcp_route(const oe_env *env, const oe_http_req *req, oe_arena *a,
  * object. Handing the enveloped path a re-serialised document to re-parse would
  * be inventing a second parse of bytes that were only ever parsed once.
  *
- * `env` is taken and not consulted, and the honest reason is the KEY FACT in
- * src/proto/jsonrpc.h: every environment this project ships answers
- * `tools/list` and `tools/call` with the same -32603, because our environment
- * model has no tool concept and inventing one would be inventing protocol. */
+ * `env` IS CONSULTED NOW, AND FOR EXACTLY ONE THING: `env->tools`. An
+ * environment that declares no table answers `tools/list` and `tools/call` with
+ * the same -32603 it always did, and one that declares a table has its rows
+ * published and its handlers run.
+ *
+ * THE SECOND ARGUMENT OF THE SECOND FORM IS THE DUAL API BOUNDARY. `self` is
+ * the session's live state block, and only `{"type":"mcp"}` on `/ws` has one to
+ * pass — which is why only that form takes it. The two byte-taking doors have
+ * no session, so a tool called there runs against an environment built for that
+ * one message: WART-01 on HTTP, and on `WS /mcp` a divergence stated at
+ * `host_self` in src/server/mcp.c. A tool call NEVER goes through `env->step`
+ * on either door. */
 oe_err oe__srv_mcp_bytes(const oe_env *env, oe_str doc, oe_rpc_framing framing,
                          oe_arena *a, oe_buf *out);
-oe_err oe__srv_mcp_value(const oe_env *env, const oe_json *req,
+oe_err oe__srv_mcp_value(const oe_env *env, void *self, const oe_json *req,
                          oe_rpc_framing framing, oe_arena *a, oe_buf *out);
 
 /* [SDK] `{"detail":"<text>"}` — Starlette's shape for a plain HTTP error,

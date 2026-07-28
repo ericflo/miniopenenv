@@ -395,6 +395,14 @@ typedef struct {
  * so the two can never disagree. */
 #define OE_FIELDS_END { NULL, OE_F_STR, NULL, NULL }
 
+/* [SDK] One tool, declared here and DEFINED in section 9. A tool table is the
+ * second thing an environment can declare and the shape of one takes a page to
+ * teach, so the type is named early — `oe_env` below has to be able to point at
+ * it — and taught late, where the doors that publish it can be described in one
+ * place. It is a forward declaration and not an opaque handle: section 9 spells
+ * the struct out and an author writes one as a `static const` array. */
+typedef struct oe_tool oe_tool;
+
 /* =============================================================================
  * 6. Writing an environment
  *
@@ -450,6 +458,16 @@ typedef struct {                                                  /* [SDK] */
     const char     *observation_schema_json; /* [SDK] a literal schema, sent
                                               * verbatim. What it CONTAINS is
                                               * of course [WIRE].            */
+
+    /* [WIRE] The tool table, OE_TOOLS_END-terminated — section 9. NULL means
+     * this environment has no tool surface, and every tool method on every door
+     * answers exactly what it answered before tools existed. Opt-in per
+     * environment is the reference's own model: `mcp_handler`'s -32603
+     * "Environment does not support MCP" is a legitimate terminal answer
+     * (http_server.py:919-923 for tools/list, :997-1001 for tools/call), it is
+     * what envs/echo.c, envs/counter.c and envs/rewards.c say today, and it is
+     * what they will keep saying. */
+    const oe_tool *tools;
 
     size_t state_size;        /* [SDK] zeroed per session; may be 0        */
 
@@ -702,6 +720,242 @@ void oe_client_close(oe_client *c);
  * call on that handle. Need it to outlive that? oe_json_dup(v, your_arena). */
 oe_arena   *oe_client_arena(oe_client *c);
 const char *oe_client_error(const oe_client *c);
+
+/* =============================================================================
+ * 9. Tools: the agent half of the dual API boundary
+ *
+ * A tool table is the second thing an environment can declare, and it is the
+ * SAME const-table trick as oe_field: no registry, no decorator, no
+ * reflection. Declaring two tools costs a dozen lines and writes no arena
+ * token — the bar `tools/check.sh` rule 10 already holds envs/echo.c to, and
+ * the one an environment with tools is written to meet. `envs/echo_tools.c` is
+ * that environment, whole and runnable, and it is the answer to "what does this
+ * look like all together": two tools, 88 lines, zero arena tokens.
+ *
+ * WHAT IS ABSENT, and the absence is the lesson: no capability negotiation, no
+ * initialize, no session, no cursor, no outputSchema, no annotations, no
+ * content blocks, no pagination. The whole of a tool is a name, a sentence, an
+ * argument schema and a function. A reader who has been told for years that MCP
+ * is a large protocol meets ELEVEN wire keys, and here they are — three for a
+ * row, one for the array, two for a call's request, three for its answer, two
+ * for its failure:
+ *
+ *     name  description  input_schema/inputSchema      a row
+ *     tools                                            the array
+ *     tool_name  arguments                             the request
+ *     result  error                                    the answer
+ *     error_type  message                              inside `error`
+ *
+ * That is the whole vocabulary; `grep -n OE_TK_ src/proto/tool.h` in the source
+ * tree is the same list and is where the definition lives. It is the same
+ * lesson section 4 teaches about Gym, applied to the thing everyone assumes is
+ * complicated.
+ *
+ * WHAT AN AUTHOR TYPES TO EXERCISE THE TRAINER HALF, since the routes alone are
+ * not enough to build a request. The two actions and their answers:
+ *
+ *     {"action":{"type":"list_tools"}}
+ *       -> {"observation":{"metadata":{},"tools":[ …the rows above… ]},…}
+ *     {"action":{"type":"call_tool","tool_name":"echo_message",
+ *                "arguments":{"message":"hi"}}}
+ *       -> {"observation":{"metadata":{},"tool_name":"echo_message",
+ *            "result":"hi","error":null},"reward":…,"done":…,…}
+ *
+ * A failure replaces `result` with null and fills `error` with
+ * `{"error_type":…,"message":…}`. The agent door asks the same two questions as
+ * JSON-RPC `tools/list` and `tools/call`, and answers `result` bare.
+ *
+ * ONE SPELLING PER DOOR, AND IT IS A MEASUREMENT RATHER THAN A PREFERENCE.
+ * The trainer door — `{"type":"step"}` on /ws, POST /step — publishes a tool's
+ * argument schema under `input_schema`; the agent door — POST /mcp, WS /mcp,
+ * `{"type":"mcp"}` on /ws — publishes the same schema under `inputSchema`.
+ * Both spellings are the reference's own, from code with no third-party library
+ * in it: `mcp_types.py:179-195` is the model the step door serialises, and
+ * `http_server.py:945-958` hand-writes the camelCase one.
+ *
+ * What makes the distinction load-bearing is the reference's own agent-side
+ * converter. `llm_client.py:462-463` reads `inputSchema` and has NO snake_case
+ * fallback, so an agent handed the trainer door's payload is told
+ * `parameters: {"type":"object","properties":{},"required":[]}` — that every
+ * tool takes no arguments — and the model then calls them with none. Spell it
+ * for the door you are answering, or the agent never learns the arguments.
+ * ========================================================================== */
+
+/* [WIRE] ToolErrorType — five strings, a CLOSED set, from OpenEnv's own
+ * `mcp_types.py:198-205` and not from any library it imports. A conforming
+ * client may switch on it exhaustively. */
+typedef enum {                  /* [WIRE] */
+    OE_TOOLERR_NONE = 0,       /* not a failure; no error object is emitted   */
+    OE_TOOLERR_EXECUTION,      /* "execution_error"  the tool ran and failed  */
+    OE_TOOLERR_INVALID_ARGS,   /* "invalid_args"     YOURS ALONE: the
+                                *                    framework never raises it,
+                                *                    because nothing here
+                                *                    validates `arguments`
+                                *                    (GAP-21). The reference
+                                *                    emits it from pydantic on
+                                *                    a path we do not have; if
+                                *                    you want those bytes, your
+                                *                    handler must check and
+                                *                    call oe_tool_fail         */
+    OE_TOOLERR_TRANSPORT,      /* "transport_error"  we never emit this       */
+    OE_TOOLERR_NOT_FOUND,      /* "tool_not_found"   the framework's, not
+                                *                    yours: it is the answer
+                                *                    for a name that is not in
+                                *                    the table, and no handler
+                                *                    ever ran                 */
+    OE_TOOLERR_TIMEOUT         /* "timeout"          we never emit this       */
+} oe_toolerr;
+
+/* [WIRE] The five spellings, verbatim, as the `error_type` member of a
+ * ToolError object. OE_TOOLERR_NONE answers "" — it is not a sixth string, it
+ * is the absence of the whole object — and a value from outside the enum
+ * answers "" too, because a logger must not be the thing that crashes. */
+const char *oe_toolerr_name(oe_toolerr type);
+
+/* What a tool handler fills in. It mirrors `oe_obs`: the framework zeroes it
+ * and pre-creates the result before your handler runs, every setter is safe on
+ * an exhausted arena, and there is no error branch in author code.
+ *
+ * A NOTE ON THE THREE MEMBERS YOU DO NOT ASSIGN. `result`, `error` and
+ * `message` are what the eight functions below write, and they are visible
+ * rather than hidden because the host reads them out of here the instant your
+ * handler returns — an opaque handle would only be this struct with a lookup in
+ * front of it. Read them if you like; write them through the setters, which is
+ * the only way that keeps the copy and the arena straight. */
+typedef struct {                /* [WIRE] */
+    /* READ-ONLY, set by the framework before your handler runs.
+     *
+     * THIS BOOL IS THE DUAL API BOUNDARY, AND IT IS MEASURED. On the trainer
+     * door a tool call is a step: step_count moves and the answer carries
+     * `reward` and `done`. On the agent door it is not.
+     *
+     * THE NUMBERS THAT FOLLOW ARE THE REFERENCE'S, NOT THIS LIBRARY'S. One
+     * WebSocket, one environment instance, eleven frames with `episode_id`
+     * constant across all of them: two tool calls on the trainer door moved
+     * step_count 0->1->2, and two more on the agent door left it at 2. The
+     * agent door's answer is a bare JSON-RPC result with nowhere to put a
+     * reward, which is the reference's shape and not our omission.
+     *
+     * OURS READS 0, 0, 1, 1, 1 OVER THE SAME SCRIPT, and the difference is not
+     * this bool. Discovery runs no handler here — `list_tools` is answered from
+     * the const table without ever reaching `env->step` — so asking what tools
+     * exist advances nothing, where on the reference it is a step like any
+     * other. That is divergence 7 in docs/NOT-THE-PROTOCOL.md and the only
+     * place the tool vocabulary makes a trainer's number differ. The asymmetry
+     * this bool describes is identical on both. */
+    bool stepwise;
+
+    /* You fill these. HONOURED ONLY WHEN `stepwise`. */
+    oe_reward reward;
+    bool      done;
+
+    /* The tool's return value, JSON null until a setter replaces it. Any JSON
+     * value is legal, because the reference's is: `{"jsonrpc":"2.0","id":2,
+     * "result":42}` is a complete tools/call answer. */
+    oe_json *result;
+
+    /* The failure channel. `error != OE_TOOLERR_NONE` is what makes a call a
+     * failure — on the agent door it becomes a JSON-RPC `error` member, on the
+     * trainer door the observation's `error` object. `message` is the copy
+     * oe_tool_fail took, or NULL if the arena had nothing left to copy into:
+     * the CODE is what a client branches on, and the sentence is prose. */
+    oe_toolerr  error;
+    const char *message;
+} oe_tool_out;
+
+/* The result setters. Seven functions, one value: each REPLACES whatever the
+ * result was, and the default is null. Count them below — the failure channel
+ * is `oe_tool_fail`, documented separately, and it is not one of these because
+ * it never touches `result` at all. Containers come back empty and remember
+ * their arena, so an author still never types one — and a container returned on
+ * an exhausted arena is NULL, which every setter in section 3 already
+ * tolerates, so there is still no error branch to write. */
+void     oe_tool_null(oe_tool_out *out);                          /* [SDK] */
+void     oe_tool_bool(oe_tool_out *out, bool v);                  /* [SDK] */
+void     oe_tool_int(oe_tool_out *out, int64_t v);                /* [SDK] */
+void     oe_tool_real(oe_tool_out *out, double v);                /* [SDK] */
+void     oe_tool_str(oe_tool_out *out, const char *v);       /* [SDK] copies */
+oe_json *oe_tool_obj(oe_tool_out *out);    /* [SDK] empty object, fill and
+                                            *       forget                   */
+oe_json *oe_tool_arr(oe_tool_out *out);                           /* [SDK] */
+
+/* [SDK] The failure channel. `message` is COPIED — so a buffer on your stack is
+ * fine — and goes on the wire verbatim. A handler that calls this and then
+ * returns OE_OK still fails: the error wins, because a tool that reports a
+ * failure and a value has reported a failure. Calling it with OE_TOOLERR_NONE
+ * is how you take a failure back, and it is the only way. */
+void     oe_tool_fail(oe_tool_out *out, oe_toolerr type, const char *message);
+
+/* One tool. Terminate the table with OE_TOOLS_END.
+ *
+ * Tagged per member, because the boundary runs THROUGH this type exactly as it
+ * runs through `oe_field`: two of the five are copied onto the wire verbatim,
+ * two exist to build a third thing that is, and the last is the function whose
+ * return value the peer receives. A tag on the type would average over that,
+ * which is the one thing a tag must never do.
+ *
+ * A COMPLETE TOOL, WHICH IS THE WHOLE API IN ONE SCREEN:
+ *
+ *     static oe_err t_echo(void *self, const oe_json *args, oe_tool_out *out)
+ *     {
+ *         (void) self;
+ *         oe_tool_str(out, oe_obj_get_str(args, "message", ""));
+ *         return OE_OK;
+ *     }
+ *     static const oe_field ECHO_ARGS[] = {
+ *         { "message", OE_F_STR, NULL, "The message to echo back" },
+ *         OE_FIELDS_END
+ *     };
+ *     static const oe_tool ECHO_TOOLS[] = {
+ *         { "echo_message", "Echo back the provided message.",
+ *           ECHO_ARGS, NULL, t_echo },
+ *         OE_TOOLS_END
+ *     };
+ *
+ * `args` is the raw arguments object and NOTHING VALIDATED IT. We publish an
+ * `inputSchema` and enforce none of it, because that is what the branch we
+ * emit does: a declared `integer` accepted `"seven"` on the reference and the
+ * tool ran. Every getter in section 3 takes a fallback, so the author-facing
+ * cost of that is zero. GAP-21 argues it and names the four inputs the
+ * reference refuses and we accept.
+ *
+ * WHAT BOOT REFUSES, since it is the only place a tool table is checked: a row
+ * with a `name` and no `call` (it would publish a tool no peer can call without
+ * getting a 500), and two rows with the same `name` (the second is published
+ * and unreachable). `oe_serve` logs the tool by name and returns OE_EUSAGE for
+ * either, because the table is const and neither will fix itself later. */
+struct oe_tool {
+    /* [WIRE] as published, exact bytes.
+     *
+     * THE REFERENCE RESERVES FOUR NAMES AND WE DO NOT. `RESERVED_TOOL_NAMES =
+     * {reset, step, state, close}` (`mcp_types.py:316`) is checked when a
+     * Python environment is CONSTRUCTED (`mcp_environment.py:336-340, :365-368`)
+     * and never by the dispatcher that serves it, so it is an SDK rule rather
+     * than a wire one and a tool called `step` is refused there and accepted
+     * here. Nothing on any door collides — the four are HTTP routes and
+     * WebSocket message types, and a tool name is a value inside an action or
+     * inside `params`, never a route — so the difference costs a peer nothing.
+     * It is recorded because it is the one upstream tool-table rule this
+     * implementation skips, and an unmarked skip is indistinguishable from an
+     * oversight. */
+    const char *name;
+    const char *description;       /* [WIRE] NULL => "", never an omitted key
+                                    * — http_server.py:951 `or ""`           */
+    const oe_field *args;          /* [SDK] the SAME table an action uses;
+                                    * it generates the argument schema. NULL
+                                    * publishes `{}`, the schema that says
+                                    * nothing, which is what the reference
+                                    * publishes for a tool with no parameters */
+    const char *args_schema_json;  /* [SDK] the per-tool escape hatch, and the
+                                    * only way to publish a schema this
+                                    * generator cannot produce. It wins over
+                                    * `args` when both are set.              */
+    oe_err (*call)(void *self, const oe_json *args, oe_tool_out *out); /* [WIRE] */
+};
+
+/* [SDK] The sentinel that ends a tool table, exactly as OE_FIELDS_END ends a
+ * field table: an array, not a count, so the two can never disagree. */
+#define OE_TOOLS_END { NULL, NULL, NULL, NULL, NULL }
 
 #ifdef __cplusplus
 }

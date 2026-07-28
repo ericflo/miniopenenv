@@ -2,10 +2,13 @@
  * encode.h — server to client, in bytes. TWO observation encoders, not one.
  *
  * WHAT THIS IS      Every byte an OpenEnv server sends in answer to a reset, a
- *                   step or a state request. Nine functions: two that open a
- *                   writer, two that encode one observation, two that encode
- *                   one state, and three that put the WebSocket frame envelope
- *                   around a payload.
+ *                   step or a state request. Thirteen functions: two that open
+ *                   a writer, two that encode one observation, two that encode
+ *                   one state, three that put the WebSocket frame envelope
+ *                   around a payload, and four more that encode the two
+ *                   observations a step whose action was an MCP-style action
+ *                   answers with. The last four are two pairs, and they come in
+ *                   pairs for exactly the reason the first two do.
  * WHAT THIS IS NOT  A serialiser you configure. There is no options struct, no
  *                   flag and no transport parameter: the transport is in the
  *                   function's NAME, because the alternative — one function
@@ -55,10 +58,14 @@
 #define OE_PROTO_ENCODE_H
 
 #include "openenv/openenv.h"
+#include "proto/schema.h"
 #include "proto/types.h"
+#include "wire/arena.h"
 #include "wire/buf.h"
+#include "wire/err.h"
 #include "wire/json.h"
 #include "wire/json_write.h"
+#include "wire/str.h"
 
 /* =============================================================================
  * Opening a writer — and why even THIS comes in two
@@ -142,5 +149,77 @@ void oe__encode_frame_close(oe_jw *w);
  * response from jsonrpc.c. `data` must not be NULL; a NULL latches OE_EUSAGE
  * and no bytes go out. */
 void oe__encode_frame_json(oe_jw *w, oe_res_kind kind, const oe_json *data);
+
+/* =============================================================================
+ * THE TRAINER DOOR'S TWO TOOL OBSERVATIONS — the same four keys, twice more
+ *
+ * A step whose action was `{"type":"list_tools"}` or `{"type":"call_tool",…}`
+ * is answered with an ORDINARY OBSERVATION. Not a new frame type, not a new
+ * envelope, not a JSON-RPC anything: the four keys are the same four, in the
+ * same order, and the only thing that changes is what sits inside
+ * `observation` after `metadata`. That is the whole of MCP on this door, and
+ * it is why `mcp_types.py` declares ListToolsObservation and
+ * CallToolObservation as `Observation` subclasses rather than as a protocol of
+ * their own.
+ *
+ *   list_tools  {"observation":{"metadata":{},"tools":[…]},
+ *                "reward":null,"done":false}                      corpus 74/2
+ *   call_tool   {"observation":{"metadata":{},"tool_name":"echo_message",
+ *                "result":…,"error":null},"reward":null,"done":false}  74/3
+ *   not found   {"observation":{"metadata":{},"tool_name":"nope",
+ *                "result":null,"error":{"error_type":"tool_not_found",
+ *                "message":"Unknown tool: 'nope'"}},…}                 74/4
+ *
+ * `input_schema`, SNAKE CASE, and that is the door's spelling rather than a
+ * preference — src/proto/tool.h argues it, and the agent door's `inputSchema`
+ * is the same shape one file away. Feed an agent's converter this payload and
+ * it reads no arguments at all; feed a trainer the other one and `MCPToolClient`
+ * still works, because it tries snake first and camel second. One direction
+ * fails silently, which is why both are spelled deliberately.
+ *
+ * `metadata` IS ALWAYS EMPTY IN THESE TWO, and that is structural rather than a
+ * simplification: neither observation has anywhere for an environment to put
+ * one. `ListToolsObservation` is built by the framework from a const table and
+ * `CallToolObservation` from an `oe_tool_out`, which has three answer members
+ * and no metadata. So the nested copy is a literal `{}` and the hoisted copy is
+ * WART-04's `null` on HTTP and absent on the WebSocket — the same two rules as
+ * an empty ordinary observation, with the branch already decided.
+ *
+ * `reward` and `done` ARE read, from the `oe_tool_out` a handler filled in, and
+ * this is the half of the dual API boundary where they mean something. The
+ * `stepwise` bool the handler can read is not a flag these functions branch on:
+ * it is true whenever one of them is the encoder, and false whenever
+ * jsonrpc.c's bare `result` is — a writer with nowhere to put a reward. The
+ * asymmetry is in which function the host calls, not in a condition inside one.
+ * ========================================================================== */
+
+/* [WIRE] ListToolsObservation. A pure function of `env->tools`, and therefore
+ * the only encoder in this file that can fail: a row embeds an argument schema,
+ * and a schema can be a mistake in the author's own const table. `*fault` names
+ * the environment, the tool and the field; a server that checked its tables at
+ * boot can never see a non-OK return.
+ *
+ * `env->tools` may be NULL, which writes `"tools":[]`. Nothing calls it that
+ * way — a step door that has no table does not recognise the action in the
+ * first place (GAP-22 in decode.c) — but a pure function answers every input. */
+oe_err oe__encode_tools_http(oe_jw *w, const oe_env *env, oe_arena *a,
+                             oe_schema_fault *fault);
+oe_err oe__encode_tools_ws(oe_jw *w, const oe_env *env, oe_arena *a,
+                           oe_schema_fault *fault);
+
+/* [WIRE] CallToolObservation. `tool_name` is echoed back as the peer sent it
+ * (the reference's model has already made it a string by the time anything sees
+ * it, so an empty slice is the honest answer for a `tool_name` that was not
+ * one), and everything else comes out of `out`.
+ *
+ * THE ERROR NULLS THE RESULT, which is a fact about the reference's model and
+ * not a policy of ours: `CallToolObservation.result` defaults to None and the
+ * framework never sets both. A handler that wrote a value and then called
+ * oe_tool_fail has reported a failure, and corpus case 74 frame 4 is what that
+ * looks like — `"result":null` beside a populated `error`. */
+void oe__encode_call_tool_http(oe_jw *w, oe_str tool_name,
+                               const oe_tool_out *out);
+void oe__encode_call_tool_ws(oe_jw *w, oe_str tool_name,
+                             const oe_tool_out *out);
 
 #endif /* OE_PROTO_ENCODE_H */

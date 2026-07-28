@@ -1,0 +1,1 @@
+{"type":"step","data":{"type":"list_tools","tool_name":"echo_message"}}

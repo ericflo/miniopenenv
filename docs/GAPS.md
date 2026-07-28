@@ -31,7 +31,7 @@ retired and why.
 
 ### `GAP-01`
 
-Declared at [`src/server/session.c:48`](../src/server/session.c#L48):
+Declared at [`src/server/session.c:50`](../src/server/session.c#L50):
 
 ```text
 GAP-01: whether `reset` must precede `step`.
@@ -47,9 +47,11 @@ a different implementer might: refuse a `step` before a `reset` with
              server accepts — including traffic in the captured corpus.
 ```
 
+Also referred to from: `src/server/mcp.c:207`
+
 ### `GAP-02`
 
-Declared at [`src/server/session.c:60`](../src/server/session.c#L60):
+Declared at [`src/server/session.c:62`](../src/server/session.c#L62):
 
 ```text
 GAP-02: whether `done: true` fences further steps.
@@ -70,7 +72,7 @@ a different implementer might: refuse a `step` after `done` until a `reset`
 
 ### `GAP-03`
 
-Declared at [`src/proto/encode.c:55`](../src/proto/encode.c#L55):
+Declared at [`src/proto/encode.c:60`](../src/proto/encode.c#L60):
 
 ```text
 GAP-03: the order of the four keys.
@@ -86,11 +88,11 @@ a different implementer might: sort keys, or emit them in table order, and
              the replay could no longer be a byte diff.
 ```
 
-Also referred to from: `src/proto/jsonrpc.c:481` `src/wire/json.h:130` `src/wire/json.h:322`
+Also referred to from: `src/proto/jsonrpc.c:498` `src/wire/json.h:130` `src/wire/json.h:322`
 
 ### `GAP-04`
 
-Declared at [`src/proto/encode.c:90`](../src/proto/encode.c#L90):
+Declared at [`src/proto/encode.c:95`](../src/proto/encode.c#L95):
 
 ```text
 GAP-04: whether an environment can tell "no metadata" from "empty metadata".
@@ -132,7 +134,7 @@ a different implementer might: publish `{"type":"string","format":"binary"}`
 
 ### `GAP-06`
 
-Declared at [`src/proto/decode.c:803`](../src/proto/decode.c#L803):
+Declared at [`src/proto/decode.c:804`](../src/proto/decode.c#L804):
 
 ```text
 GAP-06: timeout_s is validated and then has no effect.
@@ -151,7 +153,7 @@ Also referred to from: `src/proto/decode.h:221`
 
 ### `GAP-07`
 
-Declared at [`src/proto/decode.c:821`](../src/proto/decode.c#L821):
+Declared at [`src/proto/decode.c:822`](../src/proto/decode.c#L822):
 
 ```text
 GAP-07: request_id is accepted and never echoed.
@@ -241,7 +243,7 @@ a different implementer might: emit a fixed string, and no client would
              notice — they branch on `code` (MUST 8.B.11).
 ```
 
-Also referred to from: `src/proto/decode.c:187` `src/proto/decode.c:384`
+Also referred to from: `src/proto/decode.c:188` `src/proto/decode.c:385`
 
 ### `GAP-11`
 
@@ -264,7 +266,7 @@ a different implementer might: truncate at the NUL, which is what a
              into a different value between two lines of the same function.
 ```
 
-Also referred to from: `src/proto/value.c:30` `src/wire/json.h:335`
+Also referred to from: `src/proto/jsonrpc.c:733` `src/proto/value.c:30` `src/wire/json.h:335`
 
 ### `GAP-12`
 
@@ -280,7 +282,7 @@ a different implementer might: keep the lone surrogate, as CPython does,
 
 ### `GAP-13`
 
-Declared at [`src/proto/schema.c:176`](../src/proto/schema.c#L176):
+Declared at [`src/proto/schema.c:181`](../src/proto/schema.c#L181):
 
 ```text
 GAP-13: the model title — the only place a TYPE name reaches the wire.
@@ -300,11 +302,11 @@ a different implementer might: add two more `const char *` members to oe_env,
              a specific name has `action_schema_json` instead.
 ```
 
-Also referred to from: `src/proto/schema.h:75`
+Also referred to from: `src/proto/schema.h:80`
 
 ### `GAP-14`
 
-Declared at [`src/proto/schema.c:433`](../src/proto/schema.c#L433):
+Declared at [`src/proto/schema.c:460`](../src/proto/schema.c#L460):
 
 ```text
 GAP-14: what a container field's schema says about its MEMBERS.
@@ -377,7 +379,7 @@ a different implementer might: carry the table, or escape everything above
 
 ### `GAP-19`
 
-Declared at [`src/server/mcp.c:33`](../src/server/mcp.c#L33):
+Declared at [`src/server/mcp.c:51`](../src/server/mcp.c#L51):
 
 ```text
 GAP-19: creating a session from a transport that holds none.
@@ -401,7 +403,7 @@ a different implementer might: hold the table in the host and pass it in, at
              the answer until a caller supplies one.
 ```
 
-Also referred to from: `src/proto/jsonrpc.c:719`
+Also referred to from: `src/proto/jsonrpc.c:941`
 
 ### `GAP-20`
 
@@ -420,4 +422,149 @@ we chose:    the method names FastAPI publishes as its own operationIds in
 a different implementer might: use the route name or the HTTP path. Nothing
              reads this string; the status code is the answer.
 ```
+
+### `GAP-21`
+
+Declared at [`src/server/mcp.c:143`](../src/server/mcp.c#L143):
+
+```text
+GAP-21: whether `arguments` is validated against the published `inputSchema`.
+unspecified: no document says, and the reference's two branches DISAGREE:
+             the FastMCP branch validates through pydantic, and the branch
+             whose tool shape we emit does not check the schema at all.
+             Measured on 8908 against a tool declaring `amount: integer`:
+               {"name":"bump","arguments":{"amount":"seven"}}
+               -> {"jsonrpc":"2.0","id":5,"result":"sevenseven"}
+             A declared integer accepted a string and the tool RAN.
+
+             THAT BRANCH IS NOT PERMISSIVE, THOUGH, AND AN EARLIER REVISION
+             OF THIS PARAGRAPH SAID IT "VALIDATES NOTHING AT ALL", WHICH IS
+             FALSE. It reaches the handler through `f(**arguments)`, and
+             CPython's calling convention rejects two input classes before
+             the body runs: `arguments` that is not a mapping, and any key
+             the tool does not declare. Four rows, live against 8906
+             (interop/mcp_srvonly_env.py, checked in), beside ours:
+
+               arguments             reference 8906              ours
+               --------------------  --------------------------  ----------
+               null                  -32603 "…argument after **  {"result":2}
+                                     must be a mapping, not
+                                     NoneType"
+               [1]                   -32603 "…must be a          {"result":2}
+                                     mapping, not list"
+               {"nope":1}            -32603 "_bump() got an      {"result":2}
+                                     unexpected keyword
+                                     argument 'nope'"
+               cat {"x":1}           -32603 "_cat() got an       {"result":
+                                     unexpected keyword           "meow"}
+                                     argument 'x'"
+
+             So the real shape of the reference's branch 3 is: the SCHEMA is
+             advertisement, the SIGNATURE is enforced. We enforce neither.
+             Four wire divergences on a shipped path, all in the direction
+             this project usually treats as the dangerous one — we answer a
+             result where a conforming server answers an error.
+
+             The trainer door is stricter still, because it does not go
+             through `**` at all: 8902 validates the call with pydantic and
+             answers `error_type:"invalid_args"` where we answer a result.
+               {"type":"call_tool","tool_name":"echo_message",
+                "arguments":{"message":"x","z":1}}
+               8902 -> …"error":{"error_type":"invalid_args","message":
+                       "1 validation error for call[echo_message]\nz\n
+                        Unexpected keyword argument …"}
+               ours -> …"result":"x","error":null
+               {"type":"call_tool","tool_name":"echo_message"}  (no arguments)
+               8902 -> invalid_args / "message\n  Missing required argument"
+               ours -> "result":""
+             OE_TOOLERR_INVALID_ARGS exists because the reference emits it;
+             this framework never raises it, and an author who wants those
+             bytes calls oe_tool_fail(out, OE_TOOLERR_INVALID_ARGS, …).
+we chose:    no validation of any kind — not the schema, not the signature,
+             because C has no signature to check against. `call->arguments`
+             goes to the handler exactly as the peer sent it, including NULL
+             when the key was absent and including a non-object, which is
+             `params.get("arguments", {})` one language over except that
+             Python's `**` would then have refused it. It costs an author
+             nothing because every getter in section 3 of
+             <openenv/openenv.h> takes a fallback and answers it for any
+             node shape, so `{"amount":"seven"}` and `arguments:[1]` both
+             reach `oe_obj_get_int(args,"amount",1)` and both get the 1.
+a different implementer might: validate against the schema they published,
+             and would then reject traffic a conforming server accepts —
+             the GAP-01 failure mode in a new place. Or reproduce just the
+             `**` half, which is the narrower and better-evidenced of the
+             two: refuse a non-mapping `arguments` and any undeclared key.
+             That is a real option and we did not take it, because the key
+             set a C tool "declares" is whatever its handler reads, and
+             nothing in `struct oe_tool` knows it. The published
+             `inputSchema` is advertisement, and this line is where you can
+             see that nothing enforces it.
+```
+
+Also referred to from: `envs/echo_tools.c:130` `include/openenv/openenv.h:794` `include/openenv/openenv.h:919` `src/proto/decode.c:945` `src/proto/decode.h:249` `src/proto/decode.h:256` `src/proto/decode.h:259` `src/proto/jsonrpc.h:369` `src/server/http_stateless.c:231` `src/server/session.c:356`
+
+### `GAP-22`
+
+Declared at [`src/proto/decode.c:869`](../src/proto/decode.c#L869):
+
+```text
+GAP-22: one declaration gates both doors.
+unspecified: nothing states what makes an environment tool-capable. The
+             reference uses TWO tests that are not the same test and can
+             disagree — `POST /mcp` asks whether the environment has an
+             `mcp_client` or an `mcp_server` attribute
+             (http_server.py:897, :945), while the step door asks whether
+             `action_cls` is the base `Action` or one of the two MCP
+             action classes (serialization.py:29-38) and then relies on
+             the environment's own `step` to recognise what it is handed.
+             I ran an environment that satisfies the first and not the
+             second, on 127.0.0.1:8908: `POST /mcp` `tools/list` returned
+             two tools, and `POST /step {"action":{"type":"list_tools"}}`
+             on the same process returned its ordinary observation with no
+             `tools` key in it. Two doors, one environment, two answers to
+             "do you have tools".
+we chose:    `env->tools != NULL`, for both doors, and nothing else. One
+             declaration, so the two doors cannot disagree, and the C API
+             has one thing to teach instead of two.
+a different implementer might: gate the step door on the action shape
+             alone and let any environment answer `list_tools`. Cost of
+             OUR choice, and it has two halves:
+
+             (a) An environment that declares a tool table AND its own
+             `type`-keyed action loses two values of `type` on the step
+             door — `PROTOCOL.md` says `type` is not globally reserved,
+             so that is a real, if narrow, collision, and it is why the
+             gate is the table rather than the two strings.
+
+             (b) THE STEP DOOR THEN ACCEPTS TWO ACTIONS THAT OUR OWN
+             `GET /schema` FORBIDS. This sniff runs BEFORE validate.c,
+             so for any environment with `tools != NULL` the two tool
+             shapes bypass the published action model entirely — extra
+             keys and all. Live, from build/rel/bin/echo_tools:
+               GET /schema -> 1234 bytes, action = {"additionalProper
+                 ties":false,"properties":{"metadata":{…}},"title":
+                 "EchoAction","type":"object"}
+               POST /step {"action":{"type":"list_tools"}}
+                 -> 200, the full tool table
+               POST /step {"action":{"type":"list_tools","extra":1}}
+                 -> 200, the full tool table
+             The SAME BINARY answers `{"type":"list_tools"}` for
+             envs/counter.c with `422 extra_forbidden on 'type'`. So the
+             document is contradicted only for tool-bearing environments
+             — the surprising direction, since those are the ones whose
+             schema a consumer most needs.
+             The reference is self-consistent here and we are not: 8902's
+             `GET /schema` is 3061 bytes and its action model carries
+             `type`, `tool_name` and `arguments` as properties, so a
+             client reading it learns exactly what the step door takes.
+             Ours publishes an action schema describing none of the
+             actions it accepts. Closing it would mean synthesising
+             schema properties we did not measure — inventing protocol to
+             describe protocol — so it is held as a divergence instead:
+             docs/NOT-THE-PROTOCOL.md divergence 8, with both /schema
+             documents in the corpus as EXPECTED-DIVERGENT.
+```
+
+Also referred to from: `envs/echo_tools.c:217` `src/proto/decode.c:849` `src/proto/decode.h:251` `src/proto/decode.h:297` `src/proto/encode.h:204` `src/server/http_stateless.c:314` `src/server/session.c:420`
 

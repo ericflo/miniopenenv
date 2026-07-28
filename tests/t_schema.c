@@ -21,6 +21,22 @@
  * pydantic then omits the keyword entirely; the echo probe is a model with one
  * field and no default, and it is the only evidence anywhere of what `required`
  * looks like on this wire.
+ *
+ * THE THIRD ORACLE, AND THE ONE PART 8 IS ABOUT, is corpus case 74's
+ * `input_schema` — a tool's argument schema, captured off the reference's own
+ * `/ws` from the MCP echo environment. Part 8 makes two claims about it and
+ * they pull in opposite directions, which is why both are tested here:
+ *
+ *   the ENVELOPE is ours to generate — four keywords, no title, no injected
+ *   `metadata` — and the field writer inside it is the SAME ONE the action
+ *   model uses, unchanged, which the shared P_* macros below prove by
+ *   construction: one string literal, two expectations;
+ *
+ *   the captured PROPERTY cannot be generated at all. FastMCP prunes `title`
+ *   and emits `{"type": …, "description": …}`, while pydantic — and therefore
+ *   this generator — emits `description, title, type` in ASCII order. So the
+ *   fixture environment that replays case 74 must hand the schema over as a
+ *   literal, and the literal hatch is tested against the captured bytes.
  */
 
 #include "t.h"
@@ -108,6 +124,31 @@ static const oe_field COUNTER_OBSERVATION[] = {
     "{\"action\":" EXPECT_ACTION ",\"observation\":" EXPECT_OBSERVATION        \
     ",\"state\":" EXPECT_STATE "}"
 
+/* --- one property, written once and expected twice --------------------------
+ * These two macros are the whole of the "same field writer, different
+ * envelope" claim, and they are worth more as macros than as two spelled-out
+ * strings: an expectation that is one string literal used in an ACTION
+ * expectation and in a TOOL expectation cannot be satisfied by two field
+ * writers that agree today. If write_declared_field ever grows a branch on
+ * which envelope it is inside, one of the two cases below fails. */
+#define P_MESSAGE                                                              \
+    "\"message\":{\"description\":\"The message to echo back\","               \
+    "\"title\":\"Message\",\"type\":\"string\"}"
+
+#define P_METADATA_ACTION                                                      \
+    "\"metadata\":{\"additionalProperties\":true,\"description\":\"Additional " \
+    "metadata for the action\",\"title\":\"Metadata\",\"type\":\"object\"}"
+
+/* Corpus case 74, the `list_tools` frame, `echo_message`'s `input_schema`,
+ * copied out of tests/fixtures/reference-corpus.json. Note the property's
+ * keys: `type` BEFORE `description`, which is not ASCII order and is not what
+ * any pydantic model produces — it is FastMCP's pruned schema, and it is the
+ * reason the literal hatch exists. */
+#define EXPECT_CAPTURED_TOOL_SCHEMA                                            \
+    "{\"additionalProperties\":false,\"properties\":{\"message\":{"            \
+    "\"type\":\"string\",\"description\":\"The message to echo back\"}},"      \
+    "\"required\":[\"message\"],\"type\":\"object\"}"
+
 /* =============================================================================
  * Scaffolding
  * ========================================================================== */
@@ -183,6 +224,25 @@ static oe_str state_schema(oe_arena *a)
     oe__encode_begin_http(&w, b);
     oe__schema_write_state(&w);
     T_EQ_INT(oe_jw_finish(&w), OE_OK);
+    return oe_buf_str(b);
+}
+
+/* One tool's argument schema. The environment reaches the generator for fault
+ * diagnostics only — the same way it reaches write_declared_field — so the
+ * cases below hand it one that declares nothing. */
+static oe_str tool_args_schema(oe_arena *a, const oe_env *env,
+                               const oe_tool *tool, oe_err *out_err,
+                               oe_schema_fault *fault)
+{
+    oe_buf *b = oe_buf_new(a);
+    oe_jw   w;
+
+    oe__schema_fault_init(fault);
+    oe__encode_begin_http(&w, b);
+    *out_err = oe__schema_write_tool_args(&w, tool, env, a, fault);
+    if (*out_err == OE_OK) {
+        *out_err = oe_jw_finish(&w);
+    }
     return oe_buf_str(b);
 }
 
@@ -678,6 +738,282 @@ static void the_model_title_is_derived_from_the_environment_name(void)
     oe_arena_free(a);
 }
 
+/* =============================================================================
+ * 8. A tool's argument schema — the same field writer, a different envelope
+ * ========================================================================== */
+
+/* The one field table used on both sides of the claim. It is echo_env's, and
+ * `message` has no default, so it is required — which is what corpus case 74's
+ * captured `input_schema` says too. */
+static const oe_field ECHO_ARGS[] = {
+    { "message", OE_F_STR, NULL, "The message to echo back" },
+    OE_FIELDS_END
+};
+
+static const oe_tool ECHO_TOOL = { "echo_message",
+                                   "Echo back the provided message.",
+                                   ECHO_ARGS, NULL, NULL };
+
+/* Four keywords and no title, because the captured schema has four keywords and
+ * no title: a tool's arguments are not a pydantic MODEL and nothing names a
+ * class. No injected `metadata` either — that field belongs to `Action`, and a
+ * tool's arguments are not one. */
+static void a_tool_argument_schema_is_a_model_with_no_name(void)
+{
+    oe_arena       *a   = arena_new();
+    oe_env          env = env_of("EchoEnvironment", NULL, NULL);
+    oe_schema_fault fault;
+    oe_err          e = OE_OK;
+    oe_str          s = tool_args_schema(a, &env, &ECHO_TOOL, &e, &fault);
+
+    T_EQ_INT(e, OE_OK);
+    T_SLICE_IS(s, "{\"additionalProperties\":false,\"properties\":{" P_MESSAGE
+                  "},\"required\":[\"message\"],\"type\":\"object\"}");
+
+    /* And it says nothing about the environment it was found in: the writer
+     * reads the tool and the fault takes the rest. Two different environments,
+     * one tool, the same bytes — the state schema is tested the same way and
+     * for the same reason. */
+    env = env_of("CounterEnvironment", COUNTER_ACTION, COUNTER_OBSERVATION);
+    T_SLICE_IS(tool_args_schema(a, &env, &ECHO_TOOL, &e, &fault),
+               "{\"additionalProperties\":false,\"properties\":{" P_MESSAGE
+               "},\"required\":[\"message\"],\"type\":\"object\"}");
+    T_EQ_INT(e, OE_OK);
+    oe_arena_free(a);
+}
+
+/* THE CLAIM OF PART 8, AS ONE CASE. The same `oe_field` row renders the same
+ * bytes inside an action model and inside a tool's argument schema, and the
+ * action model is still the captured document byte for byte. P_MESSAGE appears
+ * in both expectations because it is one macro; if the field writer learned
+ * which envelope it was in, exactly one of these two would fail. */
+static void the_same_field_writer_serves_both_envelopes(void)
+{
+    oe_arena       *a   = arena_new();
+    oe_env          env = env_of("EchoEnvironment", ECHO_ARGS, NULL);
+    oe_schema_fault fault;
+    oe_err          e = OE_OK;
+
+    T_SLICE_IS(action_schema(a, &env, &e, &fault),
+               "{\"additionalProperties\":false,\"properties\":{"
+               P_METADATA_ACTION "," P_MESSAGE "},"
+               "\"required\":[\"message\"],"
+               "\"title\":\"EchoAction\",\"type\":\"object\"}");
+    T_EQ_INT(e, OE_OK);
+
+    T_SLICE_IS(tool_args_schema(a, &env, &ECHO_TOOL, &e, &fault),
+               "{\"additionalProperties\":false,\"properties\":{" P_MESSAGE
+               "},\"required\":[\"message\"],\"type\":\"object\"}");
+    T_EQ_INT(e, OE_OK);
+
+    /* The envelope is the only difference, and it is exactly three things: the
+     * injected `metadata`, the derived `title`, and nothing else. */
+    env = counter_env();
+    T_SLICE_IS(action_schema(a, &env, &e, &fault), EXPECT_ACTION);
+    T_SLICE_IS(observation_schema(a, &env, &e, &fault), EXPECT_OBSERVATION);
+    T_EQ_INT(e, OE_OK);
+    oe_arena_free(a);
+}
+
+/* `required` is derived from `json_default == NULL` here too, and the keyword
+ * is omitted entirely when nothing is required — the same two facts the action
+ * model has, because it is the same second pass over the same table. */
+static void a_tool_derives_required_and_keeps_declaration_order(void)
+{
+    static const oe_field BUMP_ARGS[] = {
+        { "amount", OE_F_INT, "1",  "How much" },
+        { "note",   OE_F_STR, NULL, NULL       },
+        OE_FIELDS_END
+    };
+    static const oe_field ALL_DEFAULTED[] = {
+        { "amount", OE_F_INT, "1", NULL },
+        OE_FIELDS_END
+    };
+    static const oe_tool BUMP    = { "bump", "Double the amount.", BUMP_ARGS,
+                                     NULL, NULL };
+    static const oe_tool OPTIONAL_ARGS = { "bump", "", ALL_DEFAULTED, NULL,
+                                           NULL };
+    oe_arena       *a   = arena_new();
+    oe_env          env = env_of("BumpEnvironment", NULL, NULL);
+    oe_schema_fault fault;
+    oe_err          e = OE_OK;
+
+    T_SLICE_IS(tool_args_schema(a, &env, &BUMP, &e, &fault),
+               "{\"additionalProperties\":false,\"properties\":{"
+               "\"amount\":{\"default\":1,\"description\":\"How much\","
+               "\"title\":\"Amount\",\"type\":\"integer\"},"
+               "\"note\":{\"title\":\"Note\",\"type\":\"string\"}},"
+               "\"required\":[\"note\"],\"type\":\"object\"}");
+    T_EQ_INT(e, OE_OK);
+
+    T_SLICE_IS(tool_args_schema(a, &env, &OPTIONAL_ARGS, &e, &fault),
+               "{\"additionalProperties\":false,\"properties\":{"
+               "\"amount\":{\"default\":1,\"title\":\"Amount\","
+               "\"type\":\"integer\"}},\"type\":\"object\"}");
+    T_EQ_INT(e, OE_OK);
+    oe_arena_free(a);
+}
+
+/* Three names the protocol owns inside an Action are ordinary ARGUMENTS inside
+ * a tool call, because a tool's arguments are not an Action: nothing injects
+ * `metadata` here, so nothing can collide with it. */
+static void a_tool_argument_may_be_called_metadata(void)
+{
+    static const oe_field COLLIDING_ARGS[] = {
+        { "metadata", OE_F_OBJ,  "{}",   NULL },
+        { "done",     OE_F_BOOL, "true", NULL },
+        OE_FIELDS_END
+    };
+    static const oe_tool COLLIDES = { "t", "", COLLIDING_ARGS, NULL, NULL };
+    oe_arena            *a        = arena_new();
+    oe_env               env      = env_of("EchoEnvironment", NULL, NULL);
+    oe_schema_fault      fault;
+    oe_err               e = OE_OK;
+
+    T_SLICE_IS(tool_args_schema(a, &env, &COLLIDES, &e, &fault),
+               "{\"additionalProperties\":false,\"properties\":{"
+               "\"metadata\":{\"additionalProperties\":true,\"default\":{},"
+               "\"title\":\"Metadata\",\"type\":\"object\"},"
+               "\"done\":{\"default\":true,\"title\":\"Done\","
+               "\"type\":\"boolean\"}},\"type\":\"object\"}");
+    T_EQ_INT(e, OE_OK);
+    oe_arena_free(a);
+}
+
+/* A tool that declares no argument table publishes `{}` — the schema that
+ * constrains nothing — and not an empty model. Measured on the reference: a
+ * duck-typed tool with no parameters came back as
+ * `{"name":"cat","description":"","inputSchema":{}}`, because the branch we
+ * emit writes `tool.parameters or {}` (http_server.py:952). An EMPTY table is a
+ * different statement — a model with no fields — and it says so. */
+static void a_tool_with_no_arguments_publishes_the_empty_schema(void)
+{
+    static const oe_field NO_ARGS[] = { OE_FIELDS_END };
+    static const oe_tool  CAT       = { "cat", "", NULL, NULL, NULL };
+    static const oe_tool  EMPTY     = { "cat", "", NO_ARGS, NULL, NULL };
+    oe_arena             *a         = arena_new();
+    oe_env                env       = env_of("EchoEnvironment", NULL, NULL);
+    oe_schema_fault       fault;
+    oe_err                e = OE_OK;
+
+    T_SLICE_IS(tool_args_schema(a, &env, &CAT, &e, &fault), "{}");
+    T_EQ_INT(e, OE_OK);
+
+    T_SLICE_IS(tool_args_schema(a, &env, &EMPTY, &e, &fault),
+               "{\"additionalProperties\":false,\"properties\":{},"
+               "\"type\":\"object\"}");
+    T_EQ_INT(e, OE_OK);
+    oe_arena_free(a);
+}
+
+/* THE LITERAL HATCH, AGAINST THE CAPTURED BYTES. This is the case that makes
+ * `args_schema_json` load-bearing rather than decorative: the property inside
+ * corpus case 74's `input_schema` reads `{"type":…,"description":…}`, which is
+ * not ASCII order and is not what any pydantic model produces, so no generator
+ * in this file can emit it. An environment that replays that capture byte for
+ * byte has to hand the schema over as text. */
+static void the_literal_hatch_reproduces_the_captured_schema(void)
+{
+    static const oe_tool CAPTURED = {
+        "echo_message", "Echo back the provided message.", ECHO_ARGS,
+        "{\"additionalProperties\":false,"
+        " \"properties\":{\"message\":{\"type\":\"string\","
+        " \"description\":\"The message to echo back\"}},"
+        " \"required\":[\"message\"],\"type\":\"object\"}",
+        NULL
+    };
+    oe_arena       *a   = arena_new();
+    oe_env          env = env_of("EchoEnvironment", NULL, NULL);
+    oe_schema_fault fault;
+    oe_err          e = OE_OK;
+
+    /* The literal WINS over the table, which is what makes it an escape hatch
+     * and not a hint: this tool declares both, and the generated schema is
+     * nowhere in the answer. Insignificant whitespace does not survive the
+     * round trip; member order and the int-vs-real distinction do. */
+    T_SLICE_IS(tool_args_schema(a, &env, &CAPTURED, &e, &fault),
+               EXPECT_CAPTURED_TOOL_SCHEMA);
+    T_EQ_INT(e, OE_OK);
+    T_EQ_INT(fault.kind, OE_SCHEMA_FAULT_NONE);
+    oe_arena_free(a);
+}
+
+/* And a wrong one is a named boot failure that says WHICH TOOL, because an
+ * environment with eight tools and one typo is otherwise a hunt. */
+static void a_wrong_tool_schema_names_the_tool(void)
+{
+    static const oe_field BAD_ARGS[] = {
+        { "amount", OE_F_INT, "1,", NULL }, /* not JSON */
+        OE_FIELDS_END
+    };
+    static const oe_tool BAD_LITERAL = { "echo_message", "", NULL,
+                                         "{\"type\":}", NULL };
+    static const oe_tool NOT_AN_OBJECT = { "echo_message", "", NULL, "42",
+                                           NULL };
+    static const oe_tool BAD_DEFAULT = { "bump", "", BAD_ARGS, NULL, NULL };
+    static const oe_tool NO_NAME     = { NULL, "", BAD_ARGS, NULL, NULL };
+    oe_arena            *a           = arena_new();
+    oe_env               env         = env_of("EchoEnvironment", NULL, NULL);
+    oe_schema_fault      fault;
+    oe_err               e = OE_OK;
+
+    (void) tool_args_schema(a, &env, &BAD_LITERAL, &e, &fault);
+    T_EQ_INT(e, OE_EJSON);
+    T_EQ_INT(fault.kind, OE_SCHEMA_FAULT_BAD_LITERAL);
+    T_EQ_STR(fault.env_name, "EchoEnvironment");
+    T_EQ_STR(fault.tool_name, "echo_message");
+    T_TRUE(fault.field_name == NULL); /* the fault is the tool's, not a field's */
+
+    (void) tool_args_schema(a, &env, &NOT_AN_OBJECT, &e, &fault);
+    T_EQ_INT(e, OE_EVALID);
+    T_EQ_INT(fault.kind, OE_SCHEMA_FAULT_BAD_LITERAL);
+    T_EQ_STR(fault.tool_name, "echo_message");
+
+    /* A malformed default inside a tool's argument table names both, because
+     * both are needed to find it. */
+    (void) tool_args_schema(a, &env, &BAD_DEFAULT, &e, &fault);
+    T_EQ_INT(e, OE_EJSON);
+    T_EQ_INT(fault.kind, OE_SCHEMA_FAULT_BAD_DEFAULT);
+    T_EQ_STR(fault.tool_name, "bump");
+    T_EQ_STR(fault.field_name, "amount");
+
+    /* A tool row with no name is a mistake in the table and not a terminator:
+     * OE_TOOLS_END is what ends a tool table, and the host tests for it. */
+    (void) tool_args_schema(a, &env, &NO_NAME, &e, &fault);
+    T_EQ_INT(e, OE_EUSAGE);
+    T_EQ_INT(fault.kind, OE_SCHEMA_FAULT_NO_NAME);
+
+    (void) tool_args_schema(a, &env, NULL, &e, &fault);
+    T_EQ_INT(e, OE_EUSAGE);
+    oe_arena_free(a);
+}
+
+/* The generator writes into the writer it was GIVEN and never opens one of its
+ * own, so a tool schema on `WS /mcp` — the one door in this program that
+ * answers in OE_JSON_SPACED — comes out spaced with no code that knows it.
+ * This case reaches for oe_jw_init where every other case in this file uses
+ * encode.h's opener, because the style is the thing under test here rather
+ * than a decision being inherited. */
+static void a_tool_schema_is_written_in_the_callers_style(void)
+{
+    oe_arena       *a   = arena_new();
+    oe_env          env = env_of("EchoEnvironment", NULL, NULL);
+    oe_buf         *b   = oe_buf_new(a);
+    oe_schema_fault fault;
+    oe_jw           w;
+
+    oe__schema_fault_init(&fault);
+    oe_jw_init(&w, b, OE_JSON_SPACED);
+    T_EQ_INT(oe__schema_write_tool_args(&w, &ECHO_TOOL, &env, a, &fault), OE_OK);
+    T_EQ_INT(oe_jw_finish(&w), OE_OK);
+    T_SLICE_IS(oe_buf_str(b),
+               "{\"additionalProperties\": false, \"properties\": {"
+               "\"message\": {\"description\": \"The message to echo back\", "
+               "\"title\": \"Message\", \"type\": \"string\"}}, "
+               "\"required\": [\"message\"], \"type\": \"object\"}");
+    oe_arena_free(a);
+}
+
 int main(void)
 {
     T_RUN(the_action_schema_is_the_captured_one);
@@ -696,5 +1032,13 @@ int main(void)
     T_RUN(a_literal_schema_replaces_the_generated_model);
     T_RUN(an_environment_with_no_fields_still_has_the_protocols);
     T_RUN(the_model_title_is_derived_from_the_environment_name);
+    T_RUN(a_tool_argument_schema_is_a_model_with_no_name);
+    T_RUN(the_same_field_writer_serves_both_envelopes);
+    T_RUN(a_tool_derives_required_and_keeps_declaration_order);
+    T_RUN(a_tool_argument_may_be_called_metadata);
+    T_RUN(a_tool_with_no_arguments_publishes_the_empty_schema);
+    T_RUN(the_literal_hatch_reproduces_the_captured_schema);
+    T_RUN(a_wrong_tool_schema_names_the_tool);
+    T_RUN(a_tool_schema_is_written_in_the_callers_style);
     return T_SUMMARY("t_schema");
 }

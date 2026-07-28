@@ -86,6 +86,44 @@ NOALLOC_SRC=$(sources src include envs tour examples tests | grep -v '^src/wire/
 printf 'check.sh — %s\n\n' "$(pwd)"
 
 # =============================================================================
+# 0. Sources are text.
+#
+# THIS RULE IS THE PRECONDITION OF EVERY RULE UNDER IT, which is why it runs
+# first. Every other rule in this file is a `grep`, and `grep` — POSIX grep,
+# GNU grep, ugrep, every one of them — is permitted to treat a file containing
+# a NUL byte as binary: it prints `binary file matches` on STDERR and nothing
+# on STDOUT. `check()` captures STDOUT. So one stray 0x00 anywhere in a source
+# file turns that file's every rule into a silent pass — banned functions, the
+# allocator confinement, the [WIRE]/[SDK]/[POLICY] tags, the citation rules —
+# while the tally at the bottom still says every rule holds.
+#
+# That is not hypothetical. It happened to src/proto/jsonrpc.c during the MCP
+# work: a raw NUL landed where the four characters `\x00` were meant, inside a
+# comment, and `grep`'s binary heuristic exempted the 1,200-line JSON-RPC
+# decoder — the file every `POST /mcp` byte enters — from this entire script.
+# The gate said `all 35 rules hold`. It was checking 34 files' worth of them.
+#
+# A NUL is also not in C99's basic source character set (ISO 9899:1999 §5.2.1),
+# so a conforming implementation owes you nothing for one even in a comment,
+# and `git grep` goes quiet on the file for the next reader too.
+#
+# `tr` and `cmp` are POSIX and take no GNU-only flags, matching this file's own
+# portability rule at the top.
+bad=''
+for f in $ALL_SRC; do
+    LC_ALL=C tr -d '\000' < "$f" | cmp -s - "$f" ||
+        bad="$bad$f: contains a NUL byte
+"
+done
+if [ -n "$bad" ]; then
+    fail 'sources are text' \
+         'a NUL makes grep call the file binary, so every rule below skips it silently' \
+         "$bad"
+else
+    ok 'sources are text'
+fi
+
+# =============================================================================
 # 1. Banned functions.
 #
 # Each of these has a failure mode that is invisible at the call site: silent
@@ -335,15 +373,25 @@ fi
 # envs/echo.c is step 4 of docs/TOUR.md and the answer to "what must an
 # environment author write". If it ever needs to name an arena, take an error
 # branch, or free anything, the claim is false and its own banner is lying.
+#
+# envs/echo_tools.c IS HELD TO THE SAME BAR, AND THAT IS THE INTERESTING HALF.
+# It declares a tool table, builds a JSON object as a tool result, and reads a
+# peer's arguments — three things that in most libraries are exactly where the
+# allocator turns up in author code. `oe_tool_obj` hands back a container that
+# remembers its own arena, so the file that does all three still names none, and
+# the claim in section 9 of <openenv/openenv.h> ("declaring two tools writes no
+# arena token") is a build failure rather than a sentence.
 # =============================================================================
-if [ -f envs/echo.c ]; then
-    check 'envs/echo.c has zero allocator and zero arena tokens' \
-          'it is the proof, and docs/TOUR.md step 4, that authoring costs no memory management' \
-          -nE '(oe_arena|malloc|free|oe_err_name)' \
-          envs/echo.c
-else
-    skip 'envs/echo.c has zero arena tokens' 'envs/echo.c does not exist yet'
-fi
+for f in envs/echo.c envs/echo_tools.c; do
+    if [ -f "$f" ]; then
+        check "$f has zero allocator and zero arena tokens" \
+              'it is the proof, and docs/TOUR.md step 4, that authoring costs no memory management' \
+              -nE '(oe_arena|malloc|free|oe_err_name)' \
+              "$f"
+    else
+        skip "$f has zero arena tokens" "$f does not exist yet"
+    fi
+done
 
 # =============================================================================
 # 11. Every citation resolves — FOR A CLONER, WHICH IS NOT THE SAME AS FOR YOU.
@@ -685,23 +733,39 @@ fi
 # Only OUR directories are matched. A reference path like
 # `src/openenv/core/env_server/http_server.py` names a file in somebody else's
 # repository and is a citation of evidence, not of this tree.
+#
+# THE SCOPE IS INSTALLED HEADERS PLUS `tests/*.h`, and the second half arrived
+# later. A fixture header is read exactly as an installed one is — it is where a
+# reader goes to find out what a corpus case means — and `tests/echo_tools_env.h`
+# spent a whole phase telling readers that a test lived in `tests/t_client.c`
+# when it lived in `tests/t_replay.c`.
+#
+# BUT NOTE WHAT THIS RULE CANNOT DO, because that incident is also its limit: it
+# checks that a cited PATH EXISTS, not that the citation is TRUE. `t_client.c`
+# existed. It simply did not contain the symbol named beside it, and no grep
+# this cheap can tell the difference. A rule that matched "`FILE`'s `SYMBOL`"
+# and checked the symbol was considered and rejected: the tree contains two such
+# citations, so it would assert almost nothing while reading as though it
+# asserted a class. Reviewing a citation is still a human's job; this rule only
+# removes the cheapest way to get one wrong.
 # =============================================================================
+CITE_HDR="$PUBLIC_HDR $(find tests -maxdepth 1 -name '*.h' 2>/dev/null | sort)"
 if [ -z "$PUBLIC_HDR" ]; then
     skip 'every path an installed header cites resolves' 'include/ has no headers yet'
 else
     CITED=$(grep -rhoE '(src/(wire|proto|server|client)|envs|tour|examples|tests|tools)/[A-Za-z0-9/_.-]+\.[a-z]+' \
-            $PUBLIC_HDR 2>/dev/null | sort -u)
+            $CITE_HDR 2>/dev/null | sort -u)
     bad=''
     for f in $CITED; do
         [ -e "$f" ] || bad="$bad$f
 "
     done
     if [ -n "$bad" ]; then
-        fail 'every path an installed header cites resolves' \
+        fail 'every path an installed header or tests/*.h cites resolves' \
              'a header is the first thing a reader opens; a dead pointer there teaches them not to follow any' \
              "$bad"
     else
-        ok 'every path an installed header cites resolves'
+        ok 'every path an installed header or tests/*.h cites resolves'
     fi
 fi
 
@@ -868,6 +932,16 @@ fi
 # commit is a transcript people learn to regenerate without reading. Ten percent
 # catches the failure that actually happened — a whole layer appearing or
 # doubling — and ignores the drift that does not matter.
+#
+# ONLY THE `CODE` COLUMN IS CHECKED, AND THAT IS DELIBERATE — but it was not
+# STATED, which meant a reader of this rule reasonably assumed the whole
+# transcript was covered and the TOTAL column drifted nine lines unnoticed
+# during a documentation pass. TOTAL counts comments, and this project adds
+# comments constantly and on purpose; a rule that fired every time somebody
+# explained something would be a rule that taught people not to explain things.
+# The CODE column is the one carrying the claim. TOTAL is re-pasted by hand when
+# the transcript is re-recorded, and the two counts a reader might compare —
+# `envs/` and the corpus — have rules of their own (19b and 20d).
 # =============================================================================
 if [ ! -f README.md ] || [ ! -f Makefile ]; then
     skip "README's line-count transcript is current" 'no README.md yet'
@@ -955,22 +1029,33 @@ fi
 # `180, 113, 175`, because envs/rewards.c gained two lines and the transcript
 # did not. Same defect as 19b, different file, and cheap enough to check
 # exactly.
+#
+# IT USED TO HARDCODE THREE NUMBERS AND THREE NAMES, and envs/echo_tools.c is
+# what showed that up: a FOURTH environment made the pattern match nothing at
+# all, and a row that matches nothing SKIPS rather than fails. So the numbers and
+# the names now both come from the same `wc -l` the reader is told to run, and
+# the transcript is compared against both — a fifth environment named in the
+# wrong order is now a failure instead of a silent skip.
 # =============================================================================
 if [ ! -f envs/README.md ]; then
     skip "envs/README.md's wc -l transcript is current" 'no envs/README.md'
 else
     real=$(wc -l envs/*.c 2>/dev/null | grep -v ' total$' \
            | awk '{printf "%s%s", sep, $1; sep=", "}')
-    shown=$(grep -oE '# *[0-9]+, [0-9]+, [0-9]+ \(counter, echo, rewards\)' \
-                 envs/README.md | sed 's/^# *//; s/ (counter.*//')
-    if [ -z "$shown" ]; then
+    names=$(wc -l envs/*.c 2>/dev/null | grep -v ' total$' \
+            | sed 's|.*/||; s|\.c$||' | awk '{printf "%s%s", sep, $1; sep=", "}')
+    row=$(grep -oE '# *[0-9]+(, [0-9]+)* \([a-z_]+(, [a-z_]+)*\)' envs/README.md \
+          | head -1)
+    shown=$(printf '%s' "$row" | sed 's/^# *//; s/ *(.*//')
+    shown_names=$(printf '%s' "$row" | sed 's/^[^(]*(//; s/)$//')
+    if [ -z "$row" ]; then
         skip "envs/README.md's wc -l transcript is current" 'no transcript row found'
-    elif [ "$shown" = "$real" ]; then
+    elif [ "$shown" = "$real" ] && [ "$shown_names" = "$names" ]; then
         ok "envs/README.md's wc -l transcript is current ($real)"
     else
         fail "envs/README.md's wc -l transcript is current" \
              'the first command in the directory a new author is sent to must print what it says' \
-             "README says $shown, wc -l says $real"
+             "README says $shown ($shown_names), wc -l says $real ($names)"
     fi
 fi
 
@@ -1183,6 +1268,58 @@ if [ -f Dockerfile ]; then
     fi
 else
     skip 'the Dockerfile states one port, three times' 'no Dockerfile'
+fi
+
+# =============================================================================
+# 20d. The corpus case count in prose is the corpus case count in the file.
+#
+# THE ABSENCE OF THIS RULE WAS ITSELF A FINDING. The case count has gone stale
+# three separate times in docs/TOUR.md, tests/README.md, src/proto/README.md,
+# docs/PROVENANCE.md and README.md — every one of them a sentence whose whole
+# job is to tell a reader how much evidence there is. Rule 19 guards the `make
+# lines` transcript for exactly this reason and nothing guarded this one.
+#
+# It matches the DIGITS ONLY, in the shapes the documents actually use: `N
+# cases`, and `N cases -> M exchanges`. A document that spells the number as a
+# word ("ninety-one") is out of scope and stays a human's problem — but a
+# document that prints a transcript, which is the dangerous kind, is caught.
+# Both counts are derived from the JSON with `grep -c`, so this rule needs no
+# Python and no jq.
+# =============================================================================
+CORPUS=tests/fixtures/reference-corpus.json
+if [ ! -f "$CORPUS" ]; then
+    skip 'the corpus counts in prose match the corpus' 'no reference-corpus.json'
+else
+    # One `"kind":` per case; one `"request":` per HTTP case and per WS frame,
+    # which is one per EXCHANGE. Both keys are written by interop/recapture.py
+    # and by nothing else.
+    n_cases=$(grep -c '"kind":' "$CORPUS")
+    n_exch=$(grep -c '"request":' "$CORPUS")
+    bad=''
+    for f in README.md docs/TOUR.md docs/PROVENANCE.md tests/README.md \
+             src/proto/README.md site/index.html; do
+        [ -f "$f" ] || continue
+        # Every "<digits> cases" in the file, deduplicated.
+        for n in $(grep -oE '[0-9]+ cases' "$f" 2>/dev/null | awk '{print $1}' \
+                   | sort -u); do
+            [ "$n" = "$n_cases" ] || bad="$bad$f: says $n cases, the corpus has $n_cases
+"
+        done
+        for n in $(grep -oE '[0-9]+ exchanges' "$f" 2>/dev/null | awk '{print $1}' \
+                   | sort -u); do
+            # An exchange count only has to match when it is the WHOLE corpus;
+            # "14 exchanges" is a bucket and is asserted by t_replay instead.
+            [ "$n" -gt "$n_exch" ] && bad="$bad$f: says $n exchanges, the corpus has $n_exch
+"
+        done
+    done
+    if [ -n "$bad" ]; then
+        fail 'the corpus counts in prose match the corpus' \
+             'a stale evidence count is a document telling a reader the wrong thing about how much was checked' \
+             "$bad"
+    else
+        ok "the corpus counts in prose match the corpus ($n_cases cases, $n_exch exchanges)"
+    fi
 fi
 
 # =============================================================================

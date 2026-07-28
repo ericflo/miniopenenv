@@ -361,6 +361,24 @@ oe_str oe__pyrepr_input(oe_pyrepr *out, const oe_json *v, oe_arena *a)
     return finish_input(&s, out);
 }
 
+/* The walk's string arm, reachable on its own. Nothing new is decided here: it
+ * is put_str_repr and finish_plain, which is what `repr()` of a string is once
+ * pydantic's cut is out of the picture. A caller that has an oe_str rather than
+ * a node — the trainer door's `tool_name`, which a pydantic model on the
+ * reference has already made a string — would otherwise have to build a JSON
+ * node just to render it. */
+oe_str oe__pyrepr_of_str(oe_pyrepr *out, oe_str v)
+{
+    sink s;
+
+    if (out == NULL) {
+        return oe_str_empty();
+    }
+    sink_init(&s, NULL);
+    put_str_repr(&s, v);
+    return finish_plain(&s, out);
+}
+
 oe_str oe__pyrepr_str(oe_pyrepr *out, const oe_json *v, oe_arena *a)
 {
     sink   s;

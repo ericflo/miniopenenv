@@ -92,11 +92,13 @@ paragraph. And:
 ./build/rel/tests/t_replay
 ```
 
-which pushes all seventy-nine captured reference cases through the four
+which pushes all ninety-one captured reference cases through the four
 pure functions in `include/openenv/embed.h` — no socket, no port, no Python,
 under a millisecond — and prints, by name and with its reason, every case it did
-**not** replay. Seventy replay byte for byte; the other nine are the five
-expected divergences and the four out-of-scope MCP cases, each named on stdout.
+**not** replay. Seventy-seven replay whole and one is split; the other thirteen
+are deliberate divergences, each named on stdout with the field that diverges
+and the Python type that produced it. Nothing is out of scope any more — that
+bucket prints zero, which is a claim rather than an absence.
 
 ## Two more instruments, when you want them
 
@@ -107,10 +109,11 @@ make check-embed           # three third-party consumers, each really built and 
 make docker                # FROM scratch, then prove the container contract
 ```
 
-The first pushes 520 seed inputs through five targets — the four entry points of
+The first pushes 574 seed inputs through six targets — the entry points of
 `include/openenv/embed.h` and the two layers below them, plus the client codec,
-which is the only one that reads bytes a remote SERVER chose — checking not for
-crashes but for invariants — that no cut of a byte stream changes what the
+which is the only one that reads bytes a remote SERVER chose, plus the tool
+vocabulary, which is the only one whose input reaches an environment author's
+own code — checking not for crashes but for invariants — that no cut of a byte stream changes what the
 WebSocket reader answers, that writing a parsed document twice produces the same
 bytes, that an `oe_json_dup` copy survives its source arena being released. The
 second is the specification's own test suite, run against
@@ -152,8 +155,8 @@ code, because it is derived from it.
 | | |
 |---|---|
 | [`PROTOCOL.md`](PROTOCOL.md) | **our statement of the protocol.** The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements `CONF-nn` and `MUST 8.A.n` cite, and the twenty client requirements `MUST 8.B.n` cites |
-| [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and six deliberate divergences with their costs |
-| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 79-case corpus, the seven oracles, and the statement that no upstream code is vendored |
+| [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and eight deliberate divergences with their costs |
+| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 87-case corpus, the ten oracles, and the statement that no upstream code is vendored |
 
 ### The three generated documents
 
@@ -182,7 +185,7 @@ are recorded in the generator's own banner.
 
 | | |
 |---|---|
-| [`FUZZING.md`](FUZZING.md) | the five fuzz targets, their invariant oracles, and Autobahn case by case |
+| [`FUZZING.md`](FUZZING.md) | the six fuzz targets, their invariant oracles, and Autobahn case by case |
 | [`PACKAGING.md`](PACKAGING.md) | install, pkg-config, vendoring, embedding, and the container |
 | [`evidence/OBSERVED-WIRE.md`](evidence/OBSERVED-WIRE.md) | captured traffic, byte for byte |
 | [`evidence/REFERENCE-NOTES.md`](evidence/REFERENCE-NOTES.md) | where each measured constant came from |

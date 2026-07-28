@@ -21,16 +21,21 @@
  *                   the corrections appendix of docs/evidence/OBSERVED-WIRE.md;
  *                   corpus cases 3, 12, 18, 48 and 65.
  *
- * The file is in five parts: what the two encoders agree about, the HTTP
- * encoder, THE TABLE, the WebSocket encoder, and the two state encoders with
- * the frame envelope after them.
+ * The file is in six parts: what the two encoders agree about, the HTTP
+ * encoder, THE TABLE, the WebSocket encoder, the two state encoders with the
+ * frame envelope after them, and the two tool observations — which are two more
+ * pairs, obeying the same two rows of the same table.
  * ========================================================================== */
 
 #include "proto/encode.h"
 
 #include "openenv/openenv.h"
+#include "proto/schema.h"
+#include "proto/tool.h"
 #include "proto/types.h"
+#include "wire/arena.h"
 #include "wire/buf.h"
+#include "wire/err.h"
 #include "wire/json.h"
 #include "wire/json_write.h"
 #include "wire/str.h"
@@ -550,4 +555,235 @@ void oe__encode_frame_json(oe_jw *w, oe_res_kind kind, const oe_json *data)
     oe__encode_frame_open(w, kind);
     oe_jw_json(w, data);
     oe__encode_frame_close(w);
+}
+
+/* =============================================================================
+ * PART 6 — the trainer door's two tool observations
+ *
+ * Two pairs, and they obey rows 1 and 2 of THE TABLE above with the branches
+ * already collapsed: metadata is structurally empty in both observations, so
+ * row 2 is a constant here rather than an `if`, and row 1 is the same two
+ * reward writers PART 2 and PART 3 already own. Nothing in this part is a new
+ * rule; it is the two existing rules applied to a third and fourth payload.
+ *
+ * Read the four functions as two pairs and not as four functions. Each pair is
+ * one observation on two transports, and the pair differs in exactly the two
+ * lines the table says it should — which is the cheapest possible proof that
+ * the divergence is a property of the TRANSPORT and not of the payload.
+ * ========================================================================== */
+
+/* `"metadata":{}` — the leading member of every `observation`, and here always
+ * an empty object. See the header: neither MCP observation has anywhere for an
+ * environment to put a metadata dict, so this is not a shortcut, it is the only
+ * value the type can hold. */
+static void write_empty_metadata(oe_jw *w)
+{
+    oe_jw_key(w, OE_STR(OE_K_METADATA));
+    oe_jw_obj_open(w);
+    oe_jw_obj_close(w);
+}
+
+/* `"observation":{"metadata":{},"tools":[…]}` — the whole body of a
+ * ListToolsObservation, on either transport. It is shared because the two
+ * transports genuinely agree about it: `tools` is a nested document with no
+ * float in it, no metadata to hoist and no reward to coerce, so there is
+ * nothing for rows 1-4 to disagree about until the envelope resumes. */
+static oe_err write_tools_member(oe_jw *w, const oe_env *env, oe_arena *a,
+                                 oe_schema_fault *fault)
+{
+    oe_jw_key(w, OE_STR(OE_K_OBSERVATION));
+    oe_jw_obj_open(w);
+
+    write_empty_metadata(w);
+
+    oe_jw_key(w, OE_STR(OE_TK_TOOLS));
+    /* OE_TOOL_SNAKE, spelled here and nowhere else on this door. The agent
+     * door's OE_TOOL_CAMEL is in src/proto/jsonrpc.c, and neither file can
+     * reach the other's constant. */
+    return oe__tool_write_table(w, env->tools, OE_TOOL_SNAKE, env, a, fault);
+}
+
+/* `"observation":{"metadata":{},"tool_name":…,"result":…,"error":…}`.
+ *
+ * FOUR KEYS IN DECLARATION ORDER, base class first: `metadata` is
+ * `Observation`'s and the other three are `CallToolObservation`'s, declared in
+ * this order at mcp_types.py:270-284. A pydantic dump is in declaration order
+ * with the base class in front, which is the same rule that puts `metadata`
+ * ahead of an environment's own fields in write_observation_member. */
+static void write_call_tool_member(oe_jw *w, oe_str tool_name,
+                                   const oe_tool_out *out)
+{
+    oe_jw_key(w, OE_STR(OE_K_OBSERVATION));
+    oe_jw_obj_open(w);
+
+    write_empty_metadata(w);
+
+    /* SECTION 4a'S ONE EXCEPTION, STATED WHERE IT IS TAKEN. This is the only
+     * peer string in the program that goes back on the wire UNCAPPED, and the
+     * `Unknown tool: '…'` sentence beside it in the same answer IS capped, at
+     * 64 bytes — so a reader who has internalised errors.h section 4a will not
+     * expect this line and should be told.
+     *
+     * It is not a reflection in section 4a's sense: this field is the
+     * reference's own ECHO of what you asked for (`CallToolObservation.
+     * tool_name`, mcp_types.py:270-284), and an observation that disagreed with
+     * its request would be a worse thing than a long string. A cap here would
+     * make the two disagree.
+     *
+     * AND IT CANNOT AMPLIFY, which is the property section 4a's argument
+     * actually turns on. The ratio is 1:1 — measured, a 500,000-byte
+     * `tool_name` against build/san/bin/echo_tools returns 500,331 bytes — and
+     * the request is already bounded by OE_HTTP_MAX_BODY and
+     * OE_WS_MAX_MESSAGE_SERVER at 1 MiB. A mirror, never a megaphone. The
+     * escaping is oe_jw_str's and is the same escaper every other string on
+     * this door goes through. */
+    oe_jw_key(w, OE_STR(OE_TK_TOOL_NAME));
+    oe_jw_str(w, tool_name);
+
+    /* `result` and `error` are MUTUALLY EXCLUSIVE by value and not by key
+     * presence: both keys are always here, and a failure sends `null` under one
+     * of them. That is the opposite of the JSON-RPC rule one file away, where
+     * emitting `"error":null` beside a result breaks the real client — and the
+     * difference is not ours to smooth over, because a model with two optional
+     * fields dumps both and a hand-rolled JSON-RPC serialiser writes one. */
+    oe_jw_key(w, OE_STR(OE_TK_RESULT));
+    if (out->error != OE_TOOLERR_NONE || out->result == NULL) {
+        oe_jw_null(w);
+    } else {
+        oe_jw_json(w, out->result);
+    }
+
+    oe_jw_key(w, OE_STR(OE_TK_ERROR));
+    if (out->error == OE_TOOLERR_NONE) {
+        oe_jw_null(w);
+    } else {
+        /* ToolError, two keys, `extra="forbid"` (mcp_types.py:206-215). The
+         * word comes from the closed five-member enum and the sentence is the
+         * environment's own; corpus case 74 frame 4 is
+         * {"error_type":"tool_not_found","message":"Unknown tool: 'nope'"}. */
+        oe_jw_obj_open(w);
+        oe_jw_key(w, OE_STR(OE_TK_ERROR_TYPE));
+        oe_jw_str(w, oe_str_cstr(oe_toolerr_name(out->error)));
+        oe_jw_key(w, OE_STR(OE_TK_MESSAGE));
+        oe_jw_str(w, oe_str_cstr(out->message));
+        oe_jw_obj_close(w);
+    }
+
+    oe_jw_obj_close(w);
+}
+
+/* --- list_tools, twice ----------------------------------------------------
+ *
+ * The two differ in one key. Row 2 of the table, with the `if` already decided:
+ * the HTTP encoder emits `"metadata":null` and the WebSocket encoder emits
+ * nothing at all. Both were measured on the reference's echo environment —
+ * POST /step for the first, corpus case 74 frame 2 for the second.
+ *
+ * `reward` is `null` and `done` is `false` in both, and those are CONSTANTS
+ * here rather than parameters, which is divergence 7 in one line: discovery
+ * runs no environment code, so there is nothing that could have set them. In
+ * the reference `step list_tools` moves `step_count` 0->1 and still returns
+ * `"reward":null,"done":false`; ours does not move a counter it never touches.
+ * The cost is one number in a trainer's log, and mcp_types.py:10-13's own
+ * "does NOT require reset() first" is the argument that the number was never
+ * meaningful. */
+oe_err oe__encode_tools_http(oe_jw *w, const oe_env *env, oe_arena *a,
+                             oe_schema_fault *fault)
+{
+    oe_err e;
+
+    oe__schema_fault_init(fault);
+    if (env == NULL) {
+        return OE_EUSAGE;
+    }
+
+    oe_jw_obj_open(w);
+    e = write_tools_member(w, env, a, fault);
+    if (e != OE_OK) {
+        return e;
+    }
+    oe_jw_obj_close(w); /* closes `observation` */
+
+    oe_jw_key(w, OE_STR(OE_K_REWARD));
+    oe_jw_null(w);
+    oe_jw_key(w, OE_STR(OE_K_DONE));
+    oe_jw_bool(w, false);
+    oe_jw_key(w, OE_STR(OE_K_METADATA)); /* WART-04, HTTP half */
+    oe_jw_null(w);
+
+    oe_jw_obj_close(w);
+    return OE_OK;
+}
+
+oe_err oe__encode_tools_ws(oe_jw *w, const oe_env *env, oe_arena *a,
+                           oe_schema_fault *fault)
+{
+    oe_err e;
+
+    oe__schema_fault_init(fault);
+    if (env == NULL) {
+        return OE_EUSAGE;
+    }
+
+    oe_jw_obj_open(w);
+    e = write_tools_member(w, env, a, fault);
+    if (e != OE_OK) {
+        return e;
+    }
+    oe_jw_obj_close(w); /* closes `observation` */
+
+    oe_jw_key(w, OE_STR(OE_K_REWARD));
+    oe_jw_null(w);
+    oe_jw_key(w, OE_STR(OE_K_DONE));
+    oe_jw_bool(w, false);
+    /* WART-04, WebSocket half: the key is not here. That absence is the whole
+     * of the difference between this function and the one above it. */
+
+    oe_jw_obj_close(w);
+    return OE_OK;
+}
+
+/* --- call_tool, twice -----------------------------------------------------
+ *
+ * The two differ in two keys now, because a tool call CAN carry a reward: row 1
+ * coerces it to a float over HTTP and passes it through raw on the WebSocket,
+ * exactly as an ordinary step's does. An environment that returns
+ * `oe_tool_bool(out, true)` and sets `out->reward` to a bool watches the same
+ * divergence envs/rewards.c exists to demonstrate, one action type over. */
+void oe__encode_call_tool_http(oe_jw *w, oe_str tool_name,
+                               const oe_tool_out *out)
+{
+    if (out == NULL) {
+        return; /* nothing written; oe_jw_finish reports OE_EUSAGE */
+    }
+
+    oe_jw_obj_open(w);
+    write_call_tool_member(w, tool_name, out);
+
+    oe_jw_key(w, OE_STR(OE_K_REWARD));
+    write_reward_http(w, out->reward); /* row 1, HTTP half */
+    oe_jw_key(w, OE_STR(OE_K_DONE));
+    oe_jw_bool(w, out->done);
+    oe_jw_key(w, OE_STR(OE_K_METADATA)); /* row 2, HTTP half */
+    oe_jw_null(w);
+
+    oe_jw_obj_close(w);
+}
+
+void oe__encode_call_tool_ws(oe_jw *w, oe_str tool_name, const oe_tool_out *out)
+{
+    if (out == NULL) {
+        return; /* nothing written; oe_jw_finish reports OE_EUSAGE */
+    }
+
+    oe_jw_obj_open(w);
+    write_call_tool_member(w, tool_name, out);
+
+    oe_jw_key(w, OE_STR(OE_K_REWARD));
+    write_reward_ws(w, out->reward); /* row 1, WebSocket half */
+    oe_jw_key(w, OE_STR(OE_K_DONE));
+    oe_jw_bool(w, out->done);
+    /* row 2, WebSocket half: no key. */
+
+    oe_jw_obj_close(w);
 }

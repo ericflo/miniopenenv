@@ -1,34 +1,42 @@
 # envs/ — what an environment author actually writes
 
 ```sh
-grep -cE 'malloc|free|oe_arena|oe_err_name' envs/echo.c   # -> 0
+grep -cE 'malloc|free|oe_arena|oe_err_name' envs/echo.c envs/echo_tools.c  # -> 0, 0
 make check                                                # rule 10 enforces it
-wc -l envs/*.c                                            # 180, 113, 175 (counter, echo, rewards)
+wc -l envs/*.c                        # 180, 113, 288, 175 (counter, echo, echo_tools, rewards)
 ```
 
-The first command prints `0`, and the second is why it will keep printing `0`.
+The first command prints `0` twice, and the second is why it will keep printing
+`0`. The second file is the interesting one: it declares a **tool table**, builds
+a JSON object as a tool result and reads an agent's arguments — the three places
+an allocator normally turns up in author code — and still names none.
 
 **An environment is a const table and three callbacks.** No allocator, no
 ownership question, no error branch, no null check, no socket, no HTTP, no JSON,
 no framing, no schema code and no validator. If writing one requires more than
 that, the library has failed, and `tools/check.sh` rule 10 is the version of
-that sentence a machine can decide: it greps `echo.c` for four spellings — the
-arena type, the two C allocator functions, and the error-name helper — and fails
-the build if any of them appears.
+that sentence a machine can decide: it greps `echo.c` **and `echo_tools.c`** for
+four spellings — the arena type, the two C allocator functions, and the
+error-name helper — and fails the build if any of them appears in either. Both
+names print on a clean run.
 
-That is a deliberately hostile rule to live under. It is also the only kind of
-claim about ergonomics that is worth making.
+That is a deliberately hostile rule to live under, and `echo_tools.c` is the
+harder file to live under it in: a tool result is a value the library has to
+allocate somewhere, and the whole design of `oe_tool_out` is that the somewhere
+is never the author's problem. It is also the only kind of claim about
+ergonomics that is worth making.
 
-## The three, in the order to read them
+## The four, in the order to read them
 
 | | File | What it adds | Statements |
 |-|------|--------------|-----------|
 | 1 | `echo.c` | **the whole author contract.** Two field tables, one state struct, three callbacks, one `oe_env`, one `main` | 45 |
 | 2 | `counter.c` | state that survives a step, a reward, a `done` condition, and a `state` callback with something in it | — |
 | 3 | `rewards.c` | one `step`, and the same reward arriving as **two different JSON types** on the two transports | — |
+| 4 | `echo_tools.c` | a **tool table**: the agent half of the dual API boundary, and the one `if` that makes the boundary visible | — |
 
-`make lines` prints the measured version of that column; `envs/` totals 206
-lines of code across all three.
+`make lines` prints the measured version of that column; `envs/` totals 294
+lines of code across all four.
 
 ## `counter.c` may not be improved, and that is not a style rule
 
@@ -62,6 +70,48 @@ over `WS /ws`. The banner in the file is the shell recipe, about thirty seconds.
 socket-free form, and `tools/interop.sh` oracle 2b drives it with the genuine
 upstream client to prove the real client reads bool, int and float back as
 themselves.
+
+## `echo_tools.c` is the other kind of environment: one an *agent* drives
+
+`echo.c` has an action and an observation. `echo_tools.c` has neither worth the
+name and two **tools** instead — `echo_message` and `echo_with_length` — which is
+what an environment looks like when the peer is a model rather than a trainer.
+A tool is a name, a sentence, an argument schema and a function. There is no
+capability negotiation, no `initialize`, no session, no cursor, no
+`outputSchema` and no annotations, and that absence is the lesson.
+
+It is a **literal port** of the reference's `envs/echo_env`, so the same rule
+`counter.c` lives under applies here: corpus case 74's four frames were captured
+from that server, and changing this file changes what they mean. Both tools
+publish their argument schema as a literal, because the captured schema is
+FastMCP's *pruned* one — property keys ordered `type, description`, no `title` —
+and the generator in `src/proto/schema.c` reproduces pydantic's ASCII order
+instead. That is exactly what the per-tool escape hatch is for, and using it here
+is what keeps the fixture honest about whose bytes those are.
+
+The three lines worth reading are `count_step`, because they are the **dual API
+boundary** as environment code:
+
+```c
+static void count_step(void *self, const oe_tool_out *out)
+{
+    if (out->stepwise) {
+        ((echo_tools *) self)->steps++;
+    }
+}
+```
+
+Run the same tool through the trainer door and through the agent door on one
+socket and watch `step_count` move once:
+
+```text
+-> {"type":"step","data":{"type":"call_tool","tool_name":"echo_message",
+                          "arguments":{"message":"Hi!"}}}
+-> {"type":"state"}   <- {"episode_id":"ep-fixed","step_count":1}
+-> {"type":"mcp","data":{"jsonrpc":"2.0","id":9,"method":"tools/call",
+     "params":{"name":"echo_message","arguments":{"message":"Hi!"}}}}
+-> {"type":"state"}   <- {"episode_id":"ep-fixed","step_count":1}
+```
 
 ## The memory rule, in the one sentence an author needs
 

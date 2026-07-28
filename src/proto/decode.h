@@ -224,4 +224,81 @@ oe_err oe__decode_reset_http(oe_arena *a, oe_str body, oe_str content_type,
 oe_err oe__decode_step_http(oe_arena *a, oe_str body, oe_str content_type,
                             oe_http_decoded *out);
 
+/* =============================================================================
+ * 3. IS THIS ACTION A TOOL ACTION?
+ *
+ * One more question, asked of the ACTION OBJECT rather than of the envelope,
+ * and asked by both step doors — `{"type":"step","data":{…}}` on WS /ws and
+ * `POST /step {"action":{…}}` — because the object is the same object. That is
+ * why it is a separate function rather than a branch inside either decoder
+ * above: WART-16 says the two doors wrap the action differently, and this is
+ * the one question that comes after the unwrapping and is identical on both.
+ *
+ * It runs BEFORE src/proto/validate.c, and it either answers the question or
+ * gets out of the way. An action that is not one of the two shapes leaves
+ * `kind` at OE_TOOL_ACTION_NONE and the environment's own field table then
+ * validates it exactly as it always did — so an environment with no tool table
+ * never notices this function exists.
+ *
+ *     {"type":"list_tools"}
+ *     {"type":"call_tool","tool_name":"echo_message","arguments":{"message":…}}
+ *
+ * NOTHING HERE VALIDATES. The reference builds a pydantic model at this point
+ * and would answer `{"type":"call_tool"}` with a 422 naming the missing
+ * `tool_name`; we take the name we find, empty if there is none, and let the
+ * table lookup fail. That is the same choice GAP-21 records one level down for
+ * `arguments`, and it is stated at the sniff in src/proto/decode.c, where it is
+ * also the cost half of GAP-22.
+ *
+ * BE PRECISE ABOUT WHAT THE REFERENCE DOES NOT DO, because an earlier revision
+ * of this paragraph was not: it said the branch whose tool SHAPE we emit
+ * "validates neither". That branch does not check the published schema — true,
+ * and GAP-21 has the `{"amount":"seven"} -> "sevenseven"` capture — but it is
+ * not permissive. It calls the handler as `f(**arguments)`, so CPython refuses
+ * a non-mapping `arguments` and any key the tool does not declare, with four
+ * measured rows in GAP-21. And this door, the TRAINER door, is stricter than
+ * that one: 8902 answers an undeclared argument with `invalid_args` and a
+ * pydantic sentence where we answer a result. We accept traffic a conforming
+ * server rejects, on purpose, because that is the cheaper direction to be
+ * wrong in — but it is a divergence and not an absence.
+ * ========================================================================== */
+typedef enum {                  /* [WIRE] */
+    OE_TOOL_ACTION_NONE = 0, /* an ordinary action: hand it to validate.c   */
+    OE_TOOL_ACTION_LIST,     /* {"type":"list_tools"}                       */
+    OE_TOOL_ACTION_CALL      /* {"type":"call_tool",…}                      */
+} oe_tool_action_kind;
+
+/* [WIRE] What a `call_tool` action carried. Both members are BORROWED — the
+ * name is a slice of the frame and `arguments` points into the parse tree — so
+ * this struct is exactly as valid as the arena the request was parsed into.
+ *
+ * `tool_name` IS A STRING AND NOT THE RAW NODE, which is the opposite of the
+ * agent door's `oe_rpc_call.tool_name`, and the asymmetry is measured rather
+ * than accidental. On the agent door the reference interpolates whatever it got
+ * into an f-string and answers "Tool not found: 5" for a name that was an int;
+ * on THIS door a pydantic model with `tool_name: str` has already turned a
+ * non-string into a 422, so no reference byte exists for the case and the
+ * honest thing is to publish the declared type. A name that is absent or not a
+ * string arrives here as the empty slice, matches no row (oe__tool_find), and
+ * is answered `tool_not_found`. */
+typedef struct {                /* [WIRE] */
+    oe_tool_action_kind kind;
+    oe_str              tool_name; /* CALL only; empty when absent/not a str */
+    const oe_json      *arguments; /* CALL only; NULL when the key was absent */
+} oe_tool_action;
+
+/* [WIRE] Sniff one action object. `action` is the BARE action — `data` on the
+ * WebSocket, `oe_http_decoded.action` over HTTP — and may be NULL.
+ *
+ * Returns `out->kind` for the caller that wants a one-line switch. `out` is
+ * always fully written, so a caller may ignore the return value and read the
+ * struct, and a NULL `out` is a no-op that still answers.
+ *
+ * GAP-22 lives at the first line of the definition: the gate is
+ * `env->tools != NULL` and nothing else, which is one declaration where the
+ * reference uses two that can disagree. */
+oe_tool_action_kind oe__decode_tool_action(const oe_env *env,
+                                           const oe_json *action,
+                                           oe_tool_action *out);
+
 #endif /* OE_PROTO_DECODE_H */

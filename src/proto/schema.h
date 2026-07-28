@@ -7,7 +7,12 @@
  *                   produces it: three sub-objects — `action`, `observation`,
  *                   `state` — built from `oe_env.action_fields` and
  *                   `oe_env.observation_fields`, which are this project's
- *                   entire substitute for Pydantic.
+ *                   entire substitute for Pydantic. A FOURTH model comes out
+ *                   of the same generator and goes somewhere else entirely: a
+ *                   tool's argument schema, published as `input_schema` on the
+ *                   trainer door and `inputSchema` on the agent door. The
+ *                   second consumer cost four parameters and no new field
+ *                   code, which is the last section of this header.
  * WHAT THIS IS NOT  A JSON Schema library, and not a validator. It emits one
  *                   dialect — the subset pydantic 2.13 emits for a flat model
  *                   of scalars — and it checks nothing about a request. The
@@ -116,9 +121,11 @@
 /* =============================================================================
  * When a field table is wrong
  *
- * Four ways, and every one of them is a mistake in an environment author's
+ * Six ways, and every one of them is a mistake in an environment author's
  * source rather than anything a peer did. None of them can happen after boot:
  * the table is const, so a table that built one document builds it forever.
+ * The last two are about the TOOL table rather than a field table, and they are
+ * here because `oe_serve` refuses to bind for any of the six.
  * ========================================================================== */
 typedef enum {                  /* [SDK] */
     OE_SCHEMA_FAULT_NONE = 0,
@@ -138,19 +145,43 @@ typedef enum {                  /* [SDK] */
     /* An environment with no `name`, or a field row with an empty one. The
      * table ends at the first row whose `name` is NULL (OE_FIELDS_END), so an
      * EMPTY name is a typo and not a terminator. */
-    OE_SCHEMA_FAULT_NO_NAME
+    OE_SCHEMA_FAULT_NO_NAME,
+
+    /* A tool row with a `name` and no `call`. This one is not about a document
+     * at all, which is why it arrived last: writing a `tools/list` row needs
+     * the name, the description and the schema, so a half-declared tool builds
+     * both documents perfectly and publishes itself on all five doors. The
+     * first peer to CALL it then gets a non-OK return out of the middle of the
+     * protocol — `SESSION_ERROR` on `/ws`, which is terminal, or a 500 — from
+     * one unauthenticated frame, repeatably. It is a boot fault because the
+     * table is const: a row with no handler will never grow one. */
+    OE_SCHEMA_FAULT_NO_HANDLER,
+
+    /* Two tool rows with the same `name`. The quiet version of the one above:
+     * `oe__tool_find` returns the first match, so the second row is published
+     * by `tools/list` and can never be reached by `tools/call`. Nothing
+     * crashes and no peer sees an error — which is exactly why it is worth
+     * refusing at boot, where the author is still looking. */
+    OE_SCHEMA_FAULT_DUPLICATE_NAME
 } oe_schema_fault_kind;
 
 /* [SDK] Everything the server needs to name the mistake in one log line:
  *
  *     counter: field "amount": default "1,": Expecting value: line 1 column 2
+ *     echo_tools: tool "bump": field "amount": default "1,": Expecting value…
  *
- * Both strings are BORROWED from the const table, which outlives the process,
- * and the struct contains no pointer into anything we allocated — so reporting
- * the fault works even when the fault is that memory ran out. */
+ * All three strings are BORROWED from the const table, which outlives the
+ * process, and the struct contains no pointer into anything we allocated — so
+ * reporting the fault works even when the fault is that memory ran out. */
 typedef struct {                /* [SDK] */
     oe_schema_fault_kind kind;
     const char          *env_name;   /* oe_env.name, or NULL if that is unset  */
+    /* oe_tool.name, or NULL when the fault is not inside a tool's argument
+     * schema. It is stamped by the tool writer on its way out rather than
+     * threaded down: an environment with eight tools and one typo needs to be
+     * told which tool, and the field writer beneath has no business knowing
+     * that tools exist. */
+    const char          *tool_name;
     const char          *field_name; /* NULL when the fault is not a field's   */
     oe_json_diag         diag;       /* meaningful for the two JSON faults     */
 } oe_schema_fault;
@@ -224,6 +255,49 @@ oe_err oe__schema_write_observation(oe_jw *w, const oe_env *env, oe_arena *a,
  * stated at the definition. It cannot fail, so it returns void, like an
  * encoder. */
 void oe__schema_write_state(oe_jw *w);
+
+/* =============================================================================
+ * The fourth model — one tool's arguments
+ *
+ * THE SAME FIELD WRITER, A DIFFERENT ENVELOPE, and that sentence is the whole
+ * design. A tool's argument list is described by `oe_field` rows exactly as an
+ * action is, so the property objects inside this document are produced by the
+ * same function that produces an action's — ASCII-sorted keywords, insertion-
+ * ordered properties, `required` derived from `json_default == NULL` and
+ * omitted when empty, Title Case, the int-vs-real distinction, the boot-time
+ * literal parse. Only the envelope differs, in three ways, and every one of
+ * them is in the captured bytes rather than in our taste:
+ *
+ *     NO `title`      — a tool's arguments are not a pydantic MODEL and there
+ *                       is no class to name. Four keywords:
+ *                       additionalProperties, properties, required, type.
+ *     NO INJECTED     — `metadata` belongs to the base `Action`. A tool's
+ *     FIELDS            arguments are not an Action, so a tool argument named
+ *                       `metadata` is an ordinary argument.
+ *     `{}` FOR NONE   — a tool with no argument table publishes the empty
+ *                       schema, which is what `tool.parameters or {}`
+ *                       publishes (http_server.py:952). An EMPTY table is the
+ *                       different statement it looks like: a model with no
+ *                       fields.
+ *
+ * The value goes out under two spellings — `input_schema` on the trainer door
+ * and `inputSchema` on the agent door — and NEITHER IS DECIDED HERE. This
+ * function writes the schema; the callers write the key.
+ * ========================================================================== */
+
+/* [WIRE] One tool's argument schema, appended to `out`. `tool->args_schema_json`
+ * wins over `tool->args` when both are set, which is what makes it an escape
+ * hatch rather than a hint — corpus case 74's captured `input_schema` prunes
+ * `title` and orders a property's keys `type, description`, so no generator
+ * here can produce it and an environment that replays it byte for byte must
+ * hand the schema over as text.
+ *
+ * Reports exactly what the two model writers report, plus `fault->tool_name`.
+ * `env` is for the fault and nothing else: two environments and one tool
+ * produce the same bytes. */
+oe_err oe__schema_write_tool_args(oe_jw *w, const oe_tool *tool,
+                                  const oe_env *env, oe_arena *a,
+                                  oe_schema_fault *fault);
 
 /* =============================================================================
  * The one derivation

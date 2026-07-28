@@ -763,7 +763,13 @@ static void mb_put_int(msg_buf *m, int v)
 }
 
 /* SAFETY: the cap and the marker, argued in errors.h section 4a and applied at
- * all three of the program's reflection sites from here. */
+ * all FOUR of the program's reflection sites from here — errors.c:799 (the
+ * UNKNOWN_TYPE detail), src/server/http_const.c (the Task API's environment
+ * name), src/proto/jsonrpc.c's `put_reflected` (which serves three sentences:
+ * an unknown session id, an unknown method, and the agent door's `Tool not
+ * found: <name>`), and src/proto/tool.c (the trainer door's `Unknown tool:
+ * '<name>'`). The last is the newest and the one an attacker reaches most
+ * cheaply, since a tool name is a string a peer picks outright. */
 oe_str oe__reflect(oe_str s, bool *cut)
 {
     *cut = (s.n > OE_REFLECT_MAX);

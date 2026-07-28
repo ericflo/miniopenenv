@@ -32,7 +32,7 @@ bytes observed on a socket.
   will know the protocol rather than a codebase.
 - **You are implementing OpenEnv in another language** — [`docs/PROTOCOL.md`](docs/PROTOCOL.md)
   (the numbered requirements), [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json)
-  (79 byte-exact captured cases to test against), and [`docs/GAPS.md`](docs/GAPS.md)
+  (87 byte-exact captured cases to test against), and [`docs/GAPS.md`](docs/GAPS.md)
   (where the protocol is underspecified and you will have to choose) are the spec that
   does not exist upstream.
 - **You are debugging any OpenEnv setup, even a pure-Python one** —
@@ -50,7 +50,7 @@ bytes observed on a socket.
 **Contents:**
 [Sixty seconds](#sixty-seconds) ·
 [The protocol, entire](#the-protocol-entire) ·
-[Two lessons from the wire](#two-lessons-from-the-wire) ·
+[Three lessons from the wire](#three-lessons-from-the-wire) ·
 [Proof](#does-it-actually-interoperate) ·
 [Size](#how-big-is-it-really) ·
 [What OpenEnv is not](#what-openenv-is-not) ·
@@ -71,7 +71,7 @@ the port is one file.)
 ```console
 $ git clone https://github.com/ericflo/miniopenenv && cd miniopenenv
 $ make
-built: rel  lib=build/rel/libopenenv.a  programs=29
+built: rel  lib=build/rel/libopenenv.a  programs=31
 
 $ ./build/rel/bin/echo --port 8010 &
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -142,7 +142,7 @@ status code below was produced by `envs/counter.c` while writing this table.
 | 12 | `GET` | `/metadata` | `200` — six keys, fixed order |
 | 13 | `GET` | `/health` | `200 {"status":"healthy"}` — the container readiness contract |
 | 14 | `GET` | `/schema` | `200` — JSON Schema for action and observation; the only typing channel |
-| 15 | `POST` | `/mcp` | `200` JSON-RPC 2.0, four methods |
+| 15 | `POST` | `/mcp` | `200` JSON-RPC 2.0, four methods — the **agent door**: `tools/list`, `tools/call`, and two session methods we decline |
 | 16 | `WS` | `/ws` | **the episode** — the only route where one can exist |
 
 Over `/ws`: text frames, one JSON object each, strictly lock-step. One response per
@@ -179,7 +179,7 @@ server requirements and twenty client ones, is [`docs/PROTOCOL.md`](docs/PROTOCO
 
 ---
 
-## Two lessons from the wire
+## Three lessons from the wire
 
 ### The stateless surprise
 
@@ -219,6 +219,40 @@ HTTP but bare on WS, and HTTP emits `"metadata":null` where WS omits the key. Sa
 environment, same values, two encodings — each marked at the line of
 [`src/proto/encode.c`](src/proto/encode.c) that honours it.)
 
+### The two doors, and what only one of them counts
+
+OpenEnv's architecture claims a *dual API boundary*: a **trainer** door where an
+episode happens, and an **agent** door where tools are called. Both reach the same
+environment instance, and they disagree about what a step is. One WebSocket, one
+instance of [`envs/echo_tools.c`](envs/echo_tools.c), trimmed to the five frames that
+carry the point:
+
+```console
+state (fresh)               <- {"episode_id":"ep-fixed","step_count":0}
+step call_tool              <- {"type":"observation","data":{"observation":{"metadata":{},"tool_name":…
+state after step call_tool  <- {"episode_id":"ep-fixed","step_count":1}
+mcp envelope tools/call     <- {"type":"mcp","data":{"jsonrpc":"2.0","id":9,"result":"Hello!"}}
+state after mcp call        <- {"episode_id":"ep-fixed","step_count":1}   <- unchanged
+```
+
+Same tool, same instance, same socket. Through the trainer door a tool call **is** a
+step: the counter moves and the answer is an observation with somewhere to put
+`reward` and `done`. Through the agent door it is not: the answer is a bare JSON-RPC
+result with nowhere to put either. A handler reads one bool, `out->stepwise`, to know
+which door it arrived at, and `tests/t_replay.c` asserts both halves — the counter
+that moved exactly once, and the bool that flipped. Drive the full eleven-frame
+version against the reference's `echo_env` and its five `state` readings are
+0, 1, 2, 2, 2 where ours are 0, 0, 1, 1, 1: there, asking *what tools exist* is
+itself a step
+([divergence 7](docs/NOT-THE-PROTOCOL.md#7-discovery-does-not-advance-step_count))
+— the one place the tool vocabulary makes a trainer's number differ.
+
+The doors differ in one more way, and it is a correctness rule rather than a style
+choice: a tool's argument schema is `input_schema` on the trainer door and
+`inputSchema` on the agent door, because the reference's own agent-side converter
+reads only the second spelling and tells a model "no arguments" when it is fed the
+first.
+
 ### Every byte, annotated
 
 [`examples/oe_probe.c`](examples/oe_probe.c) prints the wire itself — frame headers in
@@ -253,26 +287,30 @@ the closing handshake.
 
 ## Does it actually interoperate?
 
-Eight oracles grade this implementation: one recorded corpus and seven live checks,
+Eleven oracles grade this implementation: one recorded corpus and ten live checks,
 and **the judge in every live one is somebody else's code.**
 
-**Oracle zero is the corpus**: 79 cases recorded off a real reference server, checked
-in, and replayed through the three pure functions with no socket, no clock and no
-Python:
+**Oracle zero is the corpus**: 91 cases — 106 exchanges — recorded off five real
+reference servers, checked in, and replayed through the three pure functions with no
+socket, no clock and no Python:
 
 ```console
 $ ./build/rel/tests/t_replay
-  REPLAYED             70 cases (82 exchanges), byte for byte
-  EXPECTED-DIVERGENT    5 cases
-  OUT-OF-SCOPE          4 cases
-ok   t_replay: 292 checks, 0 failed
+  REPLAYED             92 exchanges, byte for byte
+  EXPECTED-DIVERGENT   14 exchanges
+  OUT-OF-SCOPE          0 exchanges
+  91 cases -> 106 exchanges: 77 replay whole, 13 do not, 1 split
+ok   t_replay: 377 checks, 0 failed
 ```
 
-Every non-replayed case is printed by name with its reason, and the test asserts all
-the counts, so a case the classifier ever quietly dropped is a failure rather than a
-shrinking number nobody watches. (The nine: four MCP-tool cases we [refuse on
-principle](#limitations), four production-mode cases, and `/openapi.json`, which we
-deliberately answer minimally.)
+Every non-replayed exchange is printed by name with its reason, and the test asserts
+all the counts, so an exchange the classifier ever quietly dropped is a failure rather
+than a shrinking number nobody watches. The verdict is per EXCHANGE and not per case,
+which is why one case is *split*: three of corpus case 74's four WebSocket frames
+replay byte for byte and the fourth prints the name of the Python dataclass it
+declines to be. (The eleven: two `/openapi.json` documents we deliberately answer
+minimally, three production-mode rows, and six MCP rows where the reference's answer
+is a library's serialisation rather than OpenEnv's — each naming the exact field.)
 
 But a corpus can only answer the questions it was asked at capture time. So we also
 ask live — `sh interop/setup.sh` once to build the reference peer, then:
@@ -284,8 +322,11 @@ ok    oracle 2a: upstream EnvClient drove envs/counter.c to done
 ok    oracle 2b: upstream EnvClient read bool/int/float rewards back as themselves
 ok    oracle 2c: our frame cap costs the real client a 300 KB action, exactly as limits.h says
 ok    oracle 2d: upstream EnvClient drove tour/01_minimal.c to done — the two-endpoint claim
+ok    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
 ok    oracle 3a: examples/oe_agent drove the real Python server to done
 ok    oracle 3b: same client, both servers — 5 replies identical byte for byte
+ok    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
+ok    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors
 
 interop.sh: every oracle passed
 ```
@@ -293,9 +334,14 @@ interop.sh: every oracle passed
 Oracle 1 is `openenv validate --url`, the reference project's own conformance suite:
 the only judge here we did not write a line of. Oracle 2 is the genuine
 `openenv.core.env_client.EnvClient`, with its own WebSocket library and its own
-pydantic models, driving our C server to `done`. And oracle 3 is the direction that
-matters most: **our client in front of a server we did not write**, because a client
-tested only against its own server is a mirror, not a measurement. Its strongest form
+pydantic models, driving our C server to `done` — and 2e is a *different* upstream
+client, `MCPToolClient`, reading a tool table out of a C environment into a pydantic
+model that forbids a fourth key. Oracle 4 is the only one here where passing means a
+peer FAILED: the official Model Context Protocol SDK cannot handshake with the
+reference implementation either, and the two refuse it with the same sentence. And
+oracle 3 is the direction that matters most: **our client in front of a server we did
+not write**, because a client tested only against its own server is a mirror, not a
+measurement. Its strongest form
 points the same C client at the Python server and at ours and diffs every payload:
 
 ```console
@@ -319,7 +365,7 @@ reach for in six months, each caught by a different oracle:
 | Answer `/health` with `{"status":"ok"}` | the reference validator | `5/6, health_endpoint failed` — and **every live client stayed green** |
 
 The last two changes were each visible to exactly one oracle, and real clients felt
-neither. No single judge sees everything; that is why there are eight.
+neither. No single judge sees everything; that is why there are eleven.
 
 ---
 
@@ -333,13 +379,13 @@ target actually prints:
 $ make lines
 GROUP / DIRECTORY              CODE   TOTAL
 -----------------------------------------------
-proto  (THE PROTOCOL)          3936    9143
+proto  (THE PROTOCOL)          4516   10966
 -----------------------------------------------
 wire   (RFC plumbing)          4771    9681
-server (I/O)                   2517    4647
+server (I/O)                   2777    5300
 client (I/O)                    910    1588
 -----------------------------------------------
-envs   (YOURS)                  206     468
+envs   (YOURS)                  294     756
 tour                            331     701
   of which: THE PROTOCOL         64
   of which: the socket          177
@@ -348,8 +394,8 @@ tour                            331     701
   the Python: the socket         0*
   02_conformant: WHOLE FILE      77
 examples                       1631    2243
-tests                         13863   21204
-include (public API)            230     930
+tests                         15814   24772
+include (public API)            265    1189
 ```
 
 **OpenEnv's own test suite contains the proof that OpenEnv is small.** It is just
@@ -382,7 +428,7 @@ Half the lesson, and the half you cannot get from inside a Python API. Every cla
 below was established by reading captured traffic —
 [`docs/NOT-THE-PROTOCOL.md`](docs/NOT-THE-PROTOCOL.md) has the observed bytes for each.
 
-The strongest single piece of evidence is a header census: across all 55 captured
+The strongest single piece of evidence is a header census: across all 62 captured
 HTTP responses, **seven distinct header names appear, and that is the complete set**:
 `allow`, `connection`, `content-length`, `content-type`, `date`, `location`, `server`.
 
@@ -399,7 +445,7 @@ HTTP responses, **seven distinct header names appear, and that is the complete s
   is most of the reference repository, and none of it reaches the socket.
 
 Where the reference's behaviour is real but plainly accidental, we reproduce it
-faithfully and mark the line with a `WART` comment: twenty-six of them, each in a
+faithfully and mark the line with a `WART` comment: twenty-eight of them, each in a
 fixed *claim / reference / observed / honoured-by* form, indexed in
 [`docs/WARTS.md`](docs/WARTS.md), **which is generated from those markers** so it
 cannot drift from the code. The flagship three: HTTP and WS encode the same
@@ -409,7 +455,7 @@ observation differently; `GET /state` silently drops your subclass fields; HTTP
 And where the protocol turns out **not to exist at all** (nobody specified it; two
 implementations can disagree and both be right), that is [`docs/GAPS.md`](docs/GAPS.md),
 also generated, and the most useful document here for anyone building a third
-implementation. Twenty numbered entries, eighteen open, two retired with their numbers
+implementation. Twenty-two numbered entries, twenty open, two retired with their numbers
 kept as holes so citations never silently change meaning.
 
 ---
@@ -549,10 +595,18 @@ lesson twice.
 - **No TLS**, server or client. It is refused loudly at the call that names
   `https://`, never silently downgraded. Put a reverse proxy in front, which is exactly what the
   reference's own Spaces provider does.
-- **MCP tool tables are refused.** There is no OpenEnv-defined shape for one (three
-  incompatible shapes ship upstream), so implementing one would be *inventing*
-  protocol, the one failure mode this project exists to avoid.
-  [`docs/NOT-THE-PROTOCOL.md`](docs/NOT-THE-PROTOCOL.md) has the argument.
+- **MCP tool tables are implemented, one shape per door**, and that is all they
+  are: `name`, `description`, and an argument schema spelled `input_schema` on the
+  trainer door and `inputSchema` on the agent door — the reference's own
+  FastMCP-free branches, three keys on both. What we decline is one library's
+  exhaust: a nine-key `Tool` dump whose `meta` should be `_meta`, a
+  `CallToolResult` envelope no client reads, and the MCP specification's
+  lifecycle. [`docs/NOT-THE-PROTOCOL.md`](docs/NOT-THE-PROTOCOL.md) lists every
+  refused key with the line that produces it.
+- **We are not an MCP server.** No `initialize`, no session, no SSE, no resources
+  or prompts. Neither is the reference: three genuine MCP clients — including
+  fastmcp's own — cannot complete a handshake against it, both servers refuse
+  them with the same sentence, and `interop/` has that as a test.
 - **Production mode is not implemented** (the mode that removes `/reset`, `/step`,
   `/state`). Nothing in the reference's shipped entry points can reach it either.
 - **`GET /openapi.json` is deliberately minimal** where the reference emits 17 kB of
@@ -607,10 +661,10 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 29 programs; 10,392 checks, run twice — as built, then under ASan+UBSan |
-| `make check` | 34 structural rules: layer boundaries, banned functions, doc staleness, link rot |
+| `make` / `make test` | library + 31 programs; 10,855 checks, run twice — as built, then under ASan+UBSan |
+| `make check` | 35 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
-| `make interop` | the seven live oracles (`sh interop/setup.sh` first; skips loudly without it) |
+| `make interop` | the ten live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
@@ -619,10 +673,10 @@ Build targets, each of which knows how to fail:
 
 ## Provenance
 
-This is a cleanroom implementation. **No upstream code is vendored here.** The six
+This is a cleanroom implementation. **No upstream code is vendored here.** The eleven
 `.py` files under [`interop/`](interop/) are ours, and they *import* the reference
 rather than copying it. The protocol was re-derived by booting the reference implementation
-and recording what came out of the socket: 79 byte-exact cases — every HTTP header,
+and recording what came out of the socket: 87 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference
 revision `60ecc7b7` and checked in at
 [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json), with

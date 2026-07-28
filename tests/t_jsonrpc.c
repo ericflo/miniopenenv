@@ -12,22 +12,32 @@
  * has just been told there are three JSON encoders in this program can watch
  * two of them disagree about one object.
  *
- * WHAT IS DELIBERATELY NOT HERE. Corpus cases 40-42 are `tools/list`,
- * `tools/call` and `openenv/session/create` against the reference's echo
- * environment, which exposes a FastMCP tool surface. This project ships no
- * such environment and refuses to invent one — see the KEY FACT in
- * src/proto/jsonrpc.h — so the first two are answered by
- * `the_two_tool_methods_are_finished_and_not_stubbed` below and the third by
- * `a_session_method_comes_back_to_the_caller`. Corpus case 39 is `GET /mcp` ->
- * 405, which is decided by the route table's method mask and is asserted in
- * t_routes.c.
+ * THE SECOND ORACLE IS NOT IN THE CORPUS AT ALL, and saying so is part of the
+ * test. Corpus cases 40-42 are `tools/list`, `tools/call` and
+ * `openenv/session/create` against the reference's echo environment, which
+ * exposes a FastMCP tool surface — so cases 40 and 41 are `mcp.types.Tool`'s
+ * nine-key `model_dump()` and `fastmcp.client.client.CallToolResult`'s five
+ * fields, two third-party models we decline to be. What we emit instead is the
+ * reference's OWN FastMCP-free branch (`http_server.py:945-958` and
+ * `:1010-1021`), which nothing in the capture recorded because no captured
+ * environment took it. So I ran one: an `mcp_server`-only environment on
+ * 127.0.0.1:8908, declaring the same two tools this file declares, and the
+ * transcript is quoted in full above `a_tool_table_is_three_keys_and_camelCase`.
+ * Every tool expectation below was written from THAT and not from a C function.
+ *
+ * Case 42 is still `a_session_method_comes_back_to_the_caller` and GAP-19; case
+ * 39 is `GET /mcp` -> 405, which is decided by the route table's method mask
+ * and is asserted in t_routes.c.
  */
 
 #include "t.h"
 
+#include "openenv/openenv.h"
 #include "proto/jsonrpc.h"
 #include "proto/openapi.h"
 #include "proto/routes.h"
+#include "proto/schema.h"
+#include "proto/tool.h"
 #include "proto/types.h"
 #include "wire/arena.h"
 #include "wire/buf.h"
@@ -114,6 +124,43 @@
     "\"message\": \"Parse error: Expecting value: line 1 column 1 (char 0)\", " \
     "\"data\": null}}"
 
+/* ORACLE 3 (MCP-STORY.md section 4), and it is not a corpus case yet — the
+ * re-capture that gives it a number is a later task. These bytes were taken by
+ * hand from the LIVE reference and the commands are here so the next reader can
+ * take them again:
+ *
+ *   $ curl -s -X POST 127.0.0.1:8901/mcp -H 'Content-Type: application/json' \
+ *       -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}'
+ *   {"jsonrpc":"2.0","id":1,"error":{"code":-32602,
+ *    "message":"Missing 'name' in params","data":null}}
+ *
+ * 8901 is `interop/probe_env.py`, which has NO tool surface — it is the twin of
+ * `envs/counter.c`. That is the whole point of the row: the reference reads
+ * `params["name"]` before it asks whether tools exist, so the environment that
+ * supports nothing still answers about the params. The same bytes came back
+ * from 8902 (`echo_env`, which HAS a FastMCP tool surface), from `WS /mcp` and
+ * from `{"type":"mcp"}` on `/ws`. Five measurements, one sentence. */
+#define MISSING_NAME_HTTP \
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602," \
+    "\"message\":\"Missing 'name' in params\",\"data\":null}}"
+
+/* The same object on WS /mcp — WART-13's spaces, and nothing else. */
+#define MISSING_NAME_WS_BARE \
+    "{\"jsonrpc\": \"2.0\", \"id\": 1, \"error\": {\"code\": -32602, " \
+    "\"message\": \"Missing 'name' in params\", \"data\": null}}"
+
+/* And inside a /ws frame. Compact again. */
+#define MISSING_NAME_WS_ENVELOPE \
+    "{\"type\":\"mcp\",\"data\":{\"jsonrpc\":\"2.0\",\"id\":1," \
+    "\"error\":{\"code\":-32602," \
+    "\"message\":\"Missing 'name' in params\",\"data\":null}}}"
+
+/* WART-12 again, on the new branch: no id, answered anyway, id null. Taken
+ * from 8901 with the id member simply omitted from the request. */
+#define MISSING_NAME_HTTP_NOTIFICATION \
+    "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32602," \
+    "\"message\":\"Missing 'name' in params\",\"data\":null}}"
+
 /* The requests, verbatim from the same cases. The reference client sends
  * SPACED JSON — these are exactly the bytes the capture recorded. */
 #define REQ_TOOLS_LIST "{\"jsonrpc\": \"2.0\", \"method\": \"tools/list\", \"id\": 1}"
@@ -138,25 +185,163 @@ static oe_arena *arena_new(void)
         T_EQ_MEM(oe_t_s_.p, oe_t_s_.n, "" want, sizeof(want) - 1);             \
     } while (0)
 
-/* Dispatch and write, which is the five-line shape the header documents and
- * the shape src/server/ will use. It asserts the two things a caller may
- * assume: that a protocol failure is reported inside the call rather than as a
- * return value, and that the writer finished a complete document. */
-static oe_str answer(oe_arena *a, const char *doc, oe_rpc_framing framing)
+/* --- the environment this file answers as ---------------------------------
+ *
+ * Two tools, and they are the two the reference's own `mcp_server`-only branch
+ * served on 8908 when the four error rows below were captured: one with a
+ * described, defaulted argument and one with no description and no arguments
+ * at all. The second is WART-28 in a fixture — `"description":""` and
+ * `"inputSchema":{}` are what `or ""` and `or {}` produce, and a table with
+ * only well-documented tools in it would never have shown that.
+ *
+ * The handler is the whole author contract in six lines: read an argument with
+ * a fallback, put a value in the answer, return. Nothing validated `args`, and
+ * `oe_obj_get_int`'s fallback is why that costs the author nothing (GAP-21). */
+static oe_err t_bump(void *self, const oe_json *args, oe_tool_out *out)
+{
+    int64_t amount = oe_obj_get_int(args, "amount", 1);
+
+    (void) self;
+    if (amount < 0) {
+        oe_tool_fail(out, OE_TOOLERR_EXECUTION, "amount must not be negative");
+        return OE_EVALID;
+    }
+    oe_tool_int(out, amount * 2);
+    return OE_OK;
+}
+
+static oe_err t_cat(void *self, const oe_json *args, oe_tool_out *out)
+{
+    (void) self;
+    (void) args;
+    oe_tool_str(out, "meow");
+    return OE_OK;
+}
+
+static const oe_field BUMP_ARGS[] = {
+    { "amount", OE_F_INT, "1", "How much" },
+    OE_FIELDS_END
+};
+
+static const oe_tool PROBE_TOOLS[] = {
+    { "bump", "Double the amount.", BUMP_ARGS, NULL, t_bump },
+    { "cat", NULL, NULL, NULL, t_cat },
+    OE_TOOLS_END
+};
+
+static oe_env probe_env(bool with_tools)
+{
+    oe_env env;
+
+    memset(&env, 0, sizeof env);
+    env.name  = "ProbeEnvironment";
+    env.tools = with_tools ? PROBE_TOOLS : NULL;
+    return env;
+}
+
+/* THE MINI-HOST, AND IT IS THE POINT OF THE FILE.
+ *
+ * Dispatch, resolve, write — the shape jsonrpc.h documents and src/server/mcp.c
+ * uses, with a tool table added and a session table still absent. Every byte
+ * asserted below comes out of this function, so the ORDER in it is under test
+ * as much as the writers are: the session resolution is first (WART-26), the
+ * tool-table substitution asks oe__rpc_wants_tool_table rather than testing the
+ * method itself, and the four `tools/call` rows are a switch that -Wswitch-enum
+ * keeps exhaustive.
+ *
+ * `env` may have no tools, which is the state every environment this project
+ * shipped before now is in, and then the answers are byte for byte the ones the
+ * corpus recorded. It asserts the two things a caller may assume: that a
+ * protocol failure is reported inside the call rather than as a return value,
+ * and that the writer finished a complete document. */
+static void run_tool_call(oe_arena *a, const oe_env *env, oe_rpc_call *call,
+                          oe_jw *w)
+{
+    const oe_tool *tool;
+    oe_tool_out    out;
+    oe_str         name = oe_str_empty();
+
+    if (env->tools == NULL) {
+        oe__rpc_fail_no_mcp(call);
+        oe__rpc_write_call(w, call);
+        return;
+    }
+    (void) oe_json_str(call->tool_name, &name);
+    tool = oe__tool_find(env->tools, name);
+    if (tool == NULL) {
+        oe__rpc_fail_tool_not_found(call, call->tool_name, a);
+        oe__rpc_write_call(w, call);
+        return;
+    }
+
+    /* false: this is the AGENT door. The answer is a bare JSON-RPC result with
+     * nowhere to put a reward, so `reward` and `done` are not read. */
+    T_TRUE(oe__tool_out_init(&out, a, false));
+    if (tool->call(NULL, call->arguments, &out) != OE_OK
+        || out.error != OE_TOOLERR_NONE) {
+        oe__rpc_fail_tool_error(call, oe_str_cstr(out.message));
+        oe__rpc_write_call(w, call);
+        return;
+    }
+    oe__rpc_write_result(w, call->id, out.result);
+}
+
+static oe_str answer_slice(oe_arena *a, oe_str doc, oe_rpc_framing framing,
+                           const oe_env *env)
 {
     oe_buf     *out = oe_buf_new(a);
     oe_rpc_call call;
     oe_jw       w;
 
-    T_EQ_INT(oe__rpc_dispatch_bytes(a, oe_str_cstr(doc), framing, &call), OE_OK);
-    T_EQ_INT(call.todo, OE_RPC_DO_ERROR);
+    T_EQ_INT(oe__rpc_dispatch_bytes(a, doc, framing, &call), OE_OK);
+
+    if (call.session_id.n > 0) {
+        oe__rpc_fail_unknown_session(&call, call.session_id);
+    }
 
     oe__rpc_open(&w, out, framing);
-    oe__rpc_write_call(&w, &call);
+
+    if (env->tools != NULL && oe__rpc_wants_tool_table(&call)) {
+        oe_schema_fault fault;
+
+        T_EQ_INT(oe__rpc_write_tools_list(&w, call.id, env, a, &fault), OE_OK);
+    } else {
+        switch (call.todo) {
+        case OE_RPC_DO_ERROR:
+            oe__rpc_write_call(&w, &call);
+            break;
+        case OE_RPC_DO_TOOL_CALL:
+            run_tool_call(a, env, &call, &w);
+            break;
+        case OE_RPC_DO_SESSION_CREATE:
+        case OE_RPC_DO_SESSION_CLOSE:
+            /* No session table here either, which is what src/server/mcp.c
+             * says too. The two cases that reach these arms assert on `todo`
+             * themselves and never on bytes. */
+            oe__rpc_write_error(&w, call.id, OE_RPC_SERVER_ERROR,
+                                OE_STR("no sessions"), NULL);
+            break;
+        }
+    }
+
     oe__rpc_close(&w, framing);
     T_EQ_INT(oe_jw_finish(&w), OE_OK);
 
     return oe_buf_str(out);
+}
+
+static oe_str answer_env(oe_arena *a, const char *doc, oe_rpc_framing framing,
+                         const oe_env *env)
+{
+    return answer_slice(a, oe_str_cstr(doc), framing, env);
+}
+
+/* The environment every case written before tool tables existed answers as. */
+static oe_str answer(oe_arena *a, const char *doc, oe_rpc_framing framing)
+{
+    oe_env env = probe_env(false);
+
+    return answer_env(a, doc, framing, &env);
 }
 
 static oe_str http_answer(oe_arena *a, const char *doc)
@@ -354,6 +539,293 @@ static void the_two_tool_methods_are_finished_and_not_stubbed(void)
     T_SLICE_IS(http_answer(a, "{\"jsonrpc\": \"2.0\", \"method\": "
                               "\"tools/list\"}"),
                CASE_37);
+
+    oe_arena_free(a);
+}
+
+/* ORACLE 3 — MCP-STORY.md section 4, and the defect that reopened the whole
+ * question. Four rows, one table.
+ *
+ * The refusal in jsonrpc.h claimed its `-32603` was byte-identical to the
+ * reference's answer for an environment with no tool surface. For `tools/list`
+ * that was true. For `tools/call` it was FALSE, and it was false in the single
+ * case the refusal cited as its own proof: the reference reads `params["name"]`
+ * FIRST and answers `-32602 "Missing 'name' in params"` whether or not the
+ * environment has tools (http_server.py:967-975, above the tool-surface test at
+ * :977). WART-27 in src/proto/jsonrpc.c is the branch and the transcript.
+ *
+ *   params            no tool surface (8901)        tool surface (8902)
+ *   ----------------  ----------------------------  ----------------------------
+ *   {}                -32602 Missing 'name' ...     -32602 Missing 'name' ...
+ *   {"name":"x"}      -32603 Environment does ...   -32603 Unknown tool: 'x'
+ *
+ * ROWS 1 AND 2 ARE ONE ASSERTION HERE, AND THAT IS THE FINDING, NOT A GAP IN
+ * THE TEST. `oe__rpc_dispatch` is a pure function of the request and cannot see
+ * a tool table; the reference's `-32602` is emitted above the line where the
+ * tool table is first consulted. So "with tools" and "without tools" are the
+ * same code path in the reference and the same code path here, and one
+ * assertion is honestly both rows. Row 4 belongs to the environment that HAS
+ * tools and is asserted in `the_four_tool_call_rows` below.
+ *
+ * A CORRECTION TO A CORRECTION, AND IT IS WORTH THE PARAGRAPH BECAUSE IT IS THE
+ * SAME MISTAKE TWICE. An earlier version of this comment reported that
+ * MCP-STORY was wrong about row 4 — that the answer is `-32603 "Unknown tool:
+ * 'x'"` and not `-32602 "Tool not found: x"` — and quoted 8902 for it. The
+ * quotation is real and the conclusion was wrong: 8902 is the FastMCP echo
+ * environment, so it takes the `mcp_client` branch, and that branch is the one
+ * whose nine-key tool dump this project refuses. The branch we DO emit is
+ * `mcp_server`-only, and I ran one on 8908:
+ *
+ *   $ curl -s -X POST 127.0.0.1:8908/mcp -H 'Content-Type: application/json' \
+ *       -d '{"jsonrpc":"2.0","id":2,"method":"tools/call",
+ *            "params":{"name":"nope"}}'
+ *   {"jsonrpc":"2.0","id":2,"error":{"code":-32602,
+ *    "message":"Tool not found: nope","data":null}}
+ *
+ * `-32602`, `Tool not found: nope`, exactly as the document said. Both
+ * measurements are of the live reference; they disagree because the reference
+ * ships two answers and a port number chooses between them. THE LESSON IS THE
+ * ONE THE §0 DEFECT ALREADY TAUGHT: measuring the right server is half of
+ * measuring, and "the live reference wins" is only a rule if you can say which
+ * branch of it you reached. We emit branch 3's SHAPE, so we emit branch 3's
+ * CODES. */
+static void tools_call_answers_about_its_params_before_its_environment(void)
+{
+    oe_arena *a = arena_new();
+
+    /* ROWS 1 AND 2. No `name`, so no tool-surface question is ever asked. */
+    T_SLICE_IS(http_answer(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                              "\"tools/call\", \"params\": {}, \"id\": 1}"),
+               MISSING_NAME_HTTP);
+
+    /* `params` absent entirely. The model defaults it to `{}`
+     * (mcp_types.py:101-103), so `params.get("name")` is None either way and
+     * the answer is the same bytes. */
+    T_SLICE_IS(http_answer(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                              "\"tools/call\", \"id\": 1}"),
+               MISSING_NAME_HTTP);
+
+    /* `params` present with something else in it. Same. */
+    T_SLICE_IS(http_answer(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                              "\"tools/call\", \"params\": "
+                              "{\"arguments\": {}}, \"id\": 1}"),
+               MISSING_NAME_HTTP);
+
+    /* ROW 3. A name, and NOW the environment gets to answer. This is the row
+     * that was already right, and it is here so the pair reads as a pair. */
+    T_SLICE_IS(http_answer(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                              "\"tools/call\", \"params\": {\"name\": \"x\"},"
+                              " \"id\": 1}"),
+               CASE_33);
+
+    /* WART-12 rides along: a notification takes the new branch too. */
+    T_SLICE_IS(http_answer(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                              "\"tools/call\", \"params\": {}}"),
+               MISSING_NAME_HTTP_NOTIFICATION);
+
+    oe_arena_free(a);
+}
+
+/* ALL THREE FRAMINGS AGREE, and they agree the way every other message in this
+ * dialect does: one decision, three encoders. If the `-32602` had been placed
+ * in a server file rather than in the dispatcher, this test is what would have
+ * caught it — two of the three wires would have kept the old answer.
+ *
+ * The three expectations below were captured from 8901, not composed:
+ * `POST /mcp` by curl, `WS /mcp` and `{"type":"mcp"}` on `/ws` by a
+ * `websockets` client from the reference venv. */
+static void the_missing_name_answer_is_the_same_on_all_three_wires(void)
+{
+    oe_arena  *a = arena_new();
+    const char req[] = "{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", "
+                       "\"params\": {}, \"id\": 1}";
+
+    T_SLICE_IS(answer(a, req, OE_RPC_FRAMING_HTTP), MISSING_NAME_HTTP);
+    T_SLICE_IS(answer(a, req, OE_RPC_FRAMING_WS_BARE), MISSING_NAME_WS_BARE);
+    T_SLICE_IS(answer(a, req, OE_RPC_FRAMING_WS_ENVELOPE),
+               MISSING_NAME_WS_ENVELOPE);
+
+    oe_arena_free(a);
+}
+
+/* WART-27's guard is `if not tool_name:`, which is CPython's truth test and not
+ * a null check and not a type check. The difference is on the wire, so it is a
+ * test: every row below was run against the reference on 8901 before it was
+ * written here, and the two columns of the table in src/proto/jsonrpc.c are
+ * these two blocks.
+ *
+ * THE UNCOMFORTABLE ROW IS `{"name": 5}`. Python says a nonzero int is truthy,
+ * so the reference sails past its own guard with a name that is not a string —
+ * and answers `-32603`, on both kinds of environment, for two entirely
+ * different reasons. 8901 says "Environment does not support MCP" because it
+ * has no tools; 8902 says
+ *
+ *   1 validation error for CallToolRequestParams\nname\n  Input should be a
+ *   valid string [type=string_type, input_value=5, input_type=int] ...
+ *
+ * because pydantic gets it next. A stricter gate here — `name must be a
+ * string` — would answer `-32602` and be wrong on both servers. Reproducing
+ * Python's `not` is the only way to be right, which is why the predicate in
+ * jsonrpc.c is a switch over seven kinds and not an `is_str` call. */
+/* `{"jsonrpc": "2.0", "method": "tools/call", "id": 1, "params": <p>}`. The
+ * table below varies exactly one sub-document, so exactly one sub-document is
+ * spelled in it. */
+static void tools_call_with_params(oe_buf *doc, const char *params)
+{
+#define PUT(lit) oe_buf_put(doc, "" lit, sizeof(lit) - 1)
+    PUT("{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", "
+        "\"id\": 1, \"params\": ");
+    oe_buf_put(doc, params, strlen(params));
+    PUT("}");
+#undef PUT
+}
+
+static void the_name_guard_is_pythons_truth_test_and_not_a_null_check(void)
+{
+    oe_arena *a = arena_new();
+    size_t    i;
+
+    /* clang-format off */
+    static const char *const falsy[] = {
+        "{}",                      /* absent            */
+        "{\"name\": null}",        /* None              */
+        "{\"name\": false}",       /* False             */
+        "{\"name\": 0}",           /* 0                 */
+        "{\"name\": 0.0}",         /* 0.0               */
+        "{\"name\": -0.0}",        /* -0.0, still falsy */
+        "{\"name\": \"\"}",        /* ""                */
+        "{\"name\": []}",          /* []                */
+        "{\"name\": {}}"           /* {}                */
+    };
+    /* Each truthy name, and the sentence a server WITH a tool table answers it
+     * with. The reference builds that sentence as `f"Tool not found:
+     * {tool_name}"`, so the rendering is Python's `str()` — bare for a string,
+     * `True` for a bool, `{'a': 1}` for a dict — which is the same rule
+     * src/proto/pyrepr.c already owns for "Unknown message type: <it>".
+     *
+     * ROW 8 IS A DIVERGENCE AND IT IS NOT OURS TO FIX. Live on 8908 the
+     * reference answers `{"name":{"a":1}}` with `-32603 "unhashable type:
+     * 'dict'"` — its `tool_name in server_tools` raises before the f-string is
+     * ever reached, because a dict cannot be a dict key. That is a CPython
+     * container detail leaking through a missing type check, not a decision
+     * about the protocol, and reproducing it would mean spelling a third
+     * Python exception in a C server. We answer the sentence the same code
+     * would have produced one line later. */
+    static const char *const truthy[] = {
+        "{\"name\": true}",        /* True              */
+        "{\"name\": 5}",           /* nonzero int       */
+        "{\"name\": -1}",
+        "{\"name\": 0.5}",
+        "{\"name\": \"x\"}",       /* non-empty str     */
+        "{\"name\": \" \"}",       /* one space IS one byte */
+        "{\"name\": [0]}",         /* [0] — non-empty, and 0 is not looked at */
+        "{\"name\": {\"a\": 1}}"
+    };
+    static const char *const not_found[] = {
+        "Tool not found: True",
+        "Tool not found: 5",
+        "Tool not found: -1",
+        "Tool not found: 0.5",
+        "Tool not found: x",       /* BARE: str() of a str is that str */
+        "Tool not found:  ",       /* two spaces, and the second is the name */
+        "Tool not found: [0]",
+        "Tool not found: {'a': 1}"
+    };
+    /* clang-format on */
+
+    for (i = 0; i < sizeof falsy / sizeof falsy[0]; i++) {
+        oe_buf     *doc = oe_buf_new(a);
+        oe_rpc_call call;
+
+        tools_call_with_params(doc, falsy[i]);
+
+        T_EQ_INT(oe__rpc_dispatch_bytes(a, oe_buf_str(doc),
+                                        OE_RPC_FRAMING_HTTP, &call),
+                 OE_OK);
+        T_EQ_INT(call.code, OE_RPC_INVALID_PARAMS);
+        T_SLICE_IS(oe__rpc_message(&call), "Missing 'name' in params");
+    }
+
+    for (i = 0; i < sizeof truthy / sizeof truthy[0]; i++) {
+        oe_buf     *doc     = oe_buf_new(a);
+        oe_env      with    = probe_env(true);
+        oe_env      without = probe_env(false);
+        oe_rpc_call call;
+        oe_str      msg;
+
+        tools_call_with_params(doc, truthy[i]);
+
+        /* The dispatcher no longer ANSWERS these: a truthy name is a request
+         * that is complete and an answer that is not, so it comes back as a
+         * todo. That is the whole of what the fourth `oe_rpc_todo` is. */
+        T_EQ_INT(oe__rpc_dispatch_bytes(a, oe_buf_str(doc),
+                                        OE_RPC_FRAMING_HTTP, &call),
+                 OE_OK);
+        T_EQ_INT(call.todo, OE_RPC_DO_TOOL_CALL);
+        T_TRUE(call.tool_name != NULL);
+
+        /* Row 2 of the table: no tool surface at all. Every environment this
+         * project shipped before now is in this column, and not one of its
+         * bytes has moved. */
+        T_SLICE_IS(answer_slice(a, oe_buf_str(doc), OE_RPC_FRAMING_HTTP,
+                                &without),
+                   "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,"
+                   "\"message\":\"Environment does not support MCP\","
+                   "\"data\":null}}");
+
+        /* Row 3: a table that holds neither `bump` nor `cat` under any of
+         * these names — including seven that are not strings at all, which is
+         * exactly why the lookup takes the empty slice and the MESSAGE takes
+         * the node. */
+        oe__rpc_fail_tool_not_found(&call, call.tool_name, a);
+        T_EQ_INT(call.code, OE_RPC_INVALID_PARAMS);
+        msg = oe__rpc_message(&call);
+        T_EQ_MEM(msg.p, msg.n, not_found[i], strlen(not_found[i]));
+
+        (void) with;
+    }
+
+    oe_arena_free(a);
+}
+
+/* THE ORDER IS THREE DEEP, AND ONLY THE MIDDLE ONE IS NEW. WART-26 puts the
+ * session lookup above the method dispatch; WART-27 puts the name test above
+ * the tool-surface answer. A `tools/call` carrying an unknown session and no
+ * name is therefore answered about the SESSION, and the reference agrees:
+ *
+ *   $ curl -s -X POST 127.0.0.1:8901/mcp -H 'Content-Type: application/json' \
+ *       -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
+ *            "params":{"session_id":"zzz"}}'
+ *   {"jsonrpc":"2.0","id":1,"error":{"code":-32602,
+ *    "message":"Unknown session_id: zzz","data":null}}
+ *
+ * "Unknown session_id: zzz", not "Missing 'name' in params". The dispatcher
+ * cannot own that ordering — it has no session table — so it reports the id
+ * and the caller checks it FIRST, exactly as jsonrpc.h's five-line shape says.
+ * This test asserts the half that is ours: the field is filled, and the
+ * caller's overwrite wins. */
+static void a_session_id_outranks_the_missing_name(void)
+{
+    oe_arena   *a = arena_new();
+    oe_rpc_call call;
+
+    T_EQ_INT(oe__rpc_dispatch_bytes(a, OE_STR("{\"jsonrpc\": \"2.0\", "
+                                              "\"method\": \"tools/call\", "
+                                              "\"params\": {\"session_id\": "
+                                              "\"zzz\"}, \"id\": 1}"),
+                                    OE_RPC_FRAMING_HTTP, &call),
+             OE_OK);
+
+    /* What this file decided, on its own evidence: no name. */
+    T_EQ_INT(call.code, OE_RPC_INVALID_PARAMS);
+    T_SLICE_IS(oe__rpc_message(&call), "Missing 'name' in params");
+
+    /* And the id is reported anyway, so the caller can outrank it. */
+    T_SLICE_IS(call.session_id, "zzz");
+
+    oe__rpc_fail_unknown_session(&call, call.session_id);
+    T_EQ_INT(call.code, OE_RPC_INVALID_PARAMS);
+    T_SLICE_IS(oe__rpc_message(&call), "Unknown session_id: zzz");
 
     oe_arena_free(a);
 }
@@ -804,6 +1276,238 @@ static void one_dialect_three_framings_and_the_spacing_is_the_difference(void)
 }
 
 /* =============================================================================
+ * The tool table on the agent door
+ *
+ * ORACLE: the reference's own `mcp_server`-only branch (http_server.py:945-958
+ * for the list, :1010-1021 for the four call rows), run live on 127.0.0.1:8908
+ * from an environment declaring the SAME two tools this file declares. Every
+ * expectation below was written from that transcript and not from a C function.
+ * The transcript, in full:
+ *
+ *   tools/list       -> {"jsonrpc":"2.0","id":1,"result":{"tools":[
+ *                        {"name":"bump","description":"Double the amount.",
+ *                         "inputSchema":{"additionalProperties":false,
+ *                           "properties":{"amount":{"type":"integer",
+ *                             "description":"How much","default":1,
+ *                             "title":"Amount"}},"type":"object"}},
+ *                        {"name":"cat","description":"","inputSchema":{}}]}}
+ *   name absent      -> -32602 "Missing 'name' in params"
+ *   name "nope"      -> -32602 "Tool not found: nope"
+ *   arguments wrong  -> -32603 "_bump() got an unexpected keyword argument
+ *                               'nope'"
+ *   name "bump"      -> {"jsonrpc":"2.0","id":9,"result":2}
+ *
+ * TWO ROWS OF THAT TRANSCRIPT ARE NOT REPRODUCED HERE, and neither is a defect.
+ *
+ * ONE IS INSIDE A PROPERTY, and it is the reason `oe_tool.args_schema_json`
+ * exists. FastMCP prunes and re-orders a property's keywords (`type,
+ * description, default, title`); a pydantic model — and so this generator —
+ * emits them in ASCII order (`default, description, title, type`). Same keys,
+ * same values, same envelope, different order, and no generator here can
+ * produce the other one. A fixture that must replay those bytes hands the
+ * schema over as a literal, which is what the escape hatch is for and is
+ * tested in t_schema.c.
+ *
+ * THE OTHER IS THE `arguments wrong` ROW, and it is GAP-21. That -32603 is
+ * CPython refusing an undeclared keyword before `_bump`'s body runs. C has no
+ * such convention, so the identical request reaches our handler, succeeds, and
+ * answers `{"jsonrpc":"2.0","id":2,"result":2}`. It is kept in the transcript
+ * because a transcript with a row removed is a transcript a reader cannot
+ * check against the server, and nothing below asserts it. GAP-21 in
+ * src/server/mcp.c has the four measured rows of that family.
+ * ========================================================================== */
+
+/* clang-format off */
+
+/* `bump`'s argument schema, ours. Four keywords in the envelope minus
+ * `required` — `amount` has a default, so nothing is required and the keyword
+ * is omitted entirely, exactly as the reference's is. */
+#define BUMP_SCHEMA                                                            \
+    "{\"additionalProperties\":false,\"properties\":{\"amount\":{"             \
+    "\"default\":1,\"description\":\"How much\",\"title\":\"Amount\","         \
+    "\"type\":\"integer\"}},\"type\":\"object\"}"
+
+#define TOOLS_ARRAY                                                            \
+    "[{\"name\":\"bump\",\"description\":\"Double the amount.\","              \
+    "\"inputSchema\":" BUMP_SCHEMA "},"                                        \
+    "{\"name\":\"cat\",\"description\":\"\",\"inputSchema\":{}}]"
+
+#define TOOLS_LIST_HTTP                                                        \
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":" TOOLS_ARRAY "}}"
+
+#define TOOLS_LIST_WS_ENVELOPE "{\"type\":\"mcp\",\"data\":" TOOLS_LIST_HTTP "}"
+
+/* The same value with CPython's DEFAULT separators, all the way down into the
+ * nested `properties` object. This is the first SPACED NESTED document in the
+ * suite: every captured WS /mcp case is a flat error object, so nothing before
+ * now pinned what happens to a sub-object three levels in. It inherits the
+ * style because oe__schema_write_tool_args appends to the CALLER'S oe_jw, and
+ * the reference's own WS /mcp frame spaces its schema for the same reason —
+ * one json.dumps of one dict, checked against the real 8902. */
+#define TOOLS_LIST_WS_BARE                                                     \
+    "{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {\"tools\": "               \
+    "[{\"name\": \"bump\", \"description\": \"Double the amount.\", "          \
+    "\"inputSchema\": {\"additionalProperties\": false, \"properties\": "      \
+    "{\"amount\": {\"default\": 1, \"description\": \"How much\", "            \
+    "\"title\": \"Amount\", \"type\": \"integer\"}}, \"type\": \"object\"}}, " \
+    "{\"name\": \"cat\", \"description\": \"\", \"inputSchema\": {}}]}}"
+
+/* clang-format on */
+
+/* The three-key row, on all three wires. The keys are `name`, `description`
+ * and `inputSchema` and there is no fourth: `title`, `outputSchema`, `icons`,
+ * `annotations`, `meta`, `execution` and `x-fastmcp-wrap-result` are what the
+ * FastMCP branch adds (corpus case 40 has all seven), and the only client that
+ * exists — `mcp_client.py:75-81` reading into a model with `extra="forbid"` —
+ * would refuse the table if we sent them. */
+static void a_tool_table_is_three_keys_and_camelCase(void)
+{
+    oe_arena *a   = arena_new();
+    oe_env    env = probe_env(true);
+
+    T_SLICE_IS(answer_env(a, REQ_TOOLS_LIST, OE_RPC_FRAMING_HTTP, &env),
+               TOOLS_LIST_HTTP);
+    T_SLICE_IS(answer_env(a, REQ_TOOLS_LIST, OE_RPC_FRAMING_WS_ENVELOPE, &env),
+               TOOLS_LIST_WS_ENVELOPE);
+    T_SLICE_IS(answer_env(a, REQ_TOOLS_LIST, OE_RPC_FRAMING_WS_BARE, &env),
+               TOOLS_LIST_WS_BARE);
+
+    /* WART-28, both halves, is the second row of TOOLS_ARRAY above and needs
+     * no assertion of its own: `cat` declares neither a description nor an
+     * argument table and publishes `"description":""` and `"inputSchema":{}`
+     * rather than omitting either key. Both are `or`s in the reference
+     * (http_server.py:951-952) and both were measured on 8908.
+     *
+     * An environment with no table answers what it always answered, on the
+     * same three wires. The substitution is a fact about the ENVIRONMENT and
+     * the dispatcher's -32603 is still the default. */
+    T_SLICE_IS(answer(a, REQ_TOOLS_LIST, OE_RPC_FRAMING_HTTP), CASE_33);
+
+    oe_arena_free(a);
+}
+
+/* A `tools/list` carrying an unknown session id is answered about the SESSION,
+ * even by a server that has a tool table to send. That ordering is WART-26 and
+ * it is the reason the substitution asks oe__rpc_wants_tool_table instead of
+ * testing `call.method` — a host that tested the method would answer this
+ * request with a tool table and lose the -32602 the reference sends. */
+static void an_unknown_session_outranks_a_tool_table(void)
+{
+    oe_arena *a   = arena_new();
+    oe_env    env = probe_env(true);
+
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/list\", \"params\": "
+                             "{\"session_id\": \"zzz\"}, \"id\": 1}",
+                          OE_RPC_FRAMING_HTTP, &env),
+               "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,"
+               "\"message\":\"Unknown session_id: zzz\",\"data\":null}}");
+
+    oe_arena_free(a);
+}
+
+/* THE FOUR ROWS OF SECTION 2.5, AS FOUR ASSERTIONS, on the environment that
+ * has the table. Row 1 is decided by the dispatcher (WART-27) and rows 2-4 by
+ * the host, which is why they are all here: this file is the only place the
+ * two halves are the same program. */
+static void the_four_tool_call_rows(void)
+{
+    oe_arena *a       = arena_new();
+    oe_env    with    = probe_env(true);
+    oe_env    without = probe_env(false);
+
+    /* ROW 1 — no name, and the table is never consulted. Same bytes on both
+     * environments, which is the finding that reopened all of this. */
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {}, \"id\": 1}",
+                          OE_RPC_FRAMING_HTTP, &with),
+               MISSING_NAME_HTTP);
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {}, \"id\": 1}",
+                          OE_RPC_FRAMING_HTTP, &without),
+               MISSING_NAME_HTTP);
+
+    /* ROW 2 — a name, and no table at all. */
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {\"name\": \"bump\"},"
+                             " \"id\": 1}",
+                          OE_RPC_FRAMING_HTTP, &without),
+               CASE_33);
+
+    /* ROW 3 — a table, and a name it does not hold. -32602 and `Tool not
+     * found: nope`, which is the branch we emit; the FastMCP branch says
+     * -32603 `Unknown tool: 'nope'` and we do not mix the two. */
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {\"name\": \"nope\"},"
+                             " \"id\": 2}",
+                          OE_RPC_FRAMING_HTTP, &with),
+               "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,"
+               "\"message\":\"Tool not found: nope\",\"data\":null}}");
+
+    /* ROW 4 — the handler ran and failed. The sentence is the environment's
+     * own, verbatim and uncapped, because the reference's is `str(e)`. */
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {\"name\": \"bump\","
+                             " \"arguments\": {\"amount\": -3}}, \"id\": 3}",
+                          OE_RPC_FRAMING_HTTP, &with),
+               "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32603,"
+               "\"message\":\"amount must not be negative\",\"data\":null}}");
+
+    oe_arena_free(a);
+}
+
+/* THE RESULT IS THE TOOL'S RETURN VALUE, BARE. No `content` array, no
+ * `structuredContent`, no `isError` — `{"jsonrpc":"2.0","id":9,"result":2}` is
+ * a complete answer and it is what the branch with no FastMCP client emits
+ * (http_server.py:1034-1039). Corpus case 41's five-key envelope is
+ * `fastmcp.client.client.CallToolResult`, a third-party dataclass, and the only
+ * OpenEnv client that exists reads `result["data"]` if the result is a dict
+ * with a `data` key and otherwise the whole result (mcp_client.py:462-465) — so
+ * a bare value is exactly what it wants. */
+static void a_tool_call_answers_the_value_bare(void)
+{
+    oe_arena *a   = arena_new();
+    oe_env    env = probe_env(true);
+
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {\"name\": \"bump\","
+                             " \"arguments\": {\"amount\": 21}}, \"id\": 9}",
+                          OE_RPC_FRAMING_HTTP, &env),
+               "{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":42}");
+
+    /* GAP-21: `arguments` is not validated against the published schema, and
+     * the reference's branch does not validate it either — `{"amount":"seven"}`
+     * on 8908 returned `"sevenseven"`, the tool having run with a string. Here
+     * the declared `integer` gets a string, oe_obj_get_int takes its fallback,
+     * and the tool runs. Neither server refuses. */
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {\"name\": \"bump\","
+                             " \"arguments\": {\"amount\": \"seven\"}},"
+                             " \"id\": 9}",
+                          OE_RPC_FRAMING_HTTP, &env),
+               "{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":2}");
+
+    /* `arguments` absent entirely is `{}`, which the reference spells
+     * `params.get("arguments", {})` and we spell as a NULL every getter
+     * tolerates. On 8908 the same request answered `{"…","result":2}`. */
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {\"name\": \"bump\"},"
+                             " \"id\": 9}",
+                          OE_RPC_FRAMING_HTTP, &env),
+               "{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":2}");
+
+    /* And a tool that takes no arguments at all, on the spaced wire, so the
+     * pair proves the framing reaches a `result` that is not an object. */
+    T_SLICE_IS(answer_env(a, "{\"jsonrpc\": \"2.0\", \"method\": "
+                             "\"tools/call\", \"params\": {\"name\": \"cat\"},"
+                             " \"id\": 4}",
+                          OE_RPC_FRAMING_WS_BARE, &env),
+               "{\"jsonrpc\": \"2.0\", \"id\": 4, \"result\": \"meow\"}");
+
+    oe_arena_free(a);
+}
+
+/* =============================================================================
  * The two session methods
  * ========================================================================== */
 
@@ -1132,6 +1836,10 @@ int main(void)
     T_RUN(an_undeclared_key_is_forbidden_and_reported_last);
     T_RUN(the_input_value_is_rendered_as_python_would_print_it);
     T_RUN(the_two_tool_methods_are_finished_and_not_stubbed);
+    T_RUN(tools_call_answers_about_its_params_before_its_environment);
+    T_RUN(the_missing_name_answer_is_the_same_on_all_three_wires);
+    T_RUN(the_name_guard_is_pythons_truth_test_and_not_a_null_check);
+    T_RUN(a_session_id_outranks_the_missing_name);
     T_RUN(an_unknown_method_is_echoed_back);
     T_RUN(a_reflected_method_name_is_capped);
     T_RUN(an_over_long_message_is_a_prefix_and_still_valid_utf8);
@@ -1141,6 +1849,10 @@ int main(void)
     T_RUN(an_id_is_a_string_or_an_integer_and_nothing_else);
     T_RUN(a_union_id_fails_once_per_arm);
     T_RUN(one_dialect_three_framings_and_the_spacing_is_the_difference);
+    T_RUN(a_tool_table_is_three_keys_and_camelCase);
+    T_RUN(an_unknown_session_outranks_a_tool_table);
+    T_RUN(the_four_tool_call_rows);
+    T_RUN(a_tool_call_answers_the_value_bare);
     T_RUN(the_envelope_path_dispatches_an_already_parsed_subtree);
     T_RUN(a_session_method_comes_back_to_the_caller);
     T_RUN(closing_a_session_needs_an_id_and_the_check_is_the_requests);

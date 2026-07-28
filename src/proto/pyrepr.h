@@ -73,4 +73,19 @@ oe_str oe__pyrepr_input(oe_pyrepr *out, const oe_json *v, oe_arena *a);
  * fired. */
 oe_str oe__pyrepr_str(oe_pyrepr *out, const oe_json *v, oe_arena *a);
 
+/* [WIRE] `repr()` of a STRING, which is the one thing the two above cannot
+ * spell: `oe__pyrepr_input` reprs it and then applies pydantic's fifty-byte
+ * cut, and `oe__pyrepr_str` is the arm that deliberately drops the quotes.
+ *
+ * It exists because the trainer door owes one sentence that neither of those
+ * produces. FastMCP raises `NotFoundError(f"Unknown tool: {name!r}")`
+ * (fastmcp/server/server.py:1300) — `!r`, so quoted and escaped — and that
+ * string is a captured byte: corpus case 74 frame 4 is
+ * `"message":"Unknown tool: 'nope'"`. src/proto/tool.c composes the sentence
+ * around this call.
+ *
+ * No arena, because a string has no number in it to spell. Bounded by
+ * OE_PYREPR_MAX like its neighbour, and for the same reason. */
+oe_str oe__pyrepr_of_str(oe_pyrepr *out, oe_str v);
+
 #endif /* OE_PROTO_PYREPR_H */

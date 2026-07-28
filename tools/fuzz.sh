@@ -1,6 +1,6 @@
 #!/bin/sh
 # =============================================================================
-# tools/fuzz.sh — build and run the five fuzz targets, with whatever is here.
+# tools/fuzz.sh — build and run the six fuzz targets, with whatever is here.
 #
 # WHAT THIS IS      The whole fuzzing build. It picks an engine, compiles the
 #                   library and the targets against it under ASan + UBSan,
@@ -40,7 +40,7 @@ SECS=${2:-0}
 OUT=build/fuzz
 GEN=$OUT/corpus
 SEEDS=tests/fuzz/corpus
-TARGETS='json http ws session client'
+TARGETS='json http ws session client tool'
 
 TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oefuzz.XXXXXX") || exit 1
 trap 'rm -rf "$TMPD"' EXIT HUP INT TERM

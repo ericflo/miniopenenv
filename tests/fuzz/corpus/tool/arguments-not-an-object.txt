@@ -1,0 +1,1 @@
+{"type":"step","data":{"type":"call_tool","tool_name":"echo_message","arguments":[1,2,3]}}

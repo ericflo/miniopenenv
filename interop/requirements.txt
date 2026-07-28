@@ -13,20 +13,31 @@
 #   sh interop/setup.sh          clones the reference at its pinned revision,
 #                                creates the venv, installs the reference
 #                                package's own dependency set, then installs
-#                                this file OVER it so these five versions win
-#   make interop                 runs the seven oracles against it
+#                                this file OVER it so these six versions win
+#   make interop                 runs the ten oracles against it
 #
 # THIS FILE IS NOT THE WHOLE DEPENDENCY SET AND MUST NOT BECOME IT. `openenv`
 # imports fastmcp, gradio, typer and a dozen more at module scope; pinning those
 # here would be this project asserting a version for software it never looks at,
-# and the list would rot on the day upstream added an import. The five below are
-# the ones whose exact bytes the corpus recorded. setup.sh installs the rest
-# from the reference's own metadata, which is where it belongs.
+# and the list would rot on the day upstream added an import. setup.sh installs
+# the rest from the reference's own metadata, which is where it belongs.
+#
+# FIVE OF THE SIX ARE HERE BECAUSE THE CORPUS RECORDED THEIR BYTES. `mcp` is
+# here for a different reason and the difference is worth stating: nothing this
+# project emits comes from it, and no replayed case is graded against it. It is
+# pinned because `interop/interop_specmcp.py` IMPORTS it -- oracle 6 drives the
+# official Model Context Protocol SDK at both servers and asserts they refuse it
+# identically, and "identically" is a comparison between two error strings that
+# one SDK composes. A different `mcp` could reword `Method not found:
+# initialize`, and the oracle would then be comparing a new sentence against a
+# new sentence and still passing, which is fine, or against a cached one and
+# failing, which is not. 1.28.1 is what `MCP-STORY.md` measured with.
 #
 # These are exact pins (`==`) on purpose. A range here would make the oracles
 # reproducible only until somebody's Tuesday.
 
 fastapi==0.140.0
+mcp==1.28.1
 pydantic==2.13.4
 starlette==1.3.1
 uvicorn==0.51.0

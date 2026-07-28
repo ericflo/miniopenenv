@@ -3,7 +3,7 @@
 # interop/setup.sh — build the peer `make interop` grades this project against.
 #
 # WHAT THIS IS      The commands that turn a fresh clone into one where
-#                   `make interop` runs seven oracles instead of printing SKIP:
+#                   `make interop` runs ten oracles instead of printing SKIP:
 #                   clone the reference at its pinned revision, make a venv,
 #                   install the reference package's own dependency set into it,
 #                   then force interop/requirements.txt on top.

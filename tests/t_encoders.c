@@ -30,15 +30,19 @@
  *             live wire.
  */
 
+#include "echo_tools_env.h"
 #include "t.h"
 
 #include "openenv/openenv.h"
 #include "proto/encode.h"
+#include "proto/schema.h"
+#include "proto/tool.h"
 #include "proto/types.h"
 #include "wire/arena.h"
 #include "wire/buf.h"
 #include "wire/json.h"
 #include "wire/json_write.h"
+#include "wire/str.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -752,6 +756,332 @@ static void an_exhausted_arena_stops_an_array_builder_too(void)
     oe_arena_free(a);
 }
 
+/* =============================================================================
+ * The two tool observations — the same four keys, two more payloads
+ *
+ * ORACLE: corpus case 74, frames 2, 3 and 4, captured off the reference's MCP
+ * echo environment on WS /ws, plus the same three actions over POST /step,
+ * which I re-ran against the live 8902 for the `"metadata":null` column. Three
+ * of the four frames are reproducible byte for byte; the fourth is frame 3's
+ * `result` VALUE, which is a FastMCP dataclass and is the one divergence.
+ *
+ * WHY THE FIXTURE USES `args_schema_json`. The captured `input_schema` orders a
+ * property's keys `type, description` and has no `title`, which is FastMCP's
+ * pruned schema — pydantic, and therefore src/proto/schema.c, emits
+ * `description, title, type` in ASCII order. No generator here can produce the
+ * captured bytes, so an environment that replays them hands the schema over as
+ * a literal. That is not a defeat: it is precisely why the escape hatch exists,
+ * and it makes the fixture honest about whose bytes those are.
+ * ========================================================================== */
+
+/* clang-format off */
+
+/* Corpus case 74, frame 2: `echo_message`'s `input_schema`, verbatim. Both
+ * tools in that capture publish the identical schema.
+ *
+ * THE TABLE AND THE LITERAL BOTH COME FROM tests/echo_tools_env.h, which is the
+ * same environment tests/t_replay.c replays that case against and a literal port
+ * of envs/echo_tools.c. This file used to carry a private copy of both, which
+ * made three copies of one capture's bytes and three places for one of them to
+ * lose a space. Two is the floor — a file in envs/ is a PROGRAM and cannot be
+ * linked into a test — and the header says so at the top. */
+#define ECHO_SCHEMA_LITERAL OE_ECHO_TOOLS_SCHEMA
+
+#define CASE_74_FRAME_2                                                        \
+    "{\"type\":\"observation\",\"data\":{\"observation\":{\"metadata\":{},"    \
+    "\"tools\":[{\"name\":\"echo_message\",\"description\":\"Echo back the "   \
+    "provided message.\",\"input_schema\":" ECHO_SCHEMA_LITERAL "},"           \
+    "{\"name\":\"echo_with_length\",\"description\":\"Echo back the message "  \
+    "with its length.\",\"input_schema\":" ECHO_SCHEMA_LITERAL "}]},"          \
+    "\"reward\":null,\"done\":false}}"
+
+#define CASE_74_FRAME_4                                                        \
+    "{\"type\":\"observation\",\"data\":{\"observation\":{\"metadata\":{},"    \
+    "\"tool_name\":\"nope\",\"result\":null,\"error\":{"                       \
+    "\"error_type\":\"tool_not_found\",\"message\":\"Unknown tool: 'nope'\"}},"\
+    "\"reward\":null,\"done\":false}}"
+
+/* clang-format on */
+
+/* The env is rebuilt rather than used whole, because these tests call the
+ * ENCODERS directly and an encoder reads `name` and `tools` and nothing else. A
+ * zeroed struct with two members set is the smallest thing that can be handed to
+ * one, and keeping it that way is how a test that grows a dependency on
+ * `state_size` or `reset` announces itself. */
+static oe_env echo_tools_env(void)
+{
+    oe_env env;
+
+    memset(&env, 0, sizeof env);
+    env.name  = "EchoEnvironment";
+    env.tools = OE_ECHO_TOOLS;
+    return env;
+}
+
+static oe_str ws_tools_frame(oe_arena *a, const oe_env *env)
+{
+    oe_buf         *b = oe_buf_new(a);
+    oe_schema_fault fault;
+    oe_jw           w;
+
+    oe__encode_begin_ws(&w, b);
+    oe__encode_frame_open(&w, OE_RES_OBSERVATION);
+    T_EQ_INT(oe__encode_tools_ws(&w, env, a, &fault), OE_OK);
+    oe__encode_frame_close(&w);
+    T_EQ_INT(oe_jw_finish(&w), OE_OK);
+    return oe_buf_str(b);
+}
+
+static oe_str http_tools(oe_arena *a, const oe_env *env)
+{
+    oe_buf         *b = oe_buf_new(a);
+    oe_schema_fault fault;
+    oe_jw           w;
+
+    oe__encode_begin_http(&w, b);
+    T_EQ_INT(oe__encode_tools_http(&w, env, a, &fault), OE_OK);
+    T_EQ_INT(oe_jw_finish(&w), OE_OK);
+    return oe_buf_str(b);
+}
+
+static oe_str ws_call_frame(oe_arena *a, const char *name,
+                            const oe_tool_out *out)
+{
+    oe_buf *b = oe_buf_new(a);
+    oe_jw   w;
+
+    oe__encode_begin_ws(&w, b);
+    oe__encode_frame_open(&w, OE_RES_OBSERVATION);
+    oe__encode_call_tool_ws(&w, oe_str_cstr(name), out);
+    oe__encode_frame_close(&w);
+    T_EQ_INT(oe_jw_finish(&w), OE_OK);
+    return oe_buf_str(b);
+}
+
+static oe_str http_call(oe_arena *a, const char *name, const oe_tool_out *out)
+{
+    oe_buf *b = oe_buf_new(a);
+    oe_jw   w;
+
+    oe__encode_begin_http(&w, b);
+    oe__encode_call_tool_http(&w, oe_str_cstr(name), out);
+    T_EQ_INT(oe_jw_finish(&w), OE_OK);
+    return oe_buf_str(b);
+}
+
+/* CORPUS CASE 74 FRAME 2, byte for byte, with no socket and no Python. The
+ * snake_case `input_schema` is this door's spelling and the agent door's
+ * `inputSchema` is one file away; t_jsonrpc.c asserts that one. */
+static void corpus_74_frame_2_is_the_list_tools_observation(void)
+{
+    oe_arena *a   = arena_new();
+    oe_env    env = echo_tools_env();
+
+    T_SLICE_IS(ws_tools_frame(a, &env), CASE_74_FRAME_2);
+
+    /* The same observation over POST /step, re-run against the live 8902
+     * before this line was written. Row 2 of THE TABLE: the key is here and
+     * its value is null, because discovery produced no metadata. */
+    T_SLICE_IS(http_tools(a, &env),
+               "{\"observation\":{\"metadata\":{},\"tools\":[{\"name\":"
+               "\"echo_message\",\"description\":\"Echo back the provided "
+               "message.\",\"input_schema\":" ECHO_SCHEMA_LITERAL "},{\"name\":"
+               "\"echo_with_length\",\"description\":\"Echo back the message "
+               "with its length.\",\"input_schema\":" ECHO_SCHEMA_LITERAL
+               "}]},\"reward\":null,\"done\":false,\"metadata\":null}");
+
+    oe_arena_free(a);
+}
+
+/* CORPUS CASE 74 FRAME 4, byte for byte — including the message, which is
+ * FastMCP's `f"Unknown tool: {name!r}"` and is reproducible because
+ * src/proto/pyrepr.c owns Python's repr. The host composes the sentence; this
+ * encoder writes the two-key ToolError around it. */
+static void corpus_74_frame_4_is_the_unknown_tool_observation(void)
+{
+    oe_arena   *a = arena_new();
+    oe_tool_out out;
+
+    T_TRUE(oe__tool_out_init(&out, a, true));
+    oe_tool_fail(&out, OE_TOOLERR_NOT_FOUND, "Unknown tool: 'nope'");
+
+    T_SLICE_IS(ws_call_frame(a, "nope", &out), CASE_74_FRAME_4);
+
+    /* A handler that wrote a value AND then failed still sends `result:null`:
+     * the error wins in tool.c and the encoder nulls the result, which is what
+     * the reference's model does with `result=None` beside a populated
+     * `error`. */
+    oe_tool_str(&out, "a value nobody will see");
+    T_SLICE_IS(ws_call_frame(a, "nope", &out), CASE_74_FRAME_4);
+
+    oe_arena_free(a);
+}
+
+/* CORPUS CASE 74 FRAME 3 IS THE SHAPE AND NOT THE VALUE, and that sentence is
+ * the whole disposition of the case. The observation the reference sent is
+ *
+ *   {"metadata":{},"tool_name":"echo_message","result":{"content":[…],
+ *    "structured_content":{"result":"Hi!"},"meta":{"fastmcp":{…}},
+ *    "data":"Hi!","is_error":false},"error":null}
+ *
+ * and those five result keys are `fastmcp.client.client.CallToolResult`'s
+ * `__dataclass_fields__` in declaration order — a third-party dataclass, from
+ * the branch of the reference that has a FastMCP client. The branch we emit
+ * puts the tool's RETURN VALUE there, and the only OpenEnv client that exists
+ * reads `result["data"]` when the result is a dict with a `data` key and
+ * otherwise the whole result (mcp_client.py:462-465), so a bare value is what
+ * it wants. Everything outside `result` is byte-identical. */
+static void corpus_74_frame_3_is_our_shape_with_our_value(void)
+{
+    oe_arena   *a = arena_new();
+    oe_tool_out out;
+
+    T_TRUE(oe__tool_out_init(&out, a, true));
+    oe_tool_str(&out, "Hi!");
+
+    T_SLICE_IS(ws_call_frame(a, "echo_message", &out),
+               "{\"type\":\"observation\",\"data\":{\"observation\":{"
+               "\"metadata\":{},\"tool_name\":\"echo_message\","
+               "\"result\":\"Hi!\",\"error\":null},"
+               "\"reward\":null,\"done\":false}}");
+
+    /* Any JSON value is legal, because the reference's is: `{"result":42}` is
+     * a complete answer on the branch with no FastMCP client. */
+    oe_tool_int(&out, 42);
+    T_SLICE_IS(ws_call_frame(a, "bump", &out),
+               "{\"type\":\"observation\",\"data\":{\"observation\":{"
+               "\"metadata\":{},\"tool_name\":\"bump\",\"result\":42,"
+               "\"error\":null},\"reward\":null,\"done\":false}}");
+
+    /* And a handler that sets nothing publishes null, which is the default the
+     * reference publishes too. */
+    T_TRUE(oe__tool_out_init(&out, a, true));
+    T_SLICE_IS(ws_call_frame(a, "bump", &out),
+               "{\"type\":\"observation\",\"data\":{\"observation\":{"
+               "\"metadata\":{},\"tool_name\":\"bump\",\"result\":null,"
+               "\"error\":null},\"reward\":null,\"done\":false}}");
+
+    oe_arena_free(a);
+}
+
+/* THE DIVERGENCE APPLIES TO A TOOL CALL TOO, and it has to: these are ordinary
+ * observations, so rows 1 and 2 of THE TABLE are the same two rules. A tool
+ * that sets a bool reward is the sharpest case, because it is the value the two
+ * transports cannot both spell — 1.0 over HTTP, `true` on the WebSocket.
+ *
+ * This is also where `stepwise` earns its place in the header. `reward` and
+ * `done` are read HERE, by the trainer door's encoder, and they are not read at
+ * all by the agent door's `oe__rpc_write_result`, which has nowhere to put
+ * them. The bool is not a condition inside a function; it is which function the
+ * host called. */
+static void a_tool_call_carries_a_reward_and_the_transports_disagree(void)
+{
+    oe_arena   *a = arena_new();
+    oe_tool_out out;
+    oe_str      http;
+    oe_str      ws;
+
+    T_TRUE(oe__tool_out_init(&out, a, true));
+    oe_tool_str(&out, "done");
+    out.reward.tag  = OE_R_BOOL;
+    out.reward.as.b = true;
+    out.done        = true;
+
+    http = http_call(a, "bump", &out);
+    ws   = ws_call_frame(a, "bump", &out);
+
+    T_SLICE_IS(http, "{\"observation\":{\"metadata\":{},\"tool_name\":\"bump\","
+                     "\"result\":\"done\",\"error\":null},\"reward\":1.0,"
+                     "\"done\":true,\"metadata\":null}");
+    T_SLICE_IS(ws, "{\"type\":\"observation\",\"data\":{\"observation\":{"
+                   "\"metadata\":{},\"tool_name\":\"bump\",\"result\":\"done\","
+                   "\"error\":null},\"reward\":true,\"done\":true}}");
+
+    /* If a future reader unifies the pair, this is the line that says no —
+     * exactly as `the_two_transports_must_disagree` says it for an ordinary
+     * observation. */
+    T_TRUE(http.n != ws.n);
+
+    oe_arena_free(a);
+}
+
+/* A MISTAKE IN THE AUTHOR'S TABLE COMES BACK NAMED, THROUGH THE ENCODER. This
+ * is the one thing a tool observation can do that no other encoder here can:
+ * it embeds a generated document, so it inherits the generator's one failure
+ * mode. t_schema.c asserts the fault itself, down to the field; what is checked
+ * here is that it travels OUT of an encoder with the tool's name on it instead
+ * of becoming a 200 with half a schema in it.
+ *
+ * Nothing a peer sends can reach this branch. `oe_env.tools` is const, so a
+ * table that built one document builds it forever, and src/server/serve.c
+ * checks the environment before it takes the port. */
+static void a_broken_tool_schema_is_a_named_fault(void)
+{
+    static const oe_tool BROKEN[] = {
+        { "fine", "", NULL, NULL, NULL },
+        { "broken", "", NULL, "{oops", NULL },
+        OE_TOOLS_END
+    };
+    oe_arena       *a = arena_new();
+    oe_env          env;
+    oe_schema_fault fault;
+    oe_buf         *b = oe_buf_new(a);
+    oe_jw           w;
+
+    memset(&env, 0, sizeof env);
+    env.name  = "BrokenEnvironment";
+    env.tools = BROKEN;
+
+    oe__encode_begin_ws(&w, b);
+    T_EQ_INT(oe__encode_tools_ws(&w, &env, a, &fault), OE_EJSON);
+    T_EQ_INT(fault.kind, OE_SCHEMA_FAULT_BAD_LITERAL);
+    T_EQ_STR(fault.tool_name, "broken");
+    T_EQ_STR(fault.env_name, "BrokenEnvironment");
+
+    /* The buffer holds a prefix and the caller discards it. Asserting that it
+     * is a PREFIX rather than empty is the honest claim: an appending writer
+     * cannot un-write, which is why the failure has to be a return value. */
+    T_TRUE(oe_buf_str(b).n > 0);
+
+    oe_arena_free(a);
+}
+
+/* A NULL is our bug and not the peer's, and an empty table is a tool surface
+ * with no tools in it — which is a different statement from having no tool
+ * surface, and the difference is a -32603 that never reaches this file. */
+static void a_tool_encoder_answers_every_input(void)
+{
+    oe_arena       *a   = arena_new();
+    oe_env          env = echo_tools_env();
+    oe_schema_fault fault;
+    oe_buf         *b   = oe_buf_new(a);
+    oe_jw           w;
+
+    oe__encode_begin_ws(&w, b);
+    T_EQ_INT(oe__encode_tools_ws(&w, NULL, a, &fault), OE_EUSAGE);
+
+    env.tools = NULL;
+    T_SLICE_IS(http_tools(a, &env),
+               "{\"observation\":{\"metadata\":{},\"tools\":[]},"
+               "\"reward\":null,\"done\":false,\"metadata\":null}");
+
+    /* And the call encoders write nothing at all for a NULL `out`, which
+     * oe_jw_finish then reports — the same contract every other encoder in
+     * this file has. */
+    {
+        oe_buf *c = oe_buf_new(a);
+        oe_jw   v;
+
+        oe__encode_begin_ws(&v, c);
+        oe__encode_call_tool_ws(&v, OE_STR("x"), NULL);
+        T_EQ_INT(oe_buf_str(c).n, 0);
+        oe__encode_call_tool_http(&v, OE_STR("x"), NULL);
+        T_EQ_INT(oe_buf_str(c).n, 0);
+    }
+
+    oe_arena_free(a);
+}
+
 int main(void)
 {
     T_RUN(the_two_transports_must_disagree);
@@ -782,6 +1112,13 @@ int main(void)
     T_RUN(the_author_can_build_an_array_and_it_comes_out_in_order);
     T_RUN(an_array_builder_aimed_at_the_wrong_thing_does_nothing);
     T_RUN(an_exhausted_arena_stops_an_array_builder_too);
+
+    T_RUN(corpus_74_frame_2_is_the_list_tools_observation);
+    T_RUN(corpus_74_frame_4_is_the_unknown_tool_observation);
+    T_RUN(corpus_74_frame_3_is_our_shape_with_our_value);
+    T_RUN(a_tool_call_carries_a_reward_and_the_transports_disagree);
+    T_RUN(a_broken_tool_schema_is_a_named_fault);
+    T_RUN(a_tool_encoder_answers_every_input);
 
     return T_SUMMARY("t_encoders");
 }

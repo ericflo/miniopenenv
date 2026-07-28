@@ -36,6 +36,7 @@
 
 #include "openenv/openenv.h"
 #include "proto/schema.h"
+#include "proto/tool.h"
 #include "server/conn.h"
 #include "server/handlers.h"
 #include "server/serve.h"
@@ -43,6 +44,7 @@
 #include "wire/buf.h"
 #include "wire/err.h"
 #include "wire/json.h"
+#include "wire/json_write.h"
 #include "wire/limits.h"
 #include "wire/net.h"
 #include "wire/str.h"
@@ -138,6 +140,91 @@ static void apply_defaults(oe_serve_opts *o)
     }
 }
 
+/* Both generated documents, written once into a throwaway buffer, so that the
+ * only thing this function keeps is the verdict.
+ *
+ * THE TOOL TABLE IS CHECKED HERE FOR THE SAME REASON THE FIELD TABLE IS, and it
+ * arrived later only because tools did. `GET /schema` is not the only generated
+ * document any more: a tool row embeds an argument schema, so an
+ * `args_schema_json` that is not an object, or a `json_default` that is not
+ * JSON, would answer `tools/list` with a discarded document forever — on three
+ * agent-door framings and both step doors — while `/health` stayed 200. Two
+ * headers already promise that cannot happen ("a server that checked its tables
+ * at boot can never see a non-OK return", src/proto/jsonrpc.h and
+ * src/proto/encode.h), and this call is what makes those sentences true.
+ *
+ * The spelling is OE_TOOL_CAMEL and it does not matter: a fault is a fault under
+ * either key, and this document goes nowhere.
+ *
+ * AND ONE CHECK THAT IS NOT ABOUT A DOCUMENT, which is why it is a separate
+ * walk below rather than something the writer could have noticed. Writing a
+ * `tools/list` row reads `name`, `description` and `args_schema_json` and never
+ * `call` — so a row declared before its handler was written builds both
+ * documents, binds, answers `/health` 200, and publishes the tool. The first
+ * peer to call it gets a non-OK return out of the protocol:
+ *
+ *   WS /ws {"type":"step","data":{"type":"call_tool","tool_name":"ghost",…}}
+ *     -> {"type":"error","data":{"message":"Session error",…}}  should_close=1
+ *   POST /step -> 500,  POST /mcp -> 500
+ *
+ * SESSION_ERROR is terminal, so one 90-byte frame from an unauthenticated peer
+ * ends the socket, repeatably. That also falsified the sentence this function's
+ * own comment claims to make true — src/server/mcp.c and src/server/session.c
+ * return OE_EUSAGE for exactly that row — so the walk below is what makes the
+ * two headers' "can never see a non-OK return" honest for tools as well as for
+ * schemas. */
+static oe_err check_tool_rows(const oe_env *env, oe_schema_fault *f)
+{
+    size_t i;
+    size_t j;
+
+    if (env->tools == NULL) {
+        return OE_OK;
+    }
+    for (i = 0; env->tools[i].name != NULL; i++) {
+        if (env->tools[i].call == NULL) {
+            f->kind      = OE_SCHEMA_FAULT_NO_HANDLER;
+            f->env_name  = env->name;
+            f->tool_name = env->tools[i].name;
+            return OE_EUSAGE;
+        }
+        /* A duplicate name is the quiet version of the same class: `oe__tool_find`
+         * returns the first row, so the second is published in `tools/list` and
+         * unreachable by `tools/call` — a tool that exists to read and not to
+         * call. Nothing crashes, which is why it is worth catching at boot and
+         * not at runtime. The comparison is O(n^2) over a table that is const,
+         * author-written and single-digit; a hash here would be a worse trade. */
+        for (j = 0; j < i; j++) {
+            if (oe_str_eq(oe_str_cstr(env->tools[j].name),
+                          oe_str_cstr(env->tools[i].name))) {
+                f->kind      = OE_SCHEMA_FAULT_DUPLICATE_NAME;
+                f->env_name  = env->name;
+                f->tool_name = env->tools[i].name;
+                return OE_EUSAGE;
+            }
+        }
+    }
+    return OE_OK;
+}
+
+static oe_err build_both(const oe_env *env, oe_arena *a, oe_buf *out,
+                         oe_schema_fault *f)
+{
+    oe_err e = oe__schema_build(env, a, out, f);
+    oe_jw  w;
+
+    if (e != OE_OK || env->tools == NULL) {
+        return e;
+    }
+    oe_jw_init(&w, out, OE_JSON_COMPACT);
+    e = oe__tool_write_table(&w, env->tools, OE_TOOL_CAMEL, env, a, f);
+    if (e != OE_OK) {
+        return e;
+    }
+    e = oe_jw_finish(&w);
+    return (e == OE_OK) ? check_tool_rows(env, f) : e;
+}
+
 /* THE FIELD TABLE, CHECKED BEFORE THE PORT IS TAKEN.
  *
  * `oe__schema_build` is a pure function of the const `oe_env` block, so it
@@ -166,7 +253,7 @@ static oe_err check_schema(oe_server *s, const oe_env *env)
     probe = oe_buf_new(scratch);
     e     = (probe == NULL) ? OE_ENOMEM
                             : oe__srv_our_fault(
-                                  oe__schema_build(env, scratch, probe, &f));
+                                  build_both(env, scratch, probe, &f));
     if (e != OE_OK) {
         oe_buf line;
 
@@ -179,6 +266,13 @@ static oe_err check_schema(oe_server *s, const oe_env *env)
         if (f.env_name != NULL) {
             oe_buf_put_cstr(&line, ": ");
             oe_buf_put_cstr(&line, f.env_name);
+        }
+        /* An environment with eight tools and one typo has to be told WHICH
+         * tool, which is why the fault carries the name at all. */
+        if (f.tool_name != NULL) {
+            oe_buf_put_cstr(&line, ": tool \"");
+            oe_buf_put_cstr(&line, f.tool_name);
+            oe_buf_put_char(&line, '"');
         }
         if (f.field_name != NULL) {
             oe_buf_put_cstr(&line, ": field \"");

@@ -295,11 +295,24 @@ function.
 **The three `tools/list` shapes.** `tools/list` is implemented in at least three
 places in the reference tree with mutually incompatible result shapes
 (`core/mcp_client.py`, `core/env_server/mcp_types.py`,
-`envs/calendar_env/.../mcp_handler.py`), and no OpenEnv-defined shape exists for
-one. This project therefore answers the empty tool table that the reference
-itself emits for every environment with no tool surface, and refuses to invent
-the rest — a documented refusal, not a gap
-([`../NOT-THE-PROTOCOL.md`](../NOT-THE-PROTOCOL.md)).
+`envs/calendar_env/.../mcp_handler.py`), and no *single* OpenEnv-defined shape
+covers all of them. That observation is why a door rule is needed at all, and it
+is what this project implements: **one shape per door, each one the reference's
+own FastMCP-free spelling.** The trainer door gets `mcp_types.py:179-195` — a
+pydantic model with `extra="forbid"` and exactly `name`, `description`,
+`input_schema`; the agent door gets `http_server.py:945-958`, the same server's
+hand-written `inputSchema` camelCase three. The third shape,
+`mcp.types.Tool.model_dump()`'s nine keys, is the one we decline, because its
+provenance is a Python library's model rather than an OpenEnv decision — and
+because that call site omits `by_alias=True`, so its `_meta` key comes out
+spelled `meta` and it is not even the MCP specification's shape
+([`../NOT-THE-PROTOCOL.md` § *out of scope*](../NOT-THE-PROTOCOL.md#out-of-scope--on-somebodys-wire-and-refused)).
+
+An earlier revision of this paragraph said this project answers an empty tool
+table on every door and refuses the rest outright. That was true when it was
+written and is now false in every clause: `build/rel/bin/echo_tools` publishes
+two tools on both doors. The refusal narrowed rather than vanished; the page
+linked above opens by recanting the wide version.
 
 ### 3.10 `WS /ws` — the envelope, and `metadata` when it is empty
 
@@ -461,5 +474,5 @@ claim against bytes.
 
 - [`OBSERVED-WIRE.md`](OBSERVED-WIRE.md) — the probed exchanges, with both servers' bytes
 - [`../PROTOCOL.md`](../PROTOCOL.md) — the protocol itself, and the two numbered requirement lists
-- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the seven oracles, and the four kinds of claim
+- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the ten oracles, and the four kinds of claim
 - [`../WARTS.md`](../WARTS.md), [`../GAPS.md`](../GAPS.md) — the generated ledgers, where each of the facts above lands in the source

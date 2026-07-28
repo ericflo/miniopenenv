@@ -9,7 +9,7 @@
  * seeds below are not plausible traffic — they are the traffic, and mutating
  * them lands in the neighbourhood of valid rather than in the space of noise.
  *
- * WHAT IT WRITES, one file per input, into four directories:
+ * WHAT IT WRITES, one file per input, into six directories:
  *
  *   http/     every recorded HTTP request and every WebSocket handshake,
  *             verbatim
@@ -21,6 +21,14 @@
  *             server to read and unmasked for a client, plus the handful of
  *             frames no recording contains because no reference client sends
  *             them
+ *   client/   what a SERVER said, which is the direction our client parses
+ *   tool/     the requests recorded against the two servers that HAVE a tool
+ *             surface, and only those. The gate on every line of tool code is
+ *             `env->tools != NULL`, so a seed captured from an environment
+ *             without one puts the mutator outside the wall rather than inside
+ *             it — the selection is by PORT, which is a fact the corpus records
+ *             about each case, and it is the same fact tests/t_replay.c picks
+ *             an environment with
  *
  * The generated corpus is build output and is not committed.
  * tests/fuzz/corpus/ holds the other half: inputs a recording cannot contain,
@@ -130,6 +138,19 @@ static void emit_frame(unsigned index, const char *stem, oe_ws_role reader,
     emit("ws", stem, index, "bin", oe_buf_str(b));
 }
 
+/* The two servers in the capture that declare a tool surface: the reference's
+ * own MCP echo environment on 8902 and the branch-3 `mcp_server`-only
+ * environment on 8906. Named here rather than sniffed from the request text,
+ * because "this document mentions tools/call" and "this document was sent to a
+ * server that has tools" are different questions and only the second one picks
+ * the seeds that reach past the gate. */
+static bool has_tool_surface(const oe_json *c)
+{
+    int64_t port = oe_json_int(oe_json_get(c, OE_STR("port")), 0);
+
+    return port == 8902 || port == 8906;
+}
+
 int main(int argc, char **argv)
 {
     oe_arena      *a;
@@ -143,6 +164,7 @@ int main(int argc, char **argv)
     unsigned       n_ws   = 0;
     unsigned       n_sess = 0;
     unsigned       n_client = 0;
+    unsigned       n_tool = 0;
     oe_err         e      = OE_OK;
     char          *slurp;
     size_t         got;
@@ -192,6 +214,11 @@ int main(int argc, char **argv)
             emit("http", "req", n_http++, "raw", req);
             emit("json", "body", n_json++, "json", body_of(req));
             emit("json", "resp", n_json++, "json", body_of(rsp));
+            if (has_tool_surface(c)) {
+                /* The BODY and not the message: fuzz_tool.c takes one document,
+                 * because both of its doors do. */
+                emit("tool", "mcp", n_tool++, "json", body_of(req));
+            }
         } else {
             const oe_json *frames = oe_json_get(c, OE_STR("frames"));
             size_t         k;
@@ -205,6 +232,9 @@ int main(int argc, char **argv)
                 emit("session", "frame", n_sess++, "txt", in);
                 emit("json", "frame", n_json++, "json", in);
                 emit("json", "reply", n_json++, "json", out);
+                if (has_tool_surface(c)) {
+                    emit("tool", "frame", n_tool++, "txt", in);
+                }
                 /* The client target reads what a SERVER said, so its seed is
                  * the RESPONSE and not the request — the other direction of the
                  * same exchange. No NUL, so the URL half is empty until the

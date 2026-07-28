@@ -222,9 +222,11 @@ check-portability:
 
 # --- Interop -----------------------------------------------------------------
 # The half of correctness `make test` cannot reach: a second implementation.
-# Seven oracles in three families, none of them ours — the reference project's
-# own validator (1), the upstream Python client against three servers of ours
-# (2a-2d), and our client against the upstream Python server (3a, 3b).
+# Ten oracles in five families, none of them ours — the reference project's own
+# validator (1), the upstream Python client against four servers of ours
+# (2a-2e), our client against the upstream Python server (3a, 3b), the official
+# Model Context Protocol SDK refusing both implementations the same way (4), and
+# a stdlib-only Python server that bounds how small a tool surface can be (5).
 # Deliberately NOT part of `check`: it needs a reference tree and a virtualenv
 # this project does not ship, and it skips cleanly without them.
 .PHONY: interop
@@ -352,7 +354,7 @@ lines-row:
 	printf '%-28s %6s %7s\n' '$(LABEL)' "$$c" "$$t"
 
 # --- Fuzzing -----------------------------------------------------------------
-# Five targets, one entry point each, and an engine chosen by probe: clang's
+# Six targets, one entry point each, and an engine chosen by probe: clang's
 # libFuzzer when it is installed and links, tests/fuzz/standalone_main.c when it
 # is not. Deliberately NOT part of `check` — a step whose duration is a
 # parameter does not belong in the gate every contributor runs — but
@@ -360,7 +362,7 @@ lines-row:
 # ASan + UBSan and takes a couple of seconds, which is the part CI wants.
 #
 #   make fuzz                 build the targets and derive the seed corpus
-#   make fuzz-run             replay the corpus through all five
+#   make fuzz-run             replay the corpus through all six
 #   make fuzz-run SECONDS=60  ... and then mutate for a minute per target
 SECONDS ?= 0
 
@@ -568,6 +570,43 @@ OE_ENV ?= counter
 docker:
 	@OE_ENV="$(OE_ENV)" sh tools/docker.sh
 
+# --- The site ----------------------------------------------------------------
+# The public site: hand-written pages in site/, every docs/*.md and every
+# sub-README rendered by tools/site.py, output to build/site/. Python 3
+# standard library only — the generator for a project with no dependencies may
+# not have one either — and no external request from the pages it emits: no
+# CDN, no webfont, no analytics, no JavaScript. Every link is relative, so the
+# output works opened from disk and served from /miniopenenv/ alike.
+#
+# `make site` is build then check, in that order and always both, because a
+# generated site nobody link-checked is a set of 404s waiting for a stranger.
+# site-check re-reads the OUTPUT, resolves every href on disk and every
+# #fragment against the ids the target page really emitted, prints every dead
+# one and then exits 1 — all of them, because a check that reports one broken
+# link per run is a check somebody runs once. It also holds the two
+# hand-written pages to the same bar the rest of the tree is held to: every
+# line of every transcript on site/index.html must be a line of README.md,
+# which `make check` in turn holds against `make lines` and the corpus, so a
+# number cannot be invented for the web. Annotation lines (`~`, never a byte)
+# are the exemption there. site/wire.html gets no exemption at all: every line
+# it prints, annotation included, must be a line of site/wire.txt — one
+# recorded oe_probe session, start to finish, unedited — so the wire page
+# cannot put a word in the probe's mouth.
+# tools/deploy-site.sh publishes build/site/ to gh-pages; it runs this target
+# first and will not publish without it.
+SITEDIR = build/site
+
+.PHONY: site
+site: site-build site-check
+
+.PHONY: site-build
+site-build:
+	@python3 tools/site.py build --out $(SITEDIR)
+
+.PHONY: site-check
+site-check:
+	@python3 tools/site.py check --out $(SITEDIR)
+
 # --- Housekeeping ------------------------------------------------------------
 .PHONY: clean
 clean:
@@ -592,12 +631,12 @@ help:
 	@echo '                      V=1 prints every case name — the wire spec, 452 of them'
 	@echo '  check               tools/check.sh, then test'
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
-	@echo '  interop             seven oracles against the real Python implementation,'
+	@echo '  interop             ten oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
 	@echo '  demo-stateless      the same two steps over both transports: HTTP says'
 	@echo '                      2 and 2, WS /ws says 2 and 4. Asserts its own point'
-	@echo '  fuzz                build the five fuzz targets and derive the seed corpus'
-	@echo '  fuzz-run            replay the corpus through all five under ASan+UBSan;'
+	@echo '  fuzz                build the six fuzz targets and derive the seed corpus'
+	@echo '  fuzz-run            replay the corpus through all six under ASan+UBSan;'
 	@echo '                      SECONDS=n then mutates for n seconds per target'
 	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
 	@echo '                      skips cleanly without it. See docs/FUZZING.md'

@@ -24,6 +24,7 @@
 #include "openenv/openenv.h"
 #include "proto/errors.h"
 #include "proto/pyrepr.h"
+#include "proto/tool.h"
 #include "proto/types.h"
 #include "proto/validate.h"
 #include "wire/arena.h"
@@ -831,4 +832,124 @@ oe_err oe__decode_step_http(oe_arena *a, oe_str body, oe_str content_type,
         return OE_EVALID;
     }
     return oe_arena_ok(a) ? OE_OK : OE_ENOMEM;
+}
+
+/* =============================================================================
+ * PART 4 — ONE MORE QUESTION, ASKED OF THE ACTION
+ *
+ * Both step doors ask it, after they have unwrapped the action their own way
+ * (WART-16) and before validate.c asks whether the environment declared it.
+ * decode.h section 3 is the contract; this is the gate and the two shapes.
+ * ========================================================================== */
+
+/* The two VALUES `type` can take to make an action an MCP-style action. They
+ * are read and never written — the answer to one of these is an observation,
+ * and its keys are the tool vocabulary's (OE_TK_ in src/proto/tool.h) rather
+ * than these. The key itself is OE_K_TYPE, the same four letters the /ws frame
+ * envelope uses one level up, which is the collision GAP-22 costs. */
+/* clang-format off */
+#define OE_AK_LIST_TOOLS "list_tools"
+#define OE_AK_CALL_TOOL  "call_tool"
+/* clang-format on */
+
+oe_tool_action_kind oe__decode_tool_action(const oe_env *env,
+                                           const oe_json *action,
+                                           oe_tool_action *out)
+{
+    oe_tool_action scratch;
+    oe_str         type = oe_str_empty();
+
+    if (out == NULL) {
+        out = &scratch; /* still answers; a caller may want only the verdict */
+    }
+    out->kind      = OE_TOOL_ACTION_NONE;
+    out->tool_name = oe_str_empty();
+    out->arguments = NULL;
+
+    /* GAP-22: one declaration gates both doors.
+     * unspecified: nothing states what makes an environment tool-capable. The
+     *              reference uses TWO tests that are not the same test and can
+     *              disagree — `POST /mcp` asks whether the environment has an
+     *              `mcp_client` or an `mcp_server` attribute
+     *              (http_server.py:897, :945), while the step door asks whether
+     *              `action_cls` is the base `Action` or one of the two MCP
+     *              action classes (serialization.py:29-38) and then relies on
+     *              the environment's own `step` to recognise what it is handed.
+     *              I ran an environment that satisfies the first and not the
+     *              second, on 127.0.0.1:8908: `POST /mcp` `tools/list` returned
+     *              two tools, and `POST /step {"action":{"type":"list_tools"}}`
+     *              on the same process returned its ordinary observation with no
+     *              `tools` key in it. Two doors, one environment, two answers to
+     *              "do you have tools".
+     * we chose:    `env->tools != NULL`, for both doors, and nothing else. One
+     *              declaration, so the two doors cannot disagree, and the C API
+     *              has one thing to teach instead of two.
+     * a different implementer might: gate the step door on the action shape
+     *              alone and let any environment answer `list_tools`. Cost of
+     *              OUR choice, and it has two halves:
+     *
+     *              (a) An environment that declares a tool table AND its own
+     *              `type`-keyed action loses two values of `type` on the step
+     *              door — `PROTOCOL.md` says `type` is not globally reserved,
+     *              so that is a real, if narrow, collision, and it is why the
+     *              gate is the table rather than the two strings.
+     *
+     *              (b) THE STEP DOOR THEN ACCEPTS TWO ACTIONS THAT OUR OWN
+     *              `GET /schema` FORBIDS. This sniff runs BEFORE validate.c,
+     *              so for any environment with `tools != NULL` the two tool
+     *              shapes bypass the published action model entirely — extra
+     *              keys and all. Live, from build/rel/bin/echo_tools:
+     *                GET /schema -> 1234 bytes, action = {"additionalProper
+     *                  ties":false,"properties":{"metadata":{…}},"title":
+     *                  "EchoAction","type":"object"}
+     *                POST /step {"action":{"type":"list_tools"}}
+     *                  -> 200, the full tool table
+     *                POST /step {"action":{"type":"list_tools","extra":1}}
+     *                  -> 200, the full tool table
+     *              The SAME BINARY answers `{"type":"list_tools"}` for
+     *              envs/counter.c with `422 extra_forbidden on 'type'`. So the
+     *              document is contradicted only for tool-bearing environments
+     *              — the surprising direction, since those are the ones whose
+     *              schema a consumer most needs.
+     *              The reference is self-consistent here and we are not: 8902's
+     *              `GET /schema` is 3061 bytes and its action model carries
+     *              `type`, `tool_name` and `arguments` as properties, so a
+     *              client reading it learns exactly what the step door takes.
+     *              Ours publishes an action schema describing none of the
+     *              actions it accepts. Closing it would mean synthesising
+     *              schema properties we did not measure — inventing protocol to
+     *              describe protocol — so it is held as a divergence instead:
+     *              docs/NOT-THE-PROTOCOL.md divergence 8, with both /schema
+     *              documents in the corpus as EXPECTED-DIVERGENT. */
+    if (env == NULL || env->tools == NULL || !oe_json_is_obj(action)) {
+        return out->kind;
+    }
+
+    /* The discriminator, read exactly as the reference reads it:
+     * `action_data.get("type")` compared against two literal strings. Anything
+     * else — a missing key, a number, "List_Tools" — is an ordinary action, and
+     * the environment's own field table then has its say. */
+    (void) oe_json_str(oe_json_get(action, OE_STR(OE_K_TYPE)), &type);
+
+    if (oe_str_eq(type, OE_STR(OE_AK_LIST_TOOLS))) {
+        out->kind = OE_TOOL_ACTION_LIST;
+        return out->kind;
+    }
+    if (!oe_str_eq(type, OE_STR(OE_AK_CALL_TOOL))) {
+        return out->kind;
+    }
+
+    out->kind = OE_TOOL_ACTION_CALL;
+    /* Neither of these is checked, and decode.h section 3 says why: the
+     * reference's model would 422 a missing `tool_name`, and the branch whose
+     * tool shape we emit does not check the published schema either (GAP-21 —
+     * though it DOES refuse an undeclared argument, through `**`, which we do
+     * not). An absent or non-string name
+     * arrives as the empty slice and is answered `tool_not_found`; an absent
+     * `arguments` is a NULL that every author-facing getter already tolerates,
+     * which is what `params.get("arguments", {})` means one door over. */
+    (void) oe_json_str(oe_json_get(action, OE_STR(OE_TK_TOOL_NAME)),
+                       &out->tool_name);
+    out->arguments = oe_json_get(action, OE_STR(OE_TK_ARGUMENTS));
+    return out->kind;
 }

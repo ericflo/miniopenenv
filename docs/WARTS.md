@@ -17,7 +17,7 @@ reproduces it, in a fixed four-line form:
 
 **A wart states a fact and never a judgement.** The `observed:` line supplies
 the justification implicitly: a real client sees these bytes, therefore we emit
-them. That is how twenty-six of them avoid reading as twenty-six apologies.
+them. That is how twenty-eight of them avoid reading as twenty-eight apologies.
 
 A **conformance citation** (`CONF-nn`) is one line naming the numbered server
 requirement a piece of code satisfies. The numbering is not ours: `CONF-nn` is
@@ -62,11 +62,11 @@ src/proto/encode.c: this file calls oe__encode_obs_http and
 oe__encode_state_http, and src/server/session.c calls the other two.
 ```
 
-Also referred to from: `include/openenv/embed.h:207` `src/server/handlers.h:52`
+Also referred to from: `include/openenv/embed.h:212` `src/server/handlers.h:52` `src/server/handlers.h:86` `src/server/http_stateless.c:201` `src/server/mcp.c:83`
 
 ### `WART-02`
 
-Declared at [`src/proto/encode.c:74`](../src/proto/encode.c#L74):
+Declared at [`src/proto/encode.c:79`](../src/proto/encode.c#L79):
 
 ```text
 WART-02: the metadata object reaches the wire twice in one body.
@@ -107,7 +107,7 @@ A double-only field loses both `true` and `3`; it would also silently turn
 every integer reward into `x.0` on a transport that does not do that.
 ```
 
-Declared at [`src/proto/encode.c:191`](../src/proto/encode.c#L191):
+Declared at [`src/proto/encode.c:196`](../src/proto/encode.c#L196):
 
 ```text
 WART-03: the reward is coerced to a float on its way out over HTTP.
@@ -128,11 +128,11 @@ not coerced at all, because Optional[float] admits it — so `null` survives on
 both transports and is the one arm where nothing happens.
 ```
 
-Also referred to from: `envs/rewards.c:22` `examples/oe_probe.c:986` `examples/oe_probe.c:991` `examples/oe_probe.c:996` `src/proto/client_codec.c:153` `src/proto/encode.c:287` `src/proto/schema.c:378` `src/proto/types.h:128`
+Also referred to from: `envs/rewards.c:22` `examples/oe_probe.c:986` `examples/oe_probe.c:991` `examples/oe_probe.c:996` `src/proto/client_codec.c:153` `src/proto/encode.c:292` `src/proto/schema.c:386` `src/proto/types.h:128`
 
 ### `WART-04`
 
-Declared at [`src/proto/encode.c:241`](../src/proto/encode.c#L241):
+Declared at [`src/proto/encode.c:246`](../src/proto/encode.c#L246):
 
 ```text
 WART-04: the key is always here, and its value is null when the metadata
@@ -154,11 +154,11 @@ this path too: an empty dict is never handed to the response model, so
 the model dumps its own declared default, which is None.
 ```
 
-Also referred to from: `examples/oe_probe.c:207` `src/proto/encode.c:302`
+Also referred to from: `examples/oe_probe.c:207` `src/proto/encode.c:307` `src/proto/encode.c:711` `src/proto/encode.c:739` `src/proto/encode.h:185`
 
 ### `WART-05`
 
-Declared at [`src/proto/encode.c:453`](../src/proto/encode.c#L453):
+Declared at [`src/proto/encode.c:458`](../src/proto/encode.c#L458):
 
 ```text
 WART-05: GET /state describes the base State and never the environment.
@@ -180,7 +180,7 @@ honoured-by: this function, which is write_base_state and then a closing
              is missing here.
 ```
 
-Declared at [`src/server/http_stateless.c:247`](../src/server/http_stateless.c#L247):
+Declared at [`src/server/http_stateless.c:353`](../src/server/http_stateless.c#L353):
 
 ```text
 WART-05: this answer is truncated to the base State and the WebSocket's is
@@ -200,7 +200,7 @@ honoured-by: oe__encode_state_http, called one line below, against
              and observations but not read its state.
 ```
 
-Declared at [`src/server/session.c:337`](../src/server/session.c#L337):
+Declared at [`src/server/session.c:459`](../src/server/session.c#L459):
 
 ```text
 WART-05: this transport shows the WHOLE state and GET /state shows two keys.
@@ -219,11 +219,11 @@ honoured-by: this call to oe__encode_state_ws against the
              actions and observations, no for state.
 ```
 
-Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:658` `src/client/client.c:1394` `src/proto/client_codec.c:290` `src/proto/encode.c:316` `src/proto/schema.c:681` `tour/02_conformant.c:195`
+Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:676` `src/client/client.c:1394` `src/proto/client_codec.c:290` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195`
 
 ### `WART-06`
 
-Declared at [`src/proto/schema.c:668`](../src/proto/schema.c#L668):
+Declared at [`src/proto/schema.c:784`](../src/proto/schema.c#L784):
 
 ```text
 WART-06: /schema `state` describes the base State and never the environment.
@@ -250,7 +250,7 @@ schema — including the blank line between its two paragraphs, which is why
 there is a `\n\n` in it.
 ```
 
-Also referred to from: `src/proto/schema.h:223`
+Also referred to from: `src/proto/schema.h:254`
 
 ### `WART-07`
 
@@ -272,7 +272,7 @@ honoured-by: this key reading oe_env.name while the Task API below reads
              facts.
 ```
 
-Also referred to from: `envs/counter.c:159` `envs/echo.c:96` `src/server/http_const.c:511` `tour/02_conformant.c:216`
+Also referred to from: `envs/counter.c:159` `envs/echo.c:96` `envs/echo_tools.c:264` `src/server/http_const.c:511` `tour/02_conformant.c:216`
 
 ### `WART-08`
 
@@ -283,7 +283,15 @@ WART-08: a reset over the WebSocket carries no validation at all, so
 `params` is whatever the peer sent. This environment reads none of it.
 ```
 
-Declared at [`src/proto/decode.c:238`](../src/proto/decode.c#L238):
+Declared at [`envs/echo_tools.c:201`](../envs/echo_tools.c#L201):
+
+```text
+WART-08: a reset over the WebSocket carries no validation at all, so
+`params` is whatever the peer sent. This environment reads none of it —
+the reference's `seed` is unused there too.
+```
+
+Declared at [`src/proto/decode.c:239`](../src/proto/decode.c#L239):
 
 ```text
 WART-08: a reset over the WebSocket is not validated at all.
@@ -300,7 +308,7 @@ honoured-by: this arm, which checks the SHAPE of `data` and nothing
              both.
 ```
 
-Declared at [`src/server/session.c:257`](../src/server/session.c#L257):
+Declared at [`src/server/session.c:259`](../src/server/session.c#L259):
 
 ```text
 WART-08: a reset over the WebSocket is not validated.
@@ -319,7 +327,7 @@ Also referred to from: `envs/counter.c:35` `src/proto/client_codec.h:69` `src/pr
 
 ### `WART-09`
 
-Declared at [`src/proto/schema.c:60`](../src/proto/schema.c#L60):
+Declared at [`src/proto/schema.c:65`](../src/proto/schema.c#L65):
 
 ```text
 WART-09: one document, two key-ordering regimes.
@@ -363,7 +371,7 @@ they are two ints in the frame struct rather than a caller-formatted
 string: one fact cannot then be spelled two ways.
 ```
 
-Declared at [`src/server/session.c:122`](../src/server/session.c#L122):
+Declared at [`src/server/session.c:124`](../src/server/session.c#L124):
 
 ```text
 WART-10: the upgrade is ACCEPTED and then refused.
@@ -386,7 +394,7 @@ Also referred to from: `src/server/conn.c:7` `src/server/conn.c:703` `src/server
 
 ### `WART-11`
 
-Declared at [`src/server/session.c:417`](../src/server/session.c#L417):
+Declared at [`src/server/session.c:539`](../src/server/session.c#L539):
 
 ```text
 WART-11: nothing is sent back, and the reference client does not wait
@@ -405,7 +413,7 @@ honoured-by: this arm, which appends nothing at all. An
 
 ### `WART-12`
 
-Declared at [`src/proto/jsonrpc.c:862`](../src/proto/jsonrpc.c#L862):
+Declared at [`src/proto/jsonrpc.c:1084`](../src/proto/jsonrpc.c#L1084):
 
 ```text
 WART-12: a notification is answered.
@@ -429,7 +437,7 @@ honoured-by: this arm, and by the branch that is NOT anywhere in this
 
 ### `WART-13`
 
-Declared at [`src/proto/jsonrpc.c:798`](../src/proto/jsonrpc.c#L798):
+Declared at [`src/proto/jsonrpc.c:1020`](../src/proto/jsonrpc.c#L1020):
 
 ```text
 WART-13: WS /mcp frames are SPACED and every other byte this server emits is
@@ -450,7 +458,7 @@ honoured-by: oe__rpc_open below, whose three arms are the only place in this
              program that OE_JSON_SPACED is ever selected.
 ```
 
-Declared at [`src/server/mcp.c:172`](../src/server/mcp.c#L172):
+Declared at [`src/server/mcp.c:488`](../src/server/mcp.c#L488):
 
 ```text
 WART-13: this one route is serialised with spaces.
@@ -465,7 +473,7 @@ honoured-by: this framing argument, which is the only consumer of
              OE_JSON_SPACED in the entire program.
 ```
 
-Also referred to from: `src/proto/client_codec.c:35` `src/proto/jsonrpc.c:768` `src/proto/jsonrpc.c:825` `src/server/conn.c:864`
+Also referred to from: `src/proto/client_codec.c:35` `src/proto/jsonrpc.c:1047` `src/proto/jsonrpc.c:990` `src/server/conn.c:864`
 
 ### `WART-14`
 
@@ -547,7 +555,7 @@ honoured-by: this line, which writes `data` and nothing around it,
             and the twin marker in src/proto/decode.c.
 ```
 
-Declared at [`src/proto/decode.c:423`](../src/proto/decode.c#L423):
+Declared at [`src/proto/decode.c:424`](../src/proto/decode.c#L424):
 
 ```text
 WART-16: the action is BARE on this transport.
@@ -564,7 +572,7 @@ honoured-by: this line, which hands `data` on unwrapped, and the line
              marked WART-16 in oe__decode_step_http, which unwraps.
 ```
 
-Declared at [`src/proto/decode.c:772`](../src/proto/decode.c#L772):
+Declared at [`src/proto/decode.c:773`](../src/proto/decode.c#L773):
 
 ```text
 WART-16: the action is WRAPPED on this transport. See the twin marker in
@@ -573,11 +581,11 @@ whole of the difference, and corpus case 63 is what happens when a client
 sends this shape to the other transport.
 ```
 
-Also referred to from: `envs/rewards.c:86` `src/proto/decode.c:434` `src/proto/decode.h:40` `src/server/session.c:298`
+Also referred to from: `envs/rewards.c:86` `src/proto/decode.c:435` `src/proto/decode.c:841` `src/proto/decode.h:234` `src/proto/decode.h:40` `src/server/http_stateless.c:194` `src/server/session.c:404`
 
 ### `WART-17`
 
-Declared at [`src/proto/jsonrpc.c:699`](../src/proto/jsonrpc.c#L699):
+Declared at [`src/proto/jsonrpc.c:921`](../src/proto/jsonrpc.c#L921):
 
 ```text
 WART-17: a session created here spends the WebSocket's capacity
@@ -604,11 +612,11 @@ honoured-by: this arm, which does not decide. It sets `todo` and
              nowhere.
 ```
 
-Also referred to from: `src/server/mcp.c:37`
+Also referred to from: `src/server/mcp.c:55`
 
 ### `WART-18`
 
-Declared at [`src/proto/decode.c:465`](../src/proto/decode.c#L465):
+Declared at [`src/proto/decode.c:466`](../src/proto/decode.c#L466):
 
 ```text
 WART-18: the Content-Type header decides whether a body was sent.
@@ -626,7 +634,7 @@ observed:    corpus 12 `application/json` -> 200; corpus 15
 honoured-by: this function and the three-line rule at the top of read_body.
 ```
 
-Also referred to from: `src/proto/decode.c:555` `src/proto/decode.h:189` `src/proto/decode.h:205` `src/server/http_stateless.c:312` `src/server/mcp.c:149`
+Also referred to from: `src/proto/decode.c:556` `src/proto/decode.h:189` `src/proto/decode.h:205` `src/server/http_stateless.c:418` `src/server/mcp.c:465`
 
 ### `WART-19`
 
@@ -645,7 +653,7 @@ honoured-by: this row, and PROTOCOL.md MUST 8.B.19 telling a client not
              to assume a non-2xx body parses.
 ```
 
-Also referred to from: `src/proto/decode.c:572` `src/proto/errors.h:126` `src/server/conn.c:611` `src/server/handlers.h:112` `src/server/handlers.h:126` `src/server/handlers.h:21` `src/server/http_const.c:182` `src/server/http_handle.c:106` `src/server/http_handle.c:138` `src/server/http_handle.c:30` `src/server/http_stateless.c:169` `src/server/serve.c:150`
+Also referred to from: `src/proto/decode.c:573` `src/proto/errors.h:126` `src/server/conn.c:611` `src/server/handlers.h:120` `src/server/handlers.h:134` `src/server/handlers.h:21` `src/server/http_const.c:182` `src/server/http_handle.c:106` `src/server/http_handle.c:138` `src/server/http_handle.c:30` `src/server/http_stateless.c:171` `src/server/mcp.c:105` `src/server/serve.c:237`
 
 ### `WART-20`
 
@@ -747,7 +755,7 @@ protocol, including one that had probed the running server.
 
 ### `WART-23`
 
-Declared at [`src/proto/jsonrpc.c:548`](../src/proto/jsonrpc.c#L548):
+Declared at [`src/proto/jsonrpc.c:567`](../src/proto/jsonrpc.c#L567):
 
 ```text
 WART-23: a batch array is a PARSE ERROR.
@@ -770,11 +778,11 @@ framings: the reference's HTTP handler builds this message with no detail at
 all, and a well-formed non-object has no syntax error to describe.
 ```
 
-Also referred to from: `src/proto/jsonrpc.c:613` `src/proto/jsonrpc.h:218`
+Also referred to from: `src/proto/jsonrpc.c:753` `src/proto/jsonrpc.h:283`
 
 ### `WART-24`
 
-Declared at [`src/proto/jsonrpc.c:443`](../src/proto/jsonrpc.c#L443):
+Declared at [`src/proto/jsonrpc.c:460`](../src/proto/jsonrpc.c#L460):
 
 ```text
 WART-24: a `params` that is not an object is INVALID REQUEST, not
@@ -794,7 +802,7 @@ honoured-by: this branch, which raises the code the model raises rather
 
 ### `WART-25`
 
-Declared at [`src/proto/jsonrpc.c:626`](../src/proto/jsonrpc.c#L626):
+Declared at [`src/proto/jsonrpc.c:766`](../src/proto/jsonrpc.c#L766):
 
 ```text
 WART-25: a request that fails validation is answered with `"id":null`,
@@ -810,11 +818,11 @@ honoured-by: this assignment, which is BELOW the validation branch above
              and not above it.
 ```
 
-Also referred to from: `src/proto/jsonrpc.c:620` `src/proto/jsonrpc.h:183`
+Also referred to from: `src/proto/jsonrpc.c:760` `src/proto/jsonrpc.h:227`
 
 ### `WART-26`
 
-Declared at [`src/proto/jsonrpc.c:657`](../src/proto/jsonrpc.c#L657):
+Declared at [`src/proto/jsonrpc.c:797`](../src/proto/jsonrpc.c#L797):
 
 ```text
 WART-26: an unrecognised method that carries a bad session id is
@@ -834,35 +842,127 @@ honoured-by: this block, which fills `session_id` whatever the method
              here, because the table it consults cannot.
 ```
 
-Also referred to from: `src/proto/jsonrpc.h:191` `src/proto/jsonrpc.h:56` `src/proto/jsonrpc.h:72` `src/server/mcp.c:64`
+Also referred to from: `src/proto/jsonrpc.c:885` `src/proto/jsonrpc.h:235` `src/proto/jsonrpc.h:384` `src/proto/jsonrpc.h:76` `src/proto/jsonrpc.h:92` `src/server/mcp.c:323` `src/server/mcp.c:342`
+
+### `WART-27`
+
+Declared at [`src/proto/jsonrpc.c:847`](../src/proto/jsonrpc.c#L847):
+
+```text
+WART-27: `tools/call` answers about its PARAMS before it answers
+about the environment, so an environment with no tools at all still
+complains about a missing name.
+claim:       an environment that supports no tools can answer every
+             tools/call the same way, because there is nothing a
+             name could have selected.
+reference:   http_server.py:967 reads `params.get("name")` and
+             returns INVALID_PARAMS "Missing 'name' in params" at
+             :970-975 — ABOVE the `mcp_client is None and
+             mcp_server is None` test at :977 that produces
+             "Environment does not support MCP". The tool-surface
+             question is never reached by a request with no name.
+observed:    reference interop/probe_env.py (no tool surface) on
+             8901, POST /mcp:
+               {"jsonrpc":"2.0","method":"tools/call","id":2,
+                "params":{}}
+               -> {"jsonrpc":"2.0","id":2,"error":{"code":-32602,
+                   "message":"Missing 'name' in params",
+                   "data":null}}
+               {"jsonrpc":"2.0","method":"tools/call","id":3,
+                "params":{"name":"x"}}
+               -> {"jsonrpc":"2.0","id":3,"error":{"code":-32603,
+                   "message":"Environment does not support MCP",
+                   "data":null}}
+             Ours, build/rel/bin/counter on 8994, answered the FIRST
+             request with the SECOND answer until this branch
+             existed: one input, one wrong code, one wrong message.
+             Both `-32602` rows re-measured on all three framings
+             (POST /mcp, WS /mcp, `{"type":"mcp"}` on /ws) against
+             8901 and 8902 before this line was written.
+honoured-by: this arm, whose ORDER is the whole of it. The name test
+             is first and the tool-surface answer is second, which is
+             the reference's source order and is the reason
+             `tools/list` above cannot share the branch.
+
+The session id is resolved before EITHER of these, by the caller and
+not here — `{"params":{"session_id":"zzz"}}` with no name answers
+"Unknown session_id: zzz" and not "Missing 'name' in params", which
+is WART-26 measured on this very method. Three orderings, one
+request; this file owns the second and third.
+
+WHAT COMES AFTER THE NAME TEST IS NOT A DECISION THIS FILE CAN MAKE.
+The four rows below all begin here and end somewhere else, because
+three of them need something a pure function of the request does not
+have — a const table, or an environment instance to run a handler
+against. Captured live from the `mcp_server`-only branch on 8908,
+which is the branch whose tool SHAPE we emit:
+
+  params                              answer
+  ----------------------------------  --------------------------------
+  {}                                  -32602 Missing 'name' in params
+  {"name":"nope"}, no table           -32603 Environment does not …
+  {"name":"nope"}, table without it   -32602 Tool not found: nope
+  {"name":"bump","arguments":{…}} and
+    the handler raised                -32603 _bump() got an unexpected
+                                             keyword argument 'nope'
+  {"name":"bump","arguments":{…}}     result, BARE: {"…","result":2}
+
+Row 1 is here. Rows 2-4 are oe__rpc_fail_no_mcp,
+oe__rpc_fail_tool_not_found and oe__rpc_fail_tool_error, called by
+whoever holds the table.
+```
+
+Also referred to from: `src/proto/jsonrpc.c:58` `src/proto/jsonrpc.h:189` `src/proto/jsonrpc.h:44` `src/proto/types.h:384` `src/server/mcp.c:139`
+
+### `WART-28`
+
+Declared at [`src/proto/tool.h:174`](../src/proto/tool.h#L174):
+
+```text
+WART-28: an empty description is a key with an empty string, and a tool with
+no arguments publishes `{}` rather than omitting its schema.
+claim:       a serialiser omits a key it has nothing to put under.
+reference:   http_server.py:951-952 writes `tool.description or ""` and
+             `tool.parameters or {}` — two `or`s that turn None into a value
+             rather than into an absence.
+observed:    the `mcp_server`-only branch on 8908, whose second tool declares
+             neither a docstring nor a parameter:
+               {"name":"cat","description":"","inputSchema":{}}
+honoured-by: the description line in oe__tool_write_table, which writes the
+             empty slice `oe_str_cstr(NULL)` produces rather than skipping
+             the key, and oe__schema_write_tool_args, which writes `{}` for a
+             tool with no argument table.
+```
+
+Also referred to from: `src/proto/tool.c:367`
 
 ## `CONF-` — this line satisfies numbered server requirement *n*
 
 | # | Where | The citation |
 |---|---|---|
-| `CONF-01` | `src/server/serve.c:121` | the container contract is TCP 8000 on 0.0.0.0, and both halves of it are defaults rather than arguments because every provider maps the container side to 8000 and several refuse any other value. A server that binds the loopback answers nothing from outside its container. |
+| `CONF-01` | `src/server/serve.c:123` | the container contract is TCP 8000 on 0.0.0.0, and both halves of it are defaults rather than arguments because every provider maps the container side to 8000 and several refuse any other value. A server that binds the loopback answers nothing from outside its container. |
 | `CONF-02` | `src/server/http_const.c:557` | 200 with a JSON body, answered before any environment exists — which is what makes it a readiness probe rather than a liveness one. |
 | `CONF-03` | `src/proto/openapi.c:137` | GET /openapi.json returns a document whose `info.version` is a string beginning "1." and whose `paths` lists every HTTP route we publish. |
 | `CONF-04` | `src/server/http_const.c:108` | `name` and `description` are strings and the other four are nullable, which is exactly what the official validator reads. |
-| `CONF-05` | `src/proto/schema.c:764` | GET /schema answers with `action`, `observation` and `state`, each a JSON object — criterion 4 of `openenv validate --url`. |
-| `CONF-06` | `src/proto/jsonrpc.c:505` | POST /mcp with the body `{}` answers HTTP 200 with a JSON-RPC payload — never 4xx. This function composes that payload, and the status is the caller's: an error in this dialect is a 200 carrying an `error` member, which is the criterion the official validator checks and the one place OpenEnv's HTTP surface refuses to use HTTP's own error channel. |
+| `CONF-05` | `src/proto/schema.c:880` | GET /schema answers with `action`, `observation` and `state`, each a JSON object — criterion 4 of `openenv validate --url`. |
+| `CONF-06` | `src/proto/jsonrpc.c:522` | POST /mcp with the body `{}` answers HTTP 200 with a JSON-RPC payload — never 4xx. This function composes that payload, and the status is the caller's: an error in this dialect is a 200 carrying an `error` member, which is the criterion the official validator checks and the one place OpenEnv's HTTP surface refuses to use HTTP's own error channel. |
 | `CONF-07` | `src/proto/openapi.c:140` | mode consistency — /reset, /step and /state appear together or not at all. All three are `simulation_only` rows in the table and we serve simulation mode, so all three appear, and the criterion is satisfied by the table rather than by a runtime agreement between two files. |
-| `CONF-08` | `src/server/http_stateless.c:148` | an absent body, `{}` and `{"seed":n,"episode_id":s,…}` are all accepted; the answer is the four-key envelope in that key order with `metadata` always present; `seed < 0` and a non-JSON content type are 422. |
-| `CONF-09` | `src/server/http_stateless.c:197` | the action arrives WRAPPED under `"action"` here (WART-16), the optional `timeout_s` and `request_id` are accepted beside it, and the answer is the same four-key envelope with `reward` coerced to a number or null. |
-| `CONF-10` | `src/server/http_stateless.c:263` | a flat object carrying at least `episode_id` (string or null) and `step_count` (a non-negative integer). Here it carries exactly those two, which is the wart above and is also the whole of the requirement. |
+| `CONF-08` | `src/server/http_stateless.c:150` | an absent body, `{}` and `{"seed":n,"episode_id":s,…}` are all accepted; the answer is the four-key envelope in that key order with `metadata` always present; `seed < 0` and a non-JSON content type are 422. |
+| `CONF-09` | `src/server/http_stateless.c:288` | the action arrives WRAPPED under `"action"` here (WART-16), the optional `timeout_s` and `request_id` are accepted beside it, and the answer is the same four-key envelope with `reward` coerced to a number or null. |
+| `CONF-10` | `src/server/http_stateless.c:369` | a flat object carrying at least `episode_id` (string or null) and `step_count` (a non-negative integer). Here it carries exactly those two, which is the wart above and is also the whole of the requirement. |
 | `CONF-11` | `src/proto/errors.c:622` | action-validation failures carry an action-relative `loc`; envelope-validation failures carry one prefixed with "body". |
 | `CONF-12` | `src/server/conn.c:659` | the accept names no subprotocol, because /ws negotiates none. |
-| `CONF-13` | `src/proto/decode.c:122` | these five names are every client message WS /ws accepts. The extras pass further down is the other half of the same MUST — an envelope key that is not `type` or a declared `data` is VALIDATION_ERROR, never ignored. |
-| `CONF-14` | `src/proto/encode.c:521` | these four names, `type` before `data`, are the whole of what a server may emit on WS /ws — with `reward` uncoerced and `metadata` omitted when empty, which is what oe__encode_obs_ws above does. |
-| `CONF-15` | `src/server/session.c:44` | this pointer, held across frames, is the whole of "maintain per-connection session state". Two `step`s on one connection see accumulated state because they see the same `self`, and no `reset` is required first. |
+| `CONF-13` | `src/proto/decode.c:123` | these five names are every client message WS /ws accepts. The extras pass further down is the other half of the same MUST — an envelope key that is not `type` or a declared `data` is VALIDATION_ERROR, never ignored. |
+| `CONF-14` | `src/proto/encode.c:526` | these four names, `type` before `data`, are the whole of what a server may emit on WS /ws — with `reward` uncoerced and `metadata` omitted when empty, which is what oe__encode_obs_ws above does. |
+| `CONF-15` | `src/server/session.c:46` | this pointer, held across frames, is the whole of "maintain per-connection session state". Two `step`s on one connection see accumulated state because they see the same `self`, and no `reset` is required first. |
 | `CONF-16` | `src/proto/errors.c:76` | the seven WSErrorCode strings, with VALIDATION_ERROR carrying `errors`, CAPACITY_REACHED carrying `active_sessions`/`max_sessions`, and FACTORY_ERROR carrying `factory_name`. |
-| `CONF-17` | `src/server/session.c:137` | capacity is reported in a frame, not in the handshake. |
+| `CONF-17` | `src/server/session.c:139` | capacity is reported in a frame, not in the handshake. |
 | `CONF-18` | `src/server/conn.c:904` | a `close` message is answered with silence and then a Close frame carrying 1000 with an empty reason. The three terminal error codes arrive here too, having already appended their frame. |
-| `CONF-18` | `src/server/session.c:415` | a close message is answered with silence, not a frame. |
-| `CONF-19` | `src/proto/jsonrpc.c:684` | POST /mcp and WS /mcp implement tools/list, tools/call, openenv/session/create and openenv/session/close; anything else is -32601 "Method not found: <m>". |
-| `CONF-19` | `src/server/mcp.c:158` | every JSON-RPC error, including a parse error, is HTTP 200. The status line describes the HTTP exchange and the `error` member describes the RPC — conflating them is how a client ends up retrying a malformed request forever. |
+| `CONF-18` | `src/server/session.c:537` | a close message is answered with silence, not a frame. |
+| `CONF-19` | `src/proto/jsonrpc.c:824` | POST /mcp and WS /mcp implement tools/list, tools/call, openenv/session/create and openenv/session/close; anything else is -32601 "Method not found: <m>". |
+| `CONF-19` | `src/server/mcp.c:474` | every JSON-RPC error, including a parse error, is HTTP 200. The status line describes the HTTP exchange and the `error` member describes the RPC — conflating them is how a client ends up retrying a malformed request forever. |
 | `CONF-20` | `src/server/http_const.c:441` | the six Task API routes are registered, `env_name` is matched case-insensitively, a mismatch is the second 404 and a match is a 501 naming the method — which is a conforming answer for an environment with no task set, and every environment this project ships has none. |
 | `CONF-21` | `src/server/http_handle.c:24` | every JSON answer this file can produce carries `content-type: application/json` and nothing else — no CORS header, no auth header, no header of ours. That is structural rather than disciplined: `oe_http_res` in src/wire/http.h has three header-shaped members (`allow`, `content_type`, `location`) and no extension point, so there is no way to attach a fourth header without editing the type. The one non-JSON answer is WART-19's 500, which is `text/plain` on purpose. |
 | `CONF-22` | `src/server/http_handle.c:230` | the three Starlette-compatible defaults, and all three are here rather than in a handler because none of them is an environment's business — a trailing slash is a 307 carrying `location`, a path that matches no row is a 404 with `{"detail":"Not Found"}`, and step 4 below is the 405 with `allow`. |
-| `CONF-23` | `src/server/serve.c:333` | a termination signal must produce a clean exit, and the only thing a handler does is write one byte to the pipe the loop is already watching. `docker stop` sends SIGTERM and then SIGKILLs ten seconds later; a server that ignores it makes every teardown take those ten seconds. SIGPIPE is deliberately NOT touched: it is suppressed per-send inside wire/net.c, because a process-wide disposition is the embedder's and we do not get to change it behind them. |
+| `CONF-23` | `src/server/serve.c:427` | a termination signal must produce a clean exit, and the only thing a handler does is write one byte to the pipe the loop is already watching. `docker stop` sends SIGTERM and then SIGKILLs ten seconds later; a server that ignores it makes every teardown take those ten seconds. SIGPIPE is deliberately NOT touched: it is suppressed per-send inside wire/net.c, because a process-wide disposition is the embedder's and we do not get to change it behind them. |
 

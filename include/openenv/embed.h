@@ -175,7 +175,12 @@ oe_err oe_session_frame(oe_session *s, const char *in_json, size_t in_len,
  * where every other byte this program emits is compact.
  *
  * It takes no session because it has none: `/mcp` creates no environment
- * instance and remembers nothing between frames.
+ * instance and remembers nothing between frames. A `tools/call` on this route
+ * therefore runs against an environment built for that ONE frame and destroyed
+ * before the answer is written — the reference gives this socket a session for
+ * its lifetime, and src/server/mcp.c states the divergence and its cost at the
+ * line that pays it. `{"type":"mcp"}` on `/ws` is the framing that DOES reach a
+ * live instance, because that transport has one.
  * ========================================================================== */
 
 /* [WIRE] One frame on WS /mcp: bare JSON-RPC 2.0, spaced, always exactly one

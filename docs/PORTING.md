@@ -148,7 +148,7 @@ useful consequence of the layering:
 
 | Test | Needs a socket? |
 |---|---|
-| `t_replay` — the whole 79-case reference corpus | **no** |
+| `t_replay` — the whole 87-case reference corpus | **no** |
 | `t_conn` — all five connection states, capacity refusal, handshake deadline | **no** |
 | `t_json_parse`, `t_json_write`, `t_ws`, `t_http`, `t_utf8`, `t_validate`, … | **no** |
 | `t_net` | yes — this is the port's own test |

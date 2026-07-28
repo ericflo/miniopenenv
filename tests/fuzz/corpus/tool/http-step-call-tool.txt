@@ -1,0 +1,1 @@
+{"action":{"type":"call_tool","tool_name":"echo_message","arguments":{"message":"Hi!"}}}

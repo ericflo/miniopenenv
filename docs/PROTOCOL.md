@@ -290,9 +290,41 @@ Four behaviours a reasonable implementer gets wrong:
   `WART-25`.
 - a **notification** (no `id`) is answered anyway. `WART-12`.
 
-What this project does *not* implement here is `tools/list` and `tools/call`
-returning an actual tool table; see
-[`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md#mcp-tool-tables).
+### The tool vocabulary, and the door rule
+
+An environment either has a tool table or it does not, and both answers are
+protocol. With none, `tools/list` and `tools/call` are
+`-32603 "Environment does not support MCP"` — the reference's own answer, and
+the whole answer for three of the four environments this project ships.
+
+With one, a tool is **three keys**: a `name`, a `description` and an argument
+schema. No `title`, no `outputSchema`, no `annotations`, no icons, no cursor, no
+`initialize`, no session. And the schema's key is spelled differently on each
+door, which is the one rule here that reads as arbitrary and is not:
+
+| Door | Messages | Schema key |
+|---|---|---|
+| **trainer** — `POST /step`, `{"type":"step"}` on `/ws` | `{"type":"list_tools"}` and `{"type":"call_tool","tool_name":…,"arguments":{…}}` as ordinary actions; the answer is an ordinary observation | `input_schema` |
+| **agent** — `POST /mcp`, `WS /mcp`, `{"type":"mcp"}` on `/ws` | `tools/list` and `tools/call`; the answer is a JSON-RPC result, and a call's result is the tool's **bare return value** | `inputSchema` |
+
+Both spellings are the reference's own: the trainer door serialises
+`mcp_types.Tool`, which is `extra="forbid"` over exactly
+`name`/`description`/`input_schema`, and the agent door's hand-written branch
+(`http_server.py:945-958`) writes `inputSchema`. It matters because OpenEnv's own
+LLM-facing converter reads `inputSchema` with **no** snake fallback
+(`llm_client.py:463`): fed the trainer door's payload it tells the model the tool
+takes no arguments. A client, unlike a server, must accept **both** — that is
+requirement 8.B.18.
+
+Two more facts a tool table does not change: a `tools/call` that carries no
+`name` is `-32602 "Missing 'name' in params"` **whether or not** the environment
+has tools, because the dispatcher answers about params first (`WART-27`); and a
+name that is not in the table is `-32602 "Tool not found: <name>"`.
+
+What we refuse here — one library's nine-key `Tool` dump, its `CallToolResult`
+envelope, and the MCP specification's own lifecycle — is
+[`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md#out-of-scope--on-somebodys-wire-and-refused),
+with the bytes for each.
 
 ---
 
@@ -462,6 +494,6 @@ Half the lesson, and it has its own document:
 | [`WARTS.md`](WARTS.md) | every reference oddity a compatible server must reproduce, with its observed bytes — **generated from the source** |
 | [`GAPS.md`](GAPS.md) | every question this document could not answer — **generated from the source** |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's bytes for each |
-| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the seven oracles that grade it |
+| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the ten oracles that grade it |
 | [`TOUR.md`](TOUR.md) | the reading path through the implementation |
 | [`../src/proto/types.h`](../src/proto/types.h) | this document as a header, and the place it is enforced |

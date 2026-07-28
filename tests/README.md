@@ -58,24 +58,31 @@ makes no system call either.
 
 ## `t_replay` — the corpus, the nine it excludes, and the two normalisations
 
-Seventy-nine cases recorded byte for byte from a real OpenEnv server, fed back
-into the four functions of `<openenv/embed.h>` and diffed against what came out.
-No port, no clock, no Python, single-digit milliseconds.
+Eighty-seven cases — a hundred and two exchanges — recorded byte for byte from
+five real OpenEnv servers, fed back into the four functions of
+`<openenv/embed.h>` and diffed against what came out. No port, no clock, no
+Python, single-digit milliseconds.
 
-**Seventy of the seventy-nine replay.** The binary says so itself, in the three
+**Ninety-one of the hundred and two replay.** The binary says so itself, in the
 lines it always prints:
 
 ```text
-REPLAYED             70 cases (82 exchanges), byte for byte
-EXPECTED-DIVERGENT    5 cases
-OUT-OF-SCOPE          4 cases
+REPLAYED             91 exchanges, byte for byte
+EXPECTED-DIVERGENT   11 exchanges
+OUT-OF-SCOPE          0 exchanges
+91 cases -> 106 exchanges: 77 replay whole, 13 do not, 1 split
 ```
 
-The nine are named individually with their reasons, below the counts, on every
-run — four MCP tool-table cases this project refuses, four production-mode cases
-it does not serve, and one OpenAPI document it deliberately writes shorter. The
-exclusions are enumerated here for the same reason the two normalisations below
-are: a subtraction nobody states is a subtraction nobody can check.
+The verdict is per EXCHANGE and not per case, and that is the whole difference:
+a WebSocket case is a connection of up to eight frames, and while a case stood
+or fell whole, one bad frame took three good ones out of the corpus with it.
+The eleven are named individually with their reasons, below the counts, on every
+run — two OpenAPI documents this project deliberately writes shorter, three
+production-mode rows it does not serve, and six MCP rows where the reference's
+answer is a Python library's serialisation rather than OpenEnv's, each naming
+the exact field. The exclusions are enumerated here for the same reason the two
+normalisations below are: a subtraction nobody states is a subtraction nobody
+can check.
 
 **Two normalisations, stated here because a silent one would be a lie:**
 
@@ -89,12 +96,13 @@ are: a subtraction nobody states is a subtraction nobody can check.
    `t_ws.c`; what this file asserts is the protocol fact — that the session
    appends no text frame at all.
 
-And a third thing, which is **not** a normalisation: nine of the seventy-nine
-are not replayable, and every one of them is **printed with its reason whether
-it passed or not**. The test asserts all four counts, so a case the classifier
-ever quietly dropped is a failure and not a shrinking number nobody watches.
-[`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) is where those nine are
-accounted for.
+And a third thing, which is **not** a normalisation: **fourteen of the one
+hundred and six exchanges** do not replay — the phrasing matches t_replay's own
+banner above, so the prose and the program output can be diffed by eye. Every
+one is **printed with its reason whether it passed or not**, and the test asserts
+all four counts, so a case the classifier ever quietly dropped is a failure and
+not a shrinking number nobody watches.
+[`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) is where they are accounted for.
 
 ## `t_conform` — and the line it prints in the middle
 
@@ -119,8 +127,8 @@ six checks below the line are what that costs.
 
 | | |
 |---|---|
-| `fixtures/` | `reference-corpus.json` — the 79 captured cases. Produced by `interop/recapture.py`, which needs four reference servers running and ships launchers for two; deliberately checked in |
-| `fuzz/` | five targets with **invariant** oracles, `standalone_main.c` so they run without libFuzzer, and a checked-in seed corpus including the regression inputs for two real bugs. `make fuzz-run` |
+| `fixtures/` | `reference-corpus.json` — the 87 captured cases. Produced by `interop/recapture.py`, which needs five reference servers running and ships launchers for four; deliberately checked in |
+| `fuzz/` | six targets with **invariant** oracles, `standalone_main.c` so they run without libFuzzer, and a checked-in seed corpus including the regression inputs for two real bugs. `make fuzz-run` |
 | `autobahn/` | `echo.c` — `src/wire/ws.c` with a socket and nothing in between — plus `expected.txt`, one line per case with its reason. `make autobahn` |
 | `embed/` | three third-party consumers, each really built and really run: `pkg-config` after a staged install, the sources vendored under a hostile flag set, and `<openenv/embed.h>` alone. `make check-embed` |
 
@@ -143,7 +151,7 @@ generated documents. `make check` runs it and then this suite.
 
 ## See also
 
-- [`../docs/FUZZING.md`](../docs/FUZZING.md) — the five targets and their oracles, the Autobahn results case by case, and the two library bugs they found
+- [`../docs/FUZZING.md`](../docs/FUZZING.md) — the six targets and their oracles, the Autobahn results case by case, and the two library bugs they found
 - [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the six live oracles beyond it
 - [`../docs/PACKAGING.md`](../docs/PACKAGING.md) — what `tests/embed/` proves
 - [`../CONVENTIONS.md`](../CONVENTIONS.md) — §12, every command that gates a change

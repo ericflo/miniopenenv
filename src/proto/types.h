@@ -366,19 +366,28 @@ const char   *oe_rpc_method_name(oe_rpc_method m); /* [WIRE] the four spellings 
 oe_rpc_method oe_rpc_method_of(oe_str name);       /* [WIRE] UNKNOWN otherwise  */
 
 /* [WIRE] The six codes. Five are JSON-RPC 2.0's own; -32000 is the reference's
- * server-defined slot and is declared but never emitted by any path we
- * implement, which is a fact about the reference and not an omission here.
+ * server-defined slot, and it is emitted on exactly one path here — the session
+ * extension we decline, in src/server/mcp.c. (This comment said "declared but
+ * never emitted" for as long as that host code has existed; the correction is
+ * recorded rather than quietly made, because a header that describes the wire
+ * is worth no more than its last check against it.)
  *
- * Three assignments are surprising enough to be worth pinning:
+ * Four assignments are surprising enough to be worth pinning:
  *   - a JSON document that is not an object — a batch array, `5`, `""` — is
  *     PARSE ERROR, not Invalid Request. The catch-all wins.
  *   - a schema violation (missing "jsonrpc", an extra key, a NON-OBJECT
  *     "params") is INVALID REQUEST, not Invalid Params, because validation of
  *     the request model happens before any method is looked at.
- *   - tools/list and tools/call on an environment with no tool surface are
- *     INTERNAL ERROR with the message "Environment does not support MCP". That
- *     is not a stub: it is byte-identical to what the reference emits for every
- *     non-MCP environment, and this project ships no other kind. */
+ *   - a tools/call carrying no `name` is INVALID PARAMS "Missing 'name' in
+ *     params" WHETHER OR NOT the environment has tools, because the dispatcher
+ *     answers about the params before it asks the environment anything.
+ *     WART-27, and it is the row the tool-table refusal got wrong.
+ *   - tools/list, and a tools/call that named a tool, on an environment with no
+ *     tool surface are INTERNAL ERROR with the message "Environment does not
+ *     support MCP". That is not a stub: it is what the reference emits for a
+ *     non-MCP environment, and it is the whole answer for three of the four
+ *     environments this project ships. The fourth, envs/echo_tools.c, declares
+ *     a table and answers from it. */
 /* clang-format off */
 #define OE_RPC_PARSE_ERROR      (-32700)
 #define OE_RPC_INVALID_REQUEST  (-32600)

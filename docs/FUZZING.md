@@ -4,7 +4,7 @@ Two programs point strangers' bytes at this library on purpose. They are
 separate targets because they answer different questions:
 
 ```sh
-make fuzz-run             # replay 520 seeds through five entry points, 1.2 s
+make fuzz-run             # replay 574 seeds through six entry points, 2.2 s
 make fuzz-run SECONDS=60  # ... and then mutate for a minute per target
 make autobahn             # 517 RFC 6455 conformance cases, in docker, 12.3 s
 ```
@@ -15,7 +15,7 @@ contributors learn to skip. `make check` stays hermetic and under two seconds.
 
 ---
 
-## 1. The five fuzz targets
+## 1. The six fuzz targets
 
 | Target | Entry points | What it is looking for |
 |---|---|---|
@@ -24,6 +24,7 @@ contributors learn to skip. `make check` stays hermetic and under two seconds.
 | `fuzz_ws` | `oe_ws_frame_parse`, `oe_ws_read` | length forms, masking, fragmentation, control frames, buffer boundaries |
 | `fuzz_session` | `oe_session_open`, `oe_session_frame`, `oe_ws_mcp_frame` | the whole protocol, from one text frame |
 | `fuzz_client` | `oe__client_decode`, `oe__client_ws_url` | the other side of the wire: bytes a remote SERVER chose |
+| `fuzz_tool` | `oe__decode_tool_action`, `oe__tool_find`, an author's handler, `oe_session_frame`, `oe_ws_mcp_frame`, `oe_http_handle` | a tool NAME and an `arguments` object, which are the two attacker-controlled values that reach a table lookup and somebody else's code. **All five doors**, including the HTTP pair — `fuzz_http` drives the tool-less counter, so `env->tools != NULL` gated every tool line out of it, and until this target grew a fifth use nothing mutated a byte at `do_call_tool`, `oe__encode_call_tool_http` or `oe__srv_mcp_route` |
 
 Each is one file in `tests/fuzz/`, each defines exactly `LLVMFuzzerTestOneInput`,
 and each is built under **ASan + UBSan + float-cast-overflow with
@@ -66,6 +67,18 @@ The load-bearing ones:
   fragment.** Stated as a comparison with the input rather than as a rule about
   the output, and the first version got that wrong — see *What it found*, item
   four, where the fuzzer refuted this document's own oracle in nine seconds.
+- **`fuzz_tool`: an environment with no tool table cannot be made to recognise
+  a tool action, by any document.** That is `GAP-22`'s gate — one declaration,
+  `env->tools != NULL`, for both doors — and it is the reason `envs/echo.c` and
+  `envs/counter.c` did not change a byte when the tool vocabulary landed. The
+  same input is decoded twice and with a NULL output as well, because the
+  decoder claims to be a pure function of the document and the gate.
+- **`fuzz_tool`: neither `echo_message` nor `echo_with_length` can be made to
+  FAIL.** They read an argument with a fallback and put a value in the answer,
+  which is the whole author contract section 9 of the installed header
+  advertises; an `error` or a `message` coming back from one of them would mean
+  a peer's bytes had reached `oe_tool_fail` through a table that never calls it.
+  A promise made to environment authors is worth fuzzing.
 
 ### What is NOT fuzzed, named rather than left to be discovered
 
@@ -146,17 +159,29 @@ tests/fuzz/corpus/<target>/     hand-written and regression, in the index
 ```
 
 `tests/fuzz/mkseeds.c` reads `tests/fixtures/reference-corpus.json` — with this
-project's own JSON parser, which is the parser it is seeding — and writes 430
+project's own JSON parser, which is the parser it is seeding — and writes 471
 files: every recorded HTTP request, every WebSocket handshake, every request
 body and frame payload in either direction, those payloads wrapped in real
-RFC 6455 frames with a fixed mask key, and every server RESPONSE frame again as
-a `client` seed, because that target reads the direction the others write. Every
-byte of it came off a real Python server, so mutating it lands in the
-neighbourhood of valid rather than in the space of noise.
+RFC 6455 frames with a fixed mask key, every server RESPONSE frame again as a
+`client` seed because that target reads the direction the others write, and
+every request recorded against one of the two servers that HAVE a tool surface
+again as a `tool` seed. Every byte of it came off a real Python server, so
+mutating it lands in the neighbourhood of valid rather than in the space of
+noise.
 
-`tests/fuzz/corpus/` is the other half: 90 files a recording cannot contain,
+**The `tool` selection is by PORT and not by content**, which is worth one
+sentence because the obvious rule is wrong. "This document mentions
+`tools/call`" would seed the target with requests sent to `interop/probe_env.py`
+— an environment with no tool table — and every line of tool code is behind
+`env->tools != NULL`. A seed captured from a server without a tool surface puts
+the mutator outside that gate rather than inside it. The port is a fact the
+corpus records about each case, and it is the same fact `tests/t_replay.c` picks
+an environment with.
+
+`tests/fuzz/corpus/` is the other half: 103 files a recording cannot contain,
 because no conforming client sends them — 19 JSON, 18 HTTP, 25 WebSocket, 20
-session, 8 client. Nesting at the depth cap and one past it; a lone surrogate;
+session, 8 client, 13 tool. Nesting at the depth cap and one past it; a lone
+surrogate;
 overlong UTF-8; `Content-Length` twice; `Content-Length` and `Transfer-Encoding`
 together; a frame with the reserved bits set; a UTF-8 character split across a
 fragment boundary; a control frame one byte over the limit. Ten of them are
@@ -448,6 +473,46 @@ fuzz: 5 targets, no crash
 
 Its only finding so far is the one in *What it found* item 4 above, and it was a
 finding about this document rather than about the library.
+
+**And `fuzz_tool` is not in any of the three, for the same reason one layer
+later** — it arrived with the tool vocabulary, `MCP-STORY.md` §6 task 12. Its own
+run, standalone engine, `gcc 16.1.1`, same flags, `make fuzz-run SECONDS=60`,
+the whole set so the sixth row is comparable rather than quoted alone:
+
+```
+=== fuzz_json      3,007,488 execs, no crash (seed 1)   231 seeds, 45 tokens
+=== fuzz_http      3,468,288 execs, no crash (seed 1)   109 seeds, 58 tokens
+=== fuzz_ws        3,579,904 execs, no crash (seed 1)   112 seeds, 48 tokens
+=== fuzz_session   2,664,448 execs, no crash (seed 1)    60 seeds, 49 tokens
+=== fuzz_client    3,983,360 execs, no crash (seed 1)    48 seeds, 36 tokens
+=== fuzz_tool      1,827,840 execs, no crash (seed 1)    35 seeds, 36 tokens
+fuzz: 6 targets, no crash
+```
+
+`fuzz_tool`'s exec rate is the lowest of the six and fell by a quarter when the
+HTTP doors were added, which is the expected shape: one input now drives five
+entry points instead of four, and the fifth builds and tears down an
+environment. Fewer executions of strictly more code is the trade that was
+wanted.
+
+**No finding.** That is the honest report and it is a weaker statement than it
+looks. **`fuzz_tool` has never had a coverage-guided run at all** — clang is not
+installed on this machine (§7), so every number above it is black-box, and this
+is the target where that gap costs the most: it is the newest, the
+thinnest-seeded, and the only one whose reachable code includes a function
+pointer out of somebody else's table. 2.4 million executions of a black-box
+mutator against a target whose whole grammar is a dictionary token away is not
+the same evidence as a coverage-guided campaign, and the two attacker-controlled
+values it exists for —
+a tool NAME reaching a `repr` and a length cap, and an `arguments` object
+reaching an environment author's handler — are exactly where a finding would be
+most interesting. The seed count is the smallest of the six because the corpus
+only holds tool traffic from two of its five servers; eighteen of the
+thirty-five are hand-written for the branches no recording reaches, which is a
+higher proportion than any other target and says where the coverage actually
+comes from. Five of those eighteen were added with the HTTP doors: the two
+`{"action":{…}}` step bodies, the extra-key shape the reference refuses,
+an INT64_MAX argument, and the undeclared-argument row from GAP-21.
 
 **And yet the weaker engine found one of the two library bugs**, which is worth
 saying because it cuts against the paragraph above it. `oe_json_dup`'s

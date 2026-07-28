@@ -17,6 +17,15 @@ way to tell one peer from another. If those matter to you, they are somebody
 else's layer — a proxy, a mesh, a network policy — and pretending otherwise here
 would be the most dangerous thing this document could do.
 
+**Two of those sentences acquired a condition when tools arrived**, and the
+condition is the environment author. "No secrets to leak" means none of *ours*:
+a tool handler's failure message is published to an unauthenticated peer
+verbatim, so what it says is that environment's choice. And "refusing to crash
+is ours" is still ours, but `oe_tool.call` is the first peer-reachable function
+pointer in the program, and what runs behind it is not code this project wrote.
+[The tool surface, and whose job it is](#the-tool-surface-and-whose-job-it-is)
+is the long form.
+
 ## The one principle
 
 > **A length field is a claim, not a fact.**
@@ -37,7 +46,7 @@ All narrowing goes through one audited `oe_size_from_u64()`.
 The complete index of the checks that exist *because* the input is hostile — as
 opposed to because a format requires them — is the `SAFETY:` table at the end of
 [`BOUNDARY.md`](BOUNDARY.md#the-other-boundary--safety), generated from the
-source. Forty-nine of them, each with its own sentence.
+source. Fifty-one of them, each with its own sentence — and the count is the number of rows in that table, not a number retyped here: `awk '/^## The other boundary/,0' docs/BOUNDARY.md | grep -c '^| `'`.
 
 ---
 
@@ -243,9 +252,19 @@ whose absence is a vulnerability.
 
 ## Reflection — where an attacker writes into our output
 
-Three places echo a peer's own bytes back: an `extra_forbidden` key, an unknown
-message `type`, and the Task API's reflected path segment. Every one of them is
-bounded twice:
+Five sentences echo a peer's own bytes back, out of four call sites:
+
+| what is echoed | where |
+|---|---|
+| an `extra_forbidden` key | the validator's diagnostics |
+| an unknown message `type` | `src/proto/errors.c`, the UNKNOWN_TYPE detail |
+| the Task API's reflected path segment | `src/server/http_const.c` |
+| a JSON-RPC session id, an unknown method, and the **agent** door's `Tool not found: <name>` | `src/proto/jsonrpc.c`, `put_reflected` — one site, three sentences |
+| the **trainer** door's `Unknown tool: '<name>'` | `src/proto/tool.c:297` |
+
+The last two arrived with the tool vocabulary and are the ones an attacker
+reaches most cheaply, because a tool name is a string a peer picks outright
+rather than a field it has to guess. Every one of them is bounded twice:
 
 1. **`OE_REFLECT_MAX` (64 bytes) caps how much is echoed**, cut on a UTF-8
    character boundary, and **marks** the cut so a peer can tell sixty-four bytes
@@ -272,11 +291,66 @@ explicit.
 
 ---
 
+## The tool surface, and whose job it is
+
+This is the newest surface in the program and the largest one this document has
+had to describe: an unauthenticated peer now reaches an **environment author's C
+function**, on five doors, with an arbitrary JSON `arguments` value. Three
+statements, each with its citation.
+
+**1. `arguments` is unvalidated by design, and the published `inputSchema` is
+advertisement.** Nothing between the socket and `oe_tool.call` compares the two.
+A tool declaring `{"amount":{"type":"integer"}}` is called with
+`{"amount":"seven"}` and runs. That is `GAP-21`, argued at `src/server/mcp.c`
+where the call is made, and it is the reference's own behaviour on the branch
+whose tool shape we emit — with one difference in *our* direction: the reference
+reaches its handler through `f(**arguments)`, so CPython refuses a non-mapping
+`arguments` and any keyword the tool does not declare. C has no such convention,
+so **we accept four input classes a conforming server rejects**. The four rows
+are measured and tabulated at GAP-21; corpus case 90 holds one of them.
+
+What follows for an author: `arguments` is peer input, in full. Every getter in
+section 3 of `<openenv/openenv.h>` takes a fallback and answers for any node
+shape, so reading it is safe — but *believing* it is not.
+
+**2. An `oe_tool_fail` message is published to an unauthenticated peer,
+verbatim.** `oe__rpc_fail_tool_error` (`src/proto/jsonrpc.c`) writes the
+environment's own sentence with no cap and no filter, deliberately, because the
+reference does — that is how `_bump() got an unexpected keyword argument 'nope'`
+reaches a peer there. So the failure message is **not** the place for a
+filesystem path, a query, a key, or anything else the peer should not have. It
+is the one string in the program an author can put on the wire without any part
+of this library looking at it, and the sentence at that function says so.
+
+This is the one place `"This server has no secrets to leak"` at the top of this
+page becomes conditional: it has none of *ours*. What an environment chooses to
+say in a failure is that environment's business, and it is published.
+
+**3. A tool handler runs against LIVE session state on one door of five.**
+Reached through `{"type":"mcp"}` on `/ws` (`src/server/session.c`), the handler
+gets the connection's own state block — the same one the session's `step`s have
+been mutating. On the other four doors (`POST /step`, `POST /mcp`, `WS /mcp`,
+and `{"type":"step"}` on `/ws` when the transport is stateless) it gets an
+instance built for that one message and destroyed after it. So an author who
+assumes `reset` ran first is **wrong on four of five doors**, and an author who
+assumes the state is private to this call is wrong on the fifth. The dual-door
+table in [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) has the shapes; this
+section is what they cost.
+
+**What the library still guarantees**, and it is the same guarantee as
+everywhere else on this page: a peer's tool name reaches a linear scan of a
+`const` table and, when it misses, one bounded sentence. The lookup is
+length-based, so `echo_message\0evil` is *not found* rather than truncated into
+a match. `tests/fuzz/fuzz_tool.c` points mutated bytes at all five doors,
+including the one that builds and destroys an environment per message.
+
+---
+
 ## What points strangers' bytes at this on purpose
 
 | | |
 |---|---|
-| `make fuzz-run` | five fuzz targets with **invariant** oracles — not "does it crash" but "does any cut of this byte stream change the answer", "does writing a parsed document twice produce the same bytes", "does an `oe_json_dup` copy survive its source arena being released" |
+| `make fuzz-run` | six fuzz targets with **invariant** oracles — not "does it crash" but "does any cut of this byte stream change the answer", "does writing a parsed document twice produce the same bytes", "does an `oe_json_dup` copy survive its source arena being released" |
 | `make autobahn` | the specification's own 517-case RFC 6455 conformance suite, against `tests/autobahn/echo.c`, which is `src/wire/ws.c` with a socket and nothing in between |
 | `make test` | every binary twice: as built, then a second pass under **ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`**, which turns every arena allocation into a separately-poisoned `malloc` so a retained pointer is a diagnosed use-after-free rather than a value that happens to still be there |
 
