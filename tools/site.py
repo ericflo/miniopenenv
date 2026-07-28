@@ -68,8 +68,9 @@ INDEX = [
          "our statement of the protocol. The sixteen routes, the five and four "
          "message types, the envelope, the seven error strings"),
         ("docs/NOT-THE-PROTOCOL.md",
-         "every refusal, with the reference's own observed bytes. Absences, "
-         "out-of-scope surfaces, and seven deliberate divergences with their costs"),
+         "This project exists to make visible where the OpenEnv protocol ends, "
+         "and the sharpest way to do that is to say what a conforming "
+         "implementation does *not* have to do"),
         ("docs/WARTS.md",
          "every `WART-nn` with its four lines verbatim, plus the `CONF-nn` "
          "citations — twenty-five of them, covering the twenty-three numbered "
