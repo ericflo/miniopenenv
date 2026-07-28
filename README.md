@@ -263,7 +263,7 @@ tour                            331     701
   the Python: the socket         0*
   02_conformant: WHOLE FILE      77
 examples                       1631    2243
-tests                         13863   21204
+tests                         13863   21205
 include (public API)            230     930
 ```
 
