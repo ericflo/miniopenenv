@@ -334,7 +334,7 @@ Four assertions, in the order a runtime provider discovers them:
    server that bound the loopback would be unreachable through `-p`, because the
    published port arrives on the bridge interface and not on `lo`. The host
    probe is our own binary's `healthcheck` subcommand rather than curl, so the
-   assertion does not depend on a tool the CI runner might not have; curl is
+   assertion does not depend on a tool another machine might not have; curl is
    used only to print the bytes, because a transcript is worth more than an exit
    code.
 2. **The daemon's own `HEALTHCHECK` turns the container `healthy`.** That can

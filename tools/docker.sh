@@ -27,7 +27,7 @@
 #
 # THE HOST PROBE IS OUR OWN BINARY AND NOT curl, on purpose: the assertion that
 # the container is up should not depend on a tool the container does not have
-# and the CI runner might not either. curl is used, when present, only to print
+# and another machine might not either. curl is used, when present, only to print
 # the bytes — because a transcript that shows `{"status":"healthy"}` is worth
 # more to a reader than an exit code.
 #
