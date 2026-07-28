@@ -21,7 +21,7 @@
  *   2. The exact bytes of GET /health and of two WebSocket frames. A link test
  *      that does not run the code proves that the archive has symbols in it,
  *      not that a consumer gets the protocol.
- *   3. oe_serve and oe_client_new have their addresses taken. Neither is
+ *   3. oe_serve and oe_client_open have their addresses taken. Neither is
  *      called — a test that opens a socket is a test that fails on somebody
  *      else's network — but taking the address forces the socket half of the
  *      archive to link, so case (a) and case (b) cover the WHOLE library and

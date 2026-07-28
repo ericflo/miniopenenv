@@ -30,7 +30,7 @@ unusable in the loop it exists for. `src/client/README.md` argues it.
 1. **`src/wire/arena.c` is the only translation unit in the program that calls
    `malloc` or `free`.** `tools/check.sh` rule 3 enforces it.
    ```sh
-   grep -rnE '(malloc|calloc|realloc|free)\(' src     # one file
+   grep -rnE '(^|[^A-Za-z0-9_])(malloc|calloc|realloc|free)\(' src   # one file
    ```
 2. **Every arena carries a mandatory hard byte budget, supplied at
    construction.** That budget is the single place an attacker-derived size is
@@ -59,16 +59,48 @@ a message is never mistaken for a message.
 |---|---|---|---|
 | `perm` | the process | `OE_PERM_ARENA_MAX`, 1 MiB | constant responses, built once at startup |
 | `session` | one connection | `OE_SESSION_ARENA_MAX`, 1 MiB | the zeroed per-connection state block |
-| `msg` | one request or one frame | **derived from the input** | the parse tree, the validated action, the reply |
+| `msg` | one request or one frame | `OE_CONN_MSG_MAX`, 8.31 MiB at a server; `OE_CLIENT_MSG_ARENA_MAX`, 128 MiB at a client | the parse tree, the validated action, the reply |
 
-The message budget is the interesting one. It is
-`min(64 MiB, 8 × frame_len + 64 KiB)` rather than a constant, and the reason is
-arithmetic: a legal 1 MiB array of small integers is about half a million JSON
-nodes at 56 bytes each, so a fixed ceiling would have let one frame demand its
-whole value be resident at once. Deriving the budget from the input turns node
-amplification into one clean error frame instead of an OOM kill.
-[`SECURITY.md`](SECURITY.md#the-caps-and-why-each-number) is the rest of that
-argument; `src/wire/limits.h` carries it at the `#define`.
+The message budget is the interesting one, and the interesting thing about it is
+that it is **a flat ceiling and not a function of the message** — which is a
+decision, taken against a measurement, and not a corner nobody turned.
+
+It is also the number a **client** derives its wire caps from, in that direction
+and not the other. `OE_WS_MAX_FRAME_CLIENT` and `OE_WS_MAX_MESSAGE` are
+`OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE` — 128 MiB / 256 = 512 KiB —
+because a client *advertises* what it will read, and an advertisement is only
+worth what the parser behind it can honour. Three static assertions in
+`src/client/client.c` will not compile if any of them stop agreeing; the third
+covers the thirteen HTTP describing routes, which parse into the same arena and
+had been left out. This is the one place in the program where a memory budget
+sets a wire constant rather than the other way round, and it is why: a server
+owes a stranger no parse, only a defined refusal, while a client owes its chosen
+peer the answer it asked for.
+
+**The numerator was 64 MiB and the divisor 128, and that pair could not deliver
+the cap it computed.** 64 MiB / 128 is *exactly* 524,288, so the assertion held
+with zero slack while the multiplier itself was too small: re-measured across
+shape *families* rather than across one family's inner lengths, an array of `[`
+chains at depth 62 costs 128.23 bytes of arena per byte of source. Over a real
+socket the old pair accepted 523,774 bytes of that shape and refused 523,775 with
+`OE_ENOMEM`. Both numbers doubled; `SECURITY.md` has the sweep and what it cost.
+
+A server's number is `8 × (32 KiB + 1 MiB) + 64 KiB`: the largest request it
+will accept, times a factor, once. That bounds node amplification, which is the
+attack it exists for — a legal 1 MiB array of small integers is hundreds of
+thousands of JSON nodes, and one frame demanding its whole value be resident is
+an OOM kill rather than an error frame. Multiplied out across the connection
+cap it is the **668 MiB** that `src/wire/limits.h` asks you to check:
+`64 × (8,716,288 + 2,228,224) = 700,448,768` bytes. (That block said 666 until
+the close-out sweep, from rounding the second term to 2.09 MiB when it is 2.125.
+A number a document invites you to re-derive is a number somebody eventually
+re-derives.)
+
+The obvious refinement — give each message `8 × its own length + 64 KiB` instead
+— was implemented and measured, and it does not work. See
+[what was decided and why](#what-was-open-and-how-it-closed) below.
+[`SECURITY.md`](SECURITY.md#the-caps-and-why-each-number) is the rest of the
+argument; `src/wire/limits.h` carries all of it at the `#define`.
 
 ---
 
@@ -112,8 +144,12 @@ ever reallocated while a slice into it is live.**
 That single discipline is what makes "unescaped JSON strings are slices of the
 input" safe, and it is stated at the top of `src/server/conn.h` because that is
 the file that could break it. An escaped string is the one that costs a copy,
-into the arena the document was parsed in; `oe_json_is_borrowed` exists so that
-the zero-copy claim is a test rather than a paragraph.
+into the arena the document was parsed in. The claim is a test rather than a
+paragraph, and `oe_json_str_is_slice` is the predicate that makes it one:
+`unescaped_strings_are_slices_of_the_input` in `tests/t_json_parse.c` asserts it
+of an unescaped string and asserts its negation of an escaped one, and
+`a_request_becomes_slices_of_the_caller_s_own_bytes` in `tests/t_http.c` does the
+same for a request head.
 
 ---
 
@@ -160,35 +196,55 @@ them. `CONVENTIONS.md` §4 is where that exception is named.
 
 ---
 
-## What is still open
+## What was open, and how it closed
 
-**One decision in this project's memory model is unresolved, and it is here so
-that it is findable from the document about memory rather than only from the
-header that implements it.** `src/wire/limits.h` states it at the `#define`:
+**Nothing in this project's memory model is open.** The last item that was is
+recorded here rather than only in the header, because it is a decision about
+memory and this is the document about memory.
 
-> The budget a message SHOULD get is a function of the message:
->
->     min(OE_MSG_ARENA_MAX, OE_MSG_ARENA_FACTOR * msg_len + OE_MSG_ARENA_SLACK)
->
-> and the honest status of that formula is: the server evaluates it ONCE, at the
-> largest input it will accept, because an arena's budget is fixed at
-> construction and a connection's arena is built before any message length is
-> known. That is `OE_CONN_MSG_MAX`. A true per-message budget needs one more
-> function on the arena, and it is named here as OPEN rather than described as
-> though it shipped.
+**The question.** A message arena's budget is a flat ceiling. Should each
+message instead be given `min(OE_MSG_ARENA_MAX, 8 × msg_len + 64 KiB)` — its own length,
+times a factor — so that a ten-byte request is not promised the same 8.31 MiB
+as a one-megabyte one? That needs one function the arena did not have,
+`oe_arena_set_budget`, called from `begin_message` in `src/server/conn.c`.
 
-What would close it is one function — `oe_arena_set_budget`, called from
-`begin_message` in `src/server/conn.c`, which is the one place a connection
-learns how long its next message is. The length has to be the REASSEMBLED
-message's and not the first frame's: sizing from the first fragment looks
-equivalent and is not, because a legitimate 1 MiB message delivered as small
-continuation frames would get a 64 KiB budget and be refused with 1011 — our
-own budget, blamed on the peer.
+**The answer is no, and it was measured rather than argued.** The function and
+the call site were written, the formula was applied to the reassembled message
+length, and the tree was rebuilt and run.
 
-Nothing is broken today. `OE_CONN_MSG_MAX` is the formula evaluated at the
-worst case, which is conservative in the right direction: every message gets at
-least what it would have been given, and the cost is that a small message on a
-connection that once saw a large one is budgeted as though it were large.
+1. **A ceiling is not a reservation.** An arena takes memory when something asks
+   for it, never because of what it was permitted. Two arenas 133× apart in
+   budget hold *the same bytes* for the same work — `t_arena.c`,
+   `a_ceiling_costs_nothing_until_it_is_used`. So a tighter budget cannot save
+   memory. All it can do is refuse messages.
+
+2. **The message arena holds the ANSWER too, and its length is not knowable in
+   advance.** On a server the answer is the large direction: a 41-byte `step`
+   frame answered with a 400,000-byte observation costs the arena **2,804,356
+   bytes** — 68,399× the message that asked for it, and 42× what the formula
+   would have allowed that message. `t_conn.c`,
+   `the_message_arena_is_sized_by_the_answer_and_not_by_the_message`, drives
+   exactly that with no socket; `t_client.c` drives it over a real one. Sizing a
+   budget from the message sizes it from the small direction.
+
+3. **No factor rescues it.** With the formula shipped, `make test` fails on
+   `an_observation_over_the_server_frame_cap_arrives_whole` — seven checks, a
+   `1011` the server sent itself. Bisecting the factor with a rebuild at every
+   step, the smallest one that keeps that test green is **31,983**. At that
+   slope the formula has already saturated the flat ceiling for every frame of
+   271 bytes or more, and every message this protocol carries is shorter than
+   that. It would be the ceiling wherever it did not refuse — and it would still
+   not be *safe*, because 31,983 is a fact about one environment's observation,
+   not about any peer's message.
+
+**What the formula was wanted for, the peer's own length already bounds.** A
+parse cannot cost more than `OE_JSON_ARENA_PER_BYTE` times its source text, and
+the flat ceiling caps that in turn: node amplification is one clean error frame,
+which is what it was always supposed to be.
+
+The section above is the long form. The author's own notes carry a longer one
+still, but they live under `reference/`, which is gitignored — so they are not
+cited here, because a citation a cloner cannot follow is worse than none.
 
 ---
 

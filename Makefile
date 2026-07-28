@@ -222,10 +222,11 @@ check-portability:
 
 # --- Interop -----------------------------------------------------------------
 # The half of correctness `make test` cannot reach: a second implementation.
-# Three oracles, none of them ours — the reference project's own validator, the
-# upstream Python client against our server, and our client against the upstream
-# Python server. Deliberately NOT part of `check`: it needs a reference tree and
-# a virtualenv this project does not ship, and it skips cleanly without them.
+# Seven oracles in three families, none of them ours — the reference project's
+# own validator (1), the upstream Python client against three servers of ours
+# (2a-2d), and our client against the upstream Python server (3a, 3b).
+# Deliberately NOT part of `check`: it needs a reference tree and a virtualenv
+# this project does not ship, and it skips cleanly without them.
 .PHONY: interop
 interop: all
 	@BIN='$(abspath $(OBJDIR)/bin)' sh tools/interop.sh
@@ -351,7 +352,7 @@ lines-row:
 	printf '%-28s %6s %7s\n' '$(LABEL)' "$$c" "$$t"
 
 # --- Fuzzing -----------------------------------------------------------------
-# Four targets, one entry point each, and an engine chosen by probe: clang's
+# Five targets, one entry point each, and an engine chosen by probe: clang's
 # libFuzzer when it is installed and links, tests/fuzz/standalone_main.c when it
 # is not. Deliberately NOT part of `check` — a step whose duration is a
 # parameter does not belong in the gate every contributor runs — but
@@ -359,7 +360,7 @@ lines-row:
 # ASan + UBSan and takes a couple of seconds, which is the part CI wants.
 #
 #   make fuzz                 build the targets and derive the seed corpus
-#   make fuzz-run             replay the corpus through all four
+#   make fuzz-run             replay the corpus through all five
 #   make fuzz-run SECONDS=60  ... and then mutate for a minute per target
 SECONDS ?= 0
 
@@ -386,7 +387,8 @@ autobahn: $(LIB)
 #   docs/BOUNDARY.md  every [WIRE]/[SDK]/[POLICY] tag with its symbol and site,
 #                     then every SAFETY: line — the two boundaries, one index
 #   docs/WARTS.md     every WART- marker with its four lines VERBATIM, and the
-#                     twenty-three CONF- citations as a table
+#                     CONF- citations as a table — twenty-five of them, covering
+#                     the twenty-three numbered server requirements
 #   docs/GAPS.md      every GAP- marker with its three lines verbatim. Separate
 #                     from WARTS.md on purpose: a wart is a fact about the
 #                     reference, a gap is a fact about the specification
@@ -463,6 +465,16 @@ INSTALL_BIN = $(ENV_BIN) $(EX_BIN)
 install: all
 	@mkdir -p '$(DESTDIR)$(LIBDIR)' '$(DESTDIR)$(INCLUDEDIR)/openenv' \
 	          '$(DESTDIR)$(BINDIR)' '$(DESTDIR)$(PKGCONFIGDIR)'
+	@# THE DIRECTORY MODES ARE EXPLICIT FOR THE SAME REASON THE FILE MODES ARE,
+	@# and they were not. `mkdir -p` takes the caller's umask, so
+	@# `(umask 000; make install)` produced a world-writable
+	@# $(INCLUDEDIR)/openenv — any local user could replace openenv.h for every
+	@# later compile — and a world-writable $(BINDIR). Measured, before this
+	@# line: drwxrwxrwx on all four. `chmod` rather than `install -d` because
+	@# install(1) is not in POSIX, which is the reason this whole target is
+	@# mkdir/cp/chmod in the first place.
+	@chmod 755 '$(DESTDIR)$(LIBDIR)' '$(DESTDIR)$(INCLUDEDIR)/openenv' \
+	           '$(DESTDIR)$(BINDIR)' '$(DESTDIR)$(PKGCONFIGDIR)'
 	@rm -f '$(DESTDIR)$(LIBDIR)/libopenenv.a'
 	@cp $(LIB) '$(DESTDIR)$(LIBDIR)/libopenenv.a'
 	@chmod 644 '$(DESTDIR)$(LIBDIR)/libopenenv.a'
@@ -577,15 +589,15 @@ help:
 	@echo 'miniopenenv — targets that exist today:'
 	@echo '  all                 libopenenv.a + envs + tour + examples + tests'
 	@echo '  test                the suite, twice: as built, then ASan+UBSan'
-	@echo '                      V=1 prints every case name — the wire spec, ~150 lines'
+	@echo '                      V=1 prints every case name — the wire spec, 452 of them'
 	@echo '  check               tools/check.sh, then test'
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
-	@echo '  interop             three oracles against the real Python implementation,'
+	@echo '  interop             seven oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
 	@echo '  demo-stateless      the same two steps over both transports: HTTP says'
 	@echo '                      2 and 2, WS /ws says 2 and 4. Asserts its own point'
-	@echo '  fuzz                build the four fuzz targets and derive the seed corpus'
-	@echo '  fuzz-run            replay the corpus through all four under ASan+UBSan;'
+	@echo '  fuzz                build the five fuzz targets and derive the seed corpus'
+	@echo '  fuzz-run            replay the corpus through all five under ASan+UBSan;'
 	@echo '                      SECONDS=n then mutates for n seconds per target'
 	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
 	@echo '                      skips cleanly without it. See docs/FUZZING.md'

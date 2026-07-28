@@ -95,6 +95,7 @@
 #include "wire/str.h"
 #include "wire/ws.h"
 
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -252,11 +253,52 @@ static bool srv_start(conf_srv *s, int max_sessions)
         if (srv == NULL) {
             _exit(70);
         }
-        /* Bounded, so a parent that dies without killing us leaves no server
-         * behind: thirty seconds is far longer than this file needs and far
-         * shorter than a stray process is tolerable. */
+        /* THIS LOOP IS oe_server_fds + poll + oe_server_tick AND NOT
+         * oe_server_poll, DELIBERATELY.
+         *
+         * Those two are the public "you already own a main loop" seam, and
+         * until the close-out sweep nothing in the tree called either of them:
+         * they were declared, defined, linked and never once run. `nm` cannot
+         * tell a working function from a plausible one. So the server that
+         * answers all six official criteria and all six WebSocket checks below
+         * is now driven through them, and oe_server_poll — which is the same
+         * three steps with the poll inside — keeps its own coverage in
+         * tests/t_client.c part 6. If the embeddable form ever stops agreeing
+         * with the blocking one, this binary fails.
+         *
+         * The two-call idiom is the one the header documents: ask for the
+         * count, then fill. OE_NET_MAX_POLL is the ceiling oe_server_fds
+         * itself uses, so the array cannot be short.
+         *
+         * Bounded at 300 ticks, so a parent that dies without killing us leaves
+         * no server behind: thirty seconds is far longer than this file needs
+         * and far shorter than a stray process is tolerable. */
         for (ticks = 0; ticks < 300; ticks++) {
-            if (oe_server_poll(srv, 100) != OE_OK) {
+            int           fds[OE_NET_MAX_POLL];
+            short         events[OE_NET_MAX_POLL];
+            struct pollfd set[OE_NET_MAX_POLL];
+            short         revents[OE_NET_MAX_POLL];
+            int           n = oe_server_fds(srv, NULL, NULL, 0);
+            int           i;
+
+            if (n <= 0 || n > OE_NET_MAX_POLL) {
+                break; /* nothing left to watch is nothing left to wait for */
+            }
+            if (oe_server_fds(srv, fds, events, OE_NET_MAX_POLL) != n) {
+                _exit(71);
+            }
+            for (i = 0; i < n; i++) {
+                set[i].fd      = fds[i];
+                set[i].events  = events[i];
+                set[i].revents = 0;
+            }
+            if (poll(set, (nfds_t) n, 100) < 0) {
+                continue; /* EINTR is the parent arriving; ask again */
+            }
+            for (i = 0; i < n; i++) {
+                revents[i] = set[i].revents;
+            }
+            if (oe_server_tick(srv, fds, revents, n) != OE_OK) {
                 break;
             }
         }

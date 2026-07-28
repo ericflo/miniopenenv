@@ -149,6 +149,25 @@ static oe_err write_failure(oe_err e, oe_buf *out, oe_http_method method)
     return oe_buf_ok(out) ? OE_OK : OE_ENOMEM;
 }
 
+/* The same row, reachable from a caller that has nothing left but the request
+ * bytes. See the contract at src/server/handlers.h. */
+oe_err oe__srv_http_refusal(const char *req, size_t req_len, oe_buf *out)
+{
+    oe_http_req r;
+    int         status = 0;
+
+    if (out == NULL || (req == NULL && req_len > 0)) {
+        return OE_EUSAGE;
+    }
+    /* Zeroed for the same measured reason oe_http_handle zeroes its own: a
+     * parse that trips its argument guard leaves `method` indeterminate, and
+     * `method` is what suppresses the body for HEAD. OE_HTTP_M_OTHER is zero,
+     * so an unparseable request gets the body — which is the right way round. */
+    memset(&r, 0, sizeof r);
+    (void) oe_http_parse(req, req_len, &r, &status);
+    return write_failure(OE_ENOMEM, out, r.method);
+}
+
 oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
                       oe_arena *msg_arena, oe_buf *out)
 {

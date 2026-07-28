@@ -210,18 +210,40 @@ and closes ours. `tools/interop.sh` oracle 2c pins exactly that against a live
 upstream client, so the day somebody raises the number the test says what
 changed.
 
-A **client** keeps 16 MiB (`OE_WS_MAX_FRAME_CLIENT`), because a client does not
-choose what it is sent, and one shipped upstream environment ships 100,800
-integers in a single unfragmented message.
+A **client** gets 512 KiB (`OE_WS_MAX_FRAME_CLIENT`) — twice the server's, and
+no more than twice. A client does not choose what it is sent, and one shipped
+upstream environment ships 100,800 integers in a single unfragmented message
+(403,316 bytes, measured), so the server's number would break it on the first
+frame. But it kept 16 MiB until this was measured, and 16 MiB was a promise
+about **residency** where a caller needs one about **parsing**: a parse tree
+costs up to **128.23 bytes of arena per byte of source** — an array of `[` chains
+at depth 62, the worst of the shape families swept — so the document a caller
+actually got ran from 1.05 MB to 4.19 MB depending on its shape, and the error
+named a constant the caller had never been shown. The cap is now that arena
+divided by the measured multiplier: `128 MiB / 256`.
+
+That multiplier was 128 first, from a sweep that varied one family's inner length
+and never its depth, and 128 is *below* 128.23 — so for a while the division was
+exact, the static assertion passed, and the deep shape was still refused with
+`OE_ENOMEM` at 523,775 bytes over a real socket. Re-bisected over the same socket
+at the corrected pair, all five families tried — long string, dense 1-digit,
+dense 3-digit, `[[1],…]` and depth-59 chains — stop at 524,288 bytes and answer
+the advertised `OE_ETOOBIG`. **What it costs:** a string-shaped payload of up to
+4 MB used to be delivered and is now refused, and the per-handle arena ceiling
+doubled to 128 MiB — the price of a number that holds for every shape that has
+been tried rather than only the cheap ones.
 
 ### 4. `OE_WS_MAX_MESSAGE_SERVER` — 1 MiB against the reference's 16 MiB
 
 The **reassembled** total, at a server only, and the value is
 `OE_HTTP_MAX_BODY` deliberately: the same action document meets the same ceiling
-whichever transport carries it. Before this constant existed, one silent socket
-could park 16 MiB indefinitely by opening a fragmented message and never sending
-FIN — measured on `envs/echo`: 40 sockets holding 8 MB each held 620 MB, with no
-bound but the sockets' lifetime.
+whichever transport carries it. Before this constant existed, a server read the
+CLIENT's number, and one silent socket could park it — 16 MiB at the time —
+indefinitely by opening a fragmented message and never sending FIN; measured on
+`envs/echo`, 40 sockets holding 8 MB each held 620 MB, with no bound but the
+sockets' lifetime. The client's number is 512 KiB today (divergence 3), which
+would have made that attack smaller and not absent: the defect was reading the
+wrong side's budget, not the size of it.
 
 ### 5. Close code 1002 where the reference sends 1009
 

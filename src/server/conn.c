@@ -18,6 +18,7 @@
 #include "server/conn.h"
 
 #include "proto/routes.h"
+#include "server/handlers.h"
 #include "wire/arena.h"
 #include "wire/buf.h"
 #include "wire/err.h"
@@ -542,6 +543,40 @@ static void give_up(oe_conn *c, int64_t now_ms)
     c->deadline_ms = now_ms + OE_CONN_LINGER_MS;
 }
 
+/* AND THE STEP BEFORE GIVING UP, WHICH DID NOT EXIST AND SHOULD HAVE.
+ *
+ * `oe_buf_clear` clears a length, not a latch. Once the message arena has
+ * refused, every buffer built on it stays refusing — so the 500 that
+ * src/proto/errors.c holds ready for an exhausted arena, and the 1011 that
+ * `oe_ws_send_close` exists to write, were both composed into a buffer that was
+ * already dead and both came out as zero bytes. MEASURED against
+ * build/rel/bin/counter over a real socket, before this helper existed: a
+ * `POST /step` with a 100 KB body of legal JSON got NO REPLY and a closed
+ * socket, and so did every body between the parse ceiling and OE_HTTP_MAX_BODY.
+ * The log said "no response could be composed: OE_ENOMEM" and the peer was told
+ * nothing at all — while wire/limits.h promised "a defined refusal (500 on
+ * HTTP, 1011 on the WebSocket)".
+ *
+ * The refusal must therefore not be composed out of the arena that just
+ * refused. This is the one thing a latched message arena still permits: throw
+ * the round away and start the next one in a fresh arena, big enough for a
+ * constant by a factor of thousands. Everything the failed round built dies
+ * here — which is why the caller must be on its way out and must not read
+ * `c->ws_msg` or a parse tree afterwards. The REQUEST bytes survive: `c->in`
+ * lives in `c->a`, a different arena, which is what lets the HTTP refusal still
+ * see which method it is answering.
+ *
+ * False means even a fresh arena could not be had, and then `give_up` is the
+ * only honest answer left. */
+static bool rearm_for_refusal(oe_conn *c)
+{
+    oe_arena_reset(c->msg);
+    oe_buf_init(&c->out, c->msg);
+    oe_buf_init(&c->ws_msg, c->msg);
+    c->sent = 0;
+    return oe_arena_ok(c->msg);
+}
+
 static void start_closing(oe_conn *c, int64_t now_ms)
 {
     c->state = OE_CONN_CLOSING;
@@ -567,6 +602,19 @@ static void answer_http(oe_conn *c, size_t len, int64_t now_ms)
     if (e != OE_OK || !oe_buf_ok(&c->out)) {
         oe__log(c->cfg, OE_LOG_ERROR, "no response could be composed",
                 oe_str_cstr(oe_err_name(e)));
+        /* A STRANGER IS OWED THE REFUSAL, NOT THE SILENCE. The commonest way to
+         * arrive here is a body whose parse tree is larger than OE_CONN_MSG_MAX
+         * — a legitimate thing for a server to refuse and not a legitimate thing
+         * for it to refuse WORDLESSLY. So the round is thrown away, the buffer
+         * is re-armed on a fresh arena, and WART-19's 500 goes out of constants
+         * that cannot themselves fail to fit. `give_up` remains for the case
+         * where even that arena cannot be had, which is a machine out of memory
+         * rather than a peer over a budget. */
+        if (rearm_for_refusal(c)
+            && oe__srv_http_refusal(c->in, len, &c->out) == OE_OK) {
+            c->state = OE_CONN_HTTP_RESPONSE;
+            return;
+        }
         give_up(c, now_ms);
         return;
     }
@@ -819,10 +867,22 @@ static void dispatch_text(oe_conn *c, oe_str text, int64_t now_ms)
     if (e != OE_OK) {
         /* No frame could be composed at all, so the partial one is discarded
          * and the peer is told whose fault it was: 1011 is "our end failed",
-         * not "you sent something wrong". */
+         * not "you sent something wrong".
+         *
+         * DISCARDED IS NOT THE SAME AS CLEARED, and it used to be written as if
+         * it were. The commonest way to reach this line is an arena exhausted by
+         * the peer's own parse tree, and `oe_buf_clear` leaves a buffer built on
+         * that arena still latched — so the Close two lines down wrote nothing
+         * and the peer got a bare FIN. `rearm_for_refusal` is what makes the
+         * next three lines able to produce bytes. Nothing below reads `text`,
+         * `reply` or anything else the failed round allocated; that is a
+         * precondition of calling it, and it is why it is called here and not
+         * earlier. */
         oe__log(c->cfg, OE_LOG_ERROR, "frame failed", oe_str_cstr(oe_err_name(e)));
-        oe_buf_clear(&c->out);
-        c->sent = 0;
+        if (!rearm_for_refusal(c)) {
+            give_up(c, now_ms);
+            return;
+        }
         (void) oe_ws_send_close(&c->out, OE_WS_SERVER, OE_WS_CLOSE_INTERNAL,
                                 OE_STR("internal error"));
         /* The reader did not write that Close, so it does not know one has been

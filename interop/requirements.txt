@@ -11,8 +11,17 @@
 # records why each number is the number.
 #
 #   sh interop/setup.sh          clones the reference at its pinned revision,
-#                                creates the venv and installs this file
-#   make interop                 runs the six oracles against it
+#                                creates the venv, installs the reference
+#                                package's own dependency set, then installs
+#                                this file OVER it so these five versions win
+#   make interop                 runs the seven oracles against it
+#
+# THIS FILE IS NOT THE WHOLE DEPENDENCY SET AND MUST NOT BECOME IT. `openenv`
+# imports fastmcp, gradio, typer and a dozen more at module scope; pinning those
+# here would be this project asserting a version for software it never looks at,
+# and the list would rot on the day upstream added an import. The five below are
+# the ones whose exact bytes the corpus recorded. setup.sh installs the rest
+# from the reference's own metadata, which is where it belongs.
 #
 # These are exact pins (`==`) on purpose. A range here would make the oracles
 # reproducible only until somebody's Tuesday.

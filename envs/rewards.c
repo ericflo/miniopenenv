@@ -11,7 +11,7 @@
  * THE RECIPE, about thirty seconds:  ./build/rel/bin/rewards &
  *     curl -s localhost:8000/step -H 'content-type: application/json' \
  *          -d '{"action":{"kind":"bool_true"}}'
- *     -> {"observation":{…,"kind":"bool_true"},"reward":1.0,"metadata":null}
+ *     -> {"observation":{…,"kind":"bool_true"},"reward":1.0,"done":false,"metadata":null}
  *
  * Now send that same step over WS /ws — the stdlib-only client under THE
  * WEBSOCKET HALF below is one paste — and the same environment answers:
@@ -82,7 +82,9 @@ static const oe_field REWARDS_OBS[] = {
  *     PY
  *
  * Note the other divergence it prints for free: the WS step takes the BARE
- * action object, where POST /step wraps it under "action" (PROTOCOL.md §3.10).
+ * action object, where POST /step wraps it under "action" — PROTOCOL.md
+ * section 3, stated exactly as MUST 8.B.8, and marked WART-16 at the line that
+ * honours it.
  *
  * A `kind` that is not a key here is Python's `REWARDS.get(kind)` returning
  * None — .get and not [], so an unknown kind is a null reward and not an error.

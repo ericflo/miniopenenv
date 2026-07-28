@@ -388,12 +388,30 @@ oe_rpc_method oe_rpc_method_of(oe_str name);       /* [WIRE] UNKNOWN otherwise  
 #define OE_RPC_SERVER_ERROR     (-32000)
 /* clang-format on */
 
-/* [WIRE] There is no enum here for the two JSON spellings, and that is
- * deliberate: `oe_json_style` in wire/json_write.h already has OE_JSON_COMPACT
- * and OE_JSON_SPACED, and it grew OE_JSON_SPACED for this one route and nothing
- * else. A second enum that means the same thing is a second thing to keep in
- * agreement. The WS /mcp encoder passes OE_JSON_SPACED; every other byte this
- * program emits is OE_JSON_COMPACT.
+/* [WIRE] There is no enum here for the THREE JSON spellings, and that is
+ * deliberate: `oe_json_style` in wire/json_write.h already has OE_JSON_COMPACT,
+ * OE_JSON_SPACED and OE_JSON_COMPACT_LEAN_EXP. A second enum that means the same
+ * thing is a second thing to keep in agreement — and this comment is the proof,
+ * because it said "two" and named two for as long as the third existed:
+ *
+ *     POST /mcp          OE_JSON_COMPACT             (src/proto/jsonrpc.c:821)
+ *     WS   /mcp          OE_JSON_SPACED              (src/proto/jsonrpc.c:826)
+ *     WS   /ws           OE_JSON_COMPACT_LEAN_EXP    (src/proto/encode.c:181)
+ *     a client's frames  OE_JSON_COMPACT_LEAN_EXP    (client_codec.c:119)
+ *     everything else    OE_JSON_COMPACT
+ *
+ * LEAN_EXP differs from COMPACT only in how a real's exponent is spelled, and
+ * that difference is on the wire: 1e-5 is `1e-05` over HTTP and `0.00001` over
+ * the WebSocket, because the reference's HTTP bodies are `json.dumps` of a dict
+ * and its frames are pydantic's `model_dump_json`. That is row 4 of the
+ * divergence table in src/proto/encode.c, and unlike rows 1-3 nothing in the
+ * captured corpus pins it — every recorded reward is in the range where the two
+ * rules agree. tests/t_encoders.c asserts it against the two libraries' rules
+ * instead, and says so.
+ *
+ * SO IF YOU ARE IMPLEMENTING A SERVER FROM THIS FILE: the episode transport is
+ * WS /ws, and it does NOT use CPython's repr. docs/PROTOCOL.md §8 splits its
+ * float row by transport for the same reason.
  *
  * That is the whole protocol. Everything else in this directory is the work of
  * turning these types into bytes and back. */

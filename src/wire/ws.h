@@ -245,9 +245,10 @@ typedef struct {
  * things rather than one. The masking rule runs the opposite way for each — a
  * server rejects an unmasked frame and a client rejects a masked one — and so
  * does the size cap: a server accepts OE_WS_MAX_FRAME and a client accepts
- * OE_WS_MAX_FRAME_CLIENT, which is sixty-four times larger. A server chooses
- * what it will accept; a client must accept what the peer sends. The argument
- * is at the top of wire/limits.h and the branch is rule 7 in ws.c. */
+ * OE_WS_MAX_FRAME_CLIENT, which is twice as large. A server chooses what it
+ * will accept; a client must accept what the peer sends, and can only promise
+ * as much as it can afford to PARSE. The argument is at the top of
+ * wire/limits.h and the branch is rule 7 in ws.c. */
 oe_err oe_ws_frame_parse(const char *p, size_t n, oe_ws_role reader_role,
                          oe_ws_frame *out, oe_ws_fail *fail);
 

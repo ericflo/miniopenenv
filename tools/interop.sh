@@ -3,12 +3,15 @@
 # tools/interop.sh — the half of correctness `make test` deliberately cannot
 # reach: a second implementation.
 #
-# WHAT THIS IS      Six oracles, and the judge in every one of them is somebody
-#                   else's code: the reference project's own conformance
-#                   validator (1), the genuine upstream Python client driving
-#                   three different servers of ours (2a-2d), and our client
-#                   driving the genuine upstream Python server (3a, 3b).
-#                   Between them they close both directions of the protocol.
+# WHAT THIS IS      Seven oracles, and the judge in every one of them is
+#                   somebody else's code: the reference project's own
+#                   conformance validator (1), the genuine upstream Python
+#                   client driving three different servers of ours (2a-2d), and
+#                   our client driving the genuine upstream Python server (3a,
+#                   3b). Between them they close both directions of the
+#                   protocol. The count is 1 + 4 + 2 and not 1 + 3 + 2: oracle 2
+#                   drives three servers with four scripts, because 2b and 2c
+#                   ask different questions of the same one.
 # WHAT THIS IS NOT  Part of `make test`. `make test` is hermetic on purpose —
 #                   no Python, no network, no clock — so it can run anywhere and
 #                   never flake. This target is the opposite by design: it needs

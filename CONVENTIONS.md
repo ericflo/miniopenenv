@@ -69,7 +69,7 @@ call.
 |---|---|---|---|
 | `perm` | the process | `OE_PERM_ARENA_MAX` | constant responses, built once at startup |
 | `session` | one connection | `OE_SESSION_ARENA_MAX` | the zeroed per-connection state block |
-| `msg` | one request or one frame | derived from the input, see `limits.h` | the parse tree, the reply |
+| `msg` | one request or one frame | `OE_CONN_MSG_MAX` at a server, `OE_CLIENT_MSG_ARENA_MAX` at a client | the parse tree, the reply |
 
 **`src/wire/arena.c` is the only translation unit in the program that calls
 `malloc` or `free`. [checked]** Every arena carries a mandatory hard byte budget
@@ -384,7 +384,7 @@ make check-portability  # C99, no -D flags, every TU
 make test               # the suite twice: as built, then ASan + UBSan
 make lines              # the size ledger
 make check-embed        # three third-party consumers, each really built and run
-sh tools/check.sh       # just the mechanical rules, ~1 s
+sh tools/check.sh       # just the mechanical rules, ~3 s
 ```
 
 `check-embed` is outside the gate deliberately — it writes files and shells out
@@ -396,6 +396,10 @@ case (a), whose consumer defines `sha1_update`, `base64_encode`, `json_parse`,
 `http_parse` and `buf_new` at file scope and links anyway. See
 `docs/PACKAGING.md`.
 
-`check.sh` prints one line per rule and exits non-zero on the first violation it
-finds anywhere. A rule that is skipped names the reason: rules apply to files
-that do not exist yet, and saying so is better than pretending to pass.
+`check.sh` prints one line per rule, runs every rule whatever the earlier ones
+said, and closes with a tally — `all 34 rules hold`, or how many of them were
+violated. It does not stop at the first failure, because a run that reports one
+problem costs the same as a run that reports all of them. A rule that is SKIPPED
+names the reason and is counted apart from the ones that held: rules apply to
+files that do not exist yet, and to tools a machine may not have, and saying so
+is better than pretending to pass.

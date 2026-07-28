@@ -1,5 +1,8 @@
 # =============================================================================
-# openenv.mk — the vendoring fragment. Five variables; include it and build.
+# openenv.mk — the vendoring fragment. Eight variables; include it and build.
+#                Four of the eight are the per-layer subsets described under
+#                SUBSETS below, and a consumer who does not want them uses
+#                three: OPENENV_SRC, OPENENV_CFLAGS, OPENENV_LIBS.
 #
 # WHAT THIS IS      What you include when you have this repository as a git
 #                   submodule and you want its sources compiled by YOUR build

@@ -18,13 +18,18 @@ files exist so that it is a measurement rather than a paragraph.**
 $ make lines-tour
   of which: THE PROTOCOL         64
   of which: the socket          177
+  of which: neither half         13
   the Python: PROTOCOL           78
-  the Python: the socket          0
+  the Python: the socket         0*
   02_conformant: WHOLE FILE      77
 ```
 
 Statements only — comments and blank lines are excluded from every row, because
-comment density is not the comparison.
+comment density is not the comparison. The third row is the arithmetic closing:
+twelve `#include`s and one `#define` fall outside both fences, so `64 + 177` is
+not the file's 254 and this says where the other thirteen went. A `*` means
+**recorded, not measured** — the Python rows are computed only when the reference
+checkout is present, which on a fresh clone it is not.
 
 ---
 
@@ -49,9 +54,10 @@ admission of how small the protocol is.** It is just hard to notice from inside
 164,000 lines.
 
 `01_minimal.c` is two programs with a fence between them, and `make lines`
-measures both halves. Read the count before you read the code: comparing 449
-lines of C against 109 lines of Python and concluding that C is verbose is the
-exact mistake the fence exists to prevent.
+measures both halves. Read the count before you read the code: comparing the
+file's 466 lines of C against 109 lines of Python and concluding that C is
+verbose is the exact mistake the fence exists to prevent — most of those are
+the teaching comment, and 254 of them are statements.
 
 **It uses `src/wire/` and nothing from `src/proto/`.** So when the genuine
 Python `EnvClient` completes an episode against it, what is proved is that *the

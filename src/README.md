@@ -23,7 +23,7 @@ them.
 | Claim | Check it yourself |
 |-------|-------------------|
 | `wire/` has never heard of OpenEnv | `grep -riE 'openenv\|observation\|reward\|episode' src/wire --include='*.[ch]'` returns nothing — rule 5 |
-| `proto/` makes no system call, and only `wire/arena.c` allocates | `grep -rnE '(malloc\|calloc\|realloc\|free)\(' src` shows one file — rule 3 |
+| `proto/` makes no system call, and only `wire/arena.c` allocates | `grep -rnE '(^\|[^A-Za-z0-9_])(malloc\|calloc\|realloc\|free)\(' src` shows one file — rule 3. The leading boundary is load-bearing: without it the pattern also matches `oe_arena_free(` and `oe_session_free(` and prints seven |
 | the error enum cannot drift between the internal and installed headers | rule 9 compares them value for value |
 
 ## What lives where

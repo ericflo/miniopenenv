@@ -8,14 +8,39 @@ The corpus this writes is the acceptance oracle for the C implementation:
 `tests/t_replay.c` feeds each recorded request through the pure protocol
 functions and diffs the output against the recorded response.
 
-Servers expected (started separately):
-  8901  counter_env  - a plain non-MCP environment (probe_env.py)
-  8902  echo_env     - the real shipped MCP environment
-  8903  counter_env  - the same env registered in PRODUCTION mode
+RE-CAPTURING IS NOT ONE COMMAND, AND THIS DOCSTRING IS WHERE THAT IS ADMITTED.
+Four servers have to be listening before this script is run, and this repository
+ships launchers for only two of them. That is why the corpus is CHECKED IN
+rather than produced by the test suite, and it is the honest reading of "this
+script regenerates it" wherever that sentence appears.
+
+  8901  counter_env  - interop/probe_env.py. Ours, and the one the whole corpus
+                       is mostly about:
+                         cd reference/OpenEnv && PYTHONPATH=src:../../interop \\
+                           .venv-oe/bin/python -m uvicorn probe_env:app \\
+                           --host 127.0.0.1 --port 8901
+                       (the same command tools/interop.sh runs for oracle 3.)
   8905  reward_env   - interop/reward_env.py, whose reward is bool/int/float/None
                        by turn. It exists only to capture the HTTP-vs-WS reward
                        divergence as observed bytes: the counter env always
-                       returns float(total) and so can never exhibit it.
+                       returns float(total) and so can never exhibit it. Same
+                       command, `reward_env:app`, port 8905.
+  8902  echo_env     - the reference's OWN shipped MCP environment, out of
+                       reference/OpenEnv/envs/echo_env/. Not ours; we ship no
+                       launcher for it.
+  8903  counter_env  - the same environment registered in PRODUCTION mode, which
+                       the reference exposes only through
+                       HTTPEnvServer.register_routes(app, ServerMode.PRODUCTION)
+                       and not through create_app(). Not ours; we ship no
+                       launcher for it either.
+
+Between them the two we do not launch hold ten of the seventy-nine cases —
+indices 40-47, 74 and 78 — and eight of those ten are already among the nine
+tests/t_replay.c prints as OUT-OF-SCOPE or EXPECTED-DIVERGENT. The two that do
+replay are case 46 (production `GET /health`) and case 78 (production `WS reset`
+still works), and they are the point of capturing production mode at all. The
+ninth non-replayed case, index 4, is `GET /openapi.json` on 8901 and is a
+divergence of ours rather than a server we cannot start.
 """
 
 import json

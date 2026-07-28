@@ -79,10 +79,12 @@ Empty directories, no files. `tools/embed.sh` runs the same sequence against a
 Every path the install recipe writes *to* is `$(DESTDIR)$(SOMEDIR)`. Every path
 it writes *into a file* is `$(SOMEDIR)` alone. That single asymmetry is the
 entire discipline, and `make install DESTDIR=/tmp/stage PREFIX=/usr/local`
-produces:
+produces (the file's forty-four-line comment header is elided here; the
+substance is the eleven lines below it, unaltered):
 
 ```console
 $ cat /tmp/stage/usr/local/lib/pkgconfig/openenv.pc
+...
 prefix=/usr/local
 exec_prefix=${prefix}
 libdir=${prefix}/lib
@@ -134,8 +136,9 @@ another to its own callers is worse than a library with no version at all.
 | **vendoring** | `include third_party/miniopenenv/openenv.mk`, then `$(OPENENV_SRC)` and `$(OPENENV_CFLAGS)` | a submodule |
 | **embedding** | `<openenv/embed.h>` and nothing else | either of the above |
 
-`openenv.mk` is five variables and defines no rule, no target and no flag, so
-there is nothing in it that can fight your Makefile:
+`openenv.mk` is eight variables — four of them optional per-layer subsets — and
+it defines no rule, no target and no flag, so there is nothing in it that can
+fight your Makefile:
 
 ```make
 include third_party/miniopenenv/openenv.mk
@@ -317,10 +320,10 @@ ok    HEALTHCHECK reports healthy — the binary probed itself, with no curl in 
 ok    docker stop returned in 1s (the grace period is 10)
 
 --- size ---
-  miniopenenv:counter                              194248 bytes
+  miniopenenv:counter                              198344 bytes
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes
 
-  ratio: 2407x
+  ratio: 2358x
 
 docker: the container contract holds
 ```
@@ -346,15 +349,17 @@ Four assertions, in the order a runtime provider discovers them:
 ### The size, and what it is fair to compare
 
 ```
-  miniopenenv:counter                              194248 bytes    (194 kB)
+  miniopenenv:counter                              198344 bytes    (198 kB)
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes    (468 MB)
 ```
 
 Both numbers are `docker image inspect --format '{{.Size}}'` on `linux/amd64`,
 on the same machine, on the same day: uncompressed on-disk size, measured the
-same way. The ratio is **2407×**.
+same way. The ratio is **2358×**.
 
-`docker history` says the image is one layer and that layer is the binary:
+`docker history` says the image is one layer and that layer is the binary. The
+`CREATED` and `COMMENT` columns are cut for width and the metadata rows below
+`LABEL` are elided; nothing else is changed:
 
 ```console
 $ docker history miniopenenv:counter
@@ -369,7 +374,7 @@ ca73ab97d739   ENTRYPOINT ["/openenv"]                         0B
 ...
 ```
 
-194,248 bytes is also, exactly, the size of the stripped static binary inside
+198,344 bytes is also, exactly, the size of the stripped static binary inside
 it — the image has no second file to account for.
 
 **What that ratio is not.** `openenv-base` is a *base* image: it carries CPython,
@@ -403,22 +408,23 @@ a policy choice, not a protocol one.
 ### The build, end to end
 
 ```console
-$ docker build --no-cache -t miniopenenv:counter --build-arg OE_ENV=counter .
-#6 [build 2/5] RUN apk add --no-cache build-base                        DONE 8.8s
-#9 [build 5/5] RUN make check-portability && make LDFLAGS=-static ...   DONE 4.1s
+$ time docker build --no-cache -t miniopenenv:counter --build-arg OE_ENV=counter .
+#6 [build 2/5] RUN apk add --no-cache build-base                        DONE 9.3s
+#9 [build 5/5] RUN make check-portability && make LDFLAGS=-static ...   DONE 4.3s
 #10 [stage-1 1/1] COPY --from=build /openenv /openenv                   DONE 0.0s
 
-real    0m13.850s
+real    0m14.703s
 ```
 
-Thirteen seconds from nothing, and eight of them are `apk`. The builder stage
+(Three of eleven `#n` steps, the rest being sub-second loads and metadata.)
+Fifteen seconds from nothing, and nine of them are `apk`. The builder stage
 runs `make check-portability` first — every translation unit under exactly
 `-std=c99 -pedantic-errors -Wall -Wextra` and no `-D` of ours — because an
 artefact nobody will recompile is the right place to spend two seconds
 confirming the C99 claim on a second libc:
 
 ```
-check-portability: 72 sources, 35 headers, flags: -std=c99 -pedantic-errors -Wall -Wextra
+check-portability: 73 sources, 35 headers, flags: -std=c99 -pedantic-errors -Wall -Wextra
 ```
 
 `LDFLAGS=-static` is the *only* flag passed in. The Makefile defines no `-D` and

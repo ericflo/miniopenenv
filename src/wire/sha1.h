@@ -53,8 +53,9 @@ void oe_sha1_init(oe_sha1_ctx *c);
  * the caller chunked it is the classic way this code goes wrong.
  *
  * RFC 3174 defines SHA-1 for messages shorter than 2^64 bits. Longer than that
- * is outside the function's domain, not a case to handle: this program's inputs
- * are capped in wire/limits.h at sixteen megabytes. */
+ * is outside the function's domain, not a case to handle: the largest thing
+ * this program will ever hash a length from is OE_HTTP_MAX_BODY, one
+ * megabyte. */
 void oe_sha1_update(oe_sha1_ctx *c, const void *data, size_t n);
 
 /* Finish, writing OE_SHA1_DIGEST_LEN bytes to `out` most significant byte

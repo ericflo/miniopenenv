@@ -279,6 +279,43 @@ static void growth_and_reuse_survive_repetition(void)
     oe_arena_free(a);
 }
 
+/* --- 8. a ceiling is not a reservation ------------------------------------------
+ *
+ * THE FACT THAT CLOSED THE PER-MESSAGE BUDGET QUESTION, AND THE FIRST THING
+ * ANYBODY PROPOSING ONE AGAIN SHOULD READ. The argument for deriving each message's
+ * budget from that message's own length assumes a large budget is expensive.
+ * It is not: an arena obtains memory when something asks for it and never
+ * because of what it was permitted, so two arenas doing identical work hold
+ * identical bytes however far apart their ceilings are.
+ *
+ * What a budget buys is therefore the REFUSAL and nothing else — which is why
+ * lowering one cannot save memory, and can only change which messages are
+ * answered. wire/limits.h carries the rest of that argument at
+ * OE_MSG_ARENA_FACTOR. */
+static void a_ceiling_costs_nothing_until_it_is_used(void)
+{
+    oe_arena *tight = oe_arena_new(OE_ARENA_CHUNK_MIN, KIB(64));
+    oe_arena *loose = oe_arena_new(OE_ARENA_CHUNK_MIN, OE_CONN_MSG_MAX);
+    int       i;
+    int       refused = 0;
+
+    T_TRUE(tight != NULL && loose != NULL);
+    /* Two budgets 133 times apart — 64 KiB against the 8.31 MiB a connection's
+     * message arena really gets — doing the same 12,800 bytes of work. */
+    for (i = 0; i < 200; i++) {
+        if (oe_arena_alloc(tight, 64) == NULL
+            || oe_arena_alloc(loose, 64) == NULL) {
+            refused = 1;
+        }
+    }
+    T_TRUE(!refused);
+    T_EQ_INT(oe_arena_reserved(loose), oe_arena_reserved(tight));
+    T_TRUE(oe_arena_reserved(loose) < KIB(64));
+
+    oe_arena_free(tight);
+    oe_arena_free(loose);
+}
+
 int main(void)
 {
     T_RUN(an_arena_without_a_budget_does_not_exist);
@@ -291,5 +328,6 @@ int main(void)
     T_RUN(a_size_that_cannot_be_rounded_up_is_refused);
     T_RUN(the_reporting_path_cannot_itself_fail);
     T_RUN(growth_and_reuse_survive_repetition);
+    T_RUN(a_ceiling_costs_nothing_until_it_is_used);
     return T_SUMMARY("t_arena");
 }

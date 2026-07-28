@@ -281,8 +281,24 @@ oe_server *oe_server_new(const oe_env *env, const oe_serve_opts *opts, oe_err *s
 
     e = oe_net_listen(s->opts.host, s->opts.port, 0, &s->listen_fd);
     if (e != OE_OK) {
+        /* THE MOST LIKELY FIRST-RUN FAILURE OF THIS WHOLE PROGRAM, so it says
+         * what collided and why. It used to log the host alone — `cannot bind:
+         * 0.0.0.0` — which omits the port, omits the reason, and is strictly
+         * less informative than the success line twenty lines above that
+         * already prints `host:port`. Somebody meeting `./build/rel/bin/echo`
+         * for the first time on a machine where something else has 8000 was
+         * told the binary was broken rather than that `--port` exists. */
+        oe_buf b;
+
+        oe_buf_init(&b, s->perm);
+        oe_buf_put_cstr(&b, s->opts.host);
+        oe_buf_put_char(&b, ':');
+        oe_buf_put_u64(&b, (uint64_t) s->opts.port);
+        oe_buf_put_cstr(&b, ": ");
+        oe_buf_put_cstr(&b, oe_net_listen_why());
+        oe_buf_put_cstr(&b, ". Try --port N");
         oe__log(&s->cfg, OE_LOG_ERROR, "cannot bind",
-                oe_str_cstr(s->opts.host));
+                oe_buf_ok(&b) ? oe_buf_str(&b) : oe_str_cstr(s->opts.host));
         oe_server_free(s);
         if (st != NULL) {
             *st = e;

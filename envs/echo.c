@@ -26,8 +26,8 @@
  *
  * WHAT IT DOES. `step` echoes the action's `message` back as the observation's
  * `echoed`, and `state` reports how many steps this session has taken. That is
- * the whole environment; the protocol around it is 3,700 lines that live
- * somewhere else.
+ * the whole environment; the protocol around it lives somewhere else, and
+ * `make lines` prints how much of it there is.
  *
  * NEXT. `envs/counter.c` adds state, a reward and a `done` condition — it is
  * the literal port of the Python environment the captured corpus was recorded

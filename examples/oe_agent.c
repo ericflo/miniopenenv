@@ -483,18 +483,25 @@ static void tally_add(tally *t, oe_reward r)
  * printed beside it, which needs no knowledge of what `%g` does. */
 static void print_reward(oe_reward r)
 {
+    /* All four arms are the same width — "reward ", a five-wide value, two
+     * spaces, a seven-wide tag, one space — so the `done=` that follows lines
+     * up whichever type arrived. It did not: the float arm was one short and
+     * ran `(float)` straight into `done=true`, which is the default-visible
+     * case because HTTP coerces every reward to a float. Four literals with a
+     * shared shape want a check that they still share it; the one available
+     * here is that they are adjacent and the same length. */
     switch (r.tag) {
     case OE_R_NULL:
-        printf("reward null           ");
+        printf("reward %-5s  %-7s ", "null", "");
         break;
     case OE_R_BOOL:
-        printf("reward %-5s  (bool) ", r.as.b ? "true" : "false");
+        printf("reward %-5s  %-7s ", r.as.b ? "true" : "false", "(bool)");
         break;
     case OE_R_INT:
-        printf("reward %-5ld  (int)  ", (long) r.as.i);
+        printf("reward %-5ld  %-7s ", (long) r.as.i, "(int)");
         break;
     case OE_R_REAL:
-        printf("reward %-5.3g  (float)", r.as.d);
+        printf("reward %-5.3g  %-7s ", r.as.d, "(float)");
         break;
     }
 }

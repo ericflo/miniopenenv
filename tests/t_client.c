@@ -22,9 +22,10 @@
  * THE SHARPEST CASE IN THE FILE is the last one. It builds an observation of
  * 400,000 bytes — larger than OE_WS_MAX_FRAME, the cap a server applies to what
  * IT will accept — and shows the client receiving it whole in a single
- * unfragmented frame. That is CARRYOVER.md section 1, resolved and
+ * unfragmented frame. That is the asymmetric-cap decision, resolved and
  * demonstrated: a server chooses what it will accept, a client must accept what
- * the peer sends, and the two numbers live beside each other in wire/limits.h.
+ * the peer sends, and the two numbers live beside each other in wire/limits.h,
+ * which carries the whole argument at the constant.
  */
 
 #ifndef _POSIX_C_SOURCE
@@ -623,7 +624,7 @@ static void every_server_frame_the_reference_sent_decodes(void)
 }
 
 /* =============================================================================
- * 5. THE ASYMMETRIC CAP — CARRYOVER.md section 1, with no socket
+ * 5. THE ASYMMETRIC CAP — wire/limits.h's two frame caps, with no socket
  * ========================================================================== */
 
 /* One unfragmented text frame of `n` bytes, written by `sender`. This is the
@@ -712,6 +713,219 @@ static void one_frame_two_caps_and_the_reader_decides_which(void)
      * refused by the same rule, on the same line. */
     T_TRUE(OE_WS_MAX_FRAME_CLIENT > OE_WS_MAX_FRAME);
     T_TRUE(OE_WS_MAX_FRAME_CLIENT <= OE_WS_MAX_MESSAGE);
+}
+
+/* AN ARRAY OF `[` CHAINS, `depth` LEVELS DEEP, filled to exactly `want` bytes
+ * with the closing bracket included.
+ *
+ * The depth is a parameter because it is the whole finding. The worst shape was
+ * believed for a while to be an array of ONE-ELEMENT ARRAYS — `[[1],[1],…]`,
+ * this generator at depth 1 — on the reasoning that four source bytes buy two
+ * nodes and a slot in each of two vectors where a dense array's two bytes buy
+ * one of each. That reasoning is right and its conclusion was wrong, because
+ * the same argument applies AGAIN at every further level: at depth d an element
+ * is 2d+1 source bytes and buys d+1 nodes. Measured, budget per source byte at
+ * the 512 KiB cap climbs 93.25 (d=1), 109.00 (d=2), 121.33 (d=8), 126.83
+ * (d=32), 128.23 (d=62) — and 128.23 is above the 128 that OE_JSON_ARENA_PER_BYTE
+ * used to be, which is how a cap this project advertised turned out not to be
+ * deliverable. wire/limits.h carries the sweep.
+ *
+ * The separator goes BEFORE the element rather than after it, because a trailing
+ * comma is not JSON — an earlier version of this helper emitted one and the
+ * parser said so. */
+static oe_str chain_doc(oe_arena *a, size_t want, size_t depth)
+{
+    oe_buf b;
+    size_t elem  = 2 * depth + 1; /* '[' x d, '1', ']' x d */
+    bool   first = true;
+
+    oe_buf_init(&b, a);
+    oe_buf_put_char(&b, '[');
+    /* Room for this element, its separator AND the closing bracket. */
+    while (oe_buf_len(&b) + (first ? 0u : 1u) + elem + 1u <= want) {
+        size_t k;
+
+        if (!first) {
+            oe_buf_put_char(&b, ',');
+        }
+        for (k = 0; k < depth; k++) {
+            oe_buf_put_char(&b, '[');
+        }
+        oe_buf_put_char(&b, '1');
+        for (k = 0; k < depth; k++) {
+            oe_buf_put_char(&b, ']');
+        }
+        first = false;
+    }
+    while (oe_buf_len(&b) + 1 < want) { /* whitespace between values is legal */
+        oe_buf_put_char(&b, ' ');
+    }
+    oe_buf_put_char(&b, ']');
+    return oe_buf_ok(&b) ? oe_buf_str(&b) : oe_str_empty();
+}
+
+/* The deepest chain the outer array can hold and still leave the whole document
+ * one level clear of OE_JSON_MAX_DEPTH — and, measured, the most expensive
+ * document shape known to this project. `OE_JSON_MAX_DEPTH - 1` is legal too and
+ * measures very slightly cheaper (127.85 against 128.23), because the element
+ * length divides the document differently there. */
+#define WORST_SHAPE_DEPTH (OE_JSON_MAX_DEPTH - 2)
+
+/* THE SAME QUESTION ONE LAYER DOWN, AND IT WAS ALSO ANSWERED WRONG. A cap the
+ * buffer cannot grow to is as false as a cap the parser cannot honour, and this
+ * one was false by ten bytes: OE_CLIENT_SOCK_ARENA_MAX was two times
+ * OE_CLIENT_IN_MAX when the growth path needs three — the abandoned doublings
+ * sum to under twice their largest, and then the buffer they were abandoned for
+ * has to be paid for as well. The symptom was a client answering OE_ENOMEM at
+ * 524,278 bytes of payload against the 524,288 it advertises, the difference
+ * being the frame header that must be resident beside the payload.
+ *
+ * This replays `in_reserve`'s loop exactly — same start, same doubling, same
+ * clamp — because that function is static and the arithmetic is the whole bug.
+ * A socket cannot be part of this case: the failure is a budget, and reaching
+ * it over a real connection needs a peer willing to send half a megabyte. */
+static void a_read_buffer_can_actually_reach_its_own_ceiling(void)
+{
+    oe_arena *sock = oe_arena_new(OE_CLIENT_IN_START, OE_CLIENT_SOCK_ARENA_MAX);
+    size_t    cap  = OE_CLIENT_IN_START;
+    int       steps = 0;
+
+    T_TRUE(sock != NULL);
+    if (sock == NULL) {
+        return;
+    }
+    /* Every size the buffer takes on its way up, each one abandoned in the
+     * arena the moment the next is taken, exactly as a growing read buffer
+     * abandons them. */
+    T_TRUE(oe_arena_alloc(sock, cap) != NULL);
+    while (cap < OE_CLIENT_IN_MAX && steps < 64) {
+        cap = (cap > OE_CLIENT_IN_MAX / 2) ? OE_CLIENT_IN_MAX : cap * 2;
+        T_TRUE(oe_arena_alloc(sock, cap) != NULL);
+        steps++;
+    }
+    T_EQ_INT(cap, (long long) OE_CLIENT_IN_MAX);
+    T_TRUE(oe_arena_ok(sock));
+    /* And the ceiling is one whole maximal frame, header included — which is
+     * the reason the last step above has to fit rather than nearly fit. */
+    T_TRUE(OE_CLIENT_IN_MAX >= OE_WS_MAX_FRAME_CLIENT + 14);
+    oe_arena_free(sock);
+}
+
+/* THE ASSERTION THE STATIC ASSERTION CANNOT MAKE. src/client/client.c proves at
+ * compile time that OE_WS_MAX_MESSAGE and OE_CLIENT_HTTP_MAX are both
+ * OE_CLIENT_MSG_ARENA_MAX divided by OE_JSON_ARENA_PER_BYTE. That is arithmetic
+ * over a constant that was MEASURED, and arithmetic over a measurement is only
+ * as good as the measurement — so this parses a maximal document of the worst
+ * shape found, in an arena of exactly the size a client gives one call, and
+ * asserts that it fits.
+ *
+ * IT IS HERE BECAUSE IT ONCE PASSED WHILE THE PROMISE FAILED. The generator it
+ * called emitted `[[1],[1],…]`, the SHALLOWEST member of the family that turned
+ * out to be the expensive one, at 93.00 bytes of arena per source byte against
+ * a real worst case of 128.23 — so it cleared the old 128 by 27% while a
+ * maximal document of the real worst shape was refused with OE_ENOMEM at
+ * 523,404 bytes. Both shapes are run now, in the same arena and at the same
+ * length, and the CONTRAST is the point: the cheap one is what a naive sweep
+ * finds and the expensive one is what a caller can actually send.
+ *
+ * The day somebody finds a shape that costs more than OE_JSON_ARENA_PER_BYTE
+ * bytes of arena per byte of source, or changes sizeof(oe_json), or changes how
+ * the member vector grows, this fails — which is a test failing instead of a
+ * caller meeting an OE_ENOMEM the headline promised it would not. Verified
+ * load-bearing by reverting the constant to 128: this case fails and the build's
+ * static assertions still pass, which is exactly the gap it exists to close. */
+static void a_maximal_document_of_one_shape(size_t depth, const char *label)
+{
+    oe_arena *build = oe_arena_new(0, 4 * OE_WS_MAX_MESSAGE);
+    oe_arena *msg   = oe_arena_new(0, OE_CLIENT_MSG_ARENA_MAX);
+    oe_str    doc;
+    oe_buf    reassembled;
+    oe_json  *v;
+    oe_err    st;
+
+    T_TRUE(build != NULL && msg != NULL);
+    if (build == NULL || msg == NULL) {
+        oe_arena_free(build);
+        oe_arena_free(msg);
+        return;
+    }
+    doc = chain_doc(build, OE_WS_MAX_MESSAGE, depth);
+    T_EQ_INT(doc.n, (long long) OE_WS_MAX_MESSAGE);
+
+    /* Through the same two allocations a real call makes, in the same arena and
+     * in the same order: the message is reassembled INTO the message arena and
+     * the tree is then built over it, so the copy is charged to the budget too.
+     * Measuring the parse alone would understate it by the length of the
+     * document, which at this size is not a rounding error. */
+    oe_buf_init(&reassembled, msg);
+    oe_buf_put(&reassembled, (const char *) doc.p, doc.n);
+    T_TRUE(oe_buf_ok(&reassembled));
+
+    v = oe_json_parse(msg, (const char *) oe_buf_str(&reassembled).p,
+                      oe_buf_str(&reassembled).n, &st);
+    T_TRUE(v != NULL);
+    T_EQ_INT(st, OE_OK);
+    T_TRUE(oe_arena_ok(msg));
+    if (oe_t_is_verbose()) {
+        /* `used` is what the tree and the copy actually cost; `reserved` is what
+         * the arena is holding, and it is always the larger of the two because
+         * chunks double and the last one is taken as large as the budget still
+         * allows. Both are printed so neither is mistaken for the other. */
+        printf("      %-22s depth %2lu: %lu bytes, used %lu (%.2f/byte), "
+               "reserved %lu, budget %lu\n",
+               label, (unsigned long) depth, (unsigned long) doc.n,
+               (unsigned long) oe_arena_used(msg),
+               (double) oe_arena_used(msg) / (double) doc.n,
+               (unsigned long) oe_arena_reserved(msg),
+               (unsigned long) OE_CLIENT_MSG_ARENA_MAX);
+    }
+    oe_arena_free(msg);
+    oe_arena_free(build);
+}
+
+static void the_advertised_cap_is_a_document_this_client_can_actually_parse(void)
+{
+    /* The shape a sweep over inner LENGTH finds, kept so the contrast is
+     * visible... */
+    a_maximal_document_of_one_shape(1, "[[1],[1],...]");
+    /* ...and the shape a sweep over DEPTH finds, which is the one that binds. */
+    a_maximal_document_of_one_shape(WORST_SHAPE_DEPTH, "array of [ chains");
+}
+
+/* AND THE OTHER TRANSPORT, WHICH WAS NOT RECONCILED UNTIL NOW. A client's HTTP
+ * describing routes parse into the SAME arena, so OE_CLIENT_HTTP_MAX is subject
+ * to the same division — and it used to be the server's two caps added together,
+ * 1,081,344 bytes, which the arena cannot parse at any shape. Same document,
+ * same arena, at the HTTP cap rather than the WebSocket one; today they are the
+ * same number, and this case is what notices if they stop being. */
+static void the_http_cap_is_also_a_document_this_client_can_parse(void)
+{
+    oe_arena *build = oe_arena_new(0, 4 * OE_CLIENT_HTTP_MAX);
+    oe_arena *msg   = oe_arena_new(0, OE_CLIENT_MSG_ARENA_MAX);
+    oe_str    doc;
+    oe_buf    body;
+    oe_json  *v;
+    oe_err    st;
+
+    T_TRUE(build != NULL && msg != NULL);
+    if (build == NULL || msg == NULL) {
+        oe_arena_free(build);
+        oe_arena_free(msg);
+        return;
+    }
+    doc = chain_doc(build, OE_CLIENT_HTTP_MAX, WORST_SHAPE_DEPTH);
+    T_EQ_INT(doc.n, (long long) OE_CLIENT_HTTP_MAX);
+
+    oe_buf_init(&body, msg);
+    oe_buf_put(&body, (const char *) doc.p, doc.n);
+    T_TRUE(oe_buf_ok(&body));
+    v = oe_json_parse(msg, (const char *) oe_buf_str(&body).p,
+                      oe_buf_str(&body).n, &st);
+    T_TRUE(v != NULL);
+    T_EQ_INT(st, OE_OK);
+    T_TRUE(oe_arena_ok(msg));
+    oe_arena_free(msg);
+    oe_arena_free(build);
 }
 
 /* =============================================================================
@@ -929,6 +1143,21 @@ static void a_whole_episode_over_a_real_socket(void)
     T_TRUE(!res.done);
     T_EQ_INT(oe_obj_get_int(res.observation, "total", -1), 0);
 
+    /* The `_raw` twin of the same call, over the same socket, because until the
+     * close-out sweep nothing in this tree called oe_client_reset_raw at all —
+     * it linked, and that was the whole of the evidence for it. `data` on a
+     * reset is forwarded and NOT validated (WART-08), so an unrecognised key is
+     * accepted here where POST /reset would answer 422. */
+    T_EQ_INT(oe_client_reset_raw(c, "{\"seed\":7,\"unheard_of\":true}", &res), OE_OK);
+    T_EQ_INT(res.error, OE_WSERR_NONE);
+    T_EQ_INT(oe_obj_get_int(res.observation, "total", -1), 0);
+    /* And text that is not JSON never reaches the socket. It is OE_EUSAGE and
+     * not OE_EJSON on purpose: OE_EJSON is what a PEER did, and this string
+     * came from the caller, so it is the one code that means "your bug". */
+    T_EQ_INT(oe_client_reset_raw(c, "{not json", &res), OE_EUSAGE);
+    T_EQ_STR(oe_client_error(c), "that text is not a JSON document");
+    T_EQ_INT(oe_client_reset_raw(c, NULL, &res), OE_EUSAGE);
+
     /* Two steps in one connection, and the second sees the first: WS /ws is
      * the only place in OpenEnv where an episode can exist (MUST 8.A.15). */
     action = oe_json_obj(oe_client_arena(c));
@@ -992,9 +1221,12 @@ static void an_observation_over_the_server_frame_cap_arrives_whole(void)
 
     /* THE DEMONSTRATION. 400,000 bytes of observation, sent by our own server
      * as one unfragmented text frame — over the 256 KiB a server accepts and
-     * under the 16 MiB a client does — received whole, parsed, and handed back
+     * under the 512 KiB a client does — received whole, parsed, and handed back
      * as a string of exactly the length the environment wrote. The read buffer
-     * started at 64 KiB and doubled its way there. */
+     * started at 64 KiB and doubled its way there. It is deliberately close to
+     * the client's cap now rather than comfortably inside it: 400,000 of
+     * 524,288 is the same 23% of margin the real Atari observation has, so this
+     * case would notice the cap moving down. */
     blob = oe_obj_get(res.observation, "blob");
     T_TRUE(oe_as_slice(blob, &p, &n));
     T_EQ_INT(n, (long long) BIG_N);
@@ -1350,6 +1582,57 @@ static void a_ping_is_answered_and_a_fragmented_answer_is_reassembled(void)
     T_EQ_INT(WIFEXITED(status) ? WEXITSTATUS(status) : -1, 0);
 }
 
+/* AND THE MAPPING THAT USED TO BLAME THE PEER. A document that is perfectly good
+ * JSON and larger than this handle's arena is our budget, not their bytes:
+ * oe_client_get answers OE_ENOMEM and not OE_EJSON, and parse_raw answers
+ * OE_ENOMEM and not OE_EUSAGE. This drives the second of those, which is the
+ * one that needs nothing of the peer but a handle — the first is the same three
+ * lines in the same file, and src/proto/client_codec.c is the third.
+ *
+ * It is in this section rather than among the pure cases for one reason:
+ * oe_client_open dials and upgrades before it returns a handle, so there is no
+ * such thing as an unconnected client to hand a document to. The server below
+ * never sees a byte of this one — parse_raw refuses before anything is sent. */
+static void an_over_budget_document_is_our_fault_and_says_so(void)
+{
+    const size_t too_big = 4 * OE_WS_MAX_MESSAGE;
+    oe_arena    *build   = oe_arena_new(0, 8 * too_big);
+    oe_client   *c       = NULL;
+    oe_result    res;
+    oe_str       doc;
+    char        *text;
+
+    T_TRUE(build != NULL);
+    if (build == NULL) {
+        return;
+    }
+    T_EQ_INT(oe_client_wait_healthy(g_url, 5000), OE_OK);
+    T_EQ_INT(oe_client_open(g_url, NULL, &c), OE_OK);
+    T_TRUE(c != NULL);
+    if (c == NULL) {
+        oe_arena_free(build);
+        return;
+    }
+    /* Legal JSON by construction, of the worst shape, four times the cap — so
+     * past this handle's budget by a wide margin whatever the multiplier is. */
+    doc  = chain_doc(build, too_big, WORST_SHAPE_DEPTH);
+    text = oe_arena_alloc(build, doc.n + 1);
+    T_TRUE(doc.n == too_big && text != NULL);
+    if (text == NULL) {
+        oe_client_close(c);
+        oe_arena_free(build);
+        return;
+    }
+    memcpy(text, doc.p, doc.n);
+    text[doc.n] = '\0';
+
+    T_EQ_INT(oe_client_step_raw(c, text, &res), OE_ENOMEM);
+    /* And the sentence names this program rather than the document. */
+    T_TRUE(strstr(oe_client_error(c), "ran out of room") != NULL);
+    oe_client_close(c);
+    oe_arena_free(build);
+}
+
 /* =============================================================================
  * 7b. THE KEEPALIVE, WHICH IS THE FAILURE A CALLER ACTUALLY MEETS
  *
@@ -1476,10 +1759,14 @@ int main(void)
     T_RUN(every_server_frame_the_reference_sent_decodes);
     oe_arena_reset(A);
     T_RUN(one_frame_two_caps_and_the_reader_decides_which);
+    T_RUN(a_read_buffer_can_actually_reach_its_own_ceiling);
+    T_RUN(the_advertised_cap_is_a_document_this_client_can_actually_parse);
+    T_RUN(the_http_cap_is_also_a_document_this_client_can_parse);
     oe_arena_reset(A);
 
     ok = start_server() ? 1 : 0;
     if (ok) {
+        T_RUN(an_over_budget_document_is_our_fault_and_says_so);
         T_RUN(a_whole_episode_over_a_real_socket);
         T_RUN(an_observation_over_the_server_frame_cap_arrives_whole);
         T_RUN(pumping_an_idle_handle_costs_nothing_and_keeps_the_result);

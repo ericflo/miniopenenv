@@ -24,31 +24,26 @@
  * Nothing about the protocol changed between the two files. What changed is who
  * writes the bytes.
  *
- * READ THE COUNT BEFORE YOU READ THE CODE, exactly as in 01. `make lines`
- * measures both stops on the tour, so the comparison below is a measurement and
- * not a paragraph (statements only — comments and blank lines are excluded from
- * every row, because comment density is not the comparison):
+ * READ THE COUNT BEFORE YOU READ THE CODE, exactly as in 01 — but read it from
+ * `make lines`, which measures both stops on the tour, rather than from a copy
+ * of its output pasted here. This banner used to carry that copy, and the copy
+ * went stale: it said `tour 331 689` where the target prints 700, and it dropped
+ * the `*` that marks the one row which is recorded rather than measured.
+ * README.md's ledger section reproduces the transcript and explains the star;
+ * there is now one copy of those numbers in the tree instead of three.
  *
- *     $ make lines
- *     tour                            331     689
- *       of which: THE PROTOCOL         64
- *       of which: the socket          177
- *       the Python: PROTOCOL           78
- *       the Python: the socket          0
- *       02_conformant: WHOLE FILE      77
+ * The three figures this file's argument rests on: 77 statements here, 254 in
+ * 01_minimal.c, and 64 of those 254 that are protocol rather than socket.
  *
  * 77 against 254: this file is a third the size of 01_minimal.c and there is no
  * fence in it, because there is no socket half to fence off. Every one of the
  * 77 is the environment — the state, the two shapes, the three callbacks, the
- * arithmetic — and not one of them is transport.
- *
- * READ THE COMPARISON THE OTHER WAY TOO, because it is the more honest one and
- * it is less flattering: 77 is MORE than 01's 64 protocol statements. Writing
- * two endpoints for one connection by hand really is about as short as writing
- * an environment against a library, and anyone who tells you a framework makes
- * the small case smaller is selling something. What the 77 buy is the other
- * column: sixteen routes instead of two, eight concurrent sessions instead of
- * one, and the 177 socket statements gone.
+ * arithmetic — and not one of them is transport. Read it the other way too,
+ * because that reading is less flattering and more honest: 77 is MORE than 01's
+ * 64 protocol statements, so writing two endpoints by hand really is about as
+ * short as writing an environment against a library. What the 77 buy is the
+ * other column — sixteen routes instead of two, eight concurrent sessions
+ * instead of one, and the 177 socket statements gone.
  *
  * WHAT IT GAINED OVER 01, AND EVERY ITEM IS SOMETHING YOU CAN GO AND CHECK:
  *   Sixteen routes where 01 serves two. `GET /health /metadata /schema

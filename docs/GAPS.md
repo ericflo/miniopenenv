@@ -165,7 +165,7 @@ a different implementer might: return it in the response, which would be
 
 ### `GAP-08`
 
-Declared at [`src/server/conn.c:730`](../src/server/conn.c#L730):
+Declared at [`src/server/conn.c:778`](../src/server/conn.c#L778):
 
 ```text
 GAP-08: how long may a server hold an upgraded connection that says nothing?
@@ -268,7 +268,7 @@ Also referred to from: `src/proto/value.c:30` `src/wire/json.h:335`
 
 ### `GAP-12`
 
-Declared at [`src/wire/json_parse.c:942`](../src/wire/json_parse.c#L942):
+Declared at [`src/wire/json_parse.c:943`](../src/wire/json_parse.c#L943):
 
 ```text
 GAP-12: unpaired surrogates.

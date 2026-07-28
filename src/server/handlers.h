@@ -95,7 +95,7 @@ void oe__srv_detail_body(oe_jw *w, oe_str text);
 
 /* [SDK] WHOSE FAULT WAS IT — the one thing an error code cannot say on its own.
  *
- * `oe_jw_put_checked_string` answers OE_EUTF8 when it refuses a string, and
+ * `oe_jw_str` answers OE_EUTF8 when it refuses a string, and
  * src/proto/errors.c maps OE_EUTF8 to `400 {"detail":"There was an error
  * parsing the body"}`. That is exactly right when the string came out of a
  * request body — the one path where the peer really did send bytes that are not
@@ -111,5 +111,27 @@ void oe__srv_detail_body(oe_jw *w, oe_str text);
  * server-side OE_EUTF8 becomes OE_EUSAGE, which errors.c already renders as
  * WART-19's 500. Every other status passes through untouched. */
 oe_err oe__srv_our_fault(oe_err e);
+
+/* [SDK] THE ONE ANSWER THAT CAN STILL BE COMPOSED WHEN NOTHING ELSE CAN.
+ *
+ * oe_http_handle builds its response in the same arena it parses into, so a
+ * request whose parse tree exhausts OE_CONN_MSG_MAX leaves the buffer LATCHED:
+ * oe_buf_clear resets the length and not the `ok` flag, so the 500 that
+ * src/proto/errors.c has ready for exactly this case cannot be written into it
+ * either. Measured, before this existed: a POST /step with a 100 KB body got
+ * zero bytes back and a closed socket, where wire/limits.h promised "a defined
+ * refusal (500 on HTTP, 1011 on the WebSocket)".
+ *
+ * So the caller throws the round away — resets the message arena, re-inits the
+ * output buffer on it — and calls this, which composes WART-19's 500 out of
+ * CONSTANTS ONLY. It re-parses the request head for one reason: HEAD takes the
+ * same answer without the body, and this layer is a function of bytes, so the
+ * method comes from the bytes rather than from state a failed round may have
+ * corrupted. `req` lives in the CONNECTION arena and not the message arena,
+ * which is what makes it still readable after that reset.
+ *
+ * OE_ENOMEM if even this does not fit, and then there really is nothing to
+ * send. */
+oe_err oe__srv_http_refusal(const char *req, size_t req_len, oe_buf *out);
 
 #endif /* OE_SERVER_HANDLERS_H */

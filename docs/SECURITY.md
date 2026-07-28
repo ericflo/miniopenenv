@@ -56,17 +56,18 @@ the index.
 | Constant | Value | Why that number |
 |---|---|---|
 | `OE_WS_MAX_FRAME` | 256 KiB | inbound **at a server**. Chosen against its product with `OE_MAX_CONNECTIONS`: 64 × 16 MiB is a gigabyte of attacker-directed residency on a single-threaded process. Diverges from the reference, and the cost is **measured against a live upstream client** — [`NOT-THE-PROTOCOL.md` divergence 3](NOT-THE-PROTOCOL.md#3-oe_ws_max_frame--256-kib-against-the-references-16-mib) |
-| `OE_WS_MAX_FRAME_CLIENT` | 16 MiB | inbound **at a client**, 64× larger on purpose. A client does not choose what it is sent, uvicorn sends a response as one unfragmented frame, and one shipped upstream environment ships 100,800 integers in a single message |
-| `OE_WS_MAX_MESSAGE` | 16 MiB | the **reassembled** total at a client. A per-frame cap alone lets 1,000 maximal continuation frames accumulate 16 GB |
-| `OE_WS_MAX_MESSAGE_SERVER` | 1 MiB | the same, at a server, and deliberately equal to `OE_HTTP_MAX_BODY`: the same action document meets the same ceiling whichever transport carries it. [It used to not exist](#two-limits-that-were-wrong-and-what-they-cost) |
+| `OE_WS_MAX_FRAME_CLIENT` | 512 KiB | inbound **at a client**, 2× larger on purpose and no larger. A client does not choose what it is sent — uvicorn sends a response as one unfragmented frame and one shipped upstream environment ships 100,800 integers (403,316 bytes, measured) in a single message — but it can only promise what it can afford to **parse**, so the number is `OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE`. It was 16 MiB and delivered between 1.05 MB and 4.19 MB depending on the payload's shape; a static assertion in `src/client/client.c` now refuses to compile if the two ever disagree |
+| `OE_WS_MAX_MESSAGE` | 512 KiB | the **reassembled** total at a client. A per-frame cap alone lets 1,000 maximal continuation frames accumulate half a gigabyte — and this is the number the parse budget is really derived from, because reassembly finishes before the parser sees anything |
+| `OE_WS_MAX_MESSAGE_SERVER` | 1 MiB | the same, at a server, and deliberately equal to `OE_HTTP_MAX_BODY`: the same action document meets the same ceiling whichever transport carries it. [It used to not exist](#four-limits-that-were-wrong-and-what-they-cost) |
 | `OE_WS_MAX_CONTROL_PAYLOAD` | 125 | RFC 6455 §5.5. Not our choice |
 | `OE_HTTP_MAX_HEADER_BYTES` | 32 KiB | over → 431. The largest header block observed against the reference is under 400 bytes |
 | `OE_HTTP_MAX_HEADERS` | 64 | over → 431. A header block can be small in bytes and still be thousands of fields |
 | `OE_HTTP_MAX_TARGET` | 2 KiB | over → 414. The longest legitimate target here is a two-segment path |
 | `OE_HTTP_MAX_BODY` | 1 MiB | over → 413. The largest legitimate body is one JSON document describing one call |
-| `OE_JSON_MAX_DEPTH` | 64 | 16 MiB of `[` is ~8 M levels of recursion: a remote SIGSEGV from one unauthenticated frame. The deepest payload observed against the reference is **5** |
+| `OE_JSON_MAX_DEPTH` | 64 | a frame of nothing but `[` is one level of recursion per byte — half a million at the client's 512 KiB message cap and a million at the server's 1 MiB one, a quarter of a million in any single server frame: a remote SIGSEGV from one unauthenticated frame. The deepest payload observed against the reference is **5** |
 | `OE_JSON_ECHO_HEADROOM` | 8 | the writer gets more levels than the parser, because a validation failure echoes the offending value inside four levels of our own envelope. Arithmetic, not generosity |
-| `OE_JSON_MAX_STRING` | 4 MiB | a single string value, bounded separately because an escaped string decodes to fewer bytes than it occupies, never more |
+| `OE_JSON_MAX_STRING` | 4 MiB | a single string value, bounded separately because an escaped string decodes to fewer bytes than it occupies, never more. No longer reachable through either transport — every message this program will read is smaller — which is deliberate: it used to be the cap a *client* met first for string-shaped payloads, and "which of three caps bites first depends on the shape of your document" is exactly what the 512 KiB above was chosen to remove |
+| `OE_JSON_ARENA_PER_BYTE` | 256 | **measured, not chosen**: bytes of arena one byte of JSON source can cost. A node is 56 bytes rounded to 64, its slot in the parent is 24 in a vector that doubles and abandons its copies, and the arena's own chunks double on top. Swept across shape *families* at the 512 KiB cap: dense integers 59.00, empty arrays 48.33, short strings 29.25, flat objects 22.39, object chains 43.77–48.14, and the expensive family — an array of `[` chains, which climbs with **depth**: 93.25 at d=1, 109.00 at d=2, 121.33 at d=8, 126.83 at d=32, **128.23 at d=62**, 127.85 at d=63. 256 is the next power of two above that maximum. **It was 128, from a sweep that varied one family's inner length and never its depth, and 128 is below the true worst case** — measured over a real socket, the old pair accepted 523,774 bytes of the deep shape and refused 523,775 with `OE_ENOMEM`. It is the denominator that turns a byte cap into a promise, and `tests/t_client.c` now parses a maximal document of the *deep* shape, through the same copy-then-parse sequence a real call makes, rather than trusting the arithmetic |
 
 ### Concurrency and time
 
@@ -75,7 +76,7 @@ the index.
 | `OE_MAX_CONNECTIONS` | 64 | deliberately distinct from and larger than the session cap: **an idle socket that has not spoken is not a session and costs an attacker nothing**, so the two resources are budgeted separately. Over the cap: accept-then-close, so the kernel backlog drains instead of filling |
 | `OE_MAX_SESSIONS` | 8 | the number that appears **inside a capacity refusal frame**. That is why this program does not fork: a per-worker cap reported as a whole-server cap is the server lying about itself on the wire |
 | `OE_HANDSHAKE_TIMEOUT_MS` | 5000 | a connection that has neither completed a request nor upgraded is closed |
-| `OE_WS_IDLE_MS` | 20000 | **and this one used to be infinite.** [See below](#two-limits-that-were-wrong-and-what-they-cost) |
+| `OE_WS_IDLE_MS` | 20000 | **and this one used to be infinite.** [See below](#four-limits-that-were-wrong-and-what-they-cost) |
 | `OE_WS_ASSEMBLY_MS` | 5000 | a peer part-way through a fragmented message is not idle — it is holding a reassembly buffer — so it gets the handshake's window, not the idle one |
 | `OE_CONN_LINGER_MS` | 1000 | closing a socket with unread bytes in its receive queue sends a reset, and a reset can discard data already written. Also bounds the closing handshake |
 | `OE_SHUTDOWN_MS` | 2000 | `docker stop` allows ten seconds before `SIGKILL`. Exiting in two is the difference between a clean stop and a container that is always killed |
@@ -86,14 +87,26 @@ Three arenas, strictly nested, **each with a mandatory hard byte budget supplied
 at construction**. That budget is the single choke point where an
 attacker-derived size is refused, which is why no individual call site needs a
 guard of its own. `OE_PERM_ARENA_MAX` and `OE_SESSION_ARENA_MAX` are 1 MiB each;
-the per-message budget is derived from the input — `min(64 MiB, 8 × frame_len +
-64 KiB)` — because a legal 1 MiB array of small integers is about half a million
-JSON nodes at 56 bytes each, and a fixed ceiling would have let one frame demand
-its whole value be resident. [`MEMORY.md`](MEMORY.md) is the model.
+the per-message budget is a flat ceiling, `OE_CONN_MSG_MAX` = `8 × (32 KiB +
+1 MiB) + 64 KiB` = 8.31 MiB, which is the largest request a server will accept
+times a factor, once. That is what bounds node amplification — a legal 1 MiB
+array of small integers is hundreds of thousands of JSON nodes, and without a
+ceiling one frame demands its whole value be resident. Deriving each message's
+budget from *that message's* length instead was built, measured and rejected;
+[`MEMORY.md`](MEMORY.md#what-was-open-and-how-it-closed) has the numbers, and
+[`MEMORY.md`](MEMORY.md) is the model.
+
+A **client** gets a different number for a different promise:
+`OE_CLIENT_MSG_ARENA_MAX` is 128 MiB, and it is the numerator of the client's
+advertised cap rather than a figure chosen for itself — 128 MiB / 256 = 512 KiB.
+It doubled from 64 MiB when `OE_JSON_ARENA_PER_BYTE` was re-measured; see
+[below](#four-limits-that-were-wrong-and-what-they-cost). It is a ceiling and not
+a reservation — an ordinary exchange costs a few kilobytes — but an embedder
+budgeting worst case should use it.
 
 ---
 
-## Two limits that were wrong, and what they cost
+## Four limits that were wrong, and what they cost
 
 Both were found after the code was written and working, which is the honest
 reason they are in this document rather than in the design.
@@ -124,14 +137,71 @@ constant.
 ### `OE_WS_MAX_MESSAGE_SERVER` — the per-frame cap that did not bound a server
 
 A peer that opens a fragmented message and never sends FIN keeps the reassembly
-buffer live for as long as the socket does. Before this constant existed, one
-silent socket could park `OE_WS_MAX_MESSAGE` — doubled to ~32 MiB by the growth
-of the buffer it accumulates in — times `OE_MAX_CONNECTIONS`.
+buffer live for as long as the socket does. Before this constant existed, a
+server read the CLIENT's cap, and one silent socket could park it — 16 MiB at
+the time, doubled to ~32 MiB by the growth of the buffer it accumulates in —
+times `OE_MAX_CONNECTIONS`. (The client's cap is 512 KiB today, which would have
+made that attack smaller and not absent: the defect was reading the wrong side's
+budget.)
 
 Measured on `envs/echo`: **40 sockets sending 8 MB of continuation frames each
 and then going quiet held 620 MB, indefinitely.** A cap bounds the *size* of a
 hold; only a clock bounds its *duration*, which is why `OE_WS_ASSEMBLY_MS`
 exists beside it.
+
+
+### `OE_JSON_ARENA_PER_BYTE` — the measurement that swept one shape family
+
+This constant is the denominator that turns a client's byte cap into a promise,
+and it was **128**: the maximum of a sweep over `[[1],[1],…]` at every inner
+length from 1 to 4097. The sweep was real and its conclusion was wrong, because
+it never varied **depth**. The same argument that makes `[[1],…]` more expensive
+than `[1,…]` — four source bytes buying two nodes and a slot in each of two
+vectors — applies again at every further level, so an array of `[` chains costs
+93.25 bytes of arena per source byte at depth 1 and **128.23 at depth 62**.
+
+The failure was silent by construction. `OE_CLIENT_MSG_ARENA_MAX` was 64 MiB and
+64 MiB / 128 is *exactly* 524,288, so the static assertion that exists to keep
+the cap and the arena in step **passed with zero slack** while the cap itself was
+undeliverable. Measured over a real socket, one unfragmented frame per step: a
+maximal observation of the deep shape was accepted to 523,774 bytes and refused
+at 523,775 with `OE_ENOMEM` — this program's own constant, named to a caller who
+had been shown a different one, which is precisely the defect the division was
+introduced to remove.
+
+Corrected to 256, with the arena raised to 128 MiB so the advertised 512 KiB
+survives; lowering the cap instead would have refused the motivating case
+(`atari_env`'s 403,316 bytes). Re-bisected over the same socket, all five shape
+families — long string, dense 1-digit, dense 3-digit, `[[1],…]`, and depth-59
+chains — now stop at 524,288 bytes and answer `OE_ETOOBIG`. The cost is a real
+doubling of the per-handle ceiling, and `README.md`'s limitations section says
+so.
+
+### The defined refusal that was never sent
+
+`wire/limits.h` justifies the flat per-connection parse ceiling with a sentence:
+"a server owes a stranger no parse, only a defined refusal (500 on HTTP, 1011 on
+the WebSocket)". That sentence was false for as long as it had been written.
+
+`c->out` is built on `c->msg`, the arena a parse tree exhausts, and
+`oe_buf_clear` clears a *length* rather than the `ok` *latch*. So the 500 that
+`src/proto/errors.c` holds ready for an exhausted arena, and the 1011 that
+`oe_ws_send_close` exists to write, were both composed into a buffer that was
+already refusing, and both came out as nothing. MEASURED against
+`build/rel/bin/counter` over a real socket: a `POST /step` carrying 100,037
+bytes of legal JSON got **zero bytes back and a closed socket**, and so did
+every body up to `OE_HTTP_MAX_BODY`, and so did the same document over the
+WebSocket, fragmented or not, up to `OE_WS_MAX_MESSAGE_SERVER`. The log said
+`no response could be composed: OE_ENOMEM`; the peer was told nothing.
+
+The fix is one helper — `rearm_for_refusal` in `src/server/conn.c` — that resets
+the message arena and re-initialises the output buffer on it before composing a
+refusal made only of constants. The request bytes survive because `c->in` lives
+in the *connection* arena, which is what lets the HTTP refusal still see which
+method it is answering. Re-measured after: the same requests get
+`HTTP/1.1 500 Internal Server Error` and `CLOSE 1011 "internal error"`.
+`tests/t_conn.c` asserts that bytes came out *before* it asserts which bytes,
+because that is the half that was missing.
 
 ---
 
@@ -152,9 +222,9 @@ whose absence is a vulnerability.
 | **EMFILE accept-spin.** At the fd limit the listener stays readable and `accept()` fails instantly forever — permanent 100% CPU | A spare `/dev/null` fd opened at startup: on EMFILE/ENFILE, close it, accept, close the accepted socket, reopen |
 | **The same spin with no spare to sell.** `/dev/null` exists in a scratch image only because the runtime bind-mounts `/dev`, and a seccomp profile that denies `open` has the same effect. MEASURED with the open denied: **398 CPU ticks over 4 s — one full core — and zero bytes of log** | Two answers, because one was not enough. The failure is now **logged at startup** (`no descriptor reserve`), and `oe_net_accept` reports `out_backoff` for every errno that dequeues nothing, on which `serve.c` stops polling the listener for `OE_ACCEPT_BACKOFF_MS` |
 | **An accept errno that dequeues nothing at all.** `ENOBUFS`, `ENOMEM` and `EPERM` leave the connection on the queue, so a loop that retries never returns. MEASURED with an `LD_PRELOAD` shim: **103% of a core, `GET /health` answered nothing whatsoever** (the loop never reaches `poll()`, so live WebSocket sessions freeze too), and the once-per-iteration log line grew stderr **560.9 MB in 4 s — 4.1 GB/minute** | The same back-off, plus two bounds that do not depend on getting the errno list right: `do_accept` returns after at most `max_conns + 1` iterations whatever happens, and the diagnostic is rate-limited to one line per second |
-| **JSON recursion.** 16 MiB of `[` is a remote SIGSEGV | `OE_JSON_MAX_DEPTH`, threaded through the parser and mirrored in the writer and in `oe_json_dup` |
+| **JSON recursion.** 1 MiB of `[` — the largest thing a server will read — is a remote SIGSEGV | `OE_JSON_MAX_DEPTH`, threaded through the parser and mirrored in the writer and in `oe_json_dup` |
 | **Unbounded length claims.** A 64-bit RFC 6455 length up to 2⁶⁴−1; non-minimal 126/127 forms; `size_t` truncation on 32-bit | Subtraction check before any narrowing; non-minimal forms and the MSB-set form rejected; one audited narrowing function |
-| **Node amplification.** A legal 16 MiB `[1,1,1,…]` is ~8 M nodes ≈ 380 MB of arena, times `max_sessions` | The message arena's budget is **derived from the input**. Exhaustion is one clean error frame, not a crash |
+| **Node amplification.** A dense `[1,1,1,…]` costs ~59 arena bytes per source byte and an array of deep `[` chains 128.23, times `max_sessions` | The message arena's **mandatory hard ceiling**, `OE_CONN_MSG_MAX`. Measured by bisection against it: a dense integer array stops at 131,074 bytes of source, `[[1],[1],…]` at 87,244, and the worst shape found — chains at depth 62 — at 67,536. The shape-*independent* floor is 8,716,288 / 256 = **34,048**, which is the number to budget against. Exhaustion is a defined refusal — 500 on HTTP, 1011 on the WebSocket — and `tests/t_conn.c` pins that bytes actually come out, because [for a while none did](#four-limits-that-were-wrong-and-what-they-cost) |
 | **Injection into our own error frames.** `extra_forbidden`'s `loc` is the *attacker's key*; a `%s` there lets them forge `"code":"CAPACITY_REACHED"` into our frame, and clients branch on `code` | See **Reflection**, below |
 | **UTF-8 truncation as a session kill.** A buffer that truncates mid-code-point emits an invalid text frame, and RFC 6455 §8.1 obliges the peer to close 1007 | `oe_utf8_truncate` on a code-point boundary |
 | **Lone surrogates.** `"\ud800"` encoded as WTF-8 and echoed is a one-frame session kill | Unpaired surrogates rejected at parse time. `GAP-12` |
@@ -243,11 +313,15 @@ Five, stated here rather than discovered.
    one peer from another — there is no authentication in OpenEnv to tell them
    apart with. Isolation is the container's job; this is a case of the threat
    model's first sentence, not an oversight inside it.
-5. **The accept path and the running server are exercised by nothing
-   automated.** `tests/t_conn.c` drives the state machine byte for byte with no
-   socket, and `make autobahn` drives the framing over a real one, but the
-   livelocks fixed in this phase were found with a hand-written network fuzzer
-   and an `LD_PRELOAD` errno shim, neither of which is in this tree.
+5. **The accept path is fuzzed by nothing.** A running server IS driven over
+   real sockets — `tests/t_conform.c` forks one and answers all six official
+   criteria through `oe_server_fds` + `oe_server_tick`, `tests/t_client.c` part
+   6 runs a whole episode against another through `oe_server_poll`, and
+   `make autobahn` puts 517 RFC 6455 cases through the framing — and
+   `tests/t_conn.c` drives the state machine byte for byte with no socket at
+   all. What none of those do is generate hostile *accept-time* conditions:
+   the livelocks fixed in this phase were found with a hand-written network
+   fuzzer and an `LD_PRELOAD` errno shim, neither of which is in this tree.
    [`FUZZING.md`](FUZZING.md#what-is-not-fuzzed-named-rather-than-left-to-be-discovered)
    carries the same gap from the other side.
 

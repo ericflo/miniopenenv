@@ -3,10 +3,10 @@
 ```sh
 grep -c . src/client/client.c              # the whole client, comments included
 grep -rn 'oe_ws_\|oe_net_' src/proto/      # -> nothing. The protocol dials nothing.
-./build/rel/tests/t_client                 # 213 checks; two of them open a socket
+./build/rel/tests/t_client                 # the suite; part 6's cases open a socket
 ```
 
-Two files, and one of them is a header describing a struct with five members.
+Two files, and one of them is a header describing a struct with six members.
 That is the entire client, and it is small for the same reason the server is
 small: **every byte it sends and every rule it applies to what comes back lives
 in `src/proto/client_codec.c`**, which makes no system call and is tested with
@@ -59,16 +59,50 @@ place where being reasonable is being wrong:
 
 ## The one number that is not the server's
 
-`OE_WS_MAX_FRAME_CLIENT` is sixty-four times `OE_WS_MAX_FRAME`, and the
-asymmetry is deliberate: **a server chooses what it will accept, a client must
-accept what the peer sends.** A server is dialled by strangers, sixty-four at a
-time, and its per-frame cap is a memory budget multiplied by that number; a
-client dialled out to one address its operator chose and holds one peer, and
-what that peer sends is an observation, which can be megabytes. `wire/limits.h`
-carries the argument beside both constants, `wire/ws.c` rule 7 is the single
-branch that picks between them, and
-`one_frame_two_caps_and_the_reader_decides_which` in `tests/t_client.c` is the
-case that pins it.
+`OE_WS_MAX_FRAME_CLIENT` is **512 KiB**, twice `OE_WS_MAX_FRAME`, and both halves
+of that sentence carry an argument.
+
+*Why larger:* **a server chooses what it will accept, a client must accept what
+the peer sends.** A server is dialled by strangers, sixty-four at a time, and its
+per-frame cap is a memory budget multiplied by that number; a client dialled out
+to one address its operator chose and holds one peer, and what that peer sends is
+an observation — one shipped upstream environment's is 403,316 bytes in a single
+unfragmented frame, measured, which the server's cap would refuse.
+
+*Why not larger still:* the frame is only the beginning. What arrives is a
+document, and a document has to be **parsed** into this handle's message arena at
+up to **128.23 bytes of arena per byte of source** — measured, and the worst shape
+is neither a dense integer array (59.00) nor an array of one-element arrays
+(93.25) but an array of `[` chains one level short of `OE_JSON_MAX_DEPTH`. So the
+cap is `OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE` = 128 MiB / 256, and not
+a number picked for how it sounds. It was 16 MiB, and a caller met an inner cap at
+between 1.05 MB and 4.19 MB depending on the SHAPE of the payload, with an error
+naming a constant nobody had advertised.
+
+*And the divisor was measured twice.* It was 128, from a sweep over one shape
+family's inner length that never varied depth — under the true 128.23, so the
+division came out exact, the static assertion passed, and a maximal document of
+the deep shape was still refused with `OE_ENOMEM` at 523,775 bytes over a real
+socket. That is the same defect one layer up, and it is why `tests/t_client.c`
+parses a maximal document of the deep shape rather than trusting arithmetic over
+a measurement.
+
+**What this means for you:** one number, `OE_ETOOBIG` past it, for every payload
+shape that has been measured — five families, bisected over a real socket, all
+stopping at 524,288 bytes. A payload over half a megabyte is refused, including
+string-shaped ones the old cap would have carried, so an environment shipping
+appreciably more than 100,800 integers per message needs the constant raised, and
+raising it means raising `OE_CLIENT_MSG_ARENA_MAX` with it. Three static
+assertions in `client.c` will not let you do one without the others — the third
+covers the thirteen HTTP describing routes, which parse into the same arena and
+were unreconciled until it existed. Budget **128 MiB** per handle worst case: it
+is a ceiling, not a reservation, and an ordinary exchange costs a few kilobytes.
+
+`wire/limits.h` carries the argument beside every constant, `wire/ws.c` rule 7 is
+the single branch that picks between the two frame caps, and in `tests/t_client.c`
+`one_frame_two_caps_and_the_reader_decides_which` pins the split while
+`the_advertised_cap_is_a_document_this_client_can_actually_parse` pins the
+promise.
 
 ## Marker polarity
 

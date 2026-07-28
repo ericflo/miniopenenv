@@ -75,11 +75,14 @@ The load-bearing ones:
   socket half needs a peer and a clock, so a target for it would have to be a
   mutating server rather than a byte-span function. That is the honest shape of
   the remaining gap, and it is roughly 900 lines.
-- **`src/server/serve.c` and `conn.c` as a running server.** The state machine is
-  driven byte-for-byte by `tests/t_conn.c` with no socket, and the accept path by
-  nothing automated. The livelocks fixed in this phase were found by a
-  hand-written network fuzzer and an `LD_PRELOAD` errno shim, neither of which is
-  in the tree.
+- **`src/server/serve.c` and `conn.c` under hostile ACCEPT-time conditions.**
+  Both are exercised: the state machine byte-for-byte by `tests/t_conn.c` with
+  no socket, and a whole running server over real sockets by `tests/t_conform.c`
+  (through `oe_server_fds` + `oe_server_tick`) and `tests/t_client.c` part 6
+  (through `oe_server_poll`). What no target generates is the accept path's own
+  failure modes — EMFILE, ECONNABORTED, a peer that dies mid-handshake. The
+  livelocks fixed in this phase were found by a hand-written network fuzzer and
+  an `LD_PRELOAD` errno shim, neither of which is in the tree.
 - **Anything needing two processes.** `make autobahn` is the exception and it is
   a conformance suite rather than a fuzzer.
 
@@ -118,6 +121,20 @@ half the interesting tokens in RFC 6455 contain a zero byte.
 `(seed, corpus)`, the seed is printed at startup, and the input about to be
 executed is written to `--dump PATH` first — so when the process dies, that
 file is the input that killed it.
+
+**The input ceiling is chosen against the caps, not left to the engine**, and
+that is a correction rather than a flourish. `tools/fuzz.sh` passes
+`--max 786432` to the standalone engine and `-max_len=786432` to libFuzzer.
+Their defaults are 65,536 and 4,096 bytes; the smallest document that exhausts
+`OE_CONN_MSG_MAX` is about 68 KB and `OE_WS_MAX_MESSAGE` is 512 KB, so until
+this was set, **no execution in any campaign had ever reached an
+arena-exhaustion path** — the harnesses were right (`fuzz_session.c`,
+`fuzz_ws.c`, `fuzz_http.c` and `fuzz_client.c` all build their arenas at the
+real budgets) and only the input size was wrong. A fuzzer whose inputs cannot
+reach a cap is not fuzzing that cap. 786,432 clears `OE_WS_MAX_MESSAGE`,
+`OE_HTTP_MAX_BODY` and every parse budget with room, and stays under
+`standalone_main.c`'s own 1 MiB `INPUT_MAX`. Larger inputs cost executions per
+second; §6 records what the rate actually is.
 
 ---
 

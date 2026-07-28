@@ -67,6 +67,10 @@ A random agent that has **never heard of your environment**. It fetches
 `GET /schema`, reads the action half, synthesises actions that satisfy it, and
 drives episodes to `done` over `WS /ws`.
 
+The transcript below stops at the end of the episode. The program then prints a
+reward census and a paragraph on what a schema-only agent cannot discover — cut
+here for length, and reproduced by running it.
+
 ```console
 $ ./build/rel/bin/oe_agent http://127.0.0.1:8936 --episodes 1 --max-steps 2
 oe_agent — a random agent that has never heard of this environment.
@@ -123,4 +127,4 @@ programs are consumers, and everything they rely on is either
 - [`../envs/README.md`](../envs/README.md) — the servers these two drive
 - [`../src/client/README.md`](../src/client/README.md) — the client `oe_agent` uses, and the three rules a plausible client gets wrong
 - [`../src/wire/README.md`](../src/wire/README.md) — the layer `oe_probe` is a viewer for
-- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the four oracles, one of which is `oe_agent` against Python
+- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the seven oracles, one of which is `oe_agent` against Python

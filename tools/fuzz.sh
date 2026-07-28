@@ -1,6 +1,6 @@
 #!/bin/sh
 # =============================================================================
-# tools/fuzz.sh — build and run the four fuzz targets, with whatever is here.
+# tools/fuzz.sh — build and run the five fuzz targets, with whatever is here.
 #
 # WHAT THIS IS      The whole fuzzing build. It picks an engine, compiles the
 #                   library and the targets against it under ASan + UBSan,
@@ -178,13 +178,30 @@ build() {
 
 # --- 3. run ------------------------------------------------------------------
 
+# THE INPUT CEILING IS CHOSEN AGAINST THE CAPS, NOT LEFT TO THE ENGINE.
+#
+# Both engines have a default and both defaults are below the interesting sizes:
+# the standalone generator caps at 65,536 bytes (tests/fuzz/standalone_main.c)
+# and libFuzzer at 4,096. Every harness builds its arenas at the REAL budgets —
+# fuzz_session.c, fuzz_ws.c, fuzz_http.c and fuzz_client.c all do — so the
+# harnesses were right and only the input size was wrong: the smallest document
+# that exhausts OE_CONN_MSG_MAX is about 68 KB and OE_WS_MAX_MESSAGE is 512 KB,
+# so hundreds of millions of executions had never once reached an
+# arena-exhaustion path. A fuzzer whose inputs cannot reach a cap is not fuzzing
+# that cap.
+#
+# 786,432 clears OE_WS_MAX_MESSAGE, OE_HTTP_MAX_BODY and every parse budget with
+# room, and stays under standalone_main.c's own 1 MiB INPUT_MAX.
+MAXLEN=786432
+
+
 run() {
     rc=0
     for t in $TARGETS; do
         printf '\n=== fuzz_%s  (%s, %ss) ===\n' "$t" "$ENGINE" "$SECS"
         if [ "$ENGINE" != libFuzzer ]; then
             "$OUT/fuzz_$t" --secs "$SECS" --dump "$OUT/fuzz_$t.last" --quiet \
-                "$GEN/$t" "$SEEDS/$t" || rc=1
+                --max "$MAXLEN" "$GEN/$t" "$SEEDS/$t" || rc=1
         elif [ "$SECS" -eq 0 ]; then
             # SECONDS=0 IS A REPLAY, AND libFuzzer SPELLS THAT WITH FILES.
             # Handed a DIRECTORY it loads the corpus and then fuzzes forever,
@@ -198,6 +215,7 @@ run() {
             # -artifact_prefix puts a crashing input beside the binary rather
             # than in the working directory of whoever ran make.
             "$OUT/fuzz_$t" -max_total_time="$SECS" -print_final_stats=1 \
+                -max_len="$MAXLEN" \
                 -artifact_prefix="$OUT/" "$GEN/$t" "$SEEDS/$t" || rc=1
         fi
     done

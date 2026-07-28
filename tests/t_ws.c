@@ -991,9 +991,10 @@ static void a_close_reason_is_cut_on_a_character_boundary(void)
 /* Two bytes below `cap`, then one frame of three and one of two.
  *
  * Deliberately white-box: the accumulated counter is set rather than reached by
- * sending sixteen megabytes, because the check under test is one line and the
+ * sending a megabyte, because the check under test is one line and the
  * alternative is a test nobody runs under a sanitizer. A per-frame cap alone
- * would let a thousand maximal continuation frames assemble sixteen gigabytes. */
+ * would let a thousand maximal continuation frames assemble a quarter of a
+ * gigabyte at a server's OE_WS_MAX_FRAME. */
 static void message_cap_holds_at(oe_ws_role role, size_t cap)
 {
     peer        pr;
@@ -1032,32 +1033,42 @@ static void message_cap_holds_at(oe_ws_role role, size_t cap)
 static void the_reassembled_total_is_what_is_capped(void)
 {
     /* ONE FIELD, TWO CAPS, PICKED BY THE READER'S ROLE — the same asymmetry the
-     * per-FRAME cap has, for the same reason. A client must accept what its one
-     * chosen peer sends; a server chooses what sixty-four strangers may make it
-     * hold. Before the split, a peer that opened a fragmented message and never
-     * sent FIN parked 16 MiB per socket and every individual frame was legal. */
+     * per-FRAME cap has, though not the same direction, and the difference is
+     * worth the paragraph. Before the split, a peer that opened a fragmented
+     * message and never sent FIN parked a whole message cap per socket and
+     * every individual frame was legal.
+     *
+     * THE CLIENT'S IS NOW THE SMALLER OF THE TWO, which reads backwards until
+     * you separate the two things a length cap can mean. A SERVER's number
+     * bounds what a stranger may make it READ, and if the parse then does not
+     * fit its arena the answer is a defined 1011 — a server owes a stranger no
+     * parse. A CLIENT's number is an advertisement to the one peer its operator
+     * chose, so it has to bound what can be read AND what can be built out of
+     * it, which makes it that handle's message arena divided by the measured
+     * cost of parsing a byte (OE_JSON_ARENA_PER_BYTE). Dividing is what made it
+     * smaller. src/client/client.c asserts the division at compile time. */
     message_cap_holds_at(OE_WS_CLIENT, OE_WS_MAX_MESSAGE);
     message_cap_holds_at(OE_WS_SERVER, OE_WS_MAX_MESSAGE_SERVER);
-    T_TRUE(OE_WS_MAX_MESSAGE_SERVER < OE_WS_MAX_MESSAGE);
+    T_TRUE(OE_WS_MAX_MESSAGE < OE_WS_MAX_MESSAGE_SERVER);
 
-    /* And a server really does refuse what a client accepts, which is the whole
-     * content of the split. */
+    /* And the two really are different numbers on the same field: one more byte
+     * at the client's ceiling is refused by a client and carried by a server. */
     {
         peer      pr;
         oe_ws_msg ev;
 
-        peer_open(&pr, OE_WS_SERVER);
-        pr.r.in_message  = true;
-        pr.r.msg_is_text = false;
-        pr.r.msg_len     = OE_WS_MAX_MESSAGE_SERVER + 1;
-        T_EQ_INT(feed(&pr, LIT("\x80\x81\x00\x00\x00\x00" "a"), &ev), OE_ETOOBIG);
-        peer_close(&pr);
-
         peer_open(&pr, OE_WS_CLIENT);
         pr.r.in_message  = true;
         pr.r.msg_is_text = false;
-        pr.r.msg_len     = OE_WS_MAX_MESSAGE_SERVER + 1;
-        T_EQ_INT(feed(&pr, LIT("\x80\x01" "a"), &ev), OE_OK);
+        pr.r.msg_len     = OE_WS_MAX_MESSAGE;
+        T_EQ_INT(feed(&pr, LIT("\x80\x01" "a"), &ev), OE_ETOOBIG);
+        peer_close(&pr);
+
+        peer_open(&pr, OE_WS_SERVER);
+        pr.r.in_message  = true;
+        pr.r.msg_is_text = false;
+        pr.r.msg_len     = OE_WS_MAX_MESSAGE;
+        T_EQ_INT(feed(&pr, LIT("\x80\x81\x00\x00\x00\x00" "a"), &ev), OE_OK);
         peer_close(&pr);
     }
 }

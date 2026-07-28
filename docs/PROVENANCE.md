@@ -82,10 +82,19 @@ a running reference server, byte for byte. HTTP entries carry the status line
 and every header. WebSocket entries carry the RFC 6455 handshake, the expected
 `Sec-WebSocket-Accept` token, and every frame in both directions.
 
-[`interop/recapture.py`](../interop/recapture.py) regenerates it. Re-capturing is
-a deliberate act with a version bump attached, not something that happens by
-accident on somebody's laptop — that is why the file is checked in rather than
-produced by the test.
+[`interop/recapture.py`](../interop/recapture.py) is what produced it, and
+re-capturing is a deliberate act with a version bump attached rather than
+something that happens by accident on somebody's laptop — which is why the file
+is checked in rather than produced by the test.
+
+**It is not a one-command regeneration, and the script's own docstring says so
+rather than leaving it to be discovered.** Four servers must already be
+listening: `interop/probe_env.py` on 8901 and `interop/reward_env.py` on 8905,
+both ours and both with their exact `uvicorn` command written down; and the
+reference's own `echo_env` on 8902 plus a production-mode registration on 8903,
+for neither of which this repository ships a launcher. Those two hold ten of the
+seventy-nine cases, and eight of the ten are already among the nine
+`tests/t_replay.c` prints as not replayed.
 
 **How the corpus is used**, and this is the part that makes it more than a
 directory of `.json` files: `tests/t_replay.c` pushes every case through the two
@@ -113,23 +122,27 @@ tool-table cases this project refuses to implement.
 ## A fossil cannot be asked a new question
 
 A corpus proves you still agree with what the reference *said*. It cannot prove
-you agree with what the reference *does*. So six more oracles grade this
+you agree with what the reference *does*. So seven more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:
+
+Seven, in three families — the count is `1 + 4 + 2`, because family 2 drives
+three different servers with four scripts:
 
 | # | Oracle | What only it can prove |
 |---|---|---|
 | 1 | `openenv validate --url` | the reference project's own conformance suite, run against our server. Six required criteria |
-| 2 | the genuine upstream Python `EnvClient` completing an episode against our server — against `envs/counter.c`, against `envs/rewards.c`, at the frame cap, and against **`tour/01_minimal.c`**, which links no protocol library at all | that a real client, with none of our code in it, gets what it expects |
-| 3 | **our client completing an episode against the genuine upstream Python server** | the reverse direction. A client tested only against its own server is a mirror, not a measurement |
+| 2a–2d | the genuine upstream Python `EnvClient` completing an episode against our server — against `envs/counter.c`, against `envs/rewards.c`, at the frame cap, and against **`tour/01_minimal.c`**, which links no protocol library at all | that a real client, with none of our code in it, gets what it expects |
+| 3a, 3b | **our client completing an episode against the genuine upstream Python server**, and the same client's bytes diffed across both servers | the reverse direction. A client tested only against its own server is a mirror, not a measurement |
 
 They are `make interop` rather than part of `make check`, because each needs a
 second implementation running. **`sh interop/setup.sh` is what builds that second
 implementation** — it clones the reference at the pinned revision, makes the
-venv and installs `interop/requirements.txt` — and without it every oracle
-prints SKIP, which is honest and is not evidence. `tools/interop.sh` refuses a
-venv whose pydantic differs from the pin rather than grading against it, because
-a byte diff produced by a different pydantic is upstream's change reported as our
-regression.
+venv, installs the reference package's own dependency set, and then installs
+`interop/requirements.txt` over the top so the five recorded versions win — and
+without it every oracle prints SKIP, which is honest and is not evidence.
+`tools/interop.sh` refuses a venv whose pydantic differs from the pin rather than
+grading against it, because a byte diff produced by a different pydantic is
+upstream's change reported as our regression.
 
 Real output, this machine, this tree:
 

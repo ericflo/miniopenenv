@@ -396,9 +396,17 @@ DIVERGENCE note at that `#define` in `src/wire/limits.h`, and divergence 3 in
 The asymmetry is deliberate on the client side too: the reference CLIENT raises
 its own inbound limit a hundredfold above its library's default
 (`max_message_size_mb: float = 100.0`, `core/env_client.py:284`), which is the
-same reasoning that makes `OE_WS_MAX_FRAME_CLIENT` sixty-four times the server's
+same reasoning that makes `OE_WS_MAX_FRAME_CLIENT` larger than the server's
 number. A server chooses what it will accept; a client must accept what the peer
 sends.
+
+The reference can afford 100 MB there and this implementation cannot afford
+anything like it, which is a fact about the two memory models rather than about
+nerve. CPython's parser produces objects the allocator can free individually;
+ours produces an arena that is released in one piece, and that arena is the
+binding resource — so `OE_WS_MAX_FRAME_CLIENT` is 512 KiB, being the arena
+divided by the measured cost of parsing a byte. See the `#define` for the
+measurements.
 
 ## 8. The conformance checklist
 
@@ -424,9 +432,12 @@ fails on a citation whose number has no row there.
 3. **Messages that are genuinely large.** Observations can be megabytes:
    `envs/atari_env` publishes its screen as a flattened `List[int]` of
    `[210,160,3]` — **100,800 integers per frame** (`envs/atari_env/models.py:47`),
-   comfortably over 256 KiB once rendered as JSON. That number is why
+   which is **403,316 bytes** on the wire when a uvicorn server sends that shape,
+   measured, and comfortably over 256 KiB. That number is why
    `OE_WS_MAX_FRAME_CLIENT` is not the server's cap, and the argument is beside
-   both constants in `src/wire/limits.h`.
+   both constants in `src/wire/limits.h`. It is also the number that sets the
+   ceiling's *lower* bound: whatever the client's cap is derived from, it has to
+   clear 403,316, and at 512 KiB it clears it by 23%.
 
 **The advice that was wrong, recorded because getting it wrong is instructive.**
 The original note said to skip pydantic's lax coercion: *"a compatibility
@@ -450,5 +461,5 @@ claim against bytes.
 
 - [`OBSERVED-WIRE.md`](OBSERVED-WIRE.md) — the probed exchanges, with both servers' bytes
 - [`../PROTOCOL.md`](../PROTOCOL.md) — the protocol itself, and the two numbered requirement lists
-- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the six oracles, and the four kinds of claim
+- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the seven oracles, and the four kinds of claim
 - [`../WARTS.md`](../WARTS.md), [`../GAPS.md`](../GAPS.md) — the generated ledgers, where each of the facts above lands in the source

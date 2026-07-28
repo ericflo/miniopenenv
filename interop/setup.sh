@@ -2,10 +2,11 @@
 # =============================================================================
 # interop/setup.sh — build the peer `make interop` grades this project against.
 #
-# WHAT THIS IS      The three commands that turn a fresh clone into one where
-#                   `make interop` runs six oracles instead of printing SKIP:
+# WHAT THIS IS      The commands that turn a fresh clone into one where
+#                   `make interop` runs seven oracles instead of printing SKIP:
 #                   clone the reference at its pinned revision, make a venv,
-#                   install interop/requirements.txt into it.
+#                   install the reference package's own dependency set into it,
+#                   then force interop/requirements.txt on top.
 # WHAT THIS IS NOT  A build dependency. Nothing else in this repository needs
 #                   Python, a network, or the tree this script fetches. `make`,
 #                   `make test` and `make check` are hermetic and stay that way.
@@ -17,7 +18,10 @@
 # not be re-run by the reader it was written for. A claim nobody else can
 # reproduce is a claim, not a measurement.
 #
-# WHAT IT COSTS: about 200 MB of disk and a minute of network.
+# WHAT IT COSTS: measured, from nothing, on the machine this was written on —
+# 177 MB for the checkout and 417 MB for the venv, and about two minutes of
+# network. The venv is the larger half because the reference's own dependency
+# set includes gradio.
 # WHAT IT TOUCHES: reference/ only, which is gitignored. Nothing else is written.
 #
 #   sh interop/setup.sh          # then: make interop
@@ -66,8 +70,28 @@ else
     "$PY3" -m venv "$VENV"
 fi
 
-printf '  installing interop/requirements.txt\n'
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
+
+# --- 2b. the reference's own dependencies, THEN our pins on top ---------------
+#
+# THE ORDER IS THE WHOLE POINT, AND THE FIRST HALF USED TO BE MISSING.
+#
+# `openenv.core` imports fastmcp, gradio, typer, huggingface_hub and a dozen
+# more at MODULE scope, so `PYTHONPATH=src` alone does not make it importable. A
+# venv holding only the five pinned packages fails every oracle with
+# `ModuleNotFoundError: No module named 'fastmcp'` before a byte reaches a
+# socket — which is exactly what this script produced for a stranger, while the
+# machine it was written on had a venv built another way. The README's strongest
+# section was reproducible by nobody but its author, and nothing said so.
+#
+# So the reference package is installed from the checkout, which brings its
+# declared dependency set, and interop/requirements.txt is applied AFTER, so the
+# five versions the corpus was recorded against win over whatever the resolver
+# picked. tools/interop.sh then refuses the venv outright if the pydantic pin
+# did not survive.
+printf '  installing the reference package and its dependencies\n'
+"$VENV/bin/python" -m pip install --quiet -e "$REF"
+printf '  installing interop/requirements.txt — the pins win\n'
 "$VENV/bin/python" -m pip install --quiet -r "$ROOT/interop/requirements.txt"
 
 # --- 3. say what was actually installed --------------------------------------
@@ -78,7 +102,7 @@ printf '\n  installed:\n'
 "$VENV/bin/python" - <<'PY'
 import importlib.metadata as md
 import sys
-for name in ("fastapi", "pydantic", "starlette", "uvicorn", "websockets"):
+for name in ("fastapi", "pydantic", "starlette", "uvicorn", "websockets", "fastmcp"):
     try:
         print(f"    {name:<12} {md.version(name)}")
     except md.PackageNotFoundError:

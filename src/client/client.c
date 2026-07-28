@@ -35,7 +35,8 @@
  *                  observation is. So the read buffer starts at 64 KiB, doubles
  *                  to fit, and is released back to 64 KiB when it next stands
  *                  empty. See wire/limits.h for both numbers and for why a
- *                  client's frame cap is sixty-four times a server's.
+ *                  client's frame cap is twice a server's — and, at the static
+ *                  assertion below, for why it is not more than twice.
  *   the end        Any socket close is terminal (MUST 8.B.16): OpenEnv has no
  *                  session id, so there is nothing to resume — a new connection
  *                  is a new session with a new environment instance. The handle
@@ -50,19 +51,24 @@
  *   OE_ETIMEDOUT  a deadline expired with the answer incomplete
  *   OE_EIO        the connection failed, or never happened
  *   OE_EPROTO     the peer broke RFC 6455 or the upgrade
- *   OE_EJSON      the frame is not JSON this client will parse — malformed, or
- *                 a perfectly legal document containing a string over
- *                 OE_JSON_MAX_STRING (4 MiB). The second case is ours and not
- *                 the peer's, which is why the constant is named here
+ *   OE_EJSON      the frame is not JSON this client will parse. Malformed, in
+ *                 practice: OE_JSON_MAX_STRING is 4 MiB and no message this
+ *                 client will now read is that big, so a string can no longer
+ *                 be the reason
  *   OE_EVALID     they are, and they are not an answer to this call: an
  *                 unknown `type`, a missing `data`, or an HTTP route that
  *                 answered something other than 200
- *   OE_ETOOBIG    a frame over OE_WS_MAX_FRAME_CLIENT in wire/limits.h
- *   OE_ENOMEM     one of this handle's arenas refused — in practice
- *                 OE_CLIENT_MSG_ARENA_MAX, which at 56 bytes per JSON node is
- *                 about 1.1 million values, so a dense observation array is the
- *                 shape that reaches it. It names a constant of ours, not a
- *                 fault of the peer's
+ *   OE_ETOOBIG    a frame or a reassembled message over 512 KiB — the ONE size
+ *                 limit a caller of this file can meet, and the number is
+ *                 OE_WS_MAX_FRAME_CLIENT in wire/limits.h
+ *   OE_ENOMEM     one of this handle's arenas refused. It names a constant of
+ *                 ours, not a fault of the peer's, and it is reported as itself
+ *                 rather than folded into OE_EJSON for exactly that reason.
+ *                 It is out of reach for every shape that has been measured:
+ *                 both caps above are this handle's arena divided by the
+ *                 measured worst-case cost of parsing a byte, with the worst
+ *                 shape found costing half the divisor. See the three static
+ *                 assertions below, and OE_JSON_ARENA_PER_BYTE for the sweep
  *   OE_EUSAGE     a NULL handle, or a base URL this client cannot dial
  *
  * oe_client_error() carries the sentence for a human beside every one of them.
@@ -92,6 +98,65 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+
+/* =============================================================================
+ * 0. THE NUMBER THIS FILE ADVERTISES AND THE NUMBER IT CAN DELIVER, PINNED
+ *    TOGETHER AT COMPILE TIME
+ *
+ * A client tells its peer, by refusing anything larger with 1009, how big a
+ * message it will read. That is a promise, and a promise is only worth what the
+ * layer above it can honour: the message is then PARSED, into this handle's
+ * message arena, and a parse tree is many times the size of its source text.
+ * For most of this project's life those two numbers were chosen independently —
+ * 16 MiB advertised against a 64 MiB arena — and the caller met whichever inner
+ * cap its payload's SHAPE reached first, at between a sixteenth and a quarter
+ * of the headline. wire/limits.h has the measurements.
+ *
+ * So they are now one division, and these two typedefs are what stop them
+ * drifting apart again. It is the C99 static assertion — a negative array bound
+ * is a constraint violation, so an inconsistent pair does not compile — in the
+ * same form as the alignment check in wire/arena.c, because _Static_assert is
+ * C11. The division is written as a division rather than as
+ * `cap * PER_BYTE <= arena` on purpose: the multiplication of two caps is the
+ * one arithmetic in this pair that could overflow a 32-bit size_t, and a
+ * silently-wrapped assertion is worse than none.
+ *
+ * The MESSAGE cap is the one checked against the arena, because reassembly
+ * finishes before the parse begins and the parser never sees a frame. The frame
+ * cap is then checked against the message cap so the pair cannot be written the
+ * other way round: a per-frame cap ABOVE the per-message cap would advertise a
+ * frame that the reassembly check refuses, which is a 1009 for a length this
+ * file said it would read.
+ *
+ * AND THE THIRD ASSERTION IS THE ONE THAT WAS MISSING, WHICH IS WHY IT IS HERE
+ * WITH ITS OWN PARAGRAPH. A client has TWO transports, and only the WebSocket
+ * was reconciled. `http_get` below reads a describing route's response up to
+ * OE_CLIENT_HTTP_MAX and parses it into this same arena, and that constant used
+ * to be the server's two caps added together — 1,081,344 bytes, which against
+ * the multiplier is 264 MiB of arena for a 128 MiB budget. So "which of three
+ * caps bites first, and it depends on your document's shape" survived one
+ * transport over: measured through oe_client_get, `[[1],[1],…]` was accepted to
+ * 672,285 bytes and refused at 672,405, a dense array to 749,660 and refused at
+ * 749,779. Both shape-dependent, both OE_ENOMEM, neither a number the caller was
+ * ever shown. One assertion is a coincidence; three are a rule.
+ *
+ * tests/t_client.c parses a maximal document of the worst SHAPE found rather
+ * than trusting the arithmetic — the constant is a measurement, and a
+ * measurement earns a test. It earns one twice over here: the first version of
+ * these assertions was satisfied by a pair that divided to EXACTLY
+ * OE_WS_MAX_MESSAGE with no slack, and the measurement it rested on had swept
+ * one shape family. It passed; the promise did not.
+ * ========================================================================== */
+typedef char oe_client_advertises_only_what_it_can_parse
+    [(OE_WS_MAX_MESSAGE <= OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE)
+         ? 1
+         : -1];
+typedef char oe_client_frame_cap_is_within_its_message_cap
+    [(OE_WS_MAX_FRAME_CLIENT <= OE_WS_MAX_MESSAGE) ? 1 : -1];
+typedef char oe_client_http_body_is_also_within_its_arena
+    [(OE_CLIENT_HTTP_MAX <= OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE)
+         ? 1
+         : -1];
 
 /* =============================================================================
  * 1. THE URL, AFTER THE PROTOCOL HAS FINISHED WITH IT
@@ -1226,6 +1291,17 @@ static oe_err parse_raw(oe_client *c, const char *json, const oe_json **out)
     oe_arena_reset(c->msg);
     *out = oe_json_parse(c->msg, json, strlen(json), &st);
     if (st != OE_OK) {
+        /* Every way bytes fail to become a document is one answer to the caller
+         * — that is not JSON — with one exception that is about us and not
+         * about them: our own arena refusing. Blaming the caller's text for this
+         * handle's budget would send them editing a document that is fine. The
+         * same decision, in the same words, at oe__decode_result in
+         * src/proto/client_codec.c and at oe_client_get below. */
+        if (st == OE_ENOMEM) {
+            say(c, "this client ran out of room for that document",
+                oe_str_empty());
+            return OE_ENOMEM;
+        }
         say(c, "that text is not a JSON document", oe_str_empty());
         return OE_EUSAGE;
     }
@@ -1363,8 +1439,18 @@ oe_err oe_client_get(oe_client *c, const char *path, const oe_json **out)
     /* MUST 8.B.19 again: a 200 is the only status this parses. */
     *out = oe_json_parse(c->msg, body.p, body.n, &st);
     if (st != OE_OK) {
-        say(c, "that route did not answer with JSON", oe_str_cstr(path));
         *out = NULL;
+        /* The same exception as parse_raw above and as oe__decode_result in
+         * src/proto/client_codec.c: a document that is perfectly good JSON and
+         * larger than this handle's arena is our fault and not the peer's, and
+         * "that route did not answer with JSON" would send an operator looking
+         * in the wrong process. */
+        if (st == OE_ENOMEM) {
+            say(c, "this client ran out of room for that route's answer",
+                oe_str_cstr(path));
+            return OE_ENOMEM;
+        }
+        say(c, "that route did not answer with JSON", oe_str_cstr(path));
         return OE_EJSON;
     }
     return OE_OK;

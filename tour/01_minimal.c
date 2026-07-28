@@ -32,7 +32,7 @@
  *
  * The Python twin is 78 lines of protocol and ZERO lines of socket, because
  * uvicorn is its other 177. So the comparison is 64 against 78 — which is the
- * sharpest fact this project has, and it is invisible if you compare 449 lines
+ * sharpest fact this project has, and it is invisible if you compare 466 lines
  * of C against 109 lines of Python and conclude that C is verbose. Those two
  * are the real whole-file counts (`wc -l` on this file, and the figure at the
  * top of this banner), and they are the numbers a reader would reach for.
@@ -57,10 +57,16 @@
  * 127.0.0.1; the library binds 0.0.0.0, because that is the container contract
  * and this is not the library.
  *
- * NEXT: tour/02_conformant.c is THIS EXACT ENVIRONMENT written with the
- * library — 77 statements, no socket half at all, sixteen routes, eight
+ * NEXT ON THE TOUR is include/openenv/openenv.h, step 3 — every file here
+ * carries its step number in its first line so the in-tree path and
+ * docs/TOUR.md cannot disagree, and this one is step 2.
+ *
+ * LATER: tour/02_conformant.c (step 8) is THIS EXACT ENVIRONMENT written with
+ * the library — 77 statements, no socket half at all, sixteen routes, eight
  * concurrent sessions, and the same five server frames byte for byte. Its
- * banner carries the diff that proves the last of those. */
+ * banner carries the diff that proves the last of those. Six stops come first,
+ * and two of them — src/proto/types.h and src/proto/encode.c — are where the
+ * bytes this file hand-writes are actually specified. */
 
 #include "wire/arena.h"
 #include "wire/buf.h"

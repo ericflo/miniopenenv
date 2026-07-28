@@ -88,6 +88,7 @@ mask bytes will differ, because they are fresh every time and that is the point 
 them.
 
 ```console
+$ build/rel/bin/counter --port 8931 &
 $ build/rel/bin/oe_probe http://127.0.0.1:8931 --episode --steps 2 --action '{"amount":2}'
 
 === WS /ws — the opening handshake =========================================
@@ -237,28 +238,32 @@ twenty-three numbered server requirements, is
 
 ## How big is it, really?
 
-Don't take a paragraph's word for it. The measurement is a build target:
+Don't take a paragraph's word for it. The measurement is a build target, and
+this is a run of it **on a fresh clone**, before `sh interop/setup.sh` has put
+the reference checkout in place — which is what a first-time reader gets, and is
+why two rows carry a `*`. The two `<-` notes are added here; every other
+character is the target's output, unaltered.
 
 ```console
 $ make lines
 GROUP / DIRECTORY              CODE   TOTAL
 -----------------------------------------------
-proto  (THE PROTOCOL)          3936    9125
+proto  (THE PROTOCOL)          3936    9143
 -----------------------------------------------
-wire   (RFC plumbing)          4750    9362     <- HTTP, WebSocket, JSON, UTF-8, SHA-1...
-server (I/O)                   2481    4528
-client (I/O)                    890    1501
+wire   (RFC plumbing)          4771    9672     <- HTTP, WebSocket, JSON, UTF-8, SHA-1...
+server (I/O)                   2517    4645
+client (I/O)                    910    1587
 -----------------------------------------------
-envs   (YOURS)                  206     466
-tour                            331     700
+envs   (YOURS)                  206     468
+tour                            331     701
   of which: THE PROTOCOL         64     <- *** this number ***
   of which: the socket          177
   of which: neither half         13
-  the Python: PROTOCOL           78
+  the Python: PROTOCOL          78*
   the Python: the socket         0*
   02_conformant: WHOLE FILE      77
-examples                       1631    2236
-tests                         13403   20417
+examples                       1631    2243
+tests                         13863   21204
 include (public API)            230     930
 ```
 
@@ -284,7 +289,7 @@ only when the reference checkout is present, which on a fresh clone it is not
 (`sh interop/setup.sh` puts it there, after which `make lines` measures both). The
 recipe behind the recorded value is in the Makefile beside the target.
 
-The 4,750 lines beside it are RFC 6455, RFC 8259, HTTP/1.1 and UTF-8 — work that
+The 4,771 lines beside it are RFC 6455, RFC 8259, HTTP/1.1 and UTF-8 — work that
 `import fastapi` hides from you, and **none of it is OpenEnv**. That is the entire
 argument of this repository expressed as two rows of a table.
 
@@ -378,7 +383,7 @@ is machine-checkable and not a matter of taste. `make docs` regenerates all thre
 
 ## Does it actually interoperate?
 
-**Oracle zero is a corpus**: 79 exchanges recorded off a real reference server and
+**Oracle zero is a corpus**: 79 cases recorded off a real reference server and
 checked in, replayed with no socket, no port, no clock and no Python — because the
 protocol is two pure functions, they can be handed bytes directly.
 
@@ -404,7 +409,7 @@ and not a shrinking number nobody watches.
 
 But that proves only that we still agree with what the reference *said*. It cannot
 prove we agree with what the reference *does* — **a corpus is a fossil, and a fossil
-cannot be asked a new question.** So six more oracles grade this implementation, and
+cannot be asked a new question.** So seven more oracles grade this implementation, and
 **the judge in every one of them is somebody else's code**. `sh interop/setup.sh`
 builds the peer they run against — one command, and without it every line below is a
 SKIP, which is honest and is not evidence.
@@ -437,6 +442,7 @@ own WebSocket library, its own pydantic models and its own opinions about the
 envelope, driving our C server:
 
 ```console
+$ build/rel/bin/counter --port 8931 &
 $ cd reference/OpenEnv
 $ PYTHONPATH=src .venv-oe/bin/python ../../interop/interop_client.py http://127.0.0.1:8931
 reset  -> total=0 reward=None done=False
@@ -453,6 +459,9 @@ only against its own server is a mirror, not a measurement. Its second half runs
 same client against the real Python server and against ours and diffs every payload:
 
 ```console
+$ build/rel/bin/counter --port 8931 &
+$ (cd reference/OpenEnv && PYTHONPATH=src:../../interop .venv-oe/bin/python \
+      -m uvicorn probe_env:app --host 127.0.0.1 --port 8944 &)
 $ for p in python:8944 c:8931; do
 >   build/rel/bin/oe_probe "http://127.0.0.1:${p##*:}" --episode --steps 4 \
 >       --action '{"amount":1,"note":"hello"}' | grep -E '^(>>|<<) \{' > wire-${p%%:*}.txt
@@ -516,8 +525,9 @@ ran a full episode — and only the byte-diff saw it. **The `/health` change did
 opposite**: the validator failed while every real client kept working, because the
 protocol never asks a client to read that body, and one dependency-free server in the
 reference tree answers `{"status":"ok"}` anyway. Two oracles, two different kinds of
-truth, and neither subsumes the other. That is why there are four of them: the corpus,
-and these three.
+truth, and neither subsumes the other. That is why there is a corpus *and* seven live
+oracles rather than one of each: no single one of them sees everything, and the three
+mutations above are three different ones catching three different mistakes.
 
 ---
 
@@ -550,10 +560,10 @@ machine.)
 | | |
 |---|---|
 | `make` | `libopenenv.a`, three environments, two tour programs, two examples, 22 test binaries |
-| `make test` | the suite, twice: as built, then under ASan + UBSan. 10,293 checks |
-| `make check` | 31 structural rules — the layer boundaries, banned functions, doc staleness, and whether a citation resolves for a *cloner* — then `make test` |
+| `make test` | the suite, twice: as built, then under ASan + UBSan. 10,392 checks |
+| `make check` | 34 structural rules — the layer boundaries, banned functions, doc staleness, and whether a citation resolves for a *cloner* — then `make test`. It prints its own tally, and a rule whose tool is absent skips out loud rather than passing |
 | `make demo-stateless` | the transcript at the top of this file, asserted |
-| `make interop` | the six live oracles, both directions. `sh interop/setup.sh` builds the peer; skips cleanly without it |
+| `make interop` | the seven live oracles, both directions. `sh interop/setup.sh` builds the peer; skips cleanly without it |
 | `make lines` | the size ledger |
 | `make docs` | regenerate `WARTS.md`, `GAPS.md`, `BOUNDARY.md` from the markers in the source |
 | `make fuzz-run` | 520 corpus inputs through five targets under ASan + UBSan; `SECONDS=n` then mutates |
@@ -738,10 +748,10 @@ ok    HEALTHCHECK reports healthy — the binary probed itself, with no curl in 
 ok    docker stop returned in 0s (the grace period is 10)
 
 --- size ---
-  miniopenenv:counter                              194248 bytes
+  miniopenenv:counter                              198344 bytes
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes
 
-  ratio: 2407x
+  ratio: 2358x
 
 docker: the container contract holds
 ```
@@ -750,7 +760,7 @@ Answering from outside *is* the `0.0.0.0` test, since a loopback bind is unreach
 through `-p`. The `HEALTHCHECK` is `CMD ["/openenv", "healthcheck"]` — the server
 probing itself, because an image built `FROM scratch` has no curl and no shell to run
 one in. Both sizes come from `docker image inspect --format '{{.Size}}'`, same
-command, `linux/amd64`, uncompressed. And 194,248 bytes is also exactly the size of
+command, `linux/amd64`, uncompressed. And 198,344 bytes is also exactly the size of
 the stripped static binary, because the image has no second file in it.
 
 That comparison is narrower than it looks and the honest version is worth stating:
@@ -794,9 +804,10 @@ lesson twice.
   Four corpus cases are out of scope for this reason.
   [`docs/NOT-THE-PROTOCOL.md`](docs/NOT-THE-PROTOCOL.md) has the argument.
 - **Production mode is not implemented.** We serve simulation mode only. The route
-  table carries the `simulation_only` column and nothing sets it, so `/reset`, `/step`
-  and `/state` are always present where the reference would answer `404`. Four corpus
-  cases are expected-divergent for this reason. `WS /ws` is unaffected.
+  table carries a `simulation_only` column and exactly three rows set it — `/reset`,
+  `/step`, `/state` — but nothing ever puts the server into production mode, so those
+  three are always present where the reference would answer `404`. Four corpus cases
+  are expected-divergent for this reason. `WS /ws` is unaffected.
 - **`GET /openapi.json` is deliberately not byte-exact.** We emit the smallest
   well-formed OpenAPI 3.1 document that answers the two questions anything has been
   observed to ask of it; the reference emits 17 KB of FastAPI prose. Both are checked
@@ -807,26 +818,58 @@ lesson twice.
   [`docs/NOT-THE-PROTOCOL.md`](docs/NOT-THE-PROTOCOL.md)). The reason is prose. So the
   byte-exactness claim is scoped to observation, state and error payloads, and is never
   blanket.
-- **The advertised client frame cap is not the limit a client meets.**
-  `OE_WS_MAX_FRAME_CLIENT` is 16 MiB, but the document inside the frame then meets two
-  smaller caps and one always bites first. Measured against a `websockets` server
-  sending one unfragmented frame per step: **one long JSON string — 4 MB accepted,
-  6 MB refused** (`OE_JSON_MAX_STRING`); **a dense integer array — 2.0 MB / 500k values
-  accepted, 6.0 MB / 1.5M values refused** (`OE_CLIENT_MSG_ARENA_MAX` at 56 bytes per
-  node). The motivating case works — `atari_env`'s 100,800 integers is 403 KB and
-  arrives whole — but a reader deriving a budget from the headline alone would be out
-  by three to four times. [`src/wire/limits.h`](src/wire/limits.h) says so at the
-  constant.
-- **The per-message arena budget is evaluated once, not per message.**
-  `src/wire/limits.h` states the budget a message should get as
-  `min(OE_MSG_ARENA_MAX, OE_MSG_ARENA_FACTOR * msg_len + OE_MSG_ARENA_SLACK)`. What
-  ships is that formula evaluated at the largest input a server will accept
-  (`OE_CONN_MSG_MAX`, 8.31 MiB), because an arena's budget is fixed at construction and
-  a connection's arena is built before any message length is known. The worst case is
-  bounded; the typical case is not as tight as it could be. Closing it needs one
-  function, `oe_arena_set_budget()`, called from `begin_message` in `src/server/conn.c`.
-  **This is the one design question still open**, and it is recorded at the constant
-  rather than described as though it had shipped.
+- **A client reads half a megabyte, and that is the only number — but the multiplier
+  behind it was measured twice, and the first measurement was wrong.**
+  `OE_WS_MAX_FRAME_CLIENT` is **512 KiB**, against the 16 MiB it used to advertise. A
+  parse tree is not the size of its source text, so the cap is the message arena divided
+  by the worst measured cost of parsing a byte:
+  `OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE = 128 MiB / 256`. Three static
+  assertions in [`src/client/client.c`](src/client/client.c) refuse to compile if any of
+  the caps and the arena ever disagree again.
+
+  That divisor was **128**, from a sweep that varied one shape family's inner length and
+  never varied its **depth** — and 128 was *below* the true worst case rather than 27%
+  above it. Re-swept across families, an array of `[` chains at depth 62 costs **128.23
+  bytes of arena per byte of JSON**, against a dense integer array's 59.00 and the old
+  candidate's 93.25. Bisected over a real socket, that is not academic: the old pair
+  accepted 523,774 bytes of that shape and refused 523,775 with `OE_ENOMEM` — our
+  constant, not the advertised one — while its static assertion passed, because
+  64 MiB / 128 is exactly 524,288 with no slack at all.
+
+  Re-bisected over a real socket at the corrected pair, one envelope per frame, all five
+  shapes now stop in the same place and name the same constant:
+
+  | payload shape | largest message accepted | first refused | error |
+  |---|---|---|---|
+  | one long JSON string | 524,288 B | 524,289 B | `OE_ETOOBIG` |
+  | dense 1-digit array | 524,288 B | 524,289 B | `OE_ETOOBIG` |
+  | dense 3-digit array | 524,288 B | 524,289 B | `OE_ETOOBIG` |
+  | array of 1-element arrays | 524,288 B | 524,289 B | `OE_ETOOBIG` |
+  | array of depth-59 `[` chains | 524,288 B | 524,289 B | `OE_ETOOBIG` |
+
+  It is still a measurement and not a proof: those are the shapes that were tried, and
+  the previous value of this constant is why that sentence is not a formality.
+  `tests/t_client.c` now parses a maximal document of the *deep* shape through the same
+  copy-then-parse sequence a real call makes, so the next person to find a worse one
+  gets a failing test rather than a failing promise.
+  **What it costs, twice over.** A string-shaped payload of up to 4 MB used to be
+  delivered and is now refused — the price of a cap that holds for every shape. And the
+  correction doubled the per-handle ceiling from 64 MiB to **128 MiB**; that is a
+  ceiling and not a reservation, an ordinary exchange costs a few kilobytes, but it is
+  the number to budget worst case against. `atari_env`'s 100,800 integers still arrives
+  whole (**403,316 bytes**, re-verified over a real socket), with a 23% margin.
+- **A message's arena budget is a flat ceiling, not a function of the message.**
+  Every message on a server gets `OE_CONN_MSG_MAX`, 8.31 MiB, whether it is ten bytes
+  or a megabyte. The obvious refinement — `8 × msg_len + 64 KiB` — was **built and
+  measured, and it does not work**, because the same arena holds the environment's
+  answer and nothing knows that length in advance: a 41-byte `step` frame answered with
+  a 400,000-byte observation costs the arena 2,804,356 bytes, 68,399× the message that
+  asked for it. The smallest factor that keeps that case working is 31,983, at which
+  the formula has already saturated the flat ceiling for every frame over 271 bytes.
+  A ceiling is not a reservation either — two arenas 133× apart in budget hold the same
+  bytes for the same work — so a tighter budget saves no memory and can only refuse.
+  Both facts are tests (`tests/t_arena.c`, `tests/t_conn.c`);
+  [`docs/MEMORY.md`](docs/MEMORY.md#what-was-open-and-how-it-closed) has the numbers.
 - **A document this library writes can be one this library refuses to read**, by eight
   levels. `OE_JSON_ECHO_HEADROOM` gives the writer `OE_JSON_MAX_DEPTH + 8` so that a
   `VALIDATION_ERROR` can echo a peer's deepest legal value back inside four levels of
@@ -853,7 +896,7 @@ Autobahn oracle was wrong and the code was right.
 ## Reading order
 
 Start at [`docs/TOUR.md`](docs/TOUR.md), which walks the code in a deliberate order —
-sixteen numbered steps, twenty stops, about an hour, opening with *the dependency
+sixteen numbered steps, twenty-one stops, about an hour, opening with *the dependency
 graph is the compiler's order; this document is yours.* Its steps 1–7 are advertised
 as the complete answer to "what *is* OpenEnv".
 
@@ -930,8 +973,11 @@ byte-exact cases — 55 HTTP exchanges with status lines and every header, 24 We
 sessions with the RFC 6455 handshake and every frame in both directions — captured at
 revision `60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542` against `fastapi 0.140.0`,
 `pydantic 2.13.4` and CPython 3.13.7. [`interop/recapture.py`](interop/recapture.py)
-regenerates it. The revision is recorded *inside* the corpus, under `captured_with`,
-so a fixture can never drift from the claim about where it came from.
+is what produced it — not in one command: it needs four reference servers already
+listening, and this repository ships launchers for two of them, which the script's
+docstring states rather than leaving to be found out. The revision is recorded
+*inside* the corpus, under `captured_with`, so a fixture can never drift from the
+claim about where it came from.
 
 Every factual claim in this codebase is one of four kinds, and the source tells you
 which: **captured** (`corpus case N`), **probed** (`[probed]`, recorded in

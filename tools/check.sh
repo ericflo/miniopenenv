@@ -28,9 +28,18 @@ TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oecheck.XXXXXX") || exit 1
 trap 'rm -rf "$TMPD"' EXIT HUP INT TERM
 
 # --- reporting ---------------------------------------------------------------
+#
+# The tally is printed at the end because README.md quotes the number of rules,
+# and a number in a document that the program does not also print is a number
+# nobody re-checks. It counts SKIPS separately for the same reason: a rule whose
+# tool is missing did not hold, it did not run, and "all rules hold" must not be
+# able to mean "there were none".
 
-ok()   { printf 'ok    %s\n' "$1"; }
-skip() { printf 'skip  %s  (%s)\n' "$1" "$2"; }
+PASSED=0
+SKIPPED=0
+
+ok()   { PASSED=$((PASSED + 1)); printf 'ok    %s\n' "$1"; }
+skip() { SKIPPED=$((SKIPPED + 1)); printf 'skip  %s  (%s)\n' "$1" "$2"; }
 
 fail() {                                  # fail RULE WHY HITS
     printf 'FAIL  %s\n' "$1"
@@ -430,9 +439,17 @@ fi
 # twenty-three-line file whose second line read "*Stub.*" — including the sole
 # evidence line for WART-03, the most-repeated fact in the repository.
 #
-# Two families are checked, because the source cites two:
+# Three families are checked, because the source cites three:
 #   FILE.md section(s) N[.M]      -> a heading numbered N[.M] in that file
+#   FILE.md §N[.M]                -> the same citation, written the short way
 #   MUST 8.B.n / 8.A.n            -> a heading numbered 8.B.n in docs/PROTOCOL.md
+#
+# THE SECTION SIGN WAS THE HOLE, and it stayed open until the close-out sweep.
+# `envs/rewards.c` cited `PROTOCOL.md §3.10` — a section of the AUTHOR'S notes,
+# which are gitignored — while docs/PROTOCOL.md, the file a reader would open,
+# numbers its headings only to 8. Rule 11 passed it because the path resolved
+# and this rule passed it because it was not spelled "section". One `sed`
+# normalises the two spellings into one and closes it.
 # =============================================================================
 # A section resolves if the target file carries it as a HEADING (`### 3.3 …`)
 # or as the first cell of a TABLE ROW (`| 8.B.12 | … |`). Both are anchors a
@@ -445,12 +462,19 @@ heading_exists() {                        # heading_exists FILE NUMBER
 bad=''
 # One `file<TAB>numbers` line per citation. The number list may be
 # "3.3", "3.3, 3.5, 3.10", "3.6 and 4", or "2, 3, 4 and 8".
-grep -rhoE '[A-Za-z0-9/_-]+\.md,? sections? [0-9][0-9.]*([,]? (and )?[0-9][0-9.]*)*' \
-    $ALL_SRC docs/*.md 2>/dev/null | sort -u | while IFS= read -r cite; do
+{
+    grep -rhoE '[A-Za-z0-9/_-]+\.md,? sections? [0-9][0-9.]*([,]? (and )?[0-9][0-9.]*)*' \
+        $ALL_SRC docs/*.md 2>/dev/null
+    grep -rhoE '[A-Za-z0-9/_-]+\.md,? § ?[0-9][0-9.]*' \
+        $ALL_SRC docs/*.md 2>/dev/null | sed 's/§ */section /'
+} | sort -u | while IFS= read -r cite; do
     f=$(printf '%s' "$cite" | sed 's/,\? sections\? .*//')
     nums=$(printf '%s' "$cite" | sed 's/^.*sections\? //; s/,/ /g; s/ and / /g')
-    # The citation writes a bare name; find the file it means.
+    # The citation writes a bare name; find the file it means. docs/ first,
+    # then the repository root, because CONVENTIONS.md is cited by section and
+    # does not live under docs/.
     path=$(find docs -name "$(basename "$f")" 2>/dev/null | head -1)
+    if [ -z "$path" ] && [ -f "$(basename "$f")" ]; then path=$(basename "$f"); fi
     [ -n "$path" ] || continue
     for n in $nums; do
         n=${n%.}
@@ -879,6 +903,78 @@ else
 fi
 
 # =============================================================================
+# 19b. A whole-file line count asserted in prose is the count `wc -l` prints.
+#
+# Rule 19 guards the README's `make lines` transcript, which is the aggregate.
+# It cannot see a number a FILE states about ITSELF — and one of those went
+# stale in the worst way available: tour/01_minimal.c said "449 lines of C",
+# named `wc -l` on itself as the command that produces it, and was 460. A number
+# that cites the command refuting it is worse than an unsourced one.
+#
+# Unlike rule 19 this is an EQUALITY and not a tolerance, because there is
+# nothing to average: one file, one integer, one command. Adding a comment to
+# 01_minimal.c is meant to fail this, and the fix is to change the digit.
+# =============================================================================
+if [ ! -f tour/01_minimal.c ]; then
+    skip 'whole-file line counts in prose match wc -l' 'no tour/01_minimal.c'
+else
+    real=$(wc -l < tour/01_minimal.c | tr -d ' ')
+    bad=''
+    # `NNN lines of C against 109 lines of Python` — the whole-file comparison,
+    # in the file itself and in the sibling README that argues the same point.
+    # The trailing `109` is what distinguishes it from `64 lines of C against 78
+    # lines of Python`, which is the PROTOCOL HALF and a different measurement
+    # (rule 19 covers that one, via `make lines`). Two counts that read alike and
+    # mean different things is exactly why the discriminator is spelled out.
+    for f in tour/01_minimal.c tour/README.md; do
+        [ -f "$f" ] || continue
+        for shown in $(grep -oE '[0-9]{2,5} lines of C against 109' "$f" \
+                       | awk '{print $1}'); do
+            [ "$shown" = "$real" ] || bad="$bad$f: says $shown, wc -l says $real
+"
+        done
+    done
+    [ -n "$(grep -lE '[0-9]{2,5} lines of C against 109' tour/01_minimal.c \
+                     tour/README.md 2>/dev/null)" ] \
+        || bad="${bad}the claim this rule checks is not in either file any more
+"
+    if [ -n "$bad" ]; then
+        fail 'whole-file line counts in prose match wc -l' \
+             'a number that names the command which refutes it is the worst kind of stale' \
+             "$bad"
+    else
+        ok "whole-file line counts in prose match wc -l ($real)"
+    fi
+fi
+
+# =============================================================================
+# 19c. envs/README.md's `wc -l envs/*.c` transcript is the real thing.
+#
+# The directory a new environment author is told to start in opens with that
+# command and its answer. It said `180, 113, 173` while the answer was
+# `180, 113, 175`, because envs/rewards.c gained two lines and the transcript
+# did not. Same defect as 19b, different file, and cheap enough to check
+# exactly.
+# =============================================================================
+if [ ! -f envs/README.md ]; then
+    skip "envs/README.md's wc -l transcript is current" 'no envs/README.md'
+else
+    real=$(wc -l envs/*.c 2>/dev/null | grep -v ' total$' \
+           | awk '{printf "%s%s", sep, $1; sep=", "}')
+    shown=$(grep -oE '# *[0-9]+, [0-9]+, [0-9]+ \(counter, echo, rewards\)' \
+                 envs/README.md | sed 's/^# *//; s/ (counter.*//')
+    if [ -z "$shown" ]; then
+        skip "envs/README.md's wc -l transcript is current" 'no transcript row found'
+    elif [ "$shown" = "$real" ]; then
+        ok "envs/README.md's wc -l transcript is current ($real)"
+    else
+        fail "envs/README.md's wc -l transcript is current" \
+             'the first command in the directory a new author is sent to must print what it says' \
+             "README says $shown, wc -l says $real"
+    fi
+fi
+
+# =============================================================================
 # 20. Every cap wire/limits.h defines is REFERENCED by the library.
 #
 # THE DEFECT THIS EXISTS TO CATCH IS PROSE DRIFTING AWAY FROM CODE, and it was
@@ -1131,10 +1227,24 @@ fi
 # for the rule finds where it lives.
 
 # =============================================================================
+#
+# THE DENOMINATOR IS COMPUTED ONCE, AND THAT IS A FIX AND NOT A STYLE CHOICE.
+# It used to be `$PASSED`, which is every rule EXCEPT the ones being counted in
+# the numerator — so a clean run printed "all 32 rules hold" and a run with two
+# failures printed "2 of 30 rules violated". Two documents and one program, three
+# different totals, in the one place a reader is paying most attention. The
+# comment at the top of this file says a number nobody re-checks is a number a
+# document gets wrong; the failure path was that number.
 printf '\n'
+TOTAL=$((PASSED + FAILED))
+if [ "$SKIPPED" -eq 0 ]; then
+    TALLY="$TOTAL rules"
+else
+    TALLY="$TOTAL rules, $SKIPPED skipped"
+fi
 if [ "$FAILED" -eq 0 ]; then
-    printf 'check.sh: all rules hold\n'
+    printf 'check.sh: all %s hold\n' "$TALLY"
     exit 0
 fi
-printf 'check.sh: %d rule(s) violated\n' "$FAILED"
+printf 'check.sh: %d of %s violated\n' "$FAILED" "$TALLY"
 exit 1

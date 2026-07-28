@@ -92,6 +92,25 @@ typedef struct {
  * `backlog` of 0 or less means the connection cap from limits.h. */
 oe_err oe_net_listen(const char *host, uint16_t port, int backlog, int *out_fd);
 
+/* WHY THE LAST BIND FAILED, IN WORDS, AND WHY IT IS A SEPARATE CALL.
+ *
+ * Every failure of `oe_net_listen` is OE_EIO, because a caller that must decide
+ * what to DO has exactly one choice: stop. But a caller that must decide what to
+ * SAY has more than one, and the commonest first-run failure of this whole
+ * program is somebody else already holding port 8000 — for which "cannot bind"
+ * is strictly less informative than the success message twenty lines away.
+ *
+ * `errno` is the only thing that distinguishes those cases, and `errno` is a
+ * POSIX thing that this directory exists to keep out of the layers above. So the
+ * translation happens HERE, immediately after the failing call and before
+ * anything else can clobber it: `oe_net_listen` preserves errno across its own
+ * cleanup and this reads it.
+ *
+ * Never NULL, never allocates, and the string is static. Empty is not possible;
+ * an errno with no sentence gets a generic one. Valid only until the next
+ * system call, which in practice means: call it on the line after the failure. */
+const char *oe_net_listen_why(void);
+
 /* The port actually bound, which is the only way to learn it after asking for
  * port 0. That is how the tests get a port nobody else is using instead of
  * picking a number and hoping. */

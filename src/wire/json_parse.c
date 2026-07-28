@@ -561,11 +561,12 @@ static oe_err oe_json_object(oe_json_scan *s, oe_json **out)
 {
     oe_json *obj;
 
-    /* SAFETY: tested BEFORE the recursion, so sixteen megabytes of `{"a":`
-     * costs OE_JSON_MAX_DEPTH stack frames and not one more. A depth cap
-     * applied after the call is a cap on the error message, not on the stack.
-     * (Sixteen megabytes of bare '{' is not the interesting attack: it is a
-     * missing property name, refused at byte 1, before any recursion.) */
+    /* SAFETY: tested BEFORE the recursion, so a megabyte of `{"a":` — the
+     * largest document a server will read — costs OE_JSON_MAX_DEPTH stack
+     * frames and not one more. A depth cap applied after the call is a cap on
+     * the error message, not on the stack. (A megabyte of bare '{' is not the
+     * interesting attack: it is a missing property name, refused at byte 1,
+     * before any recursion.) */
     if (s->depth >= OE_JSON_MAX_DEPTH) {
         return oe_json_fail(s, OE_JSONMSG_TOO_DEEP, s->i, OE_EDEPTH);
     }

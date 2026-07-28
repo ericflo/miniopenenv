@@ -563,9 +563,11 @@ static oe_err validate_frame(const oe_ws_frame *f, uint64_t claimed_len,
      *    reader rather than of the specification. A server is dialled by
      *    strangers, sixty-four at a time, and chooses what it will accept; a
      *    client dialled out to one address of its operator's choosing and must
-     *    accept what that peer sends, because what a real peer sends in this
-     *    direction is measured in megabytes. The two numbers and the argument
-     *    for their ratio are at the top of wire/limits.h. */
+     *    accept what that peer sends, because a single real message has been
+     *    measured at 403,316 bytes in one unfragmented frame. The two
+     *    numbers, the argument for their ratio, and the reason the client's is
+     *    twice the server's rather than any larger multiple, are at the top of
+     *    wire/limits.h. */
     if (claimed_len > (uint64_t) ((reader_role == OE_WS_CLIENT)
                                       ? OE_WS_MAX_FRAME_CLIENT
                                       : OE_WS_MAX_FRAME)) {
@@ -959,9 +961,13 @@ static oe_err handle_data(oe_ws_reader *r, const oe_ws_frame *f,
      * cap and for exactly the same reason: a client must accept what its one
      * chosen peer sends, and a server chooses what sixty-four strangers may
      * make it hold. Before this branch existed, a peer that opened a fragmented
-     * message and never sent FIN parked 16 MiB of reassembly per socket for as
-     * long as it kept the socket — the frame cap did not bound it, because
-     * every individual frame was legal. */
+     * message and never sent FIN parked the client's whole message cap of
+     * reassembly per socket for as long as it kept the socket — the frame cap
+     * did not bound it, because every individual frame was legal.
+     *
+     * AT A CLIENT THIS IS ALSO THE CAP THE PARSE BUDGET IS DERIVED FROM, since
+     * what the parser is handed is the reassembled message and never a frame.
+     * src/client/client.c asserts the two against each other at compile time. */
     if (!oe_room_ok(r->msg_len, (uint64_t) f->payload_len,
                     (r->role == OE_WS_CLIENT) ? OE_WS_MAX_MESSAGE
                                               : OE_WS_MAX_MESSAGE_SERVER)) {
@@ -991,7 +997,7 @@ static oe_err handle_data(oe_ws_reader *r, const oe_ws_frame *f,
         /* THE reason wire/utf8.c is incremental. The validator's three bytes of
          * state cross this fragment boundary, so a character split between two
          * frames is one character, and a message known to be broken is refused
-         * at the byte that broke it rather than after sixteen megabytes. */
+         * at the byte that broke it rather than after a whole megabyte. */
         if (r->msg_is_text
             && oe_utf8_feed(&r->utf8, dst, f->payload_len) != OE_OK) {
             return reader_fail(r, OE_WS_CLOSE_BAD_PAYLOAD,

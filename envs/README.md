@@ -3,7 +3,7 @@
 ```sh
 grep -cE 'malloc|free|oe_arena|oe_err_name' envs/echo.c   # -> 0
 make check                                                # rule 10 enforces it
-wc -l envs/*.c                                            # 113, 180, 173
+wc -l envs/*.c                                            # 180, 113, 175 (counter, echo, rewards)
 ```
 
 The first command prints `0`, and the second is why it will keep printing `0`.

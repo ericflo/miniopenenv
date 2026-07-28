@@ -639,6 +639,119 @@ static void an_exhausted_arena_produces_no_frame_at_all(void)
     oe_arena_free(a);
 }
 
+/* =============================================================================
+ * 10. The other half of what an author writes: the array builders.
+ *
+ * THIS GROUP EXISTS BECAUSE THE CLOSE-OUT SWEEP FOUND SIX PUBLIC FUNCTIONS
+ * NOTHING IN THIS TREE HAD EVER CALLED. `oe_arr_add_bool`, `_int`, `_real`,
+ * `_str`, `_obj` and `_arr` are declared in include/openenv/openenv.h, defined
+ * in src/proto/value.c, indexed in docs/BOUNDARY.md as `[SDK]`, and were
+ * exercised by no test, no environment and no example. `tools/check.sh` rule 18
+ * proved they LINK, which is a different claim and a much weaker one.
+ *
+ * They belong in this file because their whole observable behaviour is the
+ * bytes they produce, which is what this file is about. The six object setters
+ * beside them are already exercised by every case above; these six were the
+ * ones with nothing behind them.
+ * ========================================================================== */
+
+static void the_author_can_build_an_array_and_it_comes_out_in_order(void)
+{
+    oe_arena *a   = arena_new();
+    oe_json  *o   = oe_json_obj(a);
+    oe_json  *arr = oe_obj_set_arr(o, "xs");
+    oe_json  *nested;
+    oe_json  *inner;
+    oe_buf   *b = oe_buf_new(a);
+    oe_jw     w;
+
+    /* Insertion order, exactly as GAP-03 says of objects: a JSON array IS
+     * ordered, so this one is not a gap at all, and the point of asserting it
+     * here is that the six builders share one `append` and a bug in it would
+     * transpose or drop rather than crash. */
+    oe_arr_add_bool(arr, true);
+    oe_arr_add_bool(arr, false);
+    oe_arr_add_int(arr, -7);
+    oe_arr_add_real(arr, 2.0); /* stays 2.0, as everywhere else in this file */
+    oe_arr_add_str(arr, "hi");
+    oe_arr_add_str(arr, NULL); /* a NULL string is "", never a crash */
+
+    nested = oe_arr_add_obj(arr);
+    oe_obj_set_int(nested, "k", 1);
+    inner = oe_arr_add_arr(arr);
+    oe_arr_add_int(inner, 9);
+
+    oe__encode_begin_ws(&w, b);
+    oe_jw_json(&w, o);
+    T_EQ_INT(oe_jw_finish(&w), OE_OK);
+    T_SLICE_IS(oe_buf_str(b),
+               "{\"xs\":[true,false,-7,2.0,\"hi\",\"\",{\"k\":1},[9]]}");
+
+    /* And the readers agree with the writer about what is in there. */
+    T_EQ_INT((int) oe_json_len(arr), 8);
+    T_EQ_INT(oe_kind_of(oe_json_at(arr, 0)), OE_BOOL);
+    T_EQ_INT(oe_kind_of(oe_json_at(arr, 3)), OE_REAL);
+    T_EQ_INT(oe_kind_of(oe_json_at(arr, 7)), OE_ARR);
+
+    oe_arena_free(a);
+}
+
+static void an_array_builder_aimed_at_the_wrong_thing_does_nothing(void)
+{
+    oe_arena *a   = arena_new();
+    oe_json  *o   = oe_json_obj(a);
+    oe_json  *arr = oe_json_arr(a);
+
+    /* The whole author API tolerates a NULL and a wrong tag and writes nothing,
+     * because an environment author has no error branch to put a check in —
+     * that is the claim envs/echo.c is the evidence for, and these are the six
+     * entry points where nothing had ever tested it. */
+    oe_arr_add_bool(NULL, true);
+    oe_arr_add_int(NULL, 1);
+    oe_arr_add_real(NULL, 1.0);
+    oe_arr_add_str(NULL, "x");
+    T_TRUE(oe_arr_add_obj(NULL) == NULL);
+    T_TRUE(oe_arr_add_arr(NULL) == NULL);
+
+    oe_arr_add_int(o, 1); /* an OBJECT is not an array */
+    T_EQ_INT((int) oe_json_len(o), 0);
+    T_TRUE(oe_arr_add_obj(o) == NULL);
+    T_TRUE(oe_arr_add_arr(o) == NULL);
+
+    /* The array itself is untouched by any of the above. */
+    T_EQ_INT((int) oe_json_len(arr), 0);
+
+    oe_arena_free(a);
+}
+
+static void an_exhausted_arena_stops_an_array_builder_too(void)
+{
+    /* The same rule as case 9, one layer up: past the budget the builders are
+     * no-ops rather than partial writes, the latch is what says so, and nothing
+     * returns a short buffer for a caller to fill. */
+    oe_arena *a   = oe_arena_new(0, KIB(4));
+    oe_json  *arr;
+
+    T_TRUE(a != NULL);
+    arr = oe_json_arr(a);
+    T_TRUE(arr != NULL);
+    oe_arr_add_int(arr, 1);
+    T_EQ_INT((int) oe_json_len(arr), 1);
+
+    T_TRUE(oe_arena_alloc(a, KIB(64)) == NULL); /* over budget: latched */
+    T_TRUE(!oe_arena_ok(a));
+
+    oe_arr_add_bool(arr, true);
+    oe_arr_add_int(arr, 2);
+    oe_arr_add_real(arr, 2.0);
+    oe_arr_add_str(arr, "x");
+    T_TRUE(oe_arr_add_obj(arr) == NULL);
+    T_TRUE(oe_arr_add_arr(arr) == NULL);
+    T_EQ_INT((int) oe_json_len(arr), 1);
+
+    oe_arena_free(a);
+}
+
 int main(void)
 {
     T_RUN(the_two_transports_must_disagree);
@@ -665,6 +778,10 @@ int main(void)
     T_RUN(the_captured_ws_frames_replay_byte_for_byte);
 
     T_RUN(an_exhausted_arena_produces_no_frame_at_all);
+
+    T_RUN(the_author_can_build_an_array_and_it_comes_out_in_order);
+    T_RUN(an_array_builder_aimed_at_the_wrong_thing_does_nothing);
+    T_RUN(an_exhausted_arena_stops_an_array_builder_too);
 
     return T_SUMMARY("t_encoders");
 }

@@ -1,6 +1,6 @@
 /* =============================================================================
- * client_codec.c — the client direction, and it is fifty lines shorter than
- * the server's because a client has less to decide.
+ * client_codec.c — READ:8b — the client direction, and it is fifty lines
+ * shorter than the server's because a client has less to decide.
  *
  * WHAT THIS IS      The executable form of REFERENCE-NOTES.md section 8.B: the
  *                   five messages a client may send, the four it may receive,

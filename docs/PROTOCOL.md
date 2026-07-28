@@ -196,9 +196,10 @@ one constructs an environment, runs one call, and destroys it in a `finally`.
 Two identical `POST /step` calls return the same observation. `WART-01`.
 
 ```console
-$ curl -s -H 'content-type: application/json' -d '{"action":{"amount":2}}' :8931/step
+$ build/rel/bin/counter --port 8931 &
+$ curl -s -H 'content-type: application/json' -d '{"action":{"amount":2}}' localhost:8931/step
 {"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}
-$ curl -s -H 'content-type: application/json' -d '{"action":{"amount":2}}' :8931/step
+$ curl -s -H 'content-type: application/json' -d '{"action":{"amount":2}}' localhost:8931/step
 {"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}
 ```
 
@@ -303,7 +304,7 @@ returning an actual tool table; see
 | reading | a reader **must** decode `\uXXXX` including surrogate pairs |
 | separators | compact everywhere except `WS /mcp` |
 | numbers | `reward` is tagged: `0` and `7` have no `.0`; `7.0` and `-1.5` do |
-| floats | printed as CPython's `repr`: `2.0`, not `2` |
+| floats | `2.0`, not `2`, on both transports — but **the exponent is spelled differently by each**. HTTP bodies are `json.dumps` of a dict, so CPython's `repr`: `1e-5` → `1e-05`, `1e-6` → `1e-06`. WebSocket frames are pydantic's `model_dump_json`, which stays in fixed notation a decade further: `1e-5` → `0.00001`, `1e-6` → `1e-6`. Nothing in the corpus pins this row — every captured reward is in the range where the two agree — so it rests on the two libraries' own rules, and `tests/t_encoders.c` asserts it. Row 4 of the divergence table in `src/proto/encode.c` |
 | key order | insertion order, everywhere. `GAP-03` records that nothing says it is contractual |
 | duplicate keys | the **last** member wins for a lookup. `GAP-16` |
 
@@ -368,16 +369,18 @@ are the same number — 8.A is this table and 8.B is the next one — and
 
 ## The twenty client requirements
 
-**Published here because they were not published anywhere.** Sixty-six comments
-in this tree cite `MUST 8.B.n` — in `src/client/`, in `src/proto/client_codec.c`,
-in `tests/t_client.c`, and in the INSTALLED header a stranger reads after
-`make install` — and until this section existed, a reader who followed one
-arrived nowhere. That is the client half of the protocol: the half a person
+**Published here because they were not published anywhere.** Sixty comments in
+the `.c` and `.h` files of this tree cite `MUST 8.B.n` — in `src/client/`, in
+`src/proto/client_codec.c`, in `tests/t_client.c`, and in the INSTALLED header a
+stranger reads after `make install` — and until this section existed, a reader
+who followed one arrived nowhere. That is the client half of the protocol: the half a person
 writing an agent needs, and the half no conformance tool checks.
 
 Nothing below is checked by `openenv validate --url`, which only ever talks to a
 server. What checks them here is `tests/t_client.c`, which has a case named after
-each of the ones this implementation can be wrong about.
+each of the ones this implementation can be wrong about — and the code they
+describe is [tour step 8b](TOUR.md), `src/proto/client_codec.c`, which is a pure
+function with no socket in it.
 
 | # | A minimal conforming OpenEnv **client** MUST |
 |---|---|
@@ -459,6 +462,6 @@ Half the lesson, and it has its own document:
 | [`WARTS.md`](WARTS.md) | every reference oddity a compatible server must reproduce, with its observed bytes — **generated from the source** |
 | [`GAPS.md`](GAPS.md) | every question this document could not answer — **generated from the source** |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's bytes for each |
-| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the six oracles that grade it |
+| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the seven oracles that grade it |
 | [`TOUR.md`](TOUR.md) | the reading path through the implementation |
 | [`../src/proto/types.h`](../src/proto/types.h) | this document as a header, and the place it is enforced |

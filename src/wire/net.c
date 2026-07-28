@@ -256,13 +256,40 @@ oe_err oe_net_listen(const char *host, uint16_t port, int backlog, int *out_fd)
         }
         fd = -1;
     }
-    freeaddrinfo(list);
+    /* `freeaddrinfo` is a library call and may set errno for reasons of its
+     * own, so the one this function's caller cares about is carried across it
+     * by hand. `oe_net_listen_why` is what reads it. */
+    {
+        int saved = errno;
+        freeaddrinfo(list);
+        errno = saved;
+    }
 
     if (fd < 0) {
         return OE_EIO;
     }
     *out_fd = fd;
     return OE_OK;
+}
+
+const char *oe_net_listen_why(void)
+{
+    /* The four that a person can act on, and a fallback for everything else.
+     * Deliberately not strerror(): its text is locale-dependent and its return
+     * is not required to be thread-safe, and a diagnostic that varies with the
+     * environment is a diagnostic nobody can grep for in a bug report. */
+    switch (errno) {
+    case EADDRINUSE:
+        return "address already in use";
+    case EACCES:
+        return "permission denied (a port below 1024 needs privilege)";
+    case EADDRNOTAVAIL:
+        return "that address is not one of this machine's";
+    case EAFNOSUPPORT:
+        return "that address family is not available here";
+    default:
+        return "the socket could not be bound";
+    }
 }
 
 oe_err oe_net_local_port(int fd, uint16_t *out_port)

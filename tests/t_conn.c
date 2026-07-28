@@ -248,11 +248,11 @@ typedef struct {
     size_t      out_n;
 } peer;
 
-static void peer_open(peer *p, int max_sessions)
+static void peer_open_env(peer *p, int max_sessions, const oe_env *env)
 {
     memset(p, 0, sizeof *p);
     g_active           = 0;
-    g_cfg.env          = &OE_COUNTER_ENV;
+    g_cfg.env          = env;
     g_cfg.active_sessions = &g_active;
     g_cfg.max_sessions = max_sessions;
     g_cfg.trace        = false;
@@ -262,6 +262,11 @@ static void peer_open(peer *p, int max_sessions)
     T_EQ_INT(oe_net_wake_open(&p->pipe), OE_OK);
     T_EQ_INT(oe__conn_open(&p->c, p->pipe.wr, &g_cfg, 0), OE_OK);
     p->pipe.wr = -1; /* the connection owns it and will close it */
+}
+
+static void peer_open(peer *p, int max_sessions)
+{
+    peer_open_env(p, max_sessions, &OE_COUNTER_ENV);
 }
 
 static void peer_free(peer *p)
@@ -711,6 +716,139 @@ static void a_slot_gives_the_memory_back_when_the_peer_hangs_up(void)
     oe_arena_free(a);
 }
 
+/* =============================================================================
+ * THE COUNTEREXAMPLE THAT CLOSED THE PER-MESSAGE BUDGET QUESTION — a message
+ * arena sized by the ANSWER and not by the message. docs/MEMORY.md, under
+ * "What was open, and how it closed", is the shipped account of it.
+ *
+ * wire/limits.h used to record, as an open item, that a message SHOULD be given
+ * `OE_MSG_ARENA_FACTOR * msg_len + OE_MSG_ARENA_SLACK` instead of the flat
+ * per-connection ceiling it gets. The premise of that formula is that what one
+ * message costs is a function of that message's length.
+ *
+ * It is not, and this case is why. The message arena holds the peer's message
+ * AND the environment's answer, and on a server the answer is the large
+ * direction: an environment returns an observation of whatever size its task
+ * has, in reply to an action of thirty-five bytes. Only one of the two lengths
+ * is known before the arena is used, and it is the small one.
+ *
+ * The environment below is the shape tests/t_client.c already forks a server
+ * for, driven here with no socket at all so the number is visible.
+ * ========================================================================== */
+
+#define BIG_OBS_N ((size_t) 400000)
+
+static char big_obs[BIG_OBS_N];
+
+/* clang-format off */
+static const oe_field BIG_ACTION_FIELDS[] = {
+    { "amount", OE_F_INT, "1", NULL },
+    OE_FIELDS_END
+};
+static const oe_field BIG_OBS_FIELDS[] = {
+    { "blob", OE_F_STR, "\"\"", NULL },
+    OE_FIELDS_END
+};
+/* clang-format on */
+
+typedef struct {
+    int64_t steps;
+} big_state;
+
+static oe_err big_reset(void *self, const oe_json *params, oe_obs *out)
+{
+    (void) params;
+    ((big_state *) self)->steps = 0;
+    oe_obj_set_str(out->fields, "blob", "");
+    return OE_OK;
+}
+
+static oe_err big_step(void *self, const oe_json *action, oe_obs *out)
+{
+    (void) action;
+    ((big_state *) self)->steps += 1;
+    /* The whole point: the action said nothing about how large this would be. */
+    oe_obj_set_strn(out->fields, "blob", big_obs, BIG_OBS_N);
+    out->reward = OE_REWARD_INT(0);
+    return OE_OK;
+}
+
+static oe_err big_state_fn(void *self, oe_json *out)
+{
+    oe_obj_set_null(out, "episode_id");
+    oe_obj_set_int(out, "step_count", ((big_state *) self)->steps);
+    return OE_OK;
+}
+
+static const oe_env BIG_ENV = {
+    .name               = "BigObservationEnvironment",
+    .description        = "an observation far larger than the action",
+    .task_env_name      = "big_env",
+    .action_fields      = BIG_ACTION_FIELDS,
+    .observation_fields = BIG_OBS_FIELDS,
+    .state_size         = sizeof(big_state),
+    .reset              = big_reset,
+    .step               = big_step,
+    .state              = big_state_fn
+};
+
+static void the_message_arena_is_sized_by_the_answer_and_not_by_the_message(void)
+{
+    oe_arena *a = oe_arena_new(0, 65536);
+    peer      p;
+    oe_str    frame;
+    size_t    answered = 0;
+    size_t    reserved;
+
+    memset(big_obs, 'x', sizeof big_obs);
+
+    peer_open_env(&p, 8, &BIG_ENV);
+    feed(&p, OE_STR(UPGRADE), 0);
+    (void) drain(&p, 0);
+    T_EQ_INT(p.c.state, OE_CONN_WS_OPEN);
+
+    frame = client_frame(a, OE_WS_OP_TEXT, true,
+                         OE_STR("{\"type\":\"step\",\"data\":{\"amount\":1}}"));
+    feed(&p, frame, 0);
+
+    /* Not `drain`: its 64 KiB scratch cannot hold this answer, and the SIZE is
+     * the assertion rather than the bytes. Nothing here advances the machine,
+     * because the next advance would begin a new message and recycle the very
+     * arena being measured. */
+    for (;;) {
+        const char *q = NULL;
+        size_t      n = 0;
+
+        oe__conn_pending(&p.c, &q, &n);
+        if (n == 0) {
+            break;
+        }
+        answered += n;
+        oe__conn_wrote(&p.c, n);
+    }
+    reserved = oe_arena_reserved(p.c.msg);
+
+    /* Thirty-five bytes in, four hundred thousand out. */
+    T_TRUE(answered > BIG_OBS_N);
+
+    /* THE ASSERTION. What this message cost the arena is not a small multiple
+     * of the message — it is three orders of magnitude more, and the formula
+     * that was once recorded as the budget a message SHOULD get would have
+     * refused it with 1011: our own budget, blamed on a peer that asked for one
+     * step. Nothing about `frame` predicts `reserved`, and nothing can, because
+     * the number is a property of the environment. */
+    T_TRUE(reserved > OE_MSG_ARENA_FACTOR * frame.n + OE_MSG_ARENA_SLACK);
+    T_TRUE(reserved > (size_t) 1000 * frame.n);
+
+    /* And it is still inside the ceiling a connection really gets, which is the
+     * other half of why that ceiling is the right shape: it is the one number
+     * that bounds an answer nobody can size in advance. */
+    T_TRUE(reserved <= OE_CONN_MSG_MAX);
+
+    peer_free(&p);
+    oe_arena_free(a);
+}
+
 /* An upgraded connection that says nothing.
  *
  * WHAT WENT WRONG. advance_handshake set `deadline_ms = 0`, and 0 means "no
@@ -917,6 +1055,157 @@ static void a_shutdown_says_1001_before_it_hangs_up(void)
     peer_free(&p);
 }
 
+/* =============================================================================
+ * A STRANGER OVER THE PARSE BUDGET IS OWED WORDS, NOT A CLOSED SOCKET
+ *
+ * wire/limits.h justifies OE_CONN_MSG_MAX — the whole flat-ceiling trade — with
+ * the sentence "a server owes a stranger no parse, only a defined refusal (500
+ * on HTTP, 1011 on the WebSocket)". That sentence was false for as long as it
+ * had been written, and the reason is one line: `c->out` is built on `c->msg`,
+ * the arena the parse just exhausted, and `oe_buf_clear` clears a length rather
+ * than a latch. So the refusal was composed into a dead buffer and the peer got
+ * zero bytes. MEASURED against build/rel/bin/counter over a real socket: a
+ * `POST /step` of 100,037 bytes got NO REPLY and a closed socket; so did every
+ * larger body, and so did the same document over the WebSocket, fragmented or
+ * not, all the way to OE_WS_MAX_MESSAGE_SERVER.
+ *
+ * These two cases are what stops it coming back. They assert BYTES CAME OUT
+ * first, because that is the part that was missing, and only then which bytes.
+ * ========================================================================== */
+
+/* A dense array of one-digit integers, `want` bytes exactly. Cheap per byte —
+ * 59 bytes of arena per source byte, the least expensive family measured — which
+ * is the point: if even THIS shape exhausts the budget at a legal length, the
+ * refusal path is reachable by anything. */
+static oe_str dense_array(oe_arena *a, size_t want)
+{
+    oe_buf b;
+    bool   first = true;
+
+    oe_buf_init(&b, a);
+    oe_buf_put_char(&b, '[');
+    while (oe_buf_len(&b) + (first ? 0u : 1u) + 1u + 1u <= want) {
+        if (!first) {
+            oe_buf_put_char(&b, ',');
+        }
+        oe_buf_put_char(&b, '1');
+        first = false;
+    }
+    while (oe_buf_len(&b) + 1 < want) {
+        oe_buf_put_char(&b, ' ');
+    }
+    oe_buf_put_char(&b, ']');
+    return oe_buf_ok(&b) ? oe_buf_str(&b) : oe_str_empty();
+}
+
+/* The connection's read buffer grows once, to meet a declared length, so a
+ * request larger than OE_CONN_HEAD_CAP arrives over several feeds exactly as it
+ * would over several reads. */
+static void feed_all(peer *p, oe_str bytes, int64_t now)
+{
+    size_t at = 0;
+
+    while (at < bytes.n) {
+        size_t took = oe__conn_feed(&p->c, bytes.p + at, bytes.n - at);
+
+        T_TRUE(took > 0);
+        if (took == 0) {
+            return;
+        }
+        at += took;
+        oe__conn_advance(&p->c, now);
+    }
+}
+
+/* 200,000 bytes of dense integers needs about 11.8 MB of parse tree against the
+ * 8.31 MiB one connection may have — over the budget by a comfortable margin at
+ * the CHEAPEST shape, and a quarter of what OE_HTTP_MAX_BODY permits a stranger
+ * to send. */
+#define OVER_BUDGET ((size_t) 200000)
+
+static void a_body_over_the_parse_budget_is_refused_in_words_on_http(void)
+{
+    oe_arena *a = oe_arena_new(0, 4u << 20);
+    peer      p;
+    oe_buf    req;
+    oe_buf    body;
+    oe_str    said;
+
+    T_TRUE(a != NULL);
+    if (a == NULL) {
+        return;
+    }
+    oe_buf_init(&body, a);
+    oe_buf_put_cstr(&body, "{\"amount\":");
+    oe_buf_put_str(&body, dense_array(a, OVER_BUDGET));
+    oe_buf_put_cstr(&body, "}");
+    T_TRUE(oe_buf_ok(&body));
+
+    oe_buf_init(&req, a);
+    oe_buf_put_cstr(&req, "POST /step HTTP/1.1\r\nHost: x\r\n"
+                          "content-type: application/json\r\ncontent-length: ");
+    oe_buf_put_i64(&req, (int64_t) oe_buf_len(&body));
+    oe_buf_put_cstr(&req, "\r\n\r\n");
+    oe_buf_put_str(&req, oe_buf_str(&body));
+    T_TRUE(oe_buf_ok(&req));
+
+    peer_open(&p, 8);
+    feed_all(&p, oe_buf_str(&req), 0);
+    said = drain(&p, 0);
+
+    /* THE ASSERTION THAT WAS FAILING SILENTLY. */
+    T_TRUE(said.n > 0);
+    T_TRUE(contains(said, "HTTP/1.1 500 Internal Server Error"));
+    /* WART-19's 500 is text/plain and carries a body, so a client is not left
+     * to parse an empty document as JSON. */
+    T_TRUE(contains(said, "content-type: text/plain"));
+    peer_free(&p);
+    oe_arena_free(a);
+}
+
+static void a_message_over_the_parse_budget_is_refused_in_words_on_ws(void)
+{
+    oe_arena  *a = oe_arena_new(0, 4u << 20);
+    peer       p;
+    oe_buf     msg;
+    oe_str     said;
+    oe_ws_frame f;
+    oe_ws_fail  fail;
+    size_t      at = 0;
+
+    T_TRUE(a != NULL);
+    if (a == NULL) {
+        return;
+    }
+    peer_upgrade(&p);
+    (void) drain(&p, 0); /* the 101 */
+
+    oe_buf_init(&msg, a);
+    oe_buf_put_cstr(&msg, "{\"type\":\"step\",\"data\":{\"action\":{\"n\":");
+    oe_buf_put_str(&msg, dense_array(a, OVER_BUDGET));
+    oe_buf_put_cstr(&msg, "}}}");
+    T_TRUE(oe_buf_ok(&msg));
+    /* One frame, under OE_WS_MAX_FRAME, so the framing layer is not what
+     * refuses: the budget is. */
+    T_TRUE(oe_buf_len(&msg) < OE_WS_MAX_FRAME);
+
+    feed_all(&p, client_frame(a, OE_WS_OP_TEXT, true, oe_buf_str(&msg)), 0);
+    said = drain(&p, 0);
+
+    T_TRUE(said.n > 0);
+    memset(&fail, 0, sizeof fail);
+    T_EQ_INT(oe_ws_frame_parse(said.p, said.n, OE_WS_CLIENT, &f, &fail), OE_OK);
+    T_EQ_INT(f.opcode, OE_WS_OP_CLOSE);
+    /* 1011 is "our end failed", which is the truth: the peer's document was
+     * legal and this server's budget was not big enough for it. */
+    at = f.header_len;
+    T_TRUE(f.payload_len >= 2);
+    T_EQ_INT((unsigned char) said.p[at], 0x03);
+    T_EQ_INT((unsigned char) said.p[at + 1], 0xf3); /* 1011 */
+    peer_free(&p);
+    oe_arena_free(a);
+}
+
 int main(void)
 {
     T_RUN(a_request_is_not_here_until_its_blank_line);
@@ -944,10 +1233,13 @@ int main(void)
     T_RUN(a_shutdown_says_1001_before_it_hangs_up);
 
     T_RUN(a_slot_gives_the_memory_back_when_the_peer_hangs_up);
+    T_RUN(the_message_arena_is_sized_by_the_answer_and_not_by_the_message);
     T_RUN(an_upgraded_connection_that_says_nothing_is_reaped);
     T_RUN(a_stateless_upgrade_that_says_nothing_gets_the_shorter_window);
     T_RUN(a_data_frame_puts_the_idle_clock_back_and_a_ping_does_not);
     T_RUN(a_message_that_never_finishes_gets_the_shorter_clock);
     T_RUN(nothing_follows_our_own_close_frame);
+    T_RUN(a_body_over_the_parse_budget_is_refused_in_words_on_http);
+    T_RUN(a_message_over_the_parse_budget_is_refused_in_words_on_ws);
     return T_SUMMARY("t_conn");
 }

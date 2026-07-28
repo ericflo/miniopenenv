@@ -73,16 +73,17 @@
  * are what a live peer answered when it was asked. */
 #define OE_WS_MAX_FRAME           ((size_t) 262144)     /* 256 KiB, inbound at a server */
 
-/* THE CLIENT'S NUMBER, AND WHY IT IS SIXTY-FOUR TIMES LARGER.
+/* THE CLIENT'S NUMBER, AND WHY IT IS TWICE THE SERVER'S RATHER THAN SIXTY-FOUR
+ * TIMES — which is what it used to be, and what it could not deliver.
  *
- * The same reasoning applied to a client gives the opposite answer, and
- * applying the server's number there would be an interop break rather than a
- * conservative choice:
+ * The first half of the argument is unchanged, and it is why a client's cap has
+ * to be larger at all. Applying the server's number here is an interop break
+ * rather than a conservative choice:
  *
  *   - The direction a client reads is the LARGE one. One application above
  *     this layer ships 100,800 integers in a single message
- *     (REFERENCE-NOTES.md 9.1), which is well over 256 KiB once rendered as
- *     JSON, and it is not an unusual one.
+ *     (REFERENCE-NOTES.md 9.1) — MEASURED against real uvicorn at 403,316
+ *     bytes in one unfragmented frame, comfortably over the 256 KiB above.
  *   - Uvicorn sends a response as ONE UNFRAGMENTED FRAME. Nothing in the
  *     protocol asks a sender to fragment, and the reference sender does not —
  *     so "a large message can still arrive as continuation fragments" is a
@@ -94,60 +95,95 @@
  *     not hardened; it is broken against the protocol.
  *
  * So a C client capped at the server's 256 KiB would close 1009 on the FIRST
- * message a real deployment sends it. The exposure is also not the same
- * shape: a server is dialled by strangers, sixty-four at a time, while a
- * client dialled OUT to one address its operator chose, and it holds exactly
- * one peer. Committing sixteen megabytes to that peer is a deliberate act.
+ * message a real deployment sends it. The exposure is also not the same shape:
+ * a server is dialled by strangers, sixty-four at a time, while a client
+ * dialled OUT to one address its operator chose, and it holds exactly one peer.
  *
- * The value is the same number as OE_WS_MAX_MESSAGE below, deliberately: on
- * the receiving side of a client there is nothing a per-FRAME cap under the
- * per-MESSAGE cap can protect, since one 16 MiB frame and sixteen 1 MiB
- * fragments cost the same residency. It is still four hundred times smaller
- * than the amount the reference client will read, so this remains the stricter
- * of the two implementations — it is simply strict at a number no real peer
- * crosses instead of one the first message crosses.
+ * THE SECOND HALF IS THE ONE THIS FILE PREVIOUSLY GOT WRONG, AND IT IS WHERE
+ * THE NUMBER COMES FROM. The old value was 16 MiB, argued from RESIDENCY alone
+ * — one frame, one peer, one buffer, so sixteen megabytes is affordable. But a
+ * frame that arrives is a document that then has to be PARSED, and a parse tree
+ * is not the size of its source text. OE_JSON_ARENA_PER_BYTE below is that
+ * multiplier, measured; this cap is the arena a call gets, divided by it:
  *
- * The split between this and OE_WS_MAX_FRAME was the last open design question
- * in the project, and this paragraph is its answer. docs/SECURITY.md carries it
- * in the form a reader arrives with; docs/NOT-THE-PROTOCOL.md carries what it
- * costs against a live upstream client.
+ *     OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE = 128 MiB / 256 = 512 KiB
  *
- * AND IT IS NOT THE LIMIT A CLIENT ACTUALLY MEETS, WHICH IS WORTH KNOWING
- * BEFORE YOU BELIEVE THE HEADLINE. A frame of this size arrives; the DOCUMENT
- * inside it then meets two smaller caps, and one of them is always the first to
- * bite:
+ * src/client/client.c holds that division as a STATIC ASSERTION, so a later
+ * edit to either number cannot quietly re-open the gap; tests/t_client.c parses
+ * a worst-shape document of exactly this size to show the assertion is not
+ * merely arithmetic. THAT SHOWING IS THE LOAD-BEARING HALF, and it is why the
+ * pair reads 128 MiB / 256 and not 64 MiB / 128: the assertion held at the
+ * smaller pair while the promise did not, because the multiplier had been
+ * measured over one shape family and the worst family costs 128.23. See
+ * OE_JSON_ARENA_PER_BYTE for the sweep that found it.
  *
- *   OE_JSON_MAX_STRING       4 MiB per string value, so a message carrying
- *                            one long string stops at ~4 MB (OE_EJSON)
- *   OE_CLIENT_MSG_ARENA_MAX  64 MiB divided by the 56-byte JSON node, so a
- *                            DENSE array stops at ~1.1M values — measured, a
- *                            document of 1.5M integers (6 MB of JSON) is
- *                            OE_ENOMEM while 500,000 (2 MB) is fine
+ * WHAT THE OLD 16 MiB ACTUALLY DELIVERED, measured over a real socket against
+ * uvicorn sending one unfragmented frame per step. Three caps, and the smallest
+ * one always bit first, so the advertised number was never the number a caller
+ * met and the number a caller met depended on the SHAPE of the payload:
  *
- * Measured against a `websockets` server sending one unfragmented frame per
- * step: 4 MB of string ok, 6 MB refused; 2.0 MB of dense array ok, 6.0 MB
- * refused. The motivating case works — atari_env's 100,800 integers is 403 KB
- * and arrives whole — so the decision achieved what it was made for. But 16 MiB
- * is the frame cap and not a promise about documents, and a reader deriving a
- * budget from this line alone would be out by three to four times. */
-#define OE_WS_MAX_FRAME_CLIENT    ((size_t) 16777216)   /* 16 MiB, inbound at a client */
+ *     one long JSON string   4,194,411 B ok / 4,194,412 B OE_EJSON
+ *     dense 3-digit array    2,097,258 B ok / 2,097,262 B OE_ENOMEM
+ *     dense 1-digit array    1,048,682 B ok / 1,048,684 B OE_ENOMEM
+ *
+ * A cap that moves by a factor of four with the shape of the document is not a
+ * cap a caller can budget against, and a headline sixteen times any of them is
+ * worse than no headline at all. Now there is ONE number, it is this one, and
+ * it holds for every shape that has been measured — including the worst found,
+ * which is neither a dense array of integers nor an array of one-element arrays
+ * but an array of `[` chains at one level short of OE_JSON_MAX_DEPTH, at 128.23
+ * bytes of arena per byte of source against the 256 this cap divides by.
+ *
+ * WHAT IT COSTS, STATED RATHER THAN BURIED. A document over 512 KiB is now
+ * refused with 1009 / OE_ETOOBIG at the frame, where before a STRING-shaped one
+ * of up to 4 MB would have been delivered. That is a real capability this
+ * change gives up, and it is the price of the promise: a cap that only holds
+ * for the cheap shapes is the thing being fixed. The motivating case still
+ * works, at 403,316 bytes of the 524,288 available — a 23% margin, which is not
+ * generous — and an environment that ships appreciably more than 100,800
+ * integers per message is refused here where the reference client would have
+ * read it. README.md's limitations section says so in the form a caller meets
+ * it.
+ *
+ * The value is the same number as OE_WS_MAX_MESSAGE below, deliberately: on the
+ * receiving side of a client there is nothing a per-FRAME cap under the
+ * per-MESSAGE cap can protect, since one 512 KiB frame and eight 64 KiB
+ * fragments cost the same residency — and now also nothing it can protect
+ * against, since the binding resource is the parse and the parse sees the
+ * reassembled message either way.
+ *
+ * docs/SECURITY.md carries this in the form a reader arrives with;
+ * docs/NOT-THE-PROTOCOL.md carries what it costs against a live upstream
+ * client. */
+#define OE_WS_MAX_FRAME_CLIENT    ((size_t) 524288)     /* 512 KiB, inbound at a client */
 
 /* The REASSEMBLED total across continuation frames, checked against the running
  * total before every append. A per-frame cap alone lets a thousand maximal
- * continuation frames accumulate sixteen gigabytes; this cap alone lets one
- * frame demand its whole value be resident at once, which is the other half of
- * the same problem and why both numbers exist. Kept at the reference's size so
- * that no MESSAGE a peer can send to the reference is refused HERE — at a
- * CLIENT, which is the side that does not choose its message sizes. */
-#define OE_WS_MAX_MESSAGE         ((size_t) 16777216)   /* 16 MiB, at a client */
+ * continuation frames accumulate half a gigabyte; this cap alone lets one frame
+ * demand its whole value be resident at once, which is the other half of the
+ * same problem and why both numbers exist.
+ *
+ * IT IS THE ONE THE PARSE BUDGET IS REALLY ABOUT, because the parser is handed
+ * the reassembled message and not the frame. So this is the number that must
+ * satisfy the division at OE_WS_MAX_FRAME_CLIENT, and the static assertion in
+ * src/client/client.c is written against THIS constant with the frame cap
+ * checked against it in turn. Equal to the frame cap today, which is what makes
+ * one sentence — "half a megabyte of document, whatever its shape" — true of a
+ * client whether its peer fragments or not. */
+#define OE_WS_MAX_MESSAGE         ((size_t) 524288)     /* 512 KiB, at a client */
 
 /* THE SAME FIELD, SPLIT BY THE READER'S ROLE, FOR THE SAME REASON THE FRAME CAP
  * IS SPLIT — and it is the second half of a defect worth naming, because the
  * per-frame cap alone did not bound a server at all. A peer that opens a
  * fragmented message and never sends FIN keeps the reassembly buffer live for
  * as long as the socket does, so before this constant existed one silent socket
- * could park OE_WS_MAX_MESSAGE (16 MiB, doubled to ~32 MiB by the growth of the
- * buffer it accumulates in) times OE_MAX_CONNECTIONS. Measured on envs/echo:
+ * could park OE_WS_MAX_MESSAGE — which was then 16 MiB, doubled to ~32 MiB by
+ * the growth of the buffer it accumulates in — times OE_MAX_CONNECTIONS. That
+ * is where the 620 MB below came from, and it was measured at that value; the
+ * client cap has since been lowered to 512 KiB for reasons that have nothing to
+ * do with this one, but the defect this constant fixes is a SERVER defect and
+ * would be back tomorrow if a server read the client's number. Measured on
+ * envs/echo:
  * 40 sockets sending 8 MB of continuation frames each and then going quiet held
  * 620 MB, indefinitely.
  *
@@ -189,10 +225,12 @@
 
 /* --- JSON ----------------------------------------------------------------- */
 
-/* Sixteen megabytes of '[' is roughly eight million levels of recursion: a
- * remote SIGSEGV from one unauthenticated frame. The deepest payload observed
- * against the reference is 5 deep, so 64 is two orders of magnitude of slack
- * and still four orders of magnitude away from the stack.
+/* A frame of nothing but '[' is one level of recursion per byte — half a
+ * million of them at the client's 512 KiB message cap and a million at the
+ * server's 1 MiB one, a quarter of a million in any single server frame: a
+ * remote SIGSEGV from one unauthenticated frame. The deepest
+ * payload observed against the reference is 5 deep, so 64 is two orders of
+ * magnitude of slack and still four orders of magnitude away from the stack.
  * Mirrored in the deep-copy, and mirrored in the writer PLUS the headroom
  * below. */
 #define OE_JSON_MAX_DEPTH         64
@@ -215,8 +253,87 @@
 #define OE_JSON_ECHO_HEADROOM     8
 
 /* A single string value. Bounded separately from the frame because an escaped
- * string can decode to fewer bytes than it occupies, never more. */
+ * string can decode to fewer bytes than it occupies, never more.
+ *
+ * IT IS NO LONGER REACHABLE THROUGH EITHER TRANSPORT, and that is deliberate
+ * rather than accidental: every message this program will read is now smaller
+ * than this, so a string can only exceed it in an embedder's own call to
+ * oe_json_parse. It used to be the cap a CLIENT met first for string-shaped
+ * payloads (4,194,411 bytes accepted, 4,194,412 refused with OE_EJSON, measured
+ * over a real socket), and "which of three caps bites first, and it depends on
+ * the shape of your document" was exactly the defect OE_WS_MAX_FRAME_CLIENT was
+ * lowered to remove. Kept, because a parser handed a document by an embedder
+ * still needs a bound and this is the one it has. */
 #define OE_JSON_MAX_STRING        ((size_t) 4194304)    /* 4 MiB */
+
+/* HOW MANY BYTES OF ARENA ONE BYTE OF JSON SOURCE TEXT COSTS, WORST CASE. The
+ * one number in this file that was MEASURED rather than chosen, and the one
+ * that turns a byte cap into a promise: a length cap bounds what will be READ,
+ * and only this bounds what can be PARSED.
+ *
+ * WHERE IT COMES FROM. A node is `sizeof(oe_json)` = 56 bytes, rounded to 64 by
+ * OE_ARENA_ALIGN. Its slot in the parent container is `sizeof(oe_json_member)`
+ * = 24 bytes, in a vector that DOUBLES, so the copies it abandoned on the way
+ * are still charged to the arena — up to four slots' worth per live element.
+ * The arena's own chunks double too, which is a further ~1.3x on the total.
+ *
+ * WHAT IT MEASURES TO, AND THE MISTAKE THAT PRODUCED THE PREVIOUS VALUE. This
+ * number was 128, derived from a sweep that varied one shape family's INNER
+ * LENGTH and never varied its DEPTH, and 128 was BELOW the true worst case
+ * rather than 27% above it. The sweep is now over families. Every figure below
+ * is the smallest arena budget at which a 524,288-byte document of that shape
+ * survives a client's real decode path — reassembled into the arena with
+ * oe_buf_put and then parsed in the same arena, which is what src/client/client.c
+ * does — divided by 524,288, bisected to the byte:
+ *
+ *     dense integers   [1,1,1,…]                             59.00
+ *     empty arrays     [[],[],…]                             48.33
+ *     short strings    ["a","a",…]                           29.25
+ *     flat object      {"ab":1,…}                            22.39
+ *     object chains    [{"a":{"a":…1…}},…]  d=1..62    43.77 – 48.14
+ *     mixed chains     [[{"a":[…1…]}],…]    d=2..62    64.44 – 76.58
+ *     ARRAY CHAINS     [[[…1…]],[[…1…]],…]  d=1        93.25
+ *                                           d=2       109.00
+ *                                           d=8       121.33
+ *                                           d=32      126.83
+ *                                           d=48      127.77
+ *                                           d=62      128.23   <- the maximum
+ *                                           d=63      127.85
+ *
+ * The array-chain family is the expensive one and it climbs with DEPTH, because
+ * each level of `[` buys a whole node and a slot in the vector below it for two
+ * source bytes, which is the densest tree-per-byte this grammar allows. It
+ * peaks at 128.23 one level short of OE_JSON_MAX_DEPTH and dips at the cap
+ * itself only because the element length divides the document differently
+ * there. The ratio is stable in length: the same shape measures 128.205 at
+ * 64 KiB, 128.198 at 256 KiB and 128.226 at 1 MiB.
+ *
+ * 256 is the next power of two above 128.23 — 99.6% of margin — and it makes
+ * the division at OE_WS_MAX_FRAME_CLIENT exact. The old 128 is what a
+ * 524,288-byte document of the worst shape needs to WITHIN 0.2%, which is to
+ * say the promise it was supposed to secure failed by a fraction of a percent
+ * and failed silently, with an OE_ENOMEM naming a constant of ours.
+ *
+ * BUDGET PER SOURCE BYTE IS NOT BYTES HANDED OUT, because the budget is what
+ * refuses and an arena holds more than it hands out — its last chunk is taken
+ * as large as the ceiling still allows. At the 524,288-byte cap, in an arena of
+ * exactly OE_CLIENT_MSG_ARENA_MAX, the worst shape has 67,227,072 bytes handed
+ * out to it (128.23 per source byte) while the arena reserved 133,693,888
+ * (255.00). `V=1 tests/t_client` prints both, beside the same pair for the
+ * cheaper `[[1],[1],…]` shape — 48,758,336 handed out, 93.00 per source byte —
+ * so neither figure can be mistaken for the other and the gap between the two
+ * shapes is visible rather than asserted.
+ *
+ * IT IS A MEASUREMENT AND NOT A PROOF. It is the worst of the shapes that were
+ * tried, not the worst shape that exists — and the previous value of this
+ * constant is the standing proof that the distinction is not pedantry. The
+ * margin is what covers the difference, and tests/t_client.c parses a maximal
+ * document of the worst shape found, through the same copy-then-parse sequence
+ * a real call makes, so that the day somebody finds a worse one, a test fails
+ * rather than a caller. Do not use it to size a SERVER's arena — see
+ * OE_MSG_ARENA_FACTOR, which is a different number for a different promise, and
+ * which says so. */
+#define OE_JSON_ARENA_PER_BYTE    ((size_t) 256)
 
 /* --- Concurrency ---------------------------------------------------------- */
 
@@ -327,23 +444,65 @@
  * ceiling is four gigabytes, which was measured and is what
  * OE_CONN_MSG_MAX below exists to stop.
  *
- * The budget a message SHOULD get is a function of the message:
+ * A MESSAGE'S BUDGET IS THIS CEILING AND NOT A FUNCTION OF THE MESSAGE, and
+ * that is a decision with a measurement behind it rather than a corner nobody
+ * turned. This file used to record, as OPEN, that a message ought to be given
  *
  *     min(OE_MSG_ARENA_MAX, OE_MSG_ARENA_FACTOR * msg_len + OE_MSG_ARENA_SLACK)
  *
- * and the honest status of that formula is: the server evaluates it ONCE, at
- * the largest input it will accept, because an arena's budget is fixed at
- * construction and a connection's arena is built before any message length is
- * known. That is OE_CONN_MSG_MAX. A true per-message budget needs one more
- * function on the arena, and it is named here as OPEN rather than described as
- * though it shipped.
+ * evaluated at its OWN length, through a set-the-budget call on the arena from
+ * `begin_message` in src/server/conn.c. It was built that way and measured, and
+ * the formula's premise is false at a server. Three numbers, all from this tree:
  *
- * WHY THE LENGTH WOULD HAVE TO BE THE REASSEMBLED MESSAGE'S AND NOT THE FIRST
- * FRAME'S, for whoever implements it: sizing from the first frame looks
- * equivalent and is not. A legitimate 1 MiB message delivered as many small
- * continuation frames would get a 64 KiB budget from its first fragment and be
- * refused with 1011 — our own budget, blamed on the peer. The length is known
- * before the parse begins because reassembly finishes first. */
+ *   1. A CEILING IS NOT A RESERVATION. An arena takes memory when something
+ *      asks for it and never because of what it was permitted, so lowering a
+ *      budget saves nothing at all — it only changes which messages are
+ *      refused. t_arena.c's `a_ceiling_costs_nothing_until_it_is_used` holds
+ *      two arenas 133 times apart at identical `reserved` for identical work.
+ *
+ *   2. THE ARENA HOLDS THE ANSWER TOO, AND NOTHING KNOWS ITS LENGTH IN ADVANCE.
+ *      A 41-byte inbound frame answered with a 400,000-byte reply costs
+ *      this arena 2,804,356 bytes: 68,399 times the message that asked for it,
+ *      and 42 times what the formula would have allowed that message. Measured
+ *      by t_conn.c's `the_message_arena_is_sized_by_the_answer_and_not_by_the
+ *      _message`; tests/t_client.c drives the same shape over a real socket.
+ *      Sizing a budget from the message sizes it from the SMALL direction.
+ *
+ *   3. NO SLOPE RESCUES IT. With the formula in place, the smallest
+ *      OE_MSG_ARENA_FACTOR that keeps that exchange working is 31,983 —
+ *      bisected, rebuilding at every step — at which a 52-byte frame is allowed
+ *      1,728,652 bytes and the formula has already saturated this ceiling for
+ *      every frame of 271 bytes or more. Every message this protocol carries is
+ *      shorter than that. So the per-message budget would be the ceiling
+ *      wherever it did not simply refuse, and it would still not be SAFE: the
+ *      slope that rescued the test is a property of one caller's reply, not of
+ *      any peer's message.
+ *
+ * What the formula was wanted for — bounding node amplification — the peer's
+ * own length already bounds, because a parse cannot cost more than
+ * OE_JSON_ARENA_PER_BYTE times its source text and this ceiling caps that in
+ * turn. docs/MEMORY.md, under "What was open, and how it closed", is the long
+ * form — and it is the long form on purpose: it ships, where the author's own
+ * notes under reference/ do not, that directory being gitignored.
+ *
+ * ONE LINE OF THE OLD NOTE IS WORTH KEEPING, for anyone who revisits this: if a
+ * length were ever used, it would have to be the REASSEMBLED message's and not
+ * the first frame's. A legitimate 1 MiB message delivered as small continuation
+ * frames would get a 64 KiB budget from its first fragment and be refused with
+ * 1011 — our own budget, blamed on the peer.
+ *
+ * AND THE FACTOR OF 8 IS NOT A PARSE GUARANTEE, WHICH IS HALF OF WHY THE ABOVE
+ * CAME OUT THE WAY IT DID. OE_JSON_ARENA_PER_BYTE is 256, thirty-two times
+ * this, so a message that GOT `8 * msg_len` and happened to be shaped
+ * like `[[1],[1],…]` would be refused by its own budget — which is the other
+ * half of why the per-message form was measured and then not shipped. The gap
+ * between the two constants is deliberate at a SERVER: a server owes
+ * a stranger no parse, only a defined refusal (500 on HTTP, 1011 on the
+ * WebSocket), and paying 128x for sixty-four unauthenticated connections is the
+ * memory-exhaustion primitive this whole block exists to refuse. A CLIENT is
+ * the other case — it advertises what it will read to a peer its operator
+ * chose — and OE_WS_MAX_FRAME_CLIENT is that advertisement divided by the
+ * measured 256 rather than by this 8. */
 #define OE_MSG_ARENA_MAX          ((size_t) 67108864)   /* 64 MiB */
 #define OE_MSG_ARENA_FACTOR       ((size_t) 8)
 #define OE_MSG_ARENA_SLACK        ((size_t) 65536)      /* 64 KiB */
@@ -399,11 +558,15 @@
  *
  *     8 x (32 KiB + 1 MiB) + 64 KiB  =  8.31 MiB
  *
- * THE PRODUCT THIS PROGRAM ENFORCES, stated once so nobody has to derive it:
+ * THE PRODUCT THIS PROGRAM ENFORCES, stated once so nobody has to derive it —
+ * and it is stated in BYTES first, because the file asks you to multiply it out
+ * and an earlier version of this block rounded OE_CONN_ARENA_MAX to 2.09 MiB
+ * when it is 2.125, and so printed 666 MiB for a product that is 668:
  *
  *     worst-case resident = OE_MAX_CONNECTIONS x (OE_CONN_MSG_MAX + OE_CONN_ARENA_MAX)
- *                         = 64 x (8.31 MiB + 2.09 MiB)
- *                         = 666 MiB
+ *                         = 64 x (8,716,288 + 2,228,224)
+ *                         = 700,448,768 bytes
+ *                         = 64 x (8.3125 MiB + 2.125 MiB) = 668 MiB
  *
  * and it is TRANSIENT, because both arenas are recycled when the connection
  * closes rather than merely reset. Before that recycle existed the same attack
@@ -411,11 +574,36 @@
  * traffic. Neither number is a guess; both came off /proc/self/status.
  *
  * What it costs: a request whose PARSE TREE needs more than this is refused
- * with a 500 (HTTP) or 1011 (WebSocket) rather than answered. At 56 bytes per
- * JSON node that is a dense numeric array of roughly 290 KB of source text —
- * far above any action shape this protocol has been observed to carry, and far
- * below what one stranger may command. That is the trade, and it is the reason
- * the factor is a named constant rather than a literal. */
+ * with a 500 (HTTP) or 1011 (WebSocket) rather than answered. MEASURED, by
+ * bisection against an arena of exactly this budget, over the same shape
+ * families swept at OE_JSON_ARENA_PER_BYTE: a dense array of one-digit integers
+ * stops at 131,074 bytes of source text, `[[1],[1],…]` at 87,244, and the worst
+ * shape found — an array of `[` chains at depth 62 — at 67,536. An earlier
+ * version of this note said "roughly 290 KB", derived from the 56-byte node
+ * alone; that ignored the member vector, the 16-byte alignment and the arena's
+ * chunk doubling, and it was optimistic by two to three times. A later one said
+ * 87,241 was the worst shape, which was the same missing depth sweep that made
+ * OE_JSON_ARENA_PER_BYTE too small, and was optimistic by 23%.
+ *
+ * SIXTY-SEVEN KILOBYTES IS THE MEASURED FLOOR AND 34,048 IS THE GUARANTEED ONE.
+ * The measured figure is the worst of the shapes that were tried; the
+ * shape-independent floor is this budget divided by OE_JSON_ARENA_PER_BYTE
+ * (8,716,288 / 256), and that one holds for any document whatsoever. An
+ * operator budgets against 34,048; a reader wondering what an ordinary payload
+ * gets reads 67,536.
+ *
+ * SO THE 1 MiB BODY CAP IS NOT A PROMISE TO PARSE A MEGABYTE, and the
+ * difference between the two kinds of cap is the lesson: OE_HTTP_MAX_BODY
+ * bounds what a stranger may make this program READ, and this bounds what it
+ * will build out of what it read. A server owes a stranger the first and not
+ * the second, and answers the difference with a defined refusal. A CLIENT owes
+ * the peer its operator chose both — which is why OE_WS_MAX_FRAME_CLIENT is
+ * derived from its arena and OE_HTTP_MAX_BODY is not derived from this one.
+ * Thirty-four kilobytes guaranteed, and sixty-seven for anything shaped like a
+ * real payload, is still far above any action this protocol has been observed to
+ * carry — the largest in tests/fixtures/reference-corpus.json is under 20 KB —
+ * and far below what one stranger may command. That is the trade, and it is the
+ * reason the factor is a named constant. */
 #define OE_CONN_MSG_MAX           (OE_MSG_ARENA_FACTOR * OE_CONN_REQ_CAP        \
                                    + OE_MSG_ARENA_SLACK)
 
@@ -439,19 +627,59 @@
 
 /* The arena that buffer grows in. An arena cannot release a block, so doubling
  * from OE_CLIENT_IN_START to OE_CLIENT_IN_MAX abandons every intermediate size
- * on the way, and the sum of those is under twice the last one — hence the
- * factor of two. The waste is transient by construction: the client releases
- * the whole arena and starts small again the moment its buffer is empty, which
- * is the same reasoning as OE_CONN_MSG_KEEP below applied to a client. */
-#define OE_CLIENT_SOCK_ARENA_MAX  (2 * OE_CLIENT_IN_MAX + ((size_t) 65536))
+ * on the way, and the budget has to cover the abandoned sizes AND the final
+ * one. The abandoned sizes are a doubling sequence, so they sum to under twice
+ * their largest, which is under twice OE_CLIENT_IN_MAX; the final allocation is
+ * one more OE_CLIENT_IN_MAX on top. Hence three, not two.
+ *
+ * IT SAID TWO UNTIL THIS WAS MEASURED, AND TWO IS EXACTLY ONE ABANDONED COPY
+ * SHORT. The derivation counted the intermediate sizes and forgot that the
+ * buffer they were abandoned FOR also has to be paid for. The symptom was a
+ * client that answered OE_ENOMEM ten bytes below its own advertised frame cap —
+ * 524,278 bytes of payload accepted against the 524,288 it advertises, the ten
+ * being the frame header that has to be resident beside the payload — which is
+ * the same defect this file was just corrected for, four orders of magnitude
+ * smaller and one layer down. Measured before and after against a live
+ * `websockets` server, and pinned by
+ * `a_read_buffer_can_actually_reach_its_own_ceiling` in tests/t_client.c, which
+ * replays the growth loop rather than needing a peer to send half a megabyte.
+ *
+ * The waste is transient by construction: the client releases the whole arena
+ * and starts small again the moment its buffer is empty, which is the same
+ * reasoning as OE_CONN_MSG_KEEP below applied to a client. */
+#define OE_CLIENT_SOCK_ARENA_MAX  (3 * OE_CLIENT_IN_MAX + ((size_t) 65536))
 
 /* The other direction a client reads, and it has nothing to do with frames: an
  * HTTP response to one of the thirteen describing routes. It starts at
  * OE_CLIENT_IN_START like everything else here and grows to fit a declared
- * length, up to this. The number is the server's own two caps added together,
- * deliberately: a client that refused a response its peer was entitled to send
- * would be refusing bytes this very program will emit. */
-#define OE_CLIENT_HTTP_MAX        (OE_HTTP_MAX_HEADER_BYTES + OE_HTTP_MAX_BODY)
+ * length, up to this.
+ *
+ * IT USED TO BE THE SERVER'S OWN TWO CAPS ADDED TOGETHER — 32 KiB + 1 MiB —
+ * on the reasoning that a client which refused a response its peer was entitled
+ * to send would be refusing bytes this very program will emit. That reasoning
+ * was about the wrong resource, and it left the second transport exactly where
+ * the WebSocket had been: a body of up to 1,081,344 bytes was READ and then
+ * parsed into the same 64 MiB arena, so what a caller actually got back was
+ * whichever inner cap its document's SHAPE reached first. Bisected over a real
+ * socket through oe_client_get: `[[1],[1],…]` was accepted to 672,285 bytes and
+ * refused at 672,405, a dense array to 749,660 and refused at 749,779 — two
+ * shape-dependent numbers, neither of them any number the caller was shown, and
+ * both of them OE_ENOMEM.
+ *
+ * SO IT IS NOW A CLIENT'S PROMISE AND NOT THE SERVER'S TWO CAPS ADDED UP: the
+ * same OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE that OE_WS_MAX_MESSAGE
+ * is, because both transports parse into the same arena and a cap that is not
+ * bounded by the parse is not a cap. The third static assertion in
+ * src/client/client.c is what holds it there. A client's read cap is bounded by
+ * its parse; a SERVER's is not, and OE_HTTP_MAX_BODY is deliberately still the
+ * larger number — a server owes a stranger the read and not the parse, which is
+ * the whole argument at OE_CONN_MSG_MAX.
+ *
+ * What it costs: nothing observed. The largest describing response in
+ * tests/fixtures/reference-corpus.json is 19,282 bytes of JSON — these routes
+ * carry a schema and a version string, and half a megabyte of one is not a
+ * thing the reference has ever been seen to send. */
+#define OE_CLIENT_HTTP_MAX        ((size_t) 524288)     /* 512 KiB */
 
 /* The scratch arena oe_client_pump uses, and it is deliberately tiny: that call
  * reads CONTROL frames only, a control payload is at most 125 bytes (§5.5), and
@@ -463,10 +691,37 @@
 /* One call's arena: the outbound frame, the reassembled inbound message, the
  * parse tree over it, and everything oe_result points at. A CEILING and not a
  * reservation — an ordinary exchange costs a few kilobytes — and it is
- * deliberately larger than a maximal message, because a 16 MiB document parses
- * into considerably more than 16 MiB of nodes. Past this, the answer is one
- * OE_ENOMEM from the call rather than an OOM kill. */
-#define OE_CLIENT_MSG_ARENA_MAX   (OE_MSG_ARENA_MAX)    /* 64 MiB */
+ * deliberately larger than a maximal message, because a document parses into
+ * considerably more than its own length in nodes. Past this, the answer is one
+ * OE_ENOMEM from the call rather than an OOM kill.
+ *
+ * IT IS THE NUMERATOR OF THE CLIENT'S ADVERTISED CAP, which is the direction
+ * that matters and is the opposite of how it reads. This budget is not chosen
+ * to fit OE_WS_MAX_MESSAGE; OE_WS_MAX_MESSAGE is chosen to fit this, by
+ * dividing it by the measured OE_JSON_ARENA_PER_BYTE. Raise this and a client
+ * may advertise more; lower it and it must advertise less. The static assertions
+ * in src/client/client.c are what make that sentence enforceable rather than
+ * aspirational, and MEASURED against this exact budget the worst shape found —
+ * an array of maximal-depth `[` chains — parses at 1,046,808 bytes, 99.7% above
+ * the 524,288 advertised, which is the margin the rounding to a power of two
+ * buys.
+ *
+ * IT WAS 64 MiB, AND THE DOUBLING IS THE PRICE OF THE PROMISE. At 64 MiB and
+ * the old OE_JSON_ARENA_PER_BYTE of 128 the division came out at exactly
+ * 524,288 with no slack at all, so the static assertion passed while the promise
+ * failed: measured, a 524,288-byte frame of the worst shape was refused with
+ * OE_ENOMEM in an arena of exactly that budget (67,108,032 of 67,108,864 bytes
+ * handed out), and the true ceiling for that shape was 523,404 bytes. The
+ * alternative was to lower the advertised cap to 256 KiB, which refuses the
+ * motivating case at the top of this file — the 403,316-byte single frame
+ * measured against real uvicorn — and gives up the whole reason the number was
+ * derived. So the numerator moved instead. It is a
+ * CEILING and not a reservation — nothing allocates it, an ordinary exchange
+ * costs a few kilobytes, and a handle that never meets a large message never
+ * asks the allocator for more than its buffers — but it is the number an
+ * embedder budgeting worst case must now use, and README.md's limitations
+ * section and src/client/README.md say so. */
+#define OE_CLIENT_MSG_ARENA_MAX   ((size_t) 134217728)  /* 128 MiB */
 
 /* THE RECYCLE THRESHOLD, AND WHERE IT IS APPLIED — the second half matters,
  * because it was wrong.

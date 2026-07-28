@@ -173,9 +173,10 @@ static verdict classify(const oe_json *c, const char **why)
         && (target_is(target, "/reset") || target_is(target, "/step")
             || target_is(target, "/state"))) {
         *why = "production mode removes the three simulation-only rows and "
-               "answers 404. We serve simulation mode only; the route table "
-               "carries the simulation_only column and nothing sets it. "
-               "The WebSocket is unaffected, which is why case 70 replays";
+               "answers 404. The route table marks exactly those three "
+               "simulation_only, and nothing ever puts this server into "
+               "production mode. The WebSocket is unaffected, which is why "
+               "case 70 replays";
         return V_DIVERGENT;
     }
 

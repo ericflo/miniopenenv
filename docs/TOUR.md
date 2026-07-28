@@ -2,7 +2,7 @@
 
 **The dependency graph is the compiler's order. This document is yours.**
 
-Sixteen numbered steps — twenty stops, counting 6b, 7b, 7c and 13b — about an
+Sixteen numbered steps — twenty-one stops, counting 6b, 7b, 7c, 8b and 13b — about an
 hour. Steps 1–7 are the complete answer to
 "what *is* OpenEnv"; everything after them is how a server that has to survive
 strangers is built underneath it.
@@ -37,6 +37,7 @@ no file to mark.
 | 7b | `src/proto/errors.c` | What a refusal looks like, and the `url` rule that is not what it looks like |
 | 7c | `src/proto/validate.c` | Lax coercion, and why a strict validator fails the replay |
 | 8 | `tour/02_conformant.c` | **The same environment, written with the library.** 77 statements against 01's 254, no socket half at all, sixteen routes instead of two — and the same five server frames byte for byte. Its banner carries the `diff` that proves it |
+| 8b | `src/proto/client_codec.c` | **The other end of the same five messages.** What a client may send, what it must read from the top level of `data` rather than from inside the observation, and the URL derivation — the code behind the twenty `MUST 8.B.n` requirements in [`PROTOCOL.md`](PROTOCOL.md#the-twenty-client-requirements). It is the client half in a pure function with no socket in it, which is why `tests/t_client.c` drives the whole client protocol without opening one. An RL trainer is a client, not a server, so this is the half that matters most if you are writing one |
 | 9 | `include/openenv/embed.h` | Using the protocol without our main loop — and the seam the corpus replays through |
 | 10 | `src/server/session.c` | One episode, one arena, five message types |
 | 11 | `src/server/http_stateless.c` | The HTTP half, and why it validates differently |
@@ -75,8 +76,8 @@ specification of the wire layer:
 `a_control_frame_may_sit_between_two_fragments`,
 `nesting_is_capped_before_the_stack_is`,
 `no_cut_changes_the_answer`,
-`a_request_becomes_slices_of_the_caller_s_own_bytes`. About 150 lines, and it
-is the cheapest orientation available.
+`a_request_becomes_slices_of_the_caller_s_own_bytes`. Four hundred and fifty-two
+case names per pass, and it is the cheapest orientation available.
 
 Then:
 
@@ -152,7 +153,7 @@ code, because it is derived from it.
 |---|---|
 | [`PROTOCOL.md`](PROTOCOL.md) | **our statement of the protocol.** The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements `CONF-nn` and `MUST 8.A.n` cite, and the twenty client requirements `MUST 8.B.n` cites |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and six deliberate divergences with their costs |
-| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 79-case corpus, the six oracles, and the statement that no upstream code is vendored |
+| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 79-case corpus, the seven oracles, and the statement that no upstream code is vendored |
 
 ### The three generated documents
 
@@ -164,7 +165,7 @@ are recorded in the generator's own banner.
 
 | | |
 |---|---|
-| [`WARTS.md`](WARTS.md) | every `WART-nn` with its four lines verbatim, plus the twenty-three `CONF-nn` citations. **Generated** |
+| [`WARTS.md`](WARTS.md) | every `WART-nn` with its four lines verbatim, plus the `CONF-nn` citations — twenty-five of them, covering the twenty-three numbered server requirements. **Generated** |
 | [`GAPS.md`](GAPS.md) | every `GAP-nn` with its three lines verbatim — the places where the protocol turns out not to exist. **Generated**, and separate from `WARTS.md` on purpose |
 | [`BOUNDARY.md`](BOUNDARY.md) | every `[WIRE]`/`[SDK]`/`[POLICY]` tag with its symbol and site, then every `SAFETY:` line. Two boundaries, one index. **Generated** |
 
