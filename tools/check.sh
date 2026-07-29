@@ -1592,25 +1592,38 @@ fi
 # 200 from outside, which was MEASURED before this rule existed. So the three are
 # compared here instead of trusted.
 # =============================================================================
-if [ -f Dockerfile ]; then
-    p_expose=$(sed -n 's/^EXPOSE  *\([0-9]*\).*/\1/p' Dockerfile | head -1)
-    p_health=$(sed -n 's/.*"healthcheck", *"--port", *"\([0-9]*\)".*/\1/p' Dockerfile | head -1)
-    p_cmd=$(sed -n 's/^CMD \["--port", *"\([0-9]*\)"\].*/\1/p' Dockerfile | head -1)
+# BOTH images carry the three literals: the repo's own, and examples/starter/'s
+# vendoring image (item 22), which fetches the library at a pin instead of
+# COPYing a checkout. They are checked in one pass and one rule, so a port moved
+# in either one fails here — statically, before any docker build — and the
+# starter case in tools/embed.sh never reaches a container the daemon would call
+# dead.
+port_seen=''
+port_bad=''
+for D in Dockerfile examples/starter/Dockerfile; do
+    [ -f "$D" ] || continue
+    port_seen="$port_seen $D"
+    p_expose=$(sed -n 's/^EXPOSE  *\([0-9]*\).*/\1/p' "$D" | head -1)
+    p_health=$(sed -n 's/.*"healthcheck", *"--port", *"\([0-9]*\)".*/\1/p' "$D" | head -1)
+    p_cmd=$(sed -n 's/^CMD \["--port", *"\([0-9]*\)"\].*/\1/p' "$D" | head -1)
     # EXPOSE takes the build argument, so its literal is the ARG default.
-    [ -n "$p_expose" ] || p_expose=$(sed -n 's/^ARG OE_PORT=\([0-9]*\).*/\1/p' Dockerfile | head -1)
+    [ -n "$p_expose" ] || p_expose=$(sed -n 's/^ARG OE_PORT=\([0-9]*\).*/\1/p' "$D" | head -1)
     if [ -z "$p_expose" ] || [ -z "$p_health" ] || [ -z "$p_cmd" ]; then
-        fail 'the Dockerfile states one port, three times' \
-             'one of the three could not be read at all' \
-             "EXPOSE/ARG=[$p_expose]  HEALTHCHECK=[$p_health]  CMD=[$p_cmd]"
+        port_bad="$port_bad$D: one of the three could not be read at all — EXPOSE/ARG=[$p_expose] HEALTHCHECK=[$p_health] CMD=[$p_cmd]
+"
     elif [ "$p_expose" != "$p_health" ] || [ "$p_health" != "$p_cmd" ]; then
-        fail 'the Dockerfile states one port, three times' \
-             'the daemon would probe a port the server is not on, and report a working container unhealthy' \
-             "EXPOSE/ARG=$p_expose  HEALTHCHECK=$p_health  CMD=$p_cmd"
-    else
-        ok "the Dockerfile states one port, three times ($p_expose)"
+        port_bad="$port_bad$D: the daemon would probe a port the server is not on, and report a working container unhealthy — EXPOSE/ARG=$p_expose HEALTHCHECK=$p_health CMD=$p_cmd
+"
     fi
-else
+done
+if [ -z "$port_seen" ]; then
     skip 'the Dockerfile states one port, three times' 'no Dockerfile'
+elif [ -n "$port_bad" ]; then
+    fail 'the Dockerfile states one port, three times' \
+         'a Dockerfile states its port more than one way' \
+         "$port_bad"
+else
+    ok "the Dockerfile states one port, three times ($(printf '%s' "$port_seen" | sed 's/^ //; s/ /, /g'))"
 fi
 
 # =============================================================================
@@ -1895,6 +1908,44 @@ else
     pin "$r_div" "$NUM (that do not replay|are named individually)" \
         docs/PROVENANCE.md tests/README.md
     pin_end 'the counts are printed by the binary on every run; a document that quotes them differently is quoting nothing'
+fi
+
+# --- 22d-ii. the conformance ledger reports every exchange -------------------
+#
+# item 20. t_replay writes build/conformance/expectations.json — one entry per
+# exchange, the machine-readable grading sheet docs/CONFORMANCE.md hands a
+# second-language implementer instead of this C — when OE_CONFORMANCE_LEDGER
+# names the file. The failure this guards is that sheet silently UNDER-REPORTING:
+# an entry dropped from the array while the corpus and the assertions still say a
+# hundred and six would let a Go author grade themselves complete against a sheet
+# that omits the very cases they fail. So three producers must agree to the one —
+# the entries actually written, the `totals.exchanges` the file states about
+# itself, and the count tests/t_replay.c asserts — and any daylight between them
+# fails BY NAME. Reuses 22d's $T_REPLAY and skips exactly as it does when the
+# binary is unbuilt; build/ is gitignored, so the artifact is derived here, never
+# committed.
+if [ -z "${T_REPLAY:-}" ] || [ ! -x "$T_REPLAY" ]; then
+    skip 'the conformance ledger reports every exchange' \
+         'no t_replay built yet — run make first'
+else
+    mkdir -p build/conformance
+    OE_CONFORMANCE_LEDGER=build/conformance/expectations.json "$T_REPLAY" \
+        > /dev/null 2>&1
+    LEDGER=build/conformance/expectations.json
+    n_entries=$(grep -o '"verdict":' "$LEDGER" 2>/dev/null | wc -l | tr -d ' ')
+    n_total=$(sed -n 's/.*"exchanges":\([0-9][0-9]*\).*/\1/p' "$LEDGER" 2>/dev/null | head -1)
+    n_assert=$(sed -n 's/.*T_EQ_INT(n_exchanges, \([0-9][0-9]*\)).*/\1/p' tests/t_replay.c 2>/dev/null | head -1)
+    if [ ! -s "$LEDGER" ] || [ -z "$n_total" ] || [ -z "$n_assert" ] || [ "$n_entries" = 0 ]; then
+        fail 'the conformance ledger reports every exchange' \
+             'the ledger, or a count read from it, is missing' \
+             "$LEDGER  entries=[$n_entries]  totals.exchanges=[$n_total]  T_EQ_INT=[$n_assert]"
+    elif [ "$n_entries" != "$n_total" ] || [ "$n_total" != "$n_assert" ]; then
+        fail 'the conformance ledger reports every exchange' \
+             'the entries written, the totals block, and the test assertion disagree — the ledger under-reports' \
+             "entries=$n_entries  totals.exchanges=$n_total  T_EQ_INT=$n_assert"
+    else
+        ok "the conformance ledger reports every exchange ($n_entries written == totals == asserted)"
+    fi
 fi
 
 # --- 22e. the test suite's own numbers ---------------------------------------

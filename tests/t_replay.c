@@ -59,6 +59,16 @@
  * verdict stays in the enum because a corpus that grows a case about a server
  * this is not should be able to say so, and because a zero somebody has to
  * re-earn is worth more than a category nobody can see.
+ *
+ * AND ONE ARTEFACT LEAVES THIS FILE, WHEN ASKED. Set OE_CONFORMANCE_LEDGER to a
+ * path and every verdict above is written there as JSON — one object per
+ * exchange, its verdict flattened to REPLAYED / REFUSED / UNREPRODUCIBLE /
+ * NOT-YET, the reason sentence, and the normalisation a grader must apply before
+ * comparing — closed by a `totals` block of the same subtotals asserted below.
+ * Unset, nothing is written and not one byte of behaviour changes, which is why
+ * `make test` replays this file twice without ever touching the disk. The point
+ * is a second-language server: a Go or Rust implementer grades itself against
+ * the corpus from the ledger alone, never reading this C. See docs/CONFORMANCE.md.
  */
 
 #include "counter_env.h"
@@ -76,6 +86,7 @@
 #include "t.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CORPUS_PATH "tests/fixtures/reference-corpus.json"
@@ -618,10 +629,178 @@ static const char *bucket_name(divkind k)
     return "reason"; /* not a divergence: the label an OUT-OF-SCOPE row keeps */
 }
 
+/* =============================================================================
+ * 3a. THE LEDGER — THE SAME VERDICTS, AS DATA A SECOND LANGUAGE CAN READ
+ *
+ * Everything above is a judgement a C reader can follow; this writes it out as
+ * JSON so a Go or Rust server can grade itself against the corpus without the C.
+ * It is GATED: OE_CONFORMANCE_LEDGER names the file to write, and with the
+ * variable unset every function here is a no-op — `make test` reads no
+ * environment and writes no ledger, so the whole suite runs byte-identically
+ * with and without this section, and its assertion count does not move.
+ *
+ * ONE OBJECT PER EXCHANGE IS APPENDED IN `tally`, the single point every
+ * exchange already passes through, so the emitted count cannot fall below the
+ * asserted one: a tally that forgot its ledger entry is a tally that did not
+ * happen. The `totals` block is written from the very counters
+ * `every_case_is_accounted_for` asserts, so the file cannot report a subtotal
+ * the suite denies. The DOM is built with the same value builder the servers
+ * use and serialised through `oe_json_write`, so every reason sentence — quotes,
+ * backslashes and all — is escaped by the code the wire already trusts.
+ * ========================================================================== */
+
+static const char *g_ledger_path;    /* OE_CONFORMANCE_LEDGER, or NULL          */
+static oe_arena   *g_ledger_arena;   /* holds the DOM for the whole run          */
+static oe_json    *g_ledger_root;    /* the object written to the file           */
+static oe_json    *g_ledger_entries; /* the "entries" array, one per exchange    */
+
+/* The verdict, FLATTENED: the three-way DIVERGENT split folded back into one
+ * vocabulary, because a grader wants a single label per exchange and not a
+ * verdict-plus-kind pair. REPLAYED means "reproduce my bytes"; the other three
+ * name why a divergence is allowed to differ, which is the boundary itself. */
+static const char *ledger_verdict(verdict v, divkind k)
+{
+    switch (v) {
+    case V_REPLAY:       return "REPLAYED";
+    case V_OUT_OF_SCOPE: return "OUT-OF-SCOPE";
+    case V_DIVERGENT:
+        switch (k) {
+        case D_REFUSED:        return "REFUSED";
+        case D_UNREPRODUCIBLE: return "UNREPRODUCIBLE";
+        case D_NOT_YET:        return "NOT-YET";
+        case D_NONE:           break;
+        }
+        break;
+    }
+    return "DIVERGENT"; /* a divergence that forgot its kind: unreachable, and
+                         * the sub-tally assertion would already be red if not */
+}
+
+/* Called once from replay_the_corpus when the corpus is parsed, so the header
+ * can name the exact revision these verdicts are about. A NULL or empty variable
+ * leaves every static above NULL and makes ledger_add / ledger_finish no-ops. */
+static void ledger_begin(const char *reference_revision)
+{
+    oe_json *norms;
+
+    g_ledger_path = getenv("OE_CONFORMANCE_LEDGER");
+    if (g_ledger_path == NULL || g_ledger_path[0] == '\0') {
+        g_ledger_path = NULL;
+        return;
+    }
+    g_ledger_arena = oe_arena_new(0, 16u * 1024u * 1024u);
+    if (g_ledger_arena == NULL) {
+        oe_t_true(__FILE__, __LINE__, "ledger arena", 0);
+        g_ledger_path = NULL;
+        return;
+    }
+    g_ledger_root = oe_json_obj(g_ledger_arena);
+    oe_obj_set_str(g_ledger_root, "corpus", CORPUS_PATH);
+    oe_obj_set_str(g_ledger_root, "reference_revision", reference_revision);
+    oe_obj_set_str(g_ledger_root, "case_index",
+                   "0-based index into the corpus `cases` array");
+    oe_obj_set_str(g_ledger_root, "frame_index",
+                   "0-based index into that case's `frames` array; "
+                   "null for a single-exchange HTTP case");
+
+    /* The normalisations stated once at the top of this file, here as data: a
+     * grader MUST apply the named one before comparing a REPLAYED response, or
+     * it will fail on bytes this suite deliberately does not compare. */
+    norms = oe_obj_set_obj(g_ledger_root, "normalisations");
+    oe_obj_set_str(norms, "http-date-server-stripped",
+                   "delete the `date:` and `server:` response headers before "
+                   "comparison: a wall clock this has not, and a program this "
+                   "is not");
+    oe_obj_set_str(norms, "ws-close-as-silence",
+                   "a WebSocket close owes no text frame; the RFC 6455 close "
+                   "payload is t_ws.c's to check, not this file's");
+    oe_obj_set_str(norms, "none", "compare the frame byte for byte");
+
+    g_ledger_entries = oe_obj_set_arr(g_ledger_root, "entries");
+}
+
+/* One object per exchange, appended from the single choke point in `tally`. */
+static void ledger_add(verdict v, divkind k, int index, int frame,
+                       const char *name, const char *why, const char *norm)
+{
+    oe_json *e;
+
+    if (g_ledger_entries == NULL) {
+        return;
+    }
+    e = oe_arr_add_obj(g_ledger_entries);
+    oe_obj_set_int(e, "case", index);
+    if (frame < 0) {
+        oe_obj_set_null(e, "frame");
+    } else {
+        oe_obj_set_int(e, "frame", frame);
+    }
+    oe_obj_set_str(e, "label", name);
+    oe_obj_set_str(e, "verdict", ledger_verdict(v, k));
+    oe_obj_set_str(e, "normalisation", norm);
+    oe_obj_set_str(e, "why", why);
+}
+
+/* The `totals` block, then the bytes to the file. The counts come from the
+ * counters the suite asserts, so the ledger cannot claim a subtotal the
+ * assertions deny; the serialise, the open and the write are LOUD failures,
+ * because a ledger asked for and not produced is worse than one never
+ * requested. Only reached when the variable was set, so `make test` never
+ * adds these assertions to its count. */
+static void ledger_finish(void)
+{
+    oe_json *totals;
+    oe_buf  *out;
+    oe_str   bytes;
+    FILE    *f;
+
+    if (g_ledger_path == NULL) {
+        return;
+    }
+    totals = oe_obj_set_obj(g_ledger_root, "totals");
+    oe_obj_set_int(totals, "exchanges", n_exchanges);
+    oe_obj_set_int(totals, "replayed", n_replayed);
+    oe_obj_set_int(totals, "divergent", n_divergent);
+    oe_obj_set_int(totals, "refused", n_refused);
+    oe_obj_set_int(totals, "unreproducible", n_unreproducible);
+    oe_obj_set_int(totals, "not_yet", n_not_yet);
+    oe_obj_set_int(totals, "out_of_scope", n_out_of_scope);
+    oe_obj_set_int(totals, "cases", n_cases);
+    oe_obj_set_int(totals, "cases_replayed", n_cases_replayed);
+    oe_obj_set_int(totals, "cases_unreplayed", n_cases_unreplayed);
+    oe_obj_set_int(totals, "cases_split", n_cases_split);
+
+    out = oe_buf_new(g_ledger_arena);
+    if (out == NULL || oe_json_write(g_ledger_root, out) != OE_OK) {
+        oe_t_true(__FILE__, __LINE__, "ledger serialise", 0);
+        oe_arena_free(g_ledger_arena);
+        return;
+    }
+    bytes = oe_buf_str(out);
+
+    f = fopen(g_ledger_path, "wb");
+    if (f == NULL) {
+        printf("FAIL  cannot write %s — does its directory exist?\n",
+               g_ledger_path);
+        oe_t_true(__FILE__, __LINE__, g_ledger_path, 0);
+        oe_arena_free(g_ledger_arena);
+        return;
+    }
+    if (fwrite(bytes.p, 1, bytes.n, f) != bytes.n || fputc('\n', f) == EOF) {
+        oe_t_true(__FILE__, __LINE__, g_ledger_path, 0);
+    }
+    (void) fclose(f);
+    printf("  ledger: %lu exchanges written to %s\n",
+           (unsigned long) oe_json_len(g_ledger_entries), g_ledger_path);
+    oe_arena_free(g_ledger_arena);
+    g_ledger_arena = NULL;
+}
+
 static void tally(verdict v, divkind k, int index, int frame, const char *name,
-                  const char *why)
+                  const char *why, const char *norm)
 {
     n_exchanges++;
+    ledger_add(v, k, index, frame, name, why, norm);
     switch (v) {
     case V_REPLAY:
         n_replayed++;
@@ -716,7 +895,8 @@ static void replay_ws(const oe_json *c, oe_arena *msg, const char *name,
          * verdict is taken AFTER the reset and not before it. */
         oe_arena_reset(msg);
         v = classify(c, in, msg, &why, &kind);
-        tally(v, kind, index, (int) i, name, why);
+        tally(v, kind, index, (int) i, name, why,
+              (opcode == 1) ? "none" : "ws-close-as-silence");
         out = oe_buf_new(msg);
 
         if (is_ws) {
@@ -1553,6 +1733,9 @@ static void replay_the_corpus(void)
            oe_as_str(oe_obj_get(oe_obj_get(doc, "captured_with"),
                                 "reference_revision"),
                      "(unknown)"));
+    ledger_begin(oe_as_str(oe_obj_get(oe_obj_get(doc, "captured_with"),
+                                      "reference_revision"),
+                           "(unknown)"));
     printf("  not replayed, and why:\n");
 
     for (i = 0; i < oe_json_len(cases); i++) {
@@ -1578,7 +1761,7 @@ static void replay_the_corpus(void)
             verdict     v    = classify(c, field(c, "request"), msg, &why,
                                         &kind);
 
-            tally(v, kind, (int) i, -1, name, why);
+            tally(v, kind, (int) i, -1, name, why, "http-date-server-stripped");
             if (v != V_OUT_OF_SCOPE) {
                 replay_http(c, msg, name, v);
             }
@@ -1629,6 +1812,12 @@ static void replay_the_corpus(void)
            n_cases, n_exchanges, n_cases_replayed, n_cases_unreplayed,
            n_cases_split);
     printf("  ------------------------------------------------------------\n");
+
+    /* The counters are final here — the three divergence-check helpers above do
+     * not tally — so the ledger's totals match what was just printed and what
+     * every_case_is_accounted_for is about to assert. A no-op unless the
+     * variable named a file. */
+    ledger_finish();
 
     oe_arena_free(msg);
     oe_arena_free(corpus);

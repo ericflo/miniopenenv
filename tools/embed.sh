@@ -54,7 +54,11 @@ ABS_STAGE=$(pwd)/$STAGE
 LIB=${LIB:-build/rel/libopenenv.a}
 
 TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oeembed.XXXXXX") || exit 1
-trap 'rm -rf "$TMPD"' EXIT HUP INT TERM
+# A starter container id, if case (d) launches one; swept on any exit so an
+# interrupted run leaves nothing running. Empty unless and until (d) runs.
+SCID=''
+trap 'rm -rf "$TMPD"; [ -n "$SCID" ] && docker rm -f "$SCID" >/dev/null 2>&1; :' \
+     EXIT HUP INT TERM
 
 FAILED=0
 SKIPPED=0
@@ -320,6 +324,109 @@ else
             ok 'and it speaks the protocol: reset, step, and an error frame'
         fi
     fi
+fi
+
+# =============================================================================
+# (d) the out-of-tree starter, carried to a running container.
+#
+# The three above are COMPILE routes: a consumer links our sources and runs the
+# result. This is a DIFFERENT kind of check, added rather than folded in, so the
+# "three consumers, three routes" above still names exactly the three compile
+# routes. It is the fourth README door — examples/starter/, an environment that
+# VENDORS the library at a pinned commit instead of forking it — taken all the
+# way to a running image, and graded by docker.sh's four container assertions:
+# GET /health answers from OUTSIDE (so it bound 0.0.0.0), the daemon's own
+# HEALTHCHECK turns it healthy (so `/openenv healthcheck` ran INSIDE an image
+# with no shell), and `docker stop` returns under the grace period (so SIGTERM is
+# honoured). What is unique here is the BUILD: the starter's Dockerfile fetches
+# miniopenenv from GitHub AT THE PIN — there is no checkout in the build context,
+# which is the whole difference between vendoring and forking.
+#
+# It needs a docker daemon and, on a cold cache, a network for that fetch and the
+# Alpine base — so it SKIPS, loudly, when the daemon is absent or the vendoring
+# fetch cannot happen, exactly as (a) skips without pkg-config. A build failure
+# is a skip and not a FAIL because the thing it needs (a registry, a network) is
+# the same class of absent peer; the log tail is printed either way, so a real
+# breakage is never hidden behind a green line.
+# =============================================================================
+printf -- '\n--- (d) the vendoring starter, carried to a FROM scratch container ---\n'
+
+SDIR=examples/starter
+if [ ! -f "$SDIR/Dockerfile" ]; then
+    skip 'the vendoring starter runs as a container' "no $SDIR/Dockerfile"
+elif ! command -v docker >/dev/null 2>&1; then
+    skip 'the vendoring starter runs as a container' 'docker is not installed'
+elif ! docker info >/dev/null 2>&1; then
+    skip 'the vendoring starter runs as a container' 'the docker daemon is not reachable'
+elif ! docker build -t miniopenenv-starter:embed "$SDIR" \
+        > "$OUT/starter-build.log" 2>&1; then
+    skip 'the vendoring starter runs as a container' \
+         'docker build failed — the starter fetches miniopenenv from GitHub at its pin and needs a network for that and the Alpine base'
+    tail -8 "$OUT/starter-build.log" | sed 's/^/      /'
+else
+    ok 'built miniopenenv-starter:embed — the Dockerfile fetched the library at its pin, no checkout in the context'
+
+    SCID=$(docker run -d -p 127.0.0.1::8000 miniopenenv-starter:embed 2>/dev/null)
+    SPORT=$(docker port "$SCID" 8000/tcp 2>/dev/null | head -1 | sed 's/.*://')
+    SPROBE=build/rel/bin/counter
+    if [ -z "$SCID" ] || [ -z "$SPORT" ]; then
+        fail 'the starter container publishes 8000' 'docker run or docker port reported nothing'
+    else
+        printf '      %s -> 127.0.0.1:%s\n' "$(printf '%s' "$SCID" | cut -c1-12)" "$SPORT"
+
+        # (1) GET /health from OUTSIDE — also the 0.0.0.0 assertion. Our own
+        # binary is the probe when it is built (a scratch image has no curl);
+        # curl, when present, is the fallback for the transcript only.
+        i=0; up=0
+        while [ $i -lt 50 ]; do
+            if [ -x "$SPROBE" ]; then
+                "$SPROBE" healthcheck --host 127.0.0.1 --port "$SPORT" 2>/dev/null \
+                    && { up=1; break; }
+            elif command -v curl >/dev/null 2>&1; then
+                curl -fs "http://127.0.0.1:$SPORT/health" >/dev/null 2>&1 \
+                    && { up=1; break; }
+            else
+                break
+            fi
+            i=$((i + 1)); sleep 0.1 2>/dev/null || sleep 1
+        done
+        if [ $up -eq 1 ]; then
+            ok 'GET /health answers from outside the starter container — it bound 0.0.0.0, not loopback'
+            command -v curl >/dev/null 2>&1 \
+                && curl -s "http://127.0.0.1:$SPORT/health" | sed 's/^/      /' && printf '\n'
+        else
+            fail 'the starter answers GET /health from outside' \
+                 'nothing answered on the published port'
+            docker logs "$SCID" 2>&1 | tail -8 | sed 's/^/      /'
+        fi
+
+        # (2) the daemon's own HEALTHCHECK: /openenv healthcheck runs INSIDE an
+        # image with no shell and no curl, or this never turns healthy.
+        i=0; shealth=none
+        while [ $i -lt 60 ]; do
+            shealth=$(docker inspect \
+                --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+                "$SCID" 2>/dev/null)
+            [ "$shealth" = healthy ] && break
+            i=$((i + 1)); sleep 0.5 2>/dev/null || sleep 1
+        done
+        if [ "$shealth" = healthy ]; then
+            ok 'the starter HEALTHCHECK reports healthy — the binary probed itself, no curl in the image'
+        else
+            fail 'the starter HEALTHCHECK reports healthy' "docker inspect says '$shealth'"
+        fi
+
+        # (3) SIGTERM honoured: docker stop returns well under the 10s grace.
+        t0=$(date +%s); docker stop "$SCID" >/dev/null 2>&1; t1=$(date +%s)
+        stook=$((t1 - t0))
+        if [ "$stook" -le 3 ]; then
+            ok "the starter honours SIGTERM — docker stop returned in ${stook}s (the grace period is 10)"
+        else
+            fail 'the starter honours SIGTERM' "docker stop took ${stook}s; SIGTERM was not honoured"
+        fi
+    fi
+    docker rm -f "$SCID" >/dev/null 2>&1
+    SCID=''
 fi
 
 # --- verdict -----------------------------------------------------------------

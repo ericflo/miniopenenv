@@ -1,0 +1,2 @@
+# The build output. `make` writes ./starter here.
+/starter

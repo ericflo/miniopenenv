@@ -687,7 +687,7 @@ Build targets, each of which knows how to fail:
 | | |
 |---|---|
 | `make` / `make test` | library + 33 programs; 11,176 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
-| `make check` | 48 structural rules: layer boundaries, banned functions, doc staleness, link rot |
+| `make check` | 49 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
 | `make interop` | the twelve live oracles (`sh interop/setup.sh` first; skips loudly without it) |

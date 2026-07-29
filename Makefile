@@ -376,6 +376,23 @@ NEG ?=
 check-negative:
 	@CC="$(CC)" sh tools/check-negative.sh $(NEG)
 
+# --- The conformance ledger --------------------------------------------------
+# t_replay writes build/conformance/expectations.json — one machine-readable
+# verdict per exchange in the captured corpus — when OE_CONFORMANCE_LEDGER names
+# the file. A second-language implementer (Go, Rust, anything) grades themselves
+# against that file without reading a line of C; docs/CONFORMANCE.md is the
+# four-sentence how. The variable GATES the write, so a plain `make test`
+# produces no ledger; `make check` regenerates it and fails if its entry count
+# ever drifts from the total the test asserts. build/ is gitignored: the artifact
+# is derived here on demand, never committed. The rel binary is the producer.
+.PHONY: conformance
+conformance: build/rel/tests/t_replay
+	@mkdir -p build/conformance
+	@OE_CONFORMANCE_LEDGER=build/conformance/expectations.json build/rel/tests/t_replay \
+	    > build/conformance/replay.log 2>&1 \
+	    || { echo 'conformance: t_replay failed:'; cat build/conformance/replay.log; exit 1; }
+	@sed -n 's/^  ledger:/conformance:/p' build/conformance/replay.log
+
 # --- Interop -----------------------------------------------------------------
 # The half of correctness `make test` cannot reach: a second implementation.
 # Eleven oracles in six families, none of them ours — the reference project's own
@@ -389,6 +406,33 @@ check-negative:
 .PHONY: interop
 interop: all
 	@BIN='$(abspath $(OBJDIR)/bin)' sh tools/interop.sh
+
+# --- Interop, the heavier peers ----------------------------------------------
+# Three checks that need more than the oracles' curl-and-venv. Each ships its own
+# runner that supplies the dependency and SKIPS, loudly and green, when it is
+# absent, so not one of them belongs in `make check`:
+#   interop-docker  the launcher TRL and verifiers actually call —
+#                   GenericEnvClient.from_docker_image(...) resolved, reset,
+#                   stepped to done — through a real daemon (item 15). Builds the
+#                   image if it is not already local.
+#   drift           SAME/CHANGED for the seven reference files that bear the wire
+#                   this project replicates, the corpus pin against upstream; it
+#                   reads a git checkout and fetches, so it is a report and never
+#                   a gate (item 14).
+#   bench           reset/step throughput, and the RSS-stays-flat leak gate that
+#                   is the only thing here that can fail — ours beside the
+#                   reference server when the venv provides one (item 23).
+.PHONY: interop-docker
+interop-docker:
+	@sh interop/docker_launch.sh
+
+.PHONY: drift
+drift:
+	@python3 interop/drift.py
+
+.PHONY: bench
+bench: all
+	@BIN='$(abspath $(OBJDIR)/bin/counter)' sh interop/bench.sh
 
 # --- The demo ----------------------------------------------------------------
 # The same two actions over both transports: HTTP says 2 and 2, the WebSocket
@@ -808,8 +852,16 @@ help:
 	@echo '                      the wire spec, one sentence each'
 	@echo '  check               tools/check.sh, then test'
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
+	@echo '  conformance         write build/conformance/expectations.json — one verdict'
+	@echo '                      per corpus exchange, the sheet a Go/Rust port grades by'
 	@echo '  interop             eleven oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
+	@echo '  interop-docker      from_docker_image — the launcher a trainer calls: reset,'
+	@echo '                      step, done through a real daemon; skips with none'
+	@echo '  drift               the seven reference wire files, corpus pin vs upstream:'
+	@echo '                      SAME/CHANGED per path. A report, never a gate; needs a checkout'
+	@echo '  bench               reset/step throughput and the RSS-flat leak gate; the'
+	@echo '                      reference server beside ours when the venv is there'
 	@echo '  demo-stateless      the same two steps over both transports: HTTP says'
 	@echo '                      2 and 2, WS /ws says 2 and 4. Asserts its own point'
 	@echo '  demo-two-readers    one recorded observation read the right way and the'

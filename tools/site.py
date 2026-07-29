@@ -27,6 +27,7 @@
 # =============================================================================
 
 import argparse
+import json
 import os
 import posixpath
 import re
@@ -36,6 +37,25 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLOB = "https://github.com/ericflo/miniopenenv/blob/main/"
 TREE = "https://github.com/ericflo/miniopenenv/tree/main/"
+
+# The captured reference corpus. It is a repository file like any other, and it
+# is the source of one whole page (corpus.html, see corpus_page) exactly the way
+# a docs/*.md is the source of its own — nothing on that page is written here,
+# only typeset from this. It is also the authority the doc renderer holds every
+# `corpus case N` prose citation against: a number the corpus does not contain
+# fails the build (see the corpus branch of inline).
+CORPUS_JSON = "tests/fixtures/reference-corpus.json"
+
+_CORPUS = None
+
+
+def corpus():
+    """The parsed corpus, loaded once. stdlib json only — BRIEF §5."""
+    global _CORPUS
+    if _CORPUS is None:
+        with open(os.path.join(REPO, CORPUS_JSON), encoding="utf-8") as fh:
+            _CORPUS = json.load(fh)
+    return _CORPUS
 
 # --- the page inventory ------------------------------------------------------
 # site/BRIEF.md §2 is the authority. Every entry is a repo file; there is no
@@ -112,6 +132,9 @@ INDEX = [
          "captured traffic, byte for byte"),
         ("docs/evidence/REFERENCE-NOTES.md",
          "where each measured constant came from"),
+        ("docs/CONFORMANCE.md",
+         "the machine-readable verdict for every exchange in the captured "
+         "reference corpus"),
     ]),
 ]
 
@@ -346,6 +369,37 @@ def _link_text_end(text, start):
     return -1
 
 
+# =============================================================================
+# Corpus-case citations.
+#
+# The documentation cites the captured corpus by number — `corpus case 74`,
+# `Corpus cases 43, 44 and 45`, `20–24`. Those numbers are the array indices of
+# tests/fixtures/reference-corpus.json (0-based: tests/t_http.c cites *corpus
+# case 0* for the first case), and corpus.html gives each one an `id="case-N"`.
+# So the renderer turns the number in every such prose citation into a link into
+# that page, and — the point of doing it in code rather than by hand — refuses a
+# number the corpus does not contain, naming the file and line. A citation that
+# outlives the case it names is a dead cross-reference the build now catches.
+#
+# Only PROSE is touched. A citation inside a code span (`corpus case 30`) or a
+# ``` fence (the verbatim WART/GAP evidence blocks) is bytes, not a reference,
+# and inline() reaches this branch only for text that is neither.
+CORPUS_START = re.compile(r"([Cc]orpus cases?)(\s+)(\d+)")
+CORPUS_SEP = re.compile(r"(\s*(?:,|and|[–—-])\s*)(\d+)")
+
+
+def corpus_link(num, ctx):
+    """One case number -> a link to corpus.html#case-N, range-checked."""
+    v = int(num)
+    total = len(corpus()["cases"])
+    if v >= total:
+        die(ctx["path"], ctx["line"],
+            "corpus case %d is out of range — %s has %d cases (0..%d)"
+            % (v, CORPUS_JSON, total, total - 1))
+    href = posixpath.relpath("corpus.html", posixpath.dirname(ctx["out"]) or ".")
+    return '<a href="%s#case-%d">%s</a>' % (esc_attr(href), v, esc(num))
+
+
 def inline(text, ctx, allow_link=True):
     out = []
     i = 0
@@ -452,6 +506,24 @@ def inline(text, ctx, allow_link=True):
             out.append("&lt;")
             i += 1
             continue
+
+        # `corpus case N` (and comma/and/dash lists of them) -> links into
+        # corpus.html, each number range-checked. Never inside a link label
+        # (allow_link is False there), so no anchor is ever nested in another.
+        if allow_link and (c == "c" or c == "C"):
+            m = CORPUS_START.match(text, i)
+            if m and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+                out.append(esc(m.group(1)) + esc(m.group(2)))
+                out.append(corpus_link(m.group(3), ctx))
+                i = m.end()
+                while True:
+                    s = CORPUS_SEP.match(text, i)
+                    if not s:
+                        break
+                    out.append(esc(s.group(1)))
+                    out.append(corpus_link(s.group(2), ctx))
+                    i = s.end()
+                continue
 
         out.append(esc(c))
         i += 1
@@ -1175,6 +1247,99 @@ def contents_page(pages):
     return "\n".join(parts)
 
 
+# =============================================================================
+# corpus.html — the captured corpus, typeset.
+#
+# One plate per case, in the JSON's own order, each `id="case-N"` on its kicker
+# so the `corpus case N` citations across the docs land on it. Generated from
+# tests/fixtures/reference-corpus.json and from nothing else: a case's label and
+# note fields and its captured bytes are the whole plate, set in the site's
+# `>>` (client) / `<<` (server) / `~` (never a byte) grammar — the same grammar
+# examples/oe_probe.c prints and the same one every other transcript here uses.
+# No sentence on the page is written here; the standfirst is the fixture's own
+# `captured_with.note` and every count is len() of the thing it counts.
+# =============================================================================
+
+OPCODE = {0: "continuation", 1: "text", 2: "binary",
+          8: "close", 9: "ping", 10: "pong"}
+
+
+def wire_lines(raw, mark):
+    """Raw HTTP/frame bytes -> transcript lines, each tagged with its direction.
+
+    Split on CRLF, drop the one empty tail the terminating CRLF leaves, and
+    prefix every line with `>>` or `<<`. The blank line between headers and body
+    is kept, marked, exactly as examples/oe_probe.c and site/wire.txt keep it —
+    it is the CRLFCRLF, and it is a byte the peer sent."""
+    parts = raw.split("\r\n")
+    if raw.endswith("\r\n") and parts and parts[-1] == "":
+        parts = parts[:-1]
+    return [("%s %s" % (mark, p)) if p else mark for p in parts]
+
+
+def corpus_console(lines):
+    """A wrapping console plate, marked up by the §3.4 grammar like any other."""
+    body = "\n".join(console_line(l) for l in lines)
+    return '<pre class="lang-console wrap"><code>%s</code></pre>' % body
+
+
+def corpus_case_lines(c):
+    """The whole exchange of one case as transcript lines."""
+    if c["kind"] == "http":
+        return wire_lines(c["request"], ">>") + wire_lines(c["response"], "<<")
+    lines = (wire_lines(c["handshake_request"], ">>")
+             + wire_lines(c["handshake_response"], "<<"))
+    for fi, fr in enumerate(c["frames"], 1):
+        op = OPCODE.get(fr["opcode"], "opcode %d" % fr["opcode"])
+        lines.append("~ frame %d · %s" % (fi, op))
+        lines += wire_lines(fr["request"], ">>")
+        lines += wire_lines(fr["response"], "<<")
+    return lines
+
+
+def corpus_page():
+    """docs' `corpus case N` citations point here; the fixture writes it."""
+    doc = corpus()
+    cases = doc["cases"]
+    cap = doc["captured_with"]
+    n_http = sum(1 for c in cases if c["kind"] == "http")
+    n_ws = sum(1 for c in cases if c["kind"] == "ws")
+    parts = [
+        '<h1 id="the-corpus">The corpus</h1>',
+        '<p class="standfirst">%s</p>' % esc(cap["note"]),
+        '<p class="byline">%s · %d byte-exact cases · %d HTTP · %d WebSocket · '
+        'reference revision %s</p>'
+        % (esc(CORPUS_JSON), len(cases), n_http, n_ws,
+           esc(cap["reference_revision"][:8])),
+        # The grammar, once, the way the wire page states it.
+        '<dl class="legend">'
+        '<dt class="tx">&gt;&gt;</dt><dd>bytes the client sent</dd>'
+        '<dt class="rx">&lt;&lt;</dt><dd>bytes the server sent</dd>'
+        '<dt class="note">~</dt><dd>a WebSocket frame boundary — never a byte'
+        '</dd></dl>',
+        # A jump index: every case number, in the mono contents idiom.
+        '<nav class="contents"><span class="lbl">Cases</span>%s</nav>'
+        % " · ".join('<a href="#case-%d">%d</a>' % (i, i)
+                     for i in range(len(cases))),
+    ]
+    for i, c in enumerate(cases):
+        if c["kind"] == "http":
+            kicker = "CASE %d · HTTP · :%d" % (i, c["port"])
+        else:
+            kicker = "CASE %d · WS · :%d %s" % (i, c["port"], c["path"])
+        parts.append('<div class="kicker" id="case-%d"><span class="k">%s</span>'
+                     '<i></i></div>' % (i, esc(kicker)))
+        parts.append("<h2>%s</h2>" % esc(c["label"]))
+        note = c.get("note") or ""
+        pre = corpus_console(corpus_case_lines(c))
+        if note:
+            parts.append('<figure>%s<figcaption><span class="lead">Case %d.'
+                         '</span> %s</figcaption></figure>' % (pre, i, esc(note)))
+        else:
+            parts.append("<figure>%s</figure>" % pre)
+    return "\n".join(parts)
+
+
 def rel_root(out_rel):
     d = posixpath.dirname(out_rel)
     return "../" * len(d.split("/")) if d else ""
@@ -1232,6 +1397,7 @@ def build(outdir):
             "desc": esc_attr("%s, rendered from the miniopenenv repository."
                              % src),
             "root": rel_root(rel),
+            "url": posixpath.basename(rel),
             "breadcrumb": '<p class="crumb">%s → html</p>' % esc(src),
             "content": page_body(html, contents(ctx), tail_nav(src, pages, rel)),
             "provenance": "rendered from %s by tools/site.py<br>" % esc(src),
@@ -1245,10 +1411,27 @@ def build(outdir):
         "desc": "Every document in the miniopenenv repository, described one "
                 "line each.",
         "root": "../",
+        "url": "index.html",
         "breadcrumb": '<p class="crumb">docs/ → index</p>',
         "content": contents_page(pages),
         "provenance": "every description quoted from README.md, docs/TOUR.md, "
                       "or the document it describes<br>",
+    }))
+    n += 1
+
+    # corpus.html — the captured corpus, typeset. Generated from the fixture
+    # alone (see corpus_page); the `corpus case N` citations across the docs
+    # deep-link into its `id="case-N"` plates. Sits at the site root beside
+    # index.html and wire.html, and — like docs/index.html — carries no sentence
+    # the repository does not already contain.
+    write(outdir, "corpus.html", fill(template, {
+        "title": "The corpus — miniopenenv",
+        "desc": esc_attr(corpus()["captured_with"]["note"]),
+        "root": "",
+        "url": "corpus.html",
+        "breadcrumb": '<p class="crumb">%s → html</p>' % esc(CORPUS_JSON),
+        "content": corpus_page(),
+        "provenance": "typeset from %s by tools/site.py<br>" % esc(CORPUS_JSON),
     }))
     n += 1
 
@@ -1272,6 +1455,7 @@ def build(outdir):
             "title": m.group(1),
             "desc": esc_attr(desc),
             "root": rel_root(rel),
+            "url": posixpath.basename(rel),
             "breadcrumb": "",
             "content": hand_written_pres(body, src),
             "provenance": "every transcript line quoted from %s<br>" % esc(quotes),
@@ -1395,7 +1579,9 @@ def check(outdir):
         here = posixpath.dirname(rel)
         for href in HREF.findall(text):
             checked += 1
-            if href.startswith(("http://", "https://", "mailto:")):
+            # data: is the whole resource inline (the favicon) — nothing to
+            # resolve on disk, and never an external request.
+            if href.startswith(("http://", "https://", "mailto:", "data:")):
                 continue
             if href.startswith("/"):
                 bad.append((rel, href, "absolute path — breaks under /miniopenenv/"))
