@@ -985,6 +985,50 @@ else
 fi
 
 # =============================================================================
+# 15b. Every in-repo `path:line` citation lands inside the file.
+#
+# Rule 11 and rule 15 prove a cited PATH resolves; neither looks at the line
+# number stapled to it. A `src/proto/decode.c:1200` that names a file half that
+# length is a pointer that opens the right file at the wrong place — and the
+# generated tag tables (docs/BOUNDARY.md, docs/WARTS.md) are built ENTIRELY of
+# `file:line` citations, several hundred of them, so a line that outruns its file
+# is the citation failure this project is most exposed to. This is the cheap
+# in-repo half of the citation-integrity work (NEXT item 29e); the wire-bearing
+# half — citations INTO the un-vendored reference — is `make drift`'s job and
+# needs the reference tree, so it is not this gate's business.
+#
+# SCOPE IS IN-REPO, DECIDED BY EXISTENCE. A citation counts here when its path
+# resolves to a file in THIS tree. `envs/chess_env/client.py:73` and
+# `src/openenv/core/env_server/serialization.py:137` name files in somebody
+# else's repository — evidence, not this tree — and their paths do not exist, so
+# they fall out by construction, exactly as rule 15 excludes reference paths by
+# matching only our directory taxonomy. What is left is every citation a reader
+# HERE could actually follow, and for each the line must be <= the file's length.
+# EOF is counted with awk's NR so a final line with no newline still counts.
+# =============================================================================
+CITE_ROOTS='src/(wire|proto|server|client)|include/openenv|envs|tour|examples|tests|tools|docs|site|interop'
+CITE_SCAN="$ALL_SRC README.md CONVENTIONS.md Makefile"
+CITE_SCAN="$CITE_SCAN $(find docs site interop -type f \
+    \( -name '*.md' -o -name '*.txt' -o -name '*.html' -o -name '*.py' \) 2>/dev/null | sort)"
+badcite=$(grep -rhoE "($CITE_ROOTS)/[A-Za-z0-9/_.-]+\.[A-Za-z]+:[0-9]+" \
+              $CITE_SCAN 2>/dev/null \
+          | sort -u \
+          | while IFS= read -r cite; do
+                p=${cite%:*}; ln=${cite##*:}
+                [ -f "$p" ] || continue   # not in this tree: reference, out of scope
+                eof=$(awk 'END { print NR }' "$p")
+                [ "$ln" -le "$eof" ] \
+                    || printf '%s  (the file has %s lines)\n' "$cite" "$eof"
+            done)
+if [ -n "$badcite" ]; then
+    fail 'every in-repo path:line citation lands inside the file' \
+         'rules 11 and 15 prove the path resolves; this proves the line does too — a citation past EOF opens the right file at the wrong place' \
+         "$badcite"
+else
+    ok 'every in-repo path:line citation lands inside the file'
+fi
+
+# =============================================================================
 # 16. A half-tagged aggregate is not allowed.
 #
 # A struct may be tagged at the TYPE level, in which case the tag covers all of
@@ -1130,6 +1174,90 @@ else
              "$bad"
     else
         ok "every declared public function links ($(printf '%s' "$NOT_YET" | wc -w | tr -d ' ') awaiting a later phase)"
+    fi
+fi
+
+# =============================================================================
+# 18b. Every public function EXECUTES at least once — not merely links.
+#
+# Rule 18 proves a declared function is DEFINED. `nm` cannot tell a working
+# function from a plausible one: the WS reward encoder was linked, indexed and
+# WRONG, run by zero of twenty-three binaries, and eight [SDK] value helpers plus
+# oe_version sat the same way — declared, defined, linked, never once called.
+# This rule reads the coverage a `make coverage` run leaves in build/cov and
+# fails when a PUBLIC function executed zero times, unless it is on the ledger
+# below with a reason. Adding the eight tests that now exercise those helpers is
+# what emptied this rule of them; the ledger holds only what the hermetic suite
+# genuinely cannot reach.
+#
+# IT IS NOT IN THE HERMETIC GATE, AND CANNOT BE. Its input is a --coverage build
+# of the whole suite — a measurement `make coverage` produces, not a cost every
+# `make check` may pay (item 18: coverage NEVER gates). So it LOUD-SKIPs two
+# ways, kept apart: no gcov at all, or gcov present but no data captured yet.
+# Run `make coverage`, then `make check`, and it is live. Same discipline as the
+# nm, c++, gcov-less and fuzz rules: a tool or an input that is absent is a SKIP,
+# never a silent pass and never a hard fail of a normal gate.
+#
+# THE LEDGER IS THE HONEST FORM OF "NOT COVERED". A name here is a decision a
+# reader can see and argue with; a hole is not. Its other half — a ledger name
+# that DID run is ALSO a failure — is what keeps it from fossilizing, exactly as
+# rule 18's NOT_YET list does. The three below are the server's blocking edges:
+#   oe_serve       the blocking accept loop. The suite drives the embeddable
+#                  seam it wraps (oe_server_fds/tick, oe_server_poll), which
+#                  shares its body; the blocking form owns the thread until a
+#                  signal, and an in-process suite that must return to run the
+#                  next case cannot host that. tools/docker.sh runs it for real.
+#   oe_serve_stop  only reachable while oe_serve blocks; the suite exercises the
+#                  wake-pipe path it uses through the SIGTERM handler
+#                  oe_server_new installs, but never calls the public stopper
+#                  because it never runs the loop that stopper is for.
+#   oe_main        the argv dispatcher for the installed `openenv` binary. The
+#                  suite links the library and drives oe_env/oe_server directly,
+#                  and deliberately never spawns the CLI process (docker.sh and
+#                  the demo do, and neither is hermetic).
+# =============================================================================
+COV_LEDGER='oe_serve oe_serve_stop oe_main'
+
+if ! command -v gcov >/dev/null 2>&1; then
+    skip 'every public function executes at least once' 'gcov not available'
+elif [ -z "$PUBLIC_HDR" ]; then
+    skip 'every public function executes at least once' 'include/ has no headers yet'
+else
+    cov_funcs=$(sh tools/coverage.sh funcs build/cov 2>/dev/null)
+    if [ -z "$cov_funcs" ]; then
+        skip 'every public function executes at least once' \
+             'no coverage data in build/cov — run `make coverage` first'
+    else
+        # The public functions, extracted exactly as rule 18 extracts them, so
+        # the two rules cannot disagree about what "public" means.
+        grep -hE '^[A-Za-z_].*;[[:space:]]*(/\*.*)?$' $PUBLIC_HDR 2>/dev/null \
+        | grep -oE 'oe_[a-z0-9_]+[[:space:]]*\(' \
+        | sed -e 's/[[:space:]]*($//' -e 's/($//' -e 's/(//' \
+        | sort -u > "$TMPD/pubfn"
+        printf '%s\n' "$cov_funcs" | awk '$1 == "RAN" { print $3 }' | sort -u \
+            > "$TMPD/ran"
+        bad=''
+        while IFS= read -r n; do
+            [ -n "$n" ] || continue
+            grep -qx "$n" "$TMPD/ran" && continue    # executed at least once: good
+            case " $COV_LEDGER " in
+                *" $n "*) ;;                          # deliberately unexercised
+                *) bad="$bad$n  is public and executed zero times across the suite — add a test that calls it, or a COV_LEDGER entry with the reason
+";;
+            esac
+        done < "$TMPD/pubfn"
+        for n in $COV_LEDGER; do
+            grep -qx "$n" "$TMPD/ran" \
+                && bad="$bad$n  is on COV_LEDGER and now executes; remove it from the ledger in tools/check.sh
+"
+        done
+        if [ -n "$bad" ]; then
+            fail 'every public function executes at least once (or is on the coverage ledger)' \
+                 'nm proves a function LINKS; only a run proves it WORKS, and this is what catches the plausible-but-never-called public function' \
+                 "$bad"
+        else
+            ok "every public function executes at least once ($(printf '%s' "$COV_LEDGER" | wc -w | tr -d ' ') on the coverage ledger)"
+        fi
     fi
 fi
 

@@ -636,6 +636,19 @@ int oe_main(int argc, char **argv, const oe_env *env);
  * So call something inside forty seconds. If your think time is longer than
  * that — an LLM in the loop, an optimiser step between episodes — put
  * oe_client_pump() in it; that is the whole of what it is for.
+ *
+ * ONE HANDLE, ONE THREAD. An oe_client is single-thread-confined: every call on
+ * a given handle must come from one thread, and two calls on one handle must
+ * never overlap. This is not a lock that could be added later — the handle IS a
+ * single socket fd, three arenas reset out from under you at the top of almost
+ * every call, one read buffer grown and moved between reads, and a `dead` latch
+ * (src/client/client.c:379), all mutated with no synchronisation. Two threads
+ * sharing one handle interleave read/write on the same fd and reset an arena
+ * while the other is still reading its result: a data race, not a slow path.
+ * What IS safe is a handle PER thread — the library keeps no process-global
+ * mutable state, so N threads each holding their own oe_client, each dialled to
+ * their own server, run without interference. That is the shape for parallel
+ * rollouts: one connection, one environment instance, one thread, N times over.
  * ========================================================================== */
 typedef struct oe_client oe_client;                               /* [SDK] */
 

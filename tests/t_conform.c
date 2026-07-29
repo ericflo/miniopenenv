@@ -84,6 +84,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include "cov.h"
 #include "openenv/openenv.h"
 #include "t.h"
 #include "wire/arena.h"
@@ -251,8 +252,9 @@ static bool srv_start(conf_srv *s, int max_sessions)
 
         srv = oe_server_new(&CONF_ENV, &o, &e);
         if (srv == NULL) {
-            _exit(70);
+            oe_cov_flush_exit(70);
         }
+        oe_cov_child_arm(); /* coverage build only: let SIGTERM end the loop */
         /* THIS LOOP IS oe_server_fds + poll + oe_server_tick AND NOT
          * oe_server_poll, DELIBERATELY.
          *
@@ -278,14 +280,18 @@ static bool srv_start(conf_srv *s, int max_sessions)
             short         events[OE_NET_MAX_POLL];
             struct pollfd set[OE_NET_MAX_POLL];
             short         revents[OE_NET_MAX_POLL];
-            int           n = oe_server_fds(srv, NULL, NULL, 0);
+            int           n;
             int           i;
 
+            if (oe_cov_stop_requested()) {
+                break; /* coverage build: the parent asked us to flush and go */
+            }
+            n = oe_server_fds(srv, NULL, NULL, 0);
             if (n <= 0 || n > OE_NET_MAX_POLL) {
                 break; /* nothing left to watch is nothing left to wait for */
             }
             if (oe_server_fds(srv, fds, events, OE_NET_MAX_POLL) != n) {
-                _exit(71);
+                oe_cov_flush_exit(71);
             }
             for (i = 0; i < n; i++) {
                 set[i].fd      = fds[i];
@@ -303,7 +309,7 @@ static bool srv_start(conf_srv *s, int max_sessions)
             }
         }
         oe_server_free(srv);
-        _exit(0);
+        oe_cov_flush_exit(0);
     }
     return true;
 }
@@ -313,7 +319,7 @@ static void srv_stop(conf_srv *s)
     int status = 0;
 
     if (s->pid > 0) {
-        (void) kill(s->pid, SIGKILL);
+        (void) kill(s->pid, oe_cov_kill_sig());
         (void) waitpid(s->pid, &status, 0);
         s->pid = 0;
     }

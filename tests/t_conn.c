@@ -1347,6 +1347,331 @@ static void a_message_over_the_parse_budget_is_refused_in_words_on_ws(void)
     oe_arena_free(a);
 }
 
+/* =============================================================================
+ * 5. FAULT INJECTION — every ENOMEM site on the real path, refused in words
+ *
+ * NEXT item 19. The two cases just above
+ * (a_body_over_the_parse_budget_is_refused_in_words_on_http and its WebSocket
+ * twin) prove the refusal path fires when a PEER overruns the budget with one
+ * enormous document. But that reaches rearm_for_refusal at a single allocation
+ * site — the last one, where the oversized parse tree finally clears
+ * OE_CONN_MSG_MAX — and the bug that helper fixes (a 500 or a 1011 composed into
+ * the arena that just refused, so the peer gets a bare FIN) could hide at any of
+ * the hundred-odd OE_ENOMEM sites a request walks on the way there.
+ *
+ * So this sweep fails them ONE AT A TIME. OE_ARENA_FAIL_AFTER (src/wire/arena.c)
+ * makes the nth message-arena allocation return NULL exactly as an out-of-memory
+ * system would; the sweep walks n from 1 up the whole answer and asserts, at
+ * every n, that the peer got a WHOLE refusal — a 500 whose body length matches
+ * its Content-Length, a complete 1011 Close frame — and never a truncated answer
+ * that a latch let escape half-built. The injection is scoped to c->msg, the
+ * arena the answer is composed in, so it steps over the connection arena's input
+ * buffer (grown before the answer, and not where this bug lives) and lands only
+ * on the sites a peer's own document can exhaust.
+ *
+ * The loop finds its own end: past the last allocation the round makes, the
+ * injection never fires, the answer is the ordinary 200 or observation, and the
+ * sweep stops. Revert rearm_for_refusal and every n here fails on a zero-byte
+ * answer — the single-n assertion the two cases above make, made at every one.
+ *
+ * No T_ macro runs inside the per-n loop, on purpose: a sweep of hundreds of
+ * rounds contributes a fixed handful of checks, not one per allocation, so the
+ * pinned check sum does not move with a codec's allocation count.
+ * ========================================================================== */
+
+#define FAILREQ_HTTP                                                           \
+    "POST /step HTTP/1.1\r\nHost: x\r\n"                                        \
+    "content-type: application/json\r\ncontent-length: 23\r\n\r\n"             \
+    "{\"action\":{\"amount\":2}}"
+
+#define FAILMSG_WS "{\"type\":\"step\",\"data\":{\"amount\":2}}"
+
+typedef enum { OE_RR_REFUSAL = 0, OE_RR_NORMAL, OE_RR_BAD } oe_rr;
+
+/* The Content-Length a response declares, or -1 if it declares none. The writer
+ * emits it lowercased with one following space (src/wire/http.c), which is all
+ * this has to find. */
+static long http_content_length(const char *p, size_t head_n)
+{
+    static const char key[] = "content-length: ";
+    size_t            klen  = sizeof key - 1;
+    size_t            i;
+
+    for (i = 0; i + klen <= head_n; i++) {
+        if (memcmp(p + i, key, klen) == 0) {
+            size_t j = i + klen;
+            long   v = 0;
+
+            if (j >= head_n || p[j] < '0' || p[j] > '9') {
+                return -1;
+            }
+            for (; j < head_n && p[j] >= '0' && p[j] <= '9'; j++) {
+                v = v * 10 + (p[j] - '0');
+            }
+            return v;
+        }
+    }
+    return -1;
+}
+
+/* The status of a WHOLE HTTP response, or 0 if it is not whole. Whole is a
+ * status line, a blank line, and a body whose length is exactly the
+ * Content-Length the head declared — so a truncated-but-valid frame, the thing
+ * this sweep forbids, returns 0 here, its body short of its own header. */
+static int http_whole_status(oe_str said)
+{
+    size_t i;
+    size_t hdr_end = 0;
+    long   clen;
+    int    status;
+
+    if (said.n < 12 || memcmp(said.p, "HTTP/1.1 ", 9) != 0) {
+        return 0;
+    }
+    for (i = 9; i < 12; i++) {
+        if (said.p[i] < '0' || said.p[i] > '9') {
+            return 0;
+        }
+    }
+    status = (said.p[9] - '0') * 100 + (said.p[10] - '0') * 10 + (said.p[11] - '0');
+
+    for (i = 0; i + 4 <= said.n; i++) {
+        if (memcmp(said.p + i, "\r\n\r\n", 4) == 0) {
+            hdr_end = i + 4;
+            break;
+        }
+    }
+    if (hdr_end == 0) {
+        return 0; /* no blank line: the head itself is truncated */
+    }
+    clen = http_content_length(said.p, i);
+    if (clen < 0 || hdr_end + (size_t) clen != said.n) {
+        return 0; /* body short of, or past, its declared length */
+    }
+    return status;
+}
+
+/* Walk every frame in a server->client span. Reports whether all of them parse
+ * WHOLE (nothing truncated, consumed cleanly to the end), the first opcode, and
+ * the Close code if a Close is present (-1 none, 0 a code-less one). */
+static bool ws_span_whole(oe_str span, int *close_code, int *first_op)
+{
+    size_t at = 0;
+
+    *close_code = -1;
+    *first_op   = -1;
+    while (at < span.n) {
+        oe_ws_frame f;
+        oe_ws_fail  fail;
+
+        memset(&fail, 0, sizeof fail);
+        if (oe_ws_frame_parse(span.p + at, span.n - at, OE_WS_CLIENT, &f, &fail)
+            != OE_OK) {
+            return false; /* a partial or broken frame */
+        }
+        if (*first_op < 0) {
+            *first_op = (int) f.opcode;
+        }
+        if (f.opcode == OE_WS_OP_CLOSE) {
+            *close_code = (f.payload_len >= 2)
+                ? (((int) (unsigned char) span.p[at + f.header_len] << 8)
+                   | (int) (unsigned char) span.p[at + f.header_len + 1])
+                : 0;
+        }
+        at += f.header_len + f.payload_len;
+    }
+    return at == span.n;
+}
+
+/* Set up a bare connection on a pipe descriptor it will own — no T_ macros, so
+ * the sweep above stays free of them. `wake` is neutralised on success. */
+static oe_err fault_conn_open(oe_conn *c, oe_conn_cfg *cfg, int *active,
+                              oe_net_wake *wake, const oe_env *env)
+{
+    memset(cfg, 0, sizeof *cfg);
+    *active              = 0;
+    cfg->env             = env;
+    cfg->active_sessions = active;
+    cfg->max_sessions    = 8;
+
+    if (oe_net_wake_open(wake) != OE_OK) {
+        return OE_ENOMEM;
+    }
+    if (oe__conn_open(c, wake->wr, cfg, 0) != OE_OK) {
+        oe_net_wake_close(wake);
+        return OE_ENOMEM;
+    }
+    wake->wr = -1; /* the connection owns and will close it */
+    return OE_OK;
+}
+
+/* Drain everything owed into `buf`, exactly as the socket half would, and settle
+ * the machine. The answers here — a step observation, a 500, a 1011 — are all
+ * tiny, so the buffer bound is a safety net rather than a case under test. */
+static size_t fault_drain(oe_conn *c, char *buf, size_t cap)
+{
+    size_t used = 0;
+
+    for (;;) {
+        const char *q = NULL;
+        size_t      k = 0;
+
+        oe__conn_pending(c, &q, &k);
+        if (k == 0 || used + k > cap) {
+            break;
+        }
+        memcpy(buf + used, q, k);
+        used += k;
+        oe__conn_wrote(c, k);
+    }
+    oe__conn_advance(c, 0);
+    return used;
+}
+
+/* One HTTP /step round with the nth message-arena allocation forced to fail. */
+static oe_rr run_http_round_failing(long n)
+{
+    oe_conn     c;
+    oe_conn_cfg cfg;
+    int         active;
+    oe_net_wake wake;
+    char        out[4096];
+    size_t      out_n;
+    bool        fired;
+    int         status;
+    oe_rr       result;
+
+    if (fault_conn_open(&c, &cfg, &active, &wake, &OE_COUNTER_ENV) != OE_OK) {
+        return OE_RR_BAD;
+    }
+    oe__conn_feed(&c, FAILREQ_HTTP, sizeof(FAILREQ_HTTP) - 1);
+    oe__arena_fail_after(c.msg, n);
+    oe__conn_advance(&c, 0);
+    fired = oe__arena_fail_fired();
+    oe__arena_fail_after(NULL, 0);
+
+    out_n  = fault_drain(&c, out, sizeof out);
+    status = http_whole_status(oe_str_of(out, out_n));
+    if (fired) {
+        result = (status == 500) ? OE_RR_REFUSAL : OE_RR_BAD;
+    } else {
+        result = (status == 200) ? OE_RR_NORMAL : OE_RR_BAD;
+    }
+    oe__conn_release(&c);
+    oe_net_wake_close(&wake);
+    return result;
+}
+
+/* One WebSocket /ws step frame with the nth message-arena allocation failing. */
+static oe_rr run_ws_frame_failing(long n)
+{
+    oe_conn     c;
+    oe_conn_cfg cfg;
+    int         active;
+    oe_net_wake wake;
+    oe_arena   *fa;
+    oe_str      frame;
+    char        out[4096];
+    char        junk[4096];
+    size_t      out_n;
+    bool        fired;
+    int         close_code;
+    int         first_op;
+    oe_rr       result;
+
+    if (fault_conn_open(&c, &cfg, &active, &wake, &OE_COUNTER_ENV) != OE_OK) {
+        return OE_RR_BAD;
+    }
+    /* Upgrade first — its allocations are not under test, so they run before the
+     * arm — then drain the 101 and discard it, which is the advance that carries
+     * the connection to WS_OPEN. */
+    oe__conn_feed(&c, UPGRADE, sizeof(UPGRADE) - 1);
+    oe__conn_advance(&c, 0);
+    (void) fault_drain(&c, junk, sizeof junk);
+    if (c.state != OE_CONN_WS_OPEN) {
+        oe__conn_release(&c);
+        oe_net_wake_close(&wake);
+        return OE_RR_BAD;
+    }
+
+    fa    = oe_arena_new(0, 65536);
+    frame = client_frame(fa, OE_WS_OP_TEXT, true, OE_STR(FAILMSG_WS));
+    oe__conn_feed(&c, frame.p, frame.n);
+    oe__arena_fail_after(c.msg, n);
+    oe__conn_advance(&c, 0);
+    fired = oe__arena_fail_fired();
+    oe__arena_fail_after(NULL, 0);
+
+    out_n = fault_drain(&c, out, sizeof out);
+    oe_arena_free(fa);
+
+    if (!ws_span_whole(oe_str_of(out, out_n), &close_code, &first_op)) {
+        result = OE_RR_BAD; /* truncated or unparseable, either way a failure */
+    } else if (fired) {
+        result = (close_code == 1011) ? OE_RR_REFUSAL : OE_RR_BAD;
+    } else {
+        result = (first_op == OE_WS_OP_TEXT && close_code != 1011) ? OE_RR_NORMAL
+                                                                   : OE_RR_BAD;
+    }
+    oe__conn_release(&c);
+    oe_net_wake_close(&wake);
+    return result;
+}
+
+static void a_single_allocation_failure_never_truncates_the_http_answer(void)
+{
+    long n;
+    int  injectable = 0;
+    int  saw_normal = 0;
+    int  first_bad  = 0;
+
+    for (n = 1; n <= 4000 && !first_bad && !saw_normal; n++) {
+        oe_rr r = run_http_round_failing(n);
+
+        if (r == OE_RR_REFUSAL) {
+            injectable++;
+        } else if (r == OE_RR_NORMAL) {
+            saw_normal = 1;
+        } else {
+            first_bad = (int) n;
+        }
+    }
+    if (first_bad != 0) {
+        printf("      HTTP fail-after N=%d: neither a whole 500 nor a whole 200\n",
+               first_bad);
+    }
+    T_TRUE(first_bad == 0);  /* every single failure refused in a WHOLE 500 */
+    T_TRUE(saw_normal);      /* and the sweep walked off the end of the round */
+    T_TRUE(injectable >= 8); /* which really did have many ENOMEM sites */
+}
+
+static void a_single_allocation_failure_never_truncates_the_ws_frame(void)
+{
+    long n;
+    int  injectable = 0;
+    int  saw_normal = 0;
+    int  first_bad  = 0;
+
+    for (n = 1; n <= 4000 && !first_bad && !saw_normal; n++) {
+        oe_rr r = run_ws_frame_failing(n);
+
+        if (r == OE_RR_REFUSAL) {
+            injectable++;
+        } else if (r == OE_RR_NORMAL) {
+            saw_normal = 1;
+        } else {
+            first_bad = (int) n;
+        }
+    }
+    if (first_bad != 0) {
+        printf("      WS fail-after N=%d: neither a whole 1011 nor a whole "
+               "observation\n", first_bad);
+    }
+    T_TRUE(first_bad == 0);  /* every single failure refused in a WHOLE 1011 */
+    T_TRUE(saw_normal);      /* the sweep reached the ordinary observation */
+    T_TRUE(injectable >= 8); /* after many ENOMEM sites inside one frame */
+}
+
 int main(void)
 {
     T_RUN(a_request_is_not_here_until_its_blank_line);
@@ -1383,5 +1708,8 @@ int main(void)
     T_RUN(nothing_follows_our_own_close_frame);
     T_RUN(a_body_over_the_parse_budget_is_refused_in_words_on_http);
     T_RUN(a_message_over_the_parse_budget_is_refused_in_words_on_ws);
+
+    T_RUN(a_single_allocation_failure_never_truncates_the_http_answer);
+    T_RUN(a_single_allocation_failure_never_truncates_the_ws_frame);
     return T_SUMMARY("t_conn");
 }

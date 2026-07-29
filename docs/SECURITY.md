@@ -90,6 +90,21 @@ the index.
 | `OE_CONN_LINGER_MS` | 1000 | closing a socket with unread bytes in its receive queue sends a reset, and a reset can discard data already written. Also bounds the closing handshake |
 | `OE_SHUTDOWN_MS` | 2000 | `docker stop` allows ten seconds before `SIGKILL`. Exiting in two is the difference between a clean stop and a container that is always killed |
 
+**The 65th connection is accepted, then closed — deliberately.** At the cap, a
+new connection that cannot be given a slot is taken off the kernel's accept queue
+and hung up on in the same iteration (`src/server/serve.c:723`), not left queued
+and not silently dropped. This is a security choice, not only a courtesy to the
+peer: **refusing to `accept` would leave the listening socket readable and the
+poll loop spinning** at the speed of the kernel's readiness reports — a
+self-inflicted busy-loop an attacker obtains for free by holding the table full.
+Accepting and closing **drains the backlog** so the loop goes back to sleep, and
+as a bonus the honest peer gets a clean EOF instead of a hang it must time out.
+The slot is unavailable only once all 64 are held by peers that have completed a
+request; a connection that opened and never spoke is evicted first (the
+slow-loris rule — an idle socket that has said nothing is the cheapest thing an
+attacker can hold, so it has no claim on a slot a talker wants). The behaviour a
+peer sees is written up in [`ERRORS.md`](ERRORS.md#the-65th-connection-sees-a-clean-close-not-a-hang).
+
 ### Memory
 
 Three arenas, strictly nested, **each with a mandatory hard byte budget supplied

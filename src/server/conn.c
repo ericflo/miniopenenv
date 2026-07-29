@@ -891,6 +891,40 @@ static bool advance_handshake(oe_conn *c, int64_t now_ms)
 
 /* --- WS_OPEN -------------------------------------------------------------- */
 
+/* The WebSocket twin of answer_http's refusal, and the answer to the same
+ * question: a round on this connection could not be composed, so what does the
+ * peer get? A 1011 Close out of a FRESH arena — never the silence a bare FIN is.
+ *
+ * DISCARDED IS NOT THE SAME AS CLEARED, and it used to be written as if it were.
+ * The commonest way here is an arena exhausted by the peer's own parse tree, and
+ * `oe_buf_clear` leaves a buffer built on that arena still latched — so a Close
+ * composed onto it wrote nothing and the peer got a bare FIN. `rearm_for_refusal`
+ * throws the failed round away and starts a fresh one, which a reset can fund out
+ * of the connection's existing chunks even when a new malloc could not be had;
+ * only when that fails too is `give_up` — silence — the honest last answer, a
+ * machine out of memory rather than a peer over a budget. The caller must read
+ * nothing the failed round allocated after this: the reset has reclaimed it.
+ *
+ * The two call sites are the two ways a frame can fail to compose — the reply
+ * buffer could not be allocated at all, or the protocol returned an error mid-
+ * compose — and tests/t_conn.c's fault-injection sweep is what proves BOTH of
+ * them refuse in words at every allocation, exactly as the HTTP twin does. */
+static void refuse_ws(oe_conn *c, int64_t now_ms)
+{
+    if (!rearm_for_refusal(c)) {
+        give_up(c, now_ms);
+        return;
+    }
+    (void) oe_ws_send_close(&c->out, OE_WS_SERVER, OE_WS_CLOSE_INTERNAL,
+                            OE_STR("internal error"));
+    /* The reader did not write that Close, so it does not know one has been
+     * written. Telling it is what stops it appending a Pong AFTER our goodbye
+     * when the peer has pipelined a Ping behind its data frame — §5.5.1, and see
+     * oe_ws_note_close_sent in wire/ws.h. */
+    oe_ws_note_close_sent(&c->ws);
+    start_closing(c, now_ms);
+}
+
 /* One text message, handed to the protocol and answered with whatever it says.
  * Both branches are pure functions of <openenv/embed.h>; this file contributes
  * the framing around them and nothing else. */
@@ -901,7 +935,13 @@ static void dispatch_text(oe_conn *c, oe_str text, int64_t now_ms)
     oe_err  e;
 
     if (reply == NULL) {
-        give_up(c, now_ms);
+        /* Even the reply buffer could not be had. That is still a round this
+         * connection owes an answer to, so it refuses in a 1011 rather than the
+         * silence this branch used to close in — the WebSocket half of "a
+         * stranger over the budget is owed words, not a closed socket". */
+        oe__log(c->cfg, OE_LOG_ERROR, "frame failed",
+                oe_str_cstr(oe_err_name(OE_ENOMEM)));
+        refuse_ws(c, now_ms);
         return;
     }
     oe__log(c->cfg, OE_LOG_TRACE, "ws <<", text);
@@ -914,32 +954,14 @@ static void dispatch_text(oe_conn *c, oe_str text, int64_t now_ms)
         e = oe_session_frame(c->session, text.p, text.n, reply, &should_close);
     }
     if (e != OE_OK) {
-        /* No frame could be composed at all, so the partial one is discarded
-         * and the peer is told whose fault it was: 1011 is "our end failed",
-         * not "you sent something wrong".
-         *
-         * DISCARDED IS NOT THE SAME AS CLEARED, and it used to be written as if
-         * it were. The commonest way to reach this line is an arena exhausted by
-         * the peer's own parse tree, and `oe_buf_clear` leaves a buffer built on
-         * that arena still latched — so the Close two lines down wrote nothing
-         * and the peer got a bare FIN. `rearm_for_refusal` is what makes the
-         * next three lines able to produce bytes. Nothing below reads `text`,
-         * `reply` or anything else the failed round allocated; that is a
-         * precondition of calling it, and it is why it is called here and not
-         * earlier. */
+        /* No frame could be composed at all, so the partial one is discarded and
+         * the peer is told whose fault it was: 1011 is "our end failed", not "you
+         * sent something wrong". `text` and `reply` both live in the arena
+         * refuse_ws is about to reset, and nothing below reads either — which is
+         * the precondition refuse_ws documents and the reason it is called here
+         * and not one line earlier. */
         oe__log(c->cfg, OE_LOG_ERROR, "frame failed", oe_str_cstr(oe_err_name(e)));
-        if (!rearm_for_refusal(c)) {
-            give_up(c, now_ms);
-            return;
-        }
-        (void) oe_ws_send_close(&c->out, OE_WS_SERVER, OE_WS_CLOSE_INTERNAL,
-                                OE_STR("internal error"));
-        /* The reader did not write that Close, so it does not know one has been
-         * written. Telling it is what stops it appending a Pong AFTER our
-         * goodbye when the peer has pipelined a Ping behind its data frame —
-         * §5.5.1, and see oe_ws_note_close_sent in wire/ws.h. */
-        oe_ws_note_close_sent(&c->ws);
-        start_closing(c, now_ms);
+        refuse_ws(c, now_ms);
         return;
     }
     if (oe_buf_len(reply) > 0) {
@@ -955,6 +977,18 @@ static void dispatch_text(oe_conn *c, oe_str text, int64_t now_ms)
                                 oe_str_empty());
         oe_ws_note_close_sent(&c->ws);
         start_closing(c, now_ms);
+    }
+    if (!oe_buf_ok(&c->out)) {
+        /* THE ENCODE BOUNDARY, and the last of the three places this transport
+         * can compose an answer into a dead buffer. `reply` fit the arena, but
+         * WRAPPING it into `out` — or the Close beside it — did not, and
+         * oe_buf_len said nothing because a latched buffer reports the length it
+         * reached. answer_http guards its own out buffer with exactly this test
+         * and exactly this answer; without it here the half-built frame is
+         * dropped by oe__conn_pending as an unexplained prefix and the peer gets
+         * a bare FIN. Unreachable on working memory — tests/t_conn.c's fault
+         * sweep reaches it by failing this allocation and no other. */
+        refuse_ws(c, now_ms);
     }
 }
 
@@ -995,7 +1029,19 @@ static bool advance_ws(oe_conn *c, int64_t now_ms)
     }
     if (e != OE_OK) {
         oe__log(c->cfg, OE_LOG_INFO, "framing refused", c->ws.fail.reason);
-        start_closing(c, now_ms);
+        /* A framing VIOLATION left the reader's Close already in `out`, and this
+         * only has to flush it. OE_ENOMEM is the one the fault sweep exists for:
+         * the reader composed its 1011 into `out`, which lives in the very arena
+         * the reassembly just exhausted, so it came out empty — the WF-close-out
+         * written into a dead buffer, the same shape rearm_for_refusal was built
+         * to defeat one layer up. refuse_ws recomposes it on a fresh arena, so a
+         * stranger whose frame outgrew our budget is owed the same 1011 whether
+         * the budget broke while we READ his message or while we ANSWERED it. */
+        if (e == OE_ENOMEM) {
+            refuse_ws(c, now_ms);
+        } else {
+            start_closing(c, now_ms);
+        }
         return true;
     }
 

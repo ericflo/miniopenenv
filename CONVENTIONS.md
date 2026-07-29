@@ -398,7 +398,7 @@ case (a), whose consumer defines `sha1_update`, `base64_encode`, `json_parse`,
 `docs/PACKAGING.md`.
 
 `check.sh` prints one line per rule, runs every rule whatever the earlier ones
-said, and closes with a tally — `all 46 rules hold`, or how many of them were
+said, and closes with a tally — `all 48 rules hold`, or how many of them were
 violated. It does not stop at the first failure, because a run that reports one
 problem costs the same as a run that reports all of them. A rule that is SKIPPED
 names the reason and is counted apart from the ones that held: rules apply to

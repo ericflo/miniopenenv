@@ -33,6 +33,7 @@
 #endif
 
 #include "client/client.h"
+#include "cov.h"
 #include "openenv/openenv.h"
 #include "proto/client_codec.h"
 #include "proto/types.h"
@@ -1022,6 +1023,100 @@ static void one_frame_two_caps_and_the_reader_decides_which(void)
     T_TRUE(OE_WS_MAX_FRAME_CLIENT <= OE_WS_MAX_MESSAGE);
 }
 
+/* THE OTHER SIDE OF THAT CAP, PROVEN AND NOT JUST DOCUMENTED. one_frame_two_caps
+ * shows a client accepting an observation UNDER its 512 KiB ceiling; this shows
+ * the ceiling itself refusing one OVER it, by name. 600 KiB is not a synthetic
+ * size — it is half again a real Atari first observation (~400 KB) — so this is
+ * the shape of a peer whose observation simply grew, and the client's answer is
+ * a named OE_ETOOBIG with the peer owed 1009, not a silent truncation and not an
+ * out-of-memory. Both halves of the cap are exercised: the single-frame limit
+ * OE_WS_MAX_FRAME_CLIENT, and the reassembly limit OE_WS_MAX_MESSAGE that the
+ * message arena is sized from. */
+static void an_observation_over_the_client_cap_is_refused_by_name(void)
+{
+    size_t      over = (size_t) 600 * 1024; /* 600 KiB, past the 512 KiB cap */
+    oe_str      frame;
+    oe_ws_frame parsed;
+    oe_ws_fail  fail;
+
+    T_TRUE(over > OE_WS_MAX_FRAME_CLIENT);
+
+    /* A client reads SERVER frames, so the frame is unmasked, as §5.1 requires
+     * of a server and as a client therefore expects. */
+    frame = big_frame(A, over, OE_WS_SERVER);
+    T_TRUE(frame.n > OE_WS_MAX_FRAME_CLIENT);
+
+    /* THE NAMED REFUSAL at the frame parser: OE_ETOOBIG, close code 1009, and a
+     * reason that is a literal — never a slice of the 600 KiB the peer sent. */
+    memset(&fail, 0, sizeof fail);
+    T_EQ_INT(oe_ws_frame_parse(frame.p, frame.n, OE_WS_CLIENT, &parsed, &fail),
+             OE_ETOOBIG);
+    T_EQ_INT(fail.code, OE_WS_CLOSE_TOO_BIG);
+    T_EQ_MEM(fail.reason.p, fail.reason.n, "frame over the cap",
+             sizeof("frame over the cap") - 1);
+
+    /* And through the reader a client actually uses — the same call that took a
+     * 400 KB observation whole two cases up returns the same verdict here. */
+    {
+        oe_ws_reader r;
+        oe_ws_msg    ev;
+        oe_buf       msg;
+        size_t       used = 0;
+
+        oe_buf_init(&msg, A);
+        oe_ws_reader_init(&r, OE_WS_CLIENT, &msg, NULL);
+        T_EQ_INT(oe_ws_read(&r, frame.p, frame.n, &ev, &used), OE_ETOOBIG);
+    }
+
+    /* THE MESSAGE-ARENA HALF. Two 400 KiB fragments are each UNDER the frame cap,
+     * so nothing above catches them; their reassembly is 800 KiB, over
+     * OE_WS_MAX_MESSAGE, and the reader refuses on the append that tips it —
+     * "message over the cap", the bound that stops a thousand legal fragments
+     * from parking gigabytes of reassembly per socket. */
+    {
+        size_t    frag = (size_t) 400 * 1024;
+        oe_buf    pay;
+        oe_buf    f1;
+        oe_buf    f2;
+        char     *p;
+        size_t    i;
+        oe_ws_reader r;
+        oe_ws_msg    ev;
+        oe_buf       msg;
+        size_t       used = 0;
+
+        oe_buf_init(&pay, A);
+        p = oe_buf_extend(&pay, frag);
+        T_TRUE(p != NULL);
+        for (i = 0; i < frag; i++) {
+            p[i] = 'x';
+        }
+        oe_buf_init(&f1, A);
+        T_EQ_INT(oe_ws_send(&f1, OE_WS_SERVER, OE_WS_OP_TEXT, false,
+                            oe_buf_str(&pay)),
+                 OE_OK);
+        oe_buf_init(&f2, A);
+        T_EQ_INT(oe_ws_send(&f2, OE_WS_SERVER, OE_WS_OP_CONT, true,
+                            oe_buf_str(&pay)),
+                 OE_OK);
+        T_TRUE(oe_buf_str(&f1).n < OE_WS_MAX_FRAME_CLIENT); /* each frame is legal */
+
+        oe_buf_init(&msg, A);
+        oe_ws_reader_init(&r, OE_WS_CLIENT, &msg, NULL);
+        /* First fragment: absorbed, no message yet. */
+        T_EQ_INT(oe_ws_read(&r, oe_buf_str(&f1).p, oe_buf_str(&f1).n, &ev, &used),
+                 OE_OK);
+        T_EQ_INT(ev.kind, OE_WS_EV_NONE);
+        /* Second fragment: the reassembled 800 KiB is over the message cap. */
+        used = 0;
+        T_EQ_INT(oe_ws_read(&r, oe_buf_str(&f2).p, oe_buf_str(&f2).n, &ev, &used),
+                 OE_ETOOBIG);
+    }
+
+    /* The name, spelled, so the failure a reader sees carries it. */
+    T_EQ_STR(oe_err_name(OE_ETOOBIG), "OE_ETOOBIG");
+}
+
 /* AN ARRAY OF `[` CHAINS, `depth` LEVELS DEEP, filled to exactly `want` bytes
  * with the closing bracket included.
  *
@@ -1384,18 +1479,22 @@ static bool start_server(void)
 
         s = oe_server_new(&TEST_ENV, &o, &e);
         if (s == NULL) {
-            _exit(70);
+            oe_cov_flush_exit(70);
         }
+        oe_cov_child_arm(); /* coverage build only: let SIGTERM end the loop */
         /* A bounded loop, so that a parent which dies without killing us leaves
          * no server behind: thirty seconds is far longer than this file needs
          * and far shorter than a stray process is tolerable. */
         for (ticks = 0; ticks < 300; ticks++) {
+            if (oe_cov_stop_requested()) {
+                break; /* coverage build: the parent asked us to flush and go */
+            }
             if (oe_server_poll(s, 100) != OE_OK) {
                 break;
             }
         }
         oe_server_free(s);
-        _exit(0);
+        oe_cov_flush_exit(0);
     }
     return true;
 }
@@ -1405,7 +1504,7 @@ static void stop_server(void)
     int status = 0;
 
     if (g_srv > 0) {
-        (void) kill(g_srv, SIGKILL);
+        (void) kill(g_srv, oe_cov_kill_sig());
         (void) waitpid(g_srv, &status, 0);
         g_srv = 0;
     }
@@ -1639,8 +1738,9 @@ static bool start_relay(void)
         int tick;
 
         if (oe_net_listen("127.0.0.1", g_relay_port, 0, &lfd) != OE_OK) {
-            _exit(71);
+            oe_cov_flush_exit(71);
         }
+        oe_cov_child_arm(); /* coverage build only: let SIGTERM end the loop */
         /* Thirty seconds, for the same reason the server child has a ceiling: a
          * parent that dies without killing us must not leave a listener behind. */
         for (tick = 0; tick < 300; tick++) {
@@ -1649,6 +1749,9 @@ static bool start_relay(void)
             int       cfd   = -1;
             int       ufd   = -1;
 
+            if (oe_cov_stop_requested()) {
+                break; /* coverage build: the parent asked us to flush and go */
+            }
             p.fd      = lfd;
             p.events  = OE_POLL_IN;
             p.revents = 0;
@@ -1670,7 +1773,7 @@ static bool start_relay(void)
             oe_net_close(ufd);
         }
         oe_net_close(lfd);
-        _exit(0);
+        oe_cov_flush_exit(0);
     }
     return true;
 }
@@ -1680,7 +1783,7 @@ static void stop_relay(void)
     int status = 0;
 
     if (g_relay > 0) {
-        (void) kill(g_relay, SIGKILL);
+        (void) kill(g_relay, oe_cov_kill_sig());
         (void) waitpid(g_relay, &status, 0);
         g_relay = 0;
     }
@@ -2259,6 +2362,9 @@ int main(void)
     T_RUN(the_nested_keys_are_absent_from_every_recorded_observation);
     oe_arena_reset(A);
     T_RUN(one_frame_two_caps_and_the_reader_decides_which);
+    oe_arena_reset(A);
+    T_RUN(an_observation_over_the_client_cap_is_refused_by_name);
+    oe_arena_reset(A);
     T_RUN(a_read_buffer_can_actually_reach_its_own_ceiling);
     T_RUN(the_advertised_cap_is_a_document_this_client_can_actually_parse);
     T_RUN(the_http_cap_is_also_a_document_this_client_can_parse);

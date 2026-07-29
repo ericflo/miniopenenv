@@ -164,6 +164,37 @@ implementer might do instead.
 
 ---
 
+## The 65th connection sees a clean close, not a hang
+
+`OE_MAX_CONNECTIONS` is 64 (`src/wire/limits.h:365`). When every slot is held by
+a peer that has completed a request, the 65th connection is **accepted and then
+immediately closed**: `oe_net_accept` takes it off the kernel's accept queue and
+`oe_net_close` hangs up on it in the same iteration of the accept loop
+(`src/server/serve.c:723`). This is a chosen answer, and the two alternatives it
+was chosen over are both worse:
+
+- **Not calling `accept` at all** leaves the peer parked in the kernel's accept
+  queue: its `connect()` has already returned success, so it sends a request and
+  then **hangs** until a timeout, learning nothing. The listening socket also
+  stays readable with the table full, so the poll loop spins at the speed of the
+  kernel's readiness reports — a busy-loop an attacker gets for free.
+- **A silent drop** — `accept` then discard, no close — leaks the descriptor and
+  still leaves the peer waiting on an answer that never arrives.
+
+Accept-then-close gives the peer a **clean end-of-stream** instead: its
+`connect()` succeeds, its next `read` returns EOF, and it learns *at once* that
+this server is full rather than discovering it as a stall it must time out. It
+also drains the kernel backlog, which is what returns the poll loop to sleep.
+
+One subtlety, because the cap is enforced by eviction first: a connection that
+opened but has **never finished a request** is not defended — the oldest such
+silent socket is dropped to make room and the newcomer takes its slot. The
+65th is accepted-then-closed only once every slot holds a peer that has actually
+spoken; [`SECURITY.md`](SECURITY.md#concurrency-and-time) carries the slow-loris
+reasoning behind that ordering.
+
+---
+
 ## See also
 
 - [`../src/wire/err.h`](../src/wire/err.h) — the enum, one screen

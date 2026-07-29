@@ -219,7 +219,7 @@ honoured-by: this call to oe__encode_state_ws against the
              actions and observations, no for state.
 ```
 
-Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:721` `src/client/client.c:1457` `src/proto/client_codec.c:308` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195`
+Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:734` `src/client/client.c:1457` `src/proto/client_codec.c:308` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195`
 
 ### `WART-06`
 
@@ -475,7 +475,7 @@ honoured-by: this framing argument, which is the only consumer of
              OE_JSON_SPACED in the entire program.
 ```
 
-Also referred to from: `src/proto/client_codec.c:35` `src/proto/jsonrpc.c:1012` `src/proto/jsonrpc.c:1069` `src/server/conn.c:911`
+Also referred to from: `src/proto/client_codec.c:35` `src/proto/jsonrpc.c:1012` `src/proto/jsonrpc.c:1069` `src/server/conn.c:951`
 
 ### `WART-14`
 
@@ -959,7 +959,7 @@ Also referred to from: `src/proto/tool.c:426`
 | `CONF-15` | `src/server/session.c:46` | this pointer, held across frames, is the whole of "maintain per-connection session state". Two `step`s on one connection see accumulated state because they see the same `self`, and no `reset` is required first. |
 | `CONF-16` | `src/proto/errors.c:76` | the seven WSErrorCode strings, with VALIDATION_ERROR carrying `errors`, CAPACITY_REACHED carrying `active_sessions`/`max_sessions`, and FACTORY_ERROR carrying `factory_name`. |
 | `CONF-17` | `src/server/session.c:139` | capacity is reported in a frame, not in the handshake. |
-| `CONF-18` | `src/server/conn.c:951` | a `close` message is answered with silence and then a Close frame carrying 1000 with an empty reason. The three terminal error codes arrive here too, having already appended their frame. |
+| `CONF-18` | `src/server/conn.c:973` | a `close` message is answered with silence and then a Close frame carrying 1000 with an empty reason. The three terminal error codes arrive here too, having already appended their frame. |
 | `CONF-18` | `src/server/session.c:550` | a close message is answered with silence, not a frame. |
 | `CONF-19` | `src/proto/jsonrpc.c:846` | POST /mcp and WS /mcp implement tools/list, tools/call, openenv/session/create and openenv/session/close; anything else is -32601 "Method not found: <m>". |
 | `CONF-19` | `src/server/mcp.c:511` | every JSON-RPC error, including a parse error, is HTTP 200. The status line describes the HTTP exchange and the `error` member describes the RPC — conflating them is how a client ends up retrying a malformed request forever. |

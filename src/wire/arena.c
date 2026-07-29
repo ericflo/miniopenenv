@@ -12,7 +12,17 @@
  *            pointer instead of a bump pointer moving backwards.
  * The budget, the latch and the alignment guarantee are identical in all three;
  * only the machinery underneath differs. A debug mode that changed the
- * behaviour under test would be testing a different program. */
+ * behaviour under test would be testing a different program.
+ *
+ * There is a fourth thing the environment can ask for, and it is the opposite
+ * kind of thing. OE_ARENA_FAIL_AFTER=<n> makes the allocator LIE to exactly one
+ * caller: the nth allocation gets the NULL an out-of-memory system would have
+ * handed it, the latch does the rest, and a test can then walk every OE_ENOMEM
+ * site on the real path and prove the refusal composed afterwards is a whole 500
+ * or a whole 1011 and never a truncated frame (tests/t_conn.c). It too changes
+ * only the allocator's ANSWER, and by one allocation: disarmed — which is every
+ * build that neither sets the variable nor arms it by hand — it is a single
+ * comparison and not one byte of behaviour differs. */
 
 #include "wire/arena.h"
 
@@ -163,6 +173,78 @@ static bool oe_debug_malloc_enabled(void)
     }
     return cached != 0;
 #endif
+}
+
+/* --- fault injection (test and debug only) -----------------------------------
+ * The state is process-global, not per-arena, for the same reason the debug
+ * mode's latch is: the program is single-threaded by design (docs/NOT-THE-
+ * PROTOCOL.md), and "the nth allocation of the whole round" is a claim about the
+ * round, not about one arena. `g_fail_arena` optionally narrows the count to a
+ * single arena so a sweep can target the message arena and step over the
+ * connection arena's input buffer, which is grown before the answer is built. */
+static const oe_arena *g_fail_arena;    /* NULL: count every arena             */
+static long            g_fail_target;    /* 0: disarmed                         */
+static long            g_fail_count;     /* live allocations seen since the arm */
+static bool            g_fail_fired;     /* the one injected NULL has been served */
+static bool            g_fail_env_read;  /* the variable has been consulted once */
+
+void oe__arena_fail_after(const oe_arena *a, long n)
+{
+    /* An explicit arm wins over the environment and stops it being read later,
+     * so a test that sweeps n by hand is never also perturbed by a variable a
+     * caller happened to export. */
+    g_fail_env_read = true;
+    g_fail_arena    = a;
+    g_fail_target   = (n > 0) ? n : 0;
+    g_fail_count    = 0;
+    g_fail_fired    = false;
+}
+
+bool oe__arena_fail_fired(void)
+{
+    return g_fail_fired;
+}
+
+/* True for exactly one allocation: the nth on the scoped arena since the arm.
+ * The caller has already screened out a NULL or latched arena, so the count
+ * advances only on allocations that WOULD have succeeded — which is the number
+ * an OE_ENOMEM site downstream actually observes, and the reason a failure here
+ * lands on a real request site rather than on a no-op the latch already refuses.
+ * Being ==, not >=, it fires once and the monotonic count never matches again;
+ * the reset the refusal path performs therefore composes on a live arena. */
+static bool oe_fail_after_hit(oe_arena *a)
+{
+    if (!g_fail_env_read) {
+        /* Read once, exactly as the debug mode reads its own: an unset variable
+         * is the common case and must cost nothing after the first allocation. */
+        const char *v = getenv("OE_ARENA_FAIL_AFTER");
+        g_fail_env_read = true;
+        if (v != NULL && v[0] >= '1' && v[0] <= '9') {
+            /* A bounded decimal parse by hand: atol and its family are banned
+             * here (tools/check.sh) for the silent overflow this cap forecloses.
+             * A leading zero or non-digit is simply "off", which is all the mode
+             * needs — the sweep drives it through the calls below, not this. */
+            long   n = 0;
+            size_t k;
+            for (k = 0; v[k] >= '0' && v[k] <= '9' && n < 100000000L; k++) {
+                n = n * 10 + (v[k] - '0');
+            }
+            g_fail_arena  = NULL;
+            g_fail_target = n;
+        }
+    }
+    if (g_fail_target == 0) {
+        return false;
+    }
+    if (g_fail_arena != NULL && g_fail_arena != a) {
+        return false;
+    }
+    g_fail_count++;
+    if (g_fail_count == g_fail_target) {
+        g_fail_fired = true;
+        return true;
+    }
+    return false;
 }
 
 /* --- chunks ------------------------------------------------------------------ */
@@ -369,6 +451,15 @@ void *oe_arena_alloc(oe_arena *a, size_t n)
      * byte that would fit. Half a structure emitted as though it were whole is
      * worse than no structure at all, and this is the line that prevents it. */
     if (a == NULL || !a->ok) {
+        return NULL;
+    }
+    /* Fault injection's one effect, placed here so it fires identically on the
+     * bump path and the debug-malloc path below and counts a live request rather
+     * than a latched no-op: the nth allocation is refused just as the C allocator
+     * refusing would, and the latch on the next line carries it the rest of the
+     * way. Disarmed, this returns on its first comparison. */
+    if (oe_fail_after_hit(a)) {
+        a->ok = false;
         return NULL;
     }
     /* Zero bytes still yields a real address, because NULL from this function

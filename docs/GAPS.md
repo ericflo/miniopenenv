@@ -517,7 +517,7 @@ a different implementer might: also check the TYPES against the schema they
              that remains rather than the one that stopped us.
 ```
 
-Also referred to from: `envs/echo_tools.c:199` `include/openenv/openenv.h:839` `include/openenv/openenv.h:964` `src/proto/decode.c:1037` `src/proto/decode.h:261` `src/proto/decode.h:264` `src/proto/decode.h:266` `src/proto/jsonrpc.h:369` `src/proto/jsonrpc.h:384` `src/proto/tool.h:200` `src/proto/tool.h:218` `src/server/http_stateless.c:231` `src/server/mcp.c:269` `src/server/session.c:356` `src/server/session.c:364`
+Also referred to from: `envs/echo_tools.c:199` `include/openenv/openenv.h:852` `include/openenv/openenv.h:977` `src/proto/decode.c:1037` `src/proto/decode.h:261` `src/proto/decode.h:264` `src/proto/decode.h:266` `src/proto/jsonrpc.h:369` `src/proto/jsonrpc.h:384` `src/proto/tool.h:200` `src/proto/tool.h:218` `src/server/http_stateless.c:231` `src/server/mcp.c:269` `src/server/session.c:356` `src/server/session.c:364`
 
 ### `GAP-22`
 

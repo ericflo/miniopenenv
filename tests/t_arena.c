@@ -316,6 +316,84 @@ static void a_ceiling_costs_nothing_until_it_is_used(void)
     oe_arena_free(loose);
 }
 
+/* --- 9. fault injection fails exactly one allocation, and only its answer -----
+ *
+ * The mechanism behind tests/t_conn.c's fail-after sweep, tested here at the
+ * allocator so the sweep can trust it. Two claims: the nth allocation is the one
+ * that fails and it LATCHES like a real out-of-memory, and — the property the
+ * whole design rests on — an armed-but-not-firing injector is byte-for-byte the
+ * disarmed allocator, so the mode changes the answer to one caller and nothing
+ * else about the program. Both hold in the bump build and under
+ * OE_ARENA_DEBUG_MALLOC=1, because the injection sits ahead of the split. */
+
+static void fault_injection_fails_exactly_the_nth_allocation(void)
+{
+    oe_arena *a = oe_arena_new(KIB(1), KIB(64));
+
+    T_TRUE(a != NULL);
+    oe__arena_fail_after(a, 3); /* fail the third live allocation, once */
+
+    T_TRUE(oe_arena_alloc(a, 16) != NULL); /* the first two are untouched */
+    T_TRUE(oe_arena_alloc(a, 16) != NULL);
+    T_TRUE(oe_arena_ok(a));
+    T_TRUE(!oe__arena_fail_fired());
+
+    /* The third gets the NULL an out-of-memory system would have given it, and
+     * the arena latches exactly as it does for a real refusal. */
+    T_TRUE(oe_arena_alloc(a, 16) == NULL);
+    T_TRUE(!oe_arena_ok(a));
+    T_TRUE(oe__arena_fail_fired());
+
+    /* One byte would fit; the latch refuses it, which is the invariant the
+     * refusal path relies on to know the round is dead. */
+    T_TRUE(oe_arena_alloc(a, 1) == NULL);
+
+    /* The reset a refusal performs clears the latch, and because the injection
+     * is one-shot the next allocation succeeds — which is what lets a 500 be
+     * composed on the very arena that just refused. */
+    oe_arena_reset(a);
+    T_TRUE(oe_arena_ok(a));
+    T_TRUE(oe_arena_alloc(a, 16) != NULL);
+
+    oe__arena_fail_after(NULL, 0); /* never leak an arm into the next case */
+    oe_arena_free(a);
+}
+
+static void an_armed_injector_that_never_fires_changes_nothing(void)
+{
+    oe_arena *plain = oe_arena_new(OE_ARENA_CHUNK_MIN, KIB(128));
+    oe_arena *armed = oe_arena_new(OE_ARENA_CHUNK_MIN, KIB(128));
+    int       i;
+    int       diverged = 0;
+
+    T_TRUE(plain != NULL && armed != NULL);
+
+    /* `armed` runs the whole hit-check on every allocation — the counter
+     * advances 300 times — but the failure point is far past the round, so it
+     * never fires. If the mode disturbed anything other than its one refused
+     * allocation, the two arenas would part company on a NULL, a used count or a
+     * reserved count. They do not: mode-on-not-firing is mode-off is the
+     * program. */
+    oe__arena_fail_after(armed, 1000000);
+    for (i = 0; i < 300; i++) {
+        void *p = oe_arena_alloc(plain, 48);
+        void *q = oe_arena_alloc(armed, 48);
+        if ((p == NULL) != (q == NULL)) {
+            diverged = 1;
+        }
+    }
+    oe__arena_fail_after(NULL, 0);
+
+    T_TRUE(!diverged);
+    T_TRUE(!oe__arena_fail_fired()); /* it truly never fired */
+    T_TRUE(oe_arena_ok(plain) && oe_arena_ok(armed));
+    T_EQ_INT(oe_arena_used(armed), oe_arena_used(plain));
+    T_EQ_INT(oe_arena_reserved(armed), oe_arena_reserved(plain));
+
+    oe_arena_free(plain);
+    oe_arena_free(armed);
+}
+
 int main(void)
 {
     T_RUN(an_arena_without_a_budget_does_not_exist);
@@ -329,5 +407,7 @@ int main(void)
     T_RUN(the_reporting_path_cannot_itself_fail);
     T_RUN(growth_and_reuse_survive_repetition);
     T_RUN(a_ceiling_costs_nothing_until_it_is_used);
+    T_RUN(fault_injection_fails_exactly_the_nth_allocation);
+    T_RUN(an_armed_injector_that_never_fires_changes_nothing);
     return T_SUMMARY("t_arena");
 }

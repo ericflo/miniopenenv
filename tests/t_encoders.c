@@ -1082,6 +1082,72 @@ static void a_tool_encoder_answers_every_input(void)
     oe_arena_free(a);
 }
 
+/* =============================================================================
+ * 12. The author-facing read/write helpers the rest of the suite never reached.
+ *
+ * `make coverage` and tools/check.sh's "every public function executes" rule are
+ * what turned "declared, defined, linked, never once run" from an invisible fact
+ * into a build-visible one — the WS-reward-encoder blind spot again, this time
+ * on the [SDK] value surface. These are pure reads and writes over one arena, so
+ * the cost of closing the gap is this one case. Every function named below was a
+ * ZERO-execution row until it was.
+ * ========================================================================== */
+static void the_author_facing_value_helpers_round_trip(void)
+{
+    oe_arena      *a    = arena_new();
+    oe_json       *root = oe_json_obj(a);
+    oe_json       *src  = oe_json_obj(a);
+    oe_json       *nest;
+    oe_json       *arr;
+    const oe_json *m;
+
+    /* oe_obj_set_real writes a double; oe_obj_get_real and oe_as_real read it
+     * back, both tolerating a missing key or a NULL with the caller's fallback
+     * rather than an error path. */
+    oe_obj_set_real(root, "temp", 21.5);
+    T_TRUE(oe_obj_get_real(root, "temp", -1.0) == 21.5);
+    T_TRUE(oe_obj_get_real(root, "absent", -1.0) == -1.0);
+    T_TRUE(oe_as_real(oe_obj_get(root, "temp"), -1.0) == 21.5);
+    T_TRUE(oe_as_real(NULL, 9.0) == 9.0);
+
+    /* oe_obj_set_obj hands back a nested container that remembers its arena, so
+     * the author names none. */
+    nest = oe_obj_set_obj(root, "nested");
+    T_TRUE(nest != NULL);
+    oe_obj_set_real(nest, "x", 3.0);
+    T_TRUE(oe_obj_get_real(oe_obj_get(root, "nested"), "x", -1.0) == 3.0);
+
+    /* oe_obj_set_json deep-copies a whole subtree into root's arena, so `src`
+     * may die immediately afterwards. */
+    oe_obj_set_real(src, "y", 4.0);
+    oe_obj_set_json(root, "copy", src);
+    T_TRUE(oe_obj_get_real(oe_obj_get(root, "copy"), "y", -1.0) == 4.0);
+
+    /* oe_val_at reaches a member by position; the object preserves insertion
+     * order (it is the dict CPython built), so member 0 is the first real set. */
+    m = oe_val_at(root, 0);
+    T_TRUE(oe_as_real(m, -1.0) == 21.5);
+    T_TRUE(oe_val_at(root, 999) == NULL);
+
+    /* oe_at reaches an array element by position, with NULL past the end. */
+    arr = oe_obj_set_arr(root, "vals");
+    oe_arr_add_real(arr, 7.0);
+    oe_arr_add_real(arr, 8.0);
+    T_TRUE(oe_as_real(oe_at(arr, 1), -1.0) == 8.0);
+    T_TRUE(oe_at(arr, 999) == NULL);
+
+    oe_arena_free(a);
+}
+
+/* oe_version() is the one version a C caller reads; rule 21 holds it equal to
+ * the Makefile's VERSION, but until now nothing had ever CALLED it. */
+static void the_library_reports_a_nonempty_version(void)
+{
+    const char *v = oe_version();
+    T_TRUE(v != NULL);
+    T_TRUE(v[0] != '\0');
+}
+
 int main(void)
 {
     T_RUN(the_two_transports_must_disagree);
@@ -1119,6 +1185,9 @@ int main(void)
     T_RUN(a_tool_call_carries_a_reward_and_the_transports_disagree);
     T_RUN(a_broken_tool_schema_is_a_named_fault);
     T_RUN(a_tool_encoder_answers_every_input);
+
+    T_RUN(the_author_facing_value_helpers_round_trip);
+    T_RUN(the_library_reports_a_nonempty_version);
 
     return T_SUMMARY("t_encoders");
 }

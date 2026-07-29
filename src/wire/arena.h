@@ -177,6 +177,28 @@ uint32_t oe_arena_gen(const oe_arena *a);
 void oe__arena_gen_fail(const oe_arena *a, uint32_t stamped, const char *file,
                         int line);
 
+/* --- fault injection (test and debug only) -----------------------------------
+ * A way to make one allocation fail on demand, so the OE_ENOMEM path a peer can
+ * reach — a parse tree larger than the budget — is walked by a test rather than
+ * by a person. OE_ARENA_FAIL_AFTER=<n> in the environment arms it for the whole
+ * run, exactly as OE_ARENA_DEBUG_MALLOC arms the debug mode; the two calls below
+ * arm it by hand, which is what lets tests/t_conn.c sweep n across a whole HTTP
+ * round and a whole WebSocket frame in one process.
+ *
+ * The nth allocation then returns NULL precisely as an out-of-memory C allocator
+ * would, and the arena latches. It changes ONLY the allocator's answer: disarmed
+ * — the default, and every build that does not ask — it is a single comparison
+ * and no behaviour differs, so a mode-off program is the program.
+ *
+ * `a` scopes the count to one arena, or NULL counts every arena; `n` is which
+ * allocation to fail, counting only the ones that would have succeeded, and
+ * n <= 0 disarms. Each arm resets the count and the fired flag. Not thread-safe,
+ * and neither is anything else here (single-threaded by design). */
+void oe__arena_fail_after(const oe_arena *a, long n);
+
+/* Whether the arm above has served its one injected NULL since it was set. */
+bool oe__arena_fail_fired(void);
+
 #if OE_ARENA_DEBUG
 #define OE_ARENA_ASSERT_GEN(arena, stamped)                                    \
     do {                                                                       \

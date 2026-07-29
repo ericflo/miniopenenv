@@ -35,7 +35,7 @@ difference between "assertion failed" and knowing what to fix.
 
 ## What runs, and what it costs
 
-23 binaries, 11,070 checks, run twice — as built,
+25 binaries, 11,176 checks, run twice — as built,
 then under ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`, which turns every arena
 allocation into a separately-poisoned `malloc` so a retained pointer is a
 diagnosed use-after-free rather than a value that happens to still be there.
@@ -49,8 +49,10 @@ makes no system call either.
 |---|---|---|
 | `t_replay` | **97 of the 106 reference-corpus exchanges, byte for byte**; the other 9 named, with reasons | no |
 | `t_conform` | the six official criteria, then six the official suite has no equivalent of | forks a server |
+| `t_hollow` | a server that scores 6/6 and runs no episode — the same six criteria, shown necessary but not sufficient | forks a server |
 | `t_conn` | five connection states, the capacity refusal, the handshake deadline | no |
 | `t_encoders` | that the two transports **disagree**, on purpose | no |
+| `t_pyrepr` | Python's `repr()`, the two arms no codec reached: the `\xNN` escape and the buffer-edge cut | no |
 | `t_decode`, `t_validate`, `t_errors`, `t_schema`, `t_routes`, `t_jsonrpc`, `t_tool` | the protocol layer | no |
 | `t_json_parse`, `t_json_write`, `t_ws`, `t_http`, `t_utf8`, `t_str`, `t_buf`, `t_arena`, `t_bytes`, `t_hash` | the wire layer | no |
 | `t_client` | parts 1–5 the codec; part 6 forks our own server and drives a real episode. `make demo-two-readers` runs it for the two-readers demonstration in part 4 | part 6 |

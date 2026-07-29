@@ -59,11 +59,40 @@ SANFLAGS = -fsanitize=address,undefined,float-cast-overflow \
            -fno-sanitize-recover=all
 endif
 
+# --- Coverage: a FOURTH variant, with its own object tree -------------------
+# This is the case item 11's flag stamp was built for. `--coverage` instruments
+# every object it compiles; drop those into build/rel and the next plain `make`
+# links the release binaries against gcov-poisoned objects and dies in
+# `undefined reference to __gcov_init`. So coverage keys a variant of its OWN —
+# build/cov — and the stamp guards the seam: the release tree stays release, the
+# coverage tree stays coverage, and neither recompiles the other's objects under
+# its own name. `make coverage` is the only thing that sets COVERAGE=1; it is
+# never a default target and NEVER a gate, because coverage is a measurement and
+# a measurement that can fail the build is a number people learn to route around.
+#
+# `-u __gcov_dump` ON THE LINK, AND IT IS LOAD-BEARING. The server tests fork a
+# child, drive it over a socket, then kill it — and a killed child never writes
+# its .gcda, so src/server/serve.c read 0% however hard the suite drove it. Under
+# coverage the child now catches SIGTERM, leaves its loop and calls __gcov_dump()
+# before _exit() (tests/cov.h). But a weak *undefined* reference does not pull
+# that symbol out of libgcov.a — it stays NULL and the flush silently no-ops — so
+# the link forces the archive member in. Off coverage the reference is NULL by
+# design and the teardown is the SIGKILL it always was: no behavior change, and
+# no -D of ours anywhere, exactly as the banner at the top of this file promises.
+COVFLAGS   =
+COVLDFLAGS =
+ifeq ($(COVERAGE),1)
+VARIANT    = cov
+OPTFLAGS   = -O0 -g
+COVFLAGS   = --coverage
+COVLDFLAGS = --coverage -u __gcov_dump
+endif
+
 OBJDIR = build/$(VARIANT)
 
 CPPFLAGS_ALL = -Iinclude -Isrc $(CPPFLAGS)
-CFLAGS_ALL   = $(WARN) $(OPTFLAGS) $(SANFLAGS) $(CFLAGS)
-LDFLAGS_ALL  = $(SANFLAGS) $(LDFLAGS)
+CFLAGS_ALL   = $(WARN) $(OPTFLAGS) $(SANFLAGS) $(COVFLAGS) $(CFLAGS)
+LDFLAGS_ALL  = $(SANFLAGS) $(COVLDFLAGS) $(LDFLAGS)
 
 # --- Sources -----------------------------------------------------------------
 # The LAYERS are written out; the files inside a layer are discovered. The layer
@@ -296,6 +325,56 @@ check-portability:
 	done; \
 	[ $$fail -eq 0 ] || { echo "check-portability: FAILED"; exit 1; }; \
 	echo "check-portability: ok"
+
+# --- Coverage ----------------------------------------------------------------
+# `make coverage` builds the whole suite in the build/cov variant, runs every
+# test once so the .gcda counters exist, and prints per-file LINE coverage for
+# the library, ASCENDING — worst first, because the top of that list is the next
+# test worth writing. It NEVER gates: a coverage number that can fail the build
+# is a number contributors learn to route around, and this is a measurement, not
+# a rule. (The rule that DOES read this data — every public function executes at
+# least once — lives in tools/check.sh, reads what this target leaves in
+# build/cov, and LOUD-SKIPs when gcov is absent.)
+#
+# Two invocations, because the recursive one is how COVERAGE=1 reaches the
+# compile and link flags without the outer `make` having to know the variant.
+# `-k` so one failing test still leaves usable data for the rest.
+.PHONY: coverage coverage-run
+coverage:
+	@if ! command -v gcov >/dev/null 2>&1; then \
+	    echo "coverage: gcov is not installed — skipping (this is a measurement, not a gate)"; \
+	else \
+	    $(MAKE) --no-print-directory COVERAGE=1 coverage-run; \
+	fi
+
+coverage-run: all
+	@echo "--- running the suite under --coverage (build/cov) ---"
+	@for t in $(TEST_BIN); do \
+	    OE_ARENA_DEBUG_MALLOC=0 "$$t" >/dev/null 2>&1 || \
+	        echo "  (note: $$t exited non-zero; its counters are still recorded)"; \
+	done
+	@echo
+	@sh tools/coverage.sh report $(OBJDIR) || \
+	    echo "coverage: no gcov data produced (is gcov present and the build instrumented?)"
+	@echo
+	@echo "coverage: measurement only; nothing here gates. The every-public-function"
+	@echo "          rule reads this same data on the next 'make check'."
+
+# --- The negative check ------------------------------------------------------
+# `make check-negative` proves the gate has teeth: for each rule in check.sh it
+# injects the one violation that rule guards, runs check.sh, and asserts the rule
+# fails BY NAME — then reverts. A rule whose injection does NOT trip it is an
+# ANCHOR-MISS, a loud failure of check-negative itself, because a rule that can
+# only ever pass is the probe's silent-zero incident wearing a green light.
+#
+# MANUAL, never part of `make check`: it mutates the tree and runs the whole gate
+# dozens of times (minutes), and one of its rows rebuilds the library. Same
+# standing as `make mutate`. Pass a substring to run one row: `make check-negative
+# NEG=banned`.
+NEG ?=
+.PHONY: check-negative
+check-negative:
+	@CC="$(CC)" sh tools/check-negative.sh $(NEG)
 
 # --- Interop -----------------------------------------------------------------
 # The half of correctness `make test` cannot reach: a second implementation.

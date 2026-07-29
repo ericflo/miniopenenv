@@ -40,6 +40,27 @@ which is where all twenty client requirements are published — the ones cited b
 number from this directory, from `src/proto/client_codec.c` and from the
 installed header.
 
+## One handle, one thread
+
+An `oe_client` is **single-thread-confined**. Every call on a given handle must
+be made from one thread, and two calls on one handle must never overlap. This is
+not a lock that could be bolted on later: the handle *is* a single socket
+descriptor, three arenas that are **reset out from under you** at the top of
+almost every call, one read buffer grown and moved between reads, and a `dead`
+latch — the six mutable members of `struct oe_client`, and no synchronisation
+over any of them. Two threads sharing one handle interleave `read`/`write` on
+the same fd and reset an arena while the other is still reading its result: a
+data race, not a slow path. There is deliberately nothing to lock, because
+lock-step already means a handle is doing exactly one thing at a time.
+
+What *is* concurrent is **a handle per thread**. The client keeps no
+process-global mutable state — no registry, no shared buffer, no cached
+connection — so N threads each holding their own `oe_client`, each dialled to
+their own server, run without interference. That is the intended shape for
+parallel rollouts: one connection, one environment instance, one thread, N times
+over. The confinement is a contract this library **requires**, not a guarantee
+it makes — it adds no mutex and promises none.
+
 ## Three rules a plausible client gets wrong
 
 Each of these has a case in `tests/t_client.c` named after it, and each is a
