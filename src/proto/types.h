@@ -75,9 +75,12 @@
  * the environment's own return value will not expect:
  *
  *   HOISTING.    `reward` and `done` are lifted OUT of the observation and put
- *                at the top level. The copies still inside `observation` are
- *                the class defaults and always read null and false, so a client
- *                that looks there sees a working episode that never terminates.
+ *                at the top level. There are no copies left behind: the nested
+ *                dump excludes both keys, so `observation` does not have them
+ *                at all, and a client that looks there gets whatever default it
+ *                asked its own lookup for — a working episode that never
+ *                terminates. `GET /schema` still advertises both, which is
+ *                where clients learn to look in the wrong place.
  *
  *   DUPLICATION. `metadata` is emitted TWICE: always nested inside
  *                `observation`, and again at the top level — but only when it

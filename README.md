@@ -32,7 +32,7 @@ bytes observed on a socket.
   will know the protocol rather than a codebase.
 - **You are implementing OpenEnv in another language** — [`docs/PROTOCOL.md`](docs/PROTOCOL.md)
   (the numbered requirements), [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json)
-  (87 byte-exact captured cases to test against), and [`docs/GAPS.md`](docs/GAPS.md)
+  (91 byte-exact captured cases to test against), and [`docs/GAPS.md`](docs/GAPS.md)
   (where the protocol is underspecified and you will have to choose) are the spec that
   does not exist upstream.
 - **You are debugging any OpenEnv setup, even a pure-Python one** —
@@ -308,9 +308,12 @@ all the counts, so an exchange the classifier ever quietly dropped is a failure 
 than a shrinking number nobody watches. The verdict is per EXCHANGE and not per case,
 which is why one case is *split*: three of corpus case 74's four WebSocket frames
 replay byte for byte and the fourth prints the name of the Python dataclass it
-declines to be. (The eleven: two `/openapi.json` documents we deliberately answer
-minimally, three production-mode rows, and six MCP rows where the reference's answer
-is a library's serialisation rather than OpenEnv's — each naming the exact field.)
+declines to be. (The fourteen: two `/openapi.json` documents we deliberately answer
+minimally, three production-mode rows, six MCP rows where the reference's answer
+is a library's serialisation rather than OpenEnv's, and three tool-door rows — the
+`GET /schema` that does not describe the tool actions, the extra key the reference
+refuses on the strength of it, and the undeclared keyword argument CPython refuses
+for it — each naming the exact field.)
 
 But a corpus can only answer the questions it was asked at capture time. So we also
 ask live — `sh interop/setup.sh` once to build the reference peer, then:
@@ -365,7 +368,8 @@ reach for in six months, each caught by a different oracle:
 | Answer `/health` with `{"status":"ok"}` | the reference validator | `5/6, health_endpoint failed` — and **every live client stayed green** |
 
 The last two changes were each visible to exactly one oracle, and real clients felt
-neither. No single judge sees everything; that is why there are eleven.
+neither. No single judge sees everything; that is why there are ten live ones, and
+the corpus underneath them.
 
 ---
 
@@ -379,11 +383,11 @@ target actually prints:
 $ make lines
 GROUP / DIRECTORY              CODE   TOTAL
 -----------------------------------------------
-proto  (THE PROTOCOL)          4516   10966
+proto  (THE PROTOCOL)          4516   10990
 -----------------------------------------------
 wire   (RFC plumbing)          4771    9681
 server (I/O)                   2777    5300
-client (I/O)                    910    1588
+client (I/O)                    944    1651
 -----------------------------------------------
 envs   (YOURS)                  294     756
 tour                            331     701
@@ -393,9 +397,9 @@ tour                            331     701
   the Python: PROTOCOL           78
   the Python: the socket         0*
   02_conformant: WHOLE FILE      77
-examples                       1631    2243
-tests                         15814   24772
-include (public API)            265    1189
+examples                       1651    2274
+tests                         16143   25273
+include (public API)            271    1219
 ```
 
 **OpenEnv's own test suite contains the proof that OpenEnv is small.** It is just
@@ -428,9 +432,10 @@ Half the lesson, and the half you cannot get from inside a Python API. Every cla
 below was established by reading captured traffic —
 [`docs/NOT-THE-PROTOCOL.md`](docs/NOT-THE-PROTOCOL.md) has the observed bytes for each.
 
-The strongest single piece of evidence is a header census: across all 62 captured
-HTTP responses, **seven distinct header names appear, and that is the complete set**:
-`allow`, `connection`, `content-length`, `content-type`, `date`, `location`, `server`.
+The strongest single piece of evidence is a header census: across all
+66 captured HTTP responses, **seven distinct header names appear, and that is the
+complete set**: `allow`, `connection`, `content-length`, `content-type`, `date`,
+`location`, `server`.
 
 - **No authentication, no CORS, no TLS.** Isolation is the container's job.
 - **No protocol version on the wire.** Nothing in any header or payload names one.
@@ -593,8 +598,11 @@ lesson twice.
   `/health` with it. Why workers would make the server lie about itself on the wire is
   argued in [`src/server/README.md`](src/server/README.md).
 - **No TLS**, server or client. It is refused loudly at the call that names
-  `https://`, never silently downgraded. Put a reverse proxy in front, which is exactly what the
-  reference's own Spaces provider does.
+  `https://`, never silently downgraded, and `oe_client_url_verdict` tells a caller
+  "TLS unsupported" apart from "server down". Put a reverse proxy in front, which is exactly what
+  the reference's own Spaces provider does: the two one-liners, a transcript of a whole episode
+  crossing TLS, and the test that pins the seam are
+  [`docs/PACKAGING.md`](docs/PACKAGING.md) section 5.
 - **MCP tool tables are implemented, one shape per door**, and that is all they
   are: `name`, `description`, and an argument schema spelled `input_schema` on the
   trainer door and `inputSchema` on the agent door — the reference's own
@@ -617,8 +625,8 @@ lesson twice.
 - **A client reads at most 512 KiB per message.** The cap is derived, not guessed: a
   parse tree is not the size of its source text, the worst measured JSON shape costs
   128.23 bytes of arena per byte of input, and three static assertions keep the
-  constants from drifting apart. `atari_env`'s 403 kB observation arrives with a 23%
-  margin. The full story, including how the first measurement was wrong, is in
+  constants from drifting apart. `atari_env`'s 403 kB observation arrives with
+  a 23% margin. The full story, including how the first measurement was wrong, is in
   [`docs/SECURITY.md`](docs/SECURITY.md) and beside the constants in
   [`src/wire/limits.h`](src/wire/limits.h).
 - **A message's arena budget is a flat ceiling, not a function of the message.** The
@@ -661,9 +669,10 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 31 programs; 10,855 checks, run twice — as built, then under ASan+UBSan |
-| `make check` | 35 structural rules: layer boundaries, banned functions, doc staleness, link rot |
+| `make` / `make test` | library + 31 programs; 10,936 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make check` | 45 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
+| `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
 | `make interop` | the ten live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
@@ -673,10 +682,13 @@ Build targets, each of which knows how to fail:
 
 ## Provenance
 
-This is a cleanroom implementation. **No upstream code is vendored here.** The eleven
-`.py` files under [`interop/`](interop/) are ours, and they *import* the reference
-rather than copying it. The protocol was re-derived by booting the reference implementation
-and recording what came out of the socket: 87 byte-exact cases — every HTTP header,
+This is a cleanroom implementation. **No upstream code is vendored here.**
+The eleven `.py` files under [`interop/`](interop/) are ours — eight *import*
+the reference rather than copying it, one imports the official `mcp` SDK, and
+two import nothing but the standard library — while `tools/site.py`, which
+imports neither, is the twelfth `.py` in the tree.
+The protocol was re-derived by booting the reference implementation
+and recording what came out of the socket: 91 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference
 revision `60ecc7b7` and checked in at
 [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json), with

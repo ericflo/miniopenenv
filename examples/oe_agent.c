@@ -612,6 +612,8 @@ static void usage(FILE *out)
             "           only GET /schema.\n\n"
             "usage: oe_agent [URL] [--episodes N] [--max-steps N] [--seed N]\n\n"
             "  URL           http://host:port. Default http://127.0.0.1:8000.\n"
+            "                https:// and wss:// are refused: no TLS. Put a local\n"
+            "                reverse proxy in front and point this at it.\n"
             "  --episodes N  how many episodes to run. Default 1.\n"
             "  --max-steps N give up on an episode after N steps. Default 20.\n"
             "  --seed N      the agent's own generator. Default 1: two runs\n"
@@ -710,6 +712,31 @@ int main(int argc, char **argv)
         return EXIT_FAIL;
     }
 
+    /* REFUSED BY NAME, BEFORE A SOCKET IS OPENED. This used to be discovered
+     * three lines down, where `oe_client_wait_healthy` answered OE_EUSAGE and
+     * this program reported "never became healthy" — a sentence about a server
+     * for a URL it had never dialled. The library knows the difference and now
+     * says so; all this does is print the answer. `oe_probe` refuses the same
+     * two schemes in the same words, with its own string compare, because it
+     * links none of our protocol code. */
+    switch (oe_client_url_verdict(url)) {
+    case OE_URL_NO_TLS:
+        fprintf(stderr, "oe_agent: no TLS. This program speaks plaintext only;\n"
+                        "          put a local reverse proxy in front of the\n"
+                        "          server and point this at it. The transcript\n"
+                        "          is docs/PACKAGING.md section 5.\n");
+        oe_arena_free(keep);
+        oe_arena_free(scratch);
+        return EXIT_USAGE;
+    case OE_URL_MALFORMED:
+        fprintf(stderr, "oe_agent: cannot read that URL\n");
+        oe_arena_free(keep);
+        oe_arena_free(scratch);
+        return EXIT_USAGE;
+    case OE_URL_OK:
+        break;
+    }
+
     printf("oe_agent — a random agent that has never heard of this environment.\n");
     printf("  target      %s\n", url);
     printf("  it knows    GET /schema, and nothing else\n");
@@ -717,7 +744,10 @@ int main(int argc, char **argv)
 
     /* The readiness contract, before anything else: a container is not
      * answering until /health says 200, and connecting first is how a client
-     * turns a slow start into a mysterious failure. The body is not read. */
+     * turns a slow start into a mysterious failure. The body is not read.
+     *
+     * Every URL that reaches here WILL be dialled, so this sentence is now only
+     * ever printed about a server. */
     e = oe_client_wait_healthy(url, 0);
     if (e != OE_OK) {
         fprintf(stderr, "oe_agent: %s never became healthy (%s)\n", url, oe_err_name(e));

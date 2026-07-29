@@ -45,8 +45,8 @@
 # the highest in use and label the empty ones, and closures are listed with
 # their reason in `retired()`.
 #
-# POSIX sh only, same as tools/check.sh, and for the same reason: the macOS leg
-# of CI is what keeps that honest.
+# POSIX sh only, same as tools/check.sh, and for the same reason: running it
+# unchanged on another machine — a macOS one — is what keeps that honest.
 #
 #   sh tools/gendocs.sh           write the three documents
 #   sh tools/gendocs.sh --check   fail if writing them would change anything,

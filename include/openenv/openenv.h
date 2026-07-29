@@ -643,10 +643,37 @@ typedef struct {                /* [WIRE] */
     const char    *message;
 } oe_result;
 
+/* [SDK] WHY A URL WILL NOT BE DIALLED, WHICH IS NOT THE SAME QUESTION AS
+ * WHETHER THE SERVER IS UP. Both refusals arrive at `oe_client_open` and
+ * `oe_client_wait_healthy` as OE_EUSAGE, and one of them is permanent: this
+ * library links no TLS library and never will silently downgrade to `http://`,
+ * so `https://` and `wss://` are a LIMIT OF OURS and not a fact about the peer.
+ * A caller that cannot tell the two apart reports "the server never became
+ * healthy" for a URL nothing ever dialled, which is what this enum exists to
+ * stop. Ask before dialling, or after any OE_EUSAGE; it opens no socket, reads
+ * no clock and answers the same thing every time. */
+typedef enum {                  /* [SDK] */
+    OE_URL_OK = 0,     /* oe_client_open will attempt it                     */
+    OE_URL_NO_TLS,     /* https:// or wss://: no TLS here. Put a reverse
+                        * proxy in front — docs/PACKAGING.md section 5, and
+                        * the reference's own Spaces provider does exactly
+                        * this (hf_sandbox_provider.py:286-292)              */
+    OE_URL_MALFORMED   /* every other reason: a query string, credentials,
+                        * a control byte, no host, a port out of range       */
+} oe_url_verdict;
+
+/* [SDK] Never OE_URL_OK for a URL `oe_client_open` would answer OE_EUSAGE for,
+ * and never anything else for one it would dial. NULL is OE_URL_MALFORMED. */
+oe_url_verdict oe_client_url_verdict(const char *base_url);
+
 /* [WIRE] Poll GET {base}/health until it answers 200. The body is NOT
  * inspected: the one dependency-free reference server in the upstream tree
  * answers {"status":"ok"} rather than {"status":"healthy"} and real clients
- * still drive it, which is evidence about what the contract actually is. */
+ * still drive it, which is evidence about what the contract actually is.
+ *
+ * OE_EUSAGE here means NOTHING WAS EVER DIALLED — the URL was refused before a
+ * socket was opened — and oe_client_url_verdict() says which refusal it was.
+ * A server that is merely down is OE_ETIMEDOUT. */
 oe_err oe_client_wait_healthy(const char *base_url, int timeout_ms);
 
 /* [WIRE] base -> ws: strip trailing '/', http->ws, https->wss, a bare host
@@ -655,11 +682,14 @@ oe_err oe_client_wait_healthy(const char *base_url, int timeout_ms);
  * On failure *out is NULL and everything the attempt allocated is already
  * released, so `if (e != OE_OK) return;` leaks nothing — which also means there
  * is no handle to carry a sentence, and the return value is the whole
- * diagnosis: OE_EUSAGE for a base URL this client will not dial (a bad URL, a
- * query string, credentials, or `wss://`, which needs TLS this client does not
- * implement), OE_EIO for a connection that failed, OE_ETIMEDOUT for a peer that
- * did not finish the handshake, OE_EPROTO for an answer that was not a valid
- * 101. */
+ * diagnosis: OE_EUSAGE for a base URL this client will not dial, OE_EIO for a
+ * connection that failed, OE_ETIMEDOUT for a peer that did not finish the
+ * handshake, OE_EPROTO for an answer that was not a valid 101.
+ *
+ * OE_EUSAGE IS THE ONE THAT NEEDS A SECOND QUESTION, because it covers both a
+ * URL that is wrong and a URL this library is not able to speak to at all:
+ * oe_client_url_verdict() separates them, and it is the whole reason that
+ * function exists. */
 oe_err oe_client_open(const char *base_url, const oe_client_opts *opts, oe_client **out);
 
 /* The four episode calls. An ERROR FRAME IS NOT A FAILED CALL: the return is

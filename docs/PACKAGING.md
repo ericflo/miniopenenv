@@ -445,7 +445,235 @@ toolchain bug and is a stale cache.
 
 ---
 
-## 5. What is deliberately not here
+## 5. No TLS, and the proxy that is the answer
+
+Neither half of this project speaks TLS. The server listens in plaintext and the
+client dials in plaintext, `https://` is **refused by name** rather than
+downgraded, and there is no build flag, no `--insecure` and no vendored crypto
+anywhere in the tree. `openenv.pc` has no `Libs.private:` because there is
+nothing private to link — not `-lm`, not `-lpthread`, and not `-lssl`.
+
+That is a limitation, and this section is what it costs: **one process in front,
+and no change to anything else.**
+
+### The refusal, and why it has a name of its own
+
+Both example programs refuse the two TLS schemes by name, in the same words —
+`oe_probe` with a string compare of its own, because it links none of our
+protocol code, and `oe_agent` by asking the library:
+
+```console
+$ ./build/rel/bin/oe_agent https://127.0.0.1:8443
+oe_agent: no TLS. This program speaks plaintext only;
+          put a local reverse proxy in front of the
+          server and point this at it. The transcript
+          is docs/PACKAGING.md section 5.
+$ echo $?
+2
+```
+
+The library underneath has to answer the same question without printing
+anything, and for a while it could not: `oe_client_open` and
+`oe_client_wait_healthy` returned a bare `OE_EUSAGE` for `https://`, which is
+the same value they return for a typo — so `oe_agent` reported *"never became
+healthy"* about a host it had never opened a socket to. `oe_client_url_verdict`
+in [`../include/openenv/openenv.h`](../include/openenv/openenv.h) is that
+distinction, and it is the whole of the fix:
+
+| verdict | means | what a caller should do |
+|---|---|---|
+| `OE_URL_OK` | this client will dial it | dial it |
+| `OE_URL_NO_TLS` | `https://` or `wss://` | this section |
+| `OE_URL_MALFORMED` | a query string, credentials, a control byte, no host | fix the URL |
+
+`OE_EIO` and `OE_ETIMEDOUT` remain what they always were: a server that is down.
+The point is that **"TLS unsupported" and "server down" are now different
+answers**, and `tests/t_client.c` pins that the verdict and the call agree row
+for row.
+
+### The reference does exactly this
+
+This is not a workaround invented here. The reference's own Hugging Face Spaces
+provider cannot reach its sandbox in plaintext either, so it starts a local
+proxy and hands the client that proxy's `http://` address:
+
+```text
+# reference/OpenEnv/src/openenv/core/containers/runtime/hf_sandbox_provider.py
+self._proxy = _LocalAuthProxy(                       # :286-292
+    target_url=self._sandbox.proxy_url_for(_DEFAULT_PORT, "/"),
+    headers=self._sandbox.proxy_headers,
+)
+return self._proxy.start()
+
+class _LocalAuthProxy:                               # :99-110
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+```
+
+Their proxy also injects an auth header, which is the part that is theirs. The
+shape — *plaintext on the loopback, TLS on the far side, and the client never
+learns* — is the same one below.
+
+### The two directions, as one-liners
+
+**Inbound**, so a stranger can reach our server over `https://`: terminate TLS,
+forward plaintext to the port the environment binds.
+
+```sh
+socat OPENSSL-LISTEN:8443,reuseaddr,fork,cert=cert.pem,key=key.pem,verify=0 \
+      TCP:127.0.0.1:8000
+```
+
+**Outbound**, so our client can reach a server that only speaks `https://` —
+the `_LocalAuthProxy` case, and the one `oe_agent`'s refusal is about: listen in
+plaintext on the loopback, speak TLS upstream. Then pass
+`http://127.0.0.1:8000` as the base URL.
+
+```sh
+socat TCP-LISTEN:8000,reuseaddr,fork,bind=127.0.0.1 \
+      OPENSSL:env.example.com:443
+```
+
+The same two in `stunnel`, which is the other spelling and wants a file:
+
+```text
+[openenv-in]                      [openenv-out]
+accept  = 0.0.0.0:8443            client  = yes
+connect = 127.0.0.1:8000          accept  = 127.0.0.1:8000
+cert    = /etc/stunnel/oe.pem     connect = env.example.com:443
+```
+
+**Neither `socat` nor `stunnel` was on the machine this section was measured on**,
+so neither block above is a transcript — they are the two recipes, written out,
+and they are unrun here. What follows *is* a transcript, and the terminator in it
+is the twenty-nine lines below, doing the one thing both recipes do: copy bytes,
+with TLS on one side. It lives in this document rather than in the tree on
+purpose: the thing to actually use is `socat`, and a project that shipped its own
+proxy would be answering the question it just said it was not answering.
+
+**Use a byte forwarder, not an HTTP-aware proxy, unless you know what you are
+doing.** `socat` and `stunnel` operate below HTTP, so the RFC 6455 upgrade
+crosses them without their having an opinion about it. An HTTP-aware reverse
+proxy has to be *told* to pass `Upgrade` and `Connection` through, and the
+failure when it is not told is a `/health` that works and a `WS /ws` that
+returns 400 — which looks like our bug and is not.
+
+### The transcript
+
+One environment, one TLS terminator in front of it, and one plaintext front for
+the client — so both directions above are exercised in a single chain. The
+agent's bytes go `oe_agent → plaintext → TLS → plaintext → counter`, and neither
+C program links a TLS library.
+
+`tlsfwd.py`, in full — a stand-in for `socat`, so that what follows is real:
+
+```text
+import socket, ssl, sys, threading
+
+mode, lport, host, port = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+srv = socket.create_server(("127.0.0.1", lport), reuse_port=False)
+if mode == "in":                                  # TLS here, plaintext upstream
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(sys.argv[5], sys.argv[6])
+    srv = ctx.wrap_socket(srv, server_side=True)
+
+def pump(a, b):
+    try:
+        while True:
+            d = a.recv(65536)
+            if not d:
+                break
+            b.sendall(d)
+    except OSError:
+        pass
+    a.close(); b.close()
+
+while True:
+    down, _ = srv.accept()
+    up = socket.create_connection((host, port))
+    if mode == "out":                             # plaintext here, TLS upstream
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+        up = c.wrap_socket(up, server_hostname=host)
+    for a, b in ((down, up), (up, down)):
+        threading.Thread(target=pump, args=(a, b), daemon=True).start()
+```
+
+```console
+$ openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem \
+      -days 1 -nodes -subj "/CN=localhost"
+$ ./build/rel/bin/counter --host 127.0.0.1 --port 8010 &
+openenv info   listening on: 127.0.0.1:8010  max_sessions=8 max_connections=64
+$ python3 tlsfwd.py in  8443 127.0.0.1 8010 cert.pem key.pem &   # inbound
+$ python3 tlsfwd.py out 8011 127.0.0.1 8443 &                    # outbound
+```
+
+Inbound first — a TLS client reaching the plaintext server, which is what a
+reader gets by pointing anything at all at 8443:
+
+```console
+$ curl -sk -i https://127.0.0.1:8443/health
+HTTP/1.1 200 OK
+content-length: 20
+content-type: application/json
+connection: close
+
+{"status":"healthy"}
+```
+
+Those are our server's own bytes — lowercase header names, `connection: close`,
+`{"status":"healthy"}` — arriving through a TLS handshake it knows nothing
+about. Now the outbound direction, with the whole client in it:
+
+```console
+$ ./build/rel/bin/oe_agent http://127.0.0.1:8011 --episodes 1 --max-steps 4
+oe_agent — a random agent that has never heard of this environment.
+  target      http://127.0.0.1:8011
+  it knows    GET /schema, and nothing else
+  it contains no field name and no fallback for any environment
+
+--- what GET /schema says an action is -----------------------------------
+  title: CounterAction
+  metadata       object     the framework's, not the environment's — left alone
+  amount         integer    default 1
+  note           string     default ""
+
+--- episode 1 ------------------------------------------------
+  reset  -> done=false
+  step 1   {"amount":5,"note":""}
+           -> reward 5      (float) done=true
+```
+
+`GET /schema`, the RFC 6455 upgrade, the masking keys, the `Sec-WebSocket-Accept`
+token and every frame of the episode crossed a TLS connection, and **no line of
+this repository changed to make that work**. The base URL is an `http://` one,
+which is the entire configuration.
+
+(Measured here: OpenSSL 3.6.3, Python 3.14.6, curl 8.21.0, Linux 7.1.4. Port
+8000 was occupied on this machine, hence 8010.)
+
+### Proved in the suite, not only in this document
+
+A transcript is a thing that happened once. `tests/t_client.c` case
+`an_episode_through_a_proxy_is_an_episode` forks a **plaintext** forwarder in
+front of the test server and drives a whole episode through it, on every
+`make test`, under ASan and UBSan.
+
+It is plaintext on both sides on purpose. What the case establishes is the only
+property the workaround actually rests on — *this client's requirement on its
+peer is a plaintext TCP endpoint and nothing else* — and it establishes it with
+a forwarder that parses nothing, so it cannot accidentally be the thing that
+makes the exchange work. A TLS terminator would add a certificate and a
+handshake on the side of the seam the client cannot see. Testing our own
+forwarder's TLS would be testing OpenSSL, and an API this repository cannot
+exercise with real TLS is a claim it cannot check — which is also why there is
+no pluggable transport in `oe_client`: a seam with no second implementation is
+an interface pretending to be evidence.
+
+---
+
+## 6. What is deliberately not here
 
 - **No amalgamation, no `dist/`.** A checked-in second copy of the codebase
   that rots. `make install` and `openenv.mk` cover adoption.

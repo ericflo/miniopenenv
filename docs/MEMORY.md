@@ -163,7 +163,8 @@ teaching an unsafe habit:
 > that a bump allocator will cheerfully let you read, because the bytes are
 > still mapped and now belong to somebody else.
 
-Three mechanisms make that loud instead of silent, and all three run in CI:
+Three mechanisms make that loud instead of silent, and `make test` runs all
+three:
 
 | Antidote | What it turns the bug into |
 |---|---|

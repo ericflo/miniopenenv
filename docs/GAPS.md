@@ -502,7 +502,7 @@ a different implementer might: validate against the schema they published,
              see that nothing enforces it.
 ```
 
-Also referred to from: `envs/echo_tools.c:130` `include/openenv/openenv.h:794` `include/openenv/openenv.h:919` `src/proto/decode.c:945` `src/proto/decode.h:249` `src/proto/decode.h:256` `src/proto/decode.h:259` `src/proto/jsonrpc.h:369` `src/server/http_stateless.c:231` `src/server/session.c:356`
+Also referred to from: `envs/echo_tools.c:130` `include/openenv/openenv.h:824` `include/openenv/openenv.h:949` `src/proto/decode.c:945` `src/proto/decode.h:249` `src/proto/decode.h:256` `src/proto/decode.h:259` `src/proto/jsonrpc.h:369` `src/server/http_stateless.c:231` `src/server/session.c:356`
 
 ### `GAP-22`
 

@@ -45,10 +45,13 @@ installed header.
 Each of these has a case in `tests/t_client.c` named after it, and each is a
 place where being reasonable is being wrong:
 
-1. **`reward` and `done` come off the TOP LEVEL of `data`** (MUST 8.B.12). The
-   copies inside `observation` are the model's class defaults and always read
-   `null` and `false`, so a client that reads them there runs episodes that
-   never end. Two shipped upstream environments do exactly that.
+1. **`reward` and `done` come off the TOP LEVEL of `data`** (MUST 8.B.12). They
+   are *moved* there, not copied: the reference dumps the inner model with
+   `exclude={"reward","done"}` (`serialization.py:155-160`), so **the two keys
+   are absent from the nested `observation` object** — not present-and-default,
+   absent. Not one observation payload in the captured corpus carries either
+   one, on either transport. Two shipped upstream environments read them from
+   in there anyway; see below.
 2. **`reward` is `null`, `true`, `false`, an integer or a float** (MUST 8.B.13).
    A `double` field silently turns `true` into a number nobody sent, and this
    transport coerces nothing — the coercion is the HTTP encoder's, and that is
@@ -56,6 +59,38 @@ place where being reasonable is being wrong:
 3. **Unknown keys inside `observation` are normal** (MUST 8.B.15). An
    observation is whatever the environment declared; a client that refused a key
    it had not heard of would work against exactly one environment.
+
+### Why a reasonable client reads the wrong place, and what it sees when it does
+
+The trap is in the schema, not on the wire. `GET /schema` publishes `done` and
+`reward` as **properties of the observation**, with defaults `false` and `null`,
+because that document is generated from the model that declares them and the
+exclusion happens later, at dump time. Generate your parser from the schema and
+you will look inside the observation — and find nothing there.
+
+What you report then is **your own lookup default**, not a value any server
+sent. That distinction is the whole of it: `false` from a missing key is
+indistinguishable, in the answer, from `false` on the wire, and no error is
+raised on the way past. In the reference tree,
+`envs/chess_env/client.py:73-74` reads `obs_data.get("done", False)` and
+`obs_data.get("reward", 0.0)` and hands both back as the step's own result, and
+`envs/sumo_rl_env/client.py:107-108` does the same into its observation object
+— that one then reads the top level for its `StepResult`, so only half of it is
+wrong, which is why the bug survives review. An episode that never ends and a
+reward that is never paid, both supplied by a default argument.
+
+Run it:
+
+```
+make demo-two-readers
+```
+
+That target reads one recorded observation two ways, prints both answers side by
+side, walks every observation payload in the captured corpus asserting that
+**zero** of them carry a nested `reward` or `done`, and fails if any of that
+stops being true. The cases behind it are `reward_and_done_are_read_from_the_top_level`
+and `the_nested_keys_are_absent_from_every_recorded_observation` in
+`tests/t_client.c`.
 
 ## The one number that is not the server's
 

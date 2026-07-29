@@ -148,7 +148,7 @@ useful consequence of the layering:
 
 | Test | Needs a socket? |
 |---|---|
-| `t_replay` — the whole 87-case reference corpus | **no** |
+| `t_replay` — the whole 91-case reference corpus | **no** |
 | `t_conn` — all five connection states, capacity refusal, handshake deadline | **no** |
 | `t_json_parse`, `t_json_write`, `t_ws`, `t_http`, `t_utf8`, `t_validate`, … | **no** |
 | `t_net` | yes — this is the port's own test |
@@ -157,9 +157,11 @@ useful consequence of the layering:
 So the sequence for a new platform is: rewrite `net.c`, run `t_net`, then run
 everything else and expect it to have been passing already.
 
-The two supported targets today are **Linux and macOS**, both in CI, and the
-macOS leg is also what keeps `tools/` honest: every script here is POSIX `sh`
-with no `grep -P`, no `sed -i`, no `readlink -f` and no GNU-only `find`/`xargs`.
+The two supported targets today are **Linux and macOS**, and running `make check`
+on the second machine is also what keeps `tools/` honest: every script here is
+POSIX `sh` with no `grep -P`, no `sed -i`, no `readlink -f` and no GNU-only
+`find`/`xargs`. Nothing does that for you — this repository has no build service
+and asks for none, so a port is proved by somebody running these targets.
 
 ---
 

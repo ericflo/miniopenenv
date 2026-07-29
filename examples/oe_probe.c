@@ -784,7 +784,7 @@ static bool mode_schema(probe *p)
      * `observation` on either transport. The schema is where the trap is; the
      * wire is clean. (This note used to hang off the frames, where a reader
      * would hunt for a nested `done` that does not exist. Checked against both
-     * transports and all 79 captured cases: it never appears.) */
+     * transports and all 91 captured cases: it never appears.) */
     ann("AND TWO OF THEM ARE A TRAP. `done` and `reward` are declared on the");
     ann("  observation model here, and NEITHER IS EVER SERIALISED INSIDE");
     ann("  `observation` on any transport — the reference dumps the inner model");
@@ -1363,7 +1363,8 @@ int main(int argc, char **argv)
         || oe_str_starts_with(oe_str_cstr(url), OE_STR("wss://"))) {
         fprintf(stderr, "oe_probe: no TLS. This program speaks plaintext only;\n"
                         "          put a local reverse proxy in front of the\n"
-                        "          server and probe that.\n");
+                        "          server and probe that. The transcript is\n"
+                        "          docs/PACKAGING.md section 5.\n");
         return EXIT_USAGE;
     }
     p.fd = -1;

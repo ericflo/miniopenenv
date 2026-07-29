@@ -322,10 +322,18 @@ The four keys, in this order, and nothing else:
 {"observation": {...}, "reward": ..., "done": false, "metadata": {...}}
 ```
 
-`reward` and `done` are HOISTED to the top level of `data` and are *also*
-present inside `observation`, where they are the model's class defaults and read
-`null` and `false` forever. A client that reads them from inside the observation
-runs episodes that never end; two shipped upstream environments do exactly that.
+`reward` and `done` are HOISTED to the top level of `data` and are **not** left
+behind: the nested dump is taken with `exclude={"reward","done"}`
+(`serialization.py:155-160`), so neither key appears inside `observation` on
+either transport — zero of the observation payloads in the captured corpus carry
+one, on either transport, and
+[`../../tests/t_client.c`](../../tests/t_client.c) walks every one of them and
+asserts that zero. `GET /schema` nevertheless advertises both as
+properties of the observation, with defaults `false` and `null`, because it is
+generated from the model that declares them; that document is where a client
+learns to look in the wrong place, and what it reads there is its own lookup
+default rather than anything the server sent. Episodes that never end; two
+shipped upstream environments do exactly that.
 `MUST 8.B.12` in [`../PROTOCOL.md`](../PROTOCOL.md#the-twenty-client-requirements)
 is the client's half of it.
 

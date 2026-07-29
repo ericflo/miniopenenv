@@ -65,7 +65,7 @@ it.</blockquote>
     <dd><a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a> (the
     numbered requirements),
     <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code>&#8239;&#8599;</a>
-    (87 byte-exact captured cases to test against), and
+    (91 byte-exact captured cases to test against), and
     <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> (where the protocol
     is underspecified and you will have to choose) are the spec that does not
     exist upstream.</dd>
@@ -185,7 +185,7 @@ port is 8000, the container contract; 8010 here only because this machine had
 <figcaption><span class="lead">The stack.</span> Two boundaries, both enforced
 rather than described: <code>src/proto/</code> may not contain a single system
 call, <code>src/wire/</code> may not contain a single OpenEnv word. The seams
-between the layers are two of <code>make check</code>'s thirty-four rules,
+between the layers are two of <code>make check</code>'s forty-five rules,
 quoted by the names it prints for them; each layer name links to the note that
 directory keeps about itself, and each of those opens with a claim you can
 check. <span class="from">— make check</span></figcaption>
@@ -396,11 +396,11 @@ from what the target actually prints.</p>
 $ make lines
 GROUP / DIRECTORY              CODE   TOTAL
 -----------------------------------------------
-proto  (THE PROTOCOL)          4516   10966
+proto  (THE PROTOCOL)          4516   10990
 -----------------------------------------------
 wire   (RFC plumbing)          4771    9681
 server (I/O)                   2777    5300
-client (I/O)                    910    1588
+client (I/O)                    944    1651
 -----------------------------------------------
 envs   (YOURS)                  294     756
 tour                            331     701
@@ -410,9 +410,9 @@ tour                            331     701
   the Python: PROTOCOL           78
   the Python: the socket         0*
   02_conformant: WHOLE FILE      77
-examples                       1631    2243
-tests                         15814   24772
-include (public API)            265    1189
+examples                       1651    2274
+tests                         16143   25273
+include (public API)            271    1219
 </pre>
 <figcaption><span class="lead">Plate 4.</span> <strong>64 statements of
 protocol, 177 of socket</strong> in

@@ -35,7 +35,7 @@ difference between "assertion failed" and knowing what to fix.
 
 ## What runs, and what it costs
 
-22 binaries, 10,392 assertions, and the whole suite runs **twice**: as built,
+23 binaries, 10,936 checks, run twice — as built,
 then under ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`, which turns every arena
 allocation into a separately-poisoned `malloc` so a retained pointer is a
 diagnosed use-after-free rather than a value that happens to still be there.
@@ -47,28 +47,28 @@ makes no system call either.
 
 | Binary | The claim it decides | Socket? |
 |---|---|---|
-| `t_replay` | **70 of the 79 reference-corpus cases, byte for byte**; the other 9 named, with reasons | no |
+| `t_replay` | **92 of the 106 reference-corpus exchanges, byte for byte**; the other 14 named, with reasons | no |
 | `t_conform` | the six official criteria, then six the official suite has no equivalent of | forks a server |
 | `t_conn` | five connection states, the capacity refusal, the handshake deadline | no |
 | `t_encoders` | that the two transports **disagree**, on purpose | no |
-| `t_decode`, `t_validate`, `t_errors`, `t_schema`, `t_routes`, `t_jsonrpc` | the protocol layer | no |
+| `t_decode`, `t_validate`, `t_errors`, `t_schema`, `t_routes`, `t_jsonrpc`, `t_tool` | the protocol layer | no |
 | `t_json_parse`, `t_json_write`, `t_ws`, `t_http`, `t_utf8`, `t_str`, `t_buf`, `t_arena`, `t_bytes`, `t_hash` | the wire layer | no |
-| `t_client` | parts 1–5 the codec; part 6 forks our own server and drives a real episode | part 6 |
+| `t_client` | parts 1–5 the codec; part 6 forks our own server and drives a real episode. `make demo-two-readers` runs it for the two-readers demonstration in part 4 | part 6 |
 | `t_net` | the one file with `#ifdef`s in it | yes |
 
-## `t_replay` — the corpus, the nine it excludes, and the two normalisations
+## `t_replay` — the corpus, the fourteen it diverges on, and the two normalisations
 
-Eighty-seven cases — a hundred and two exchanges — recorded byte for byte from
+Ninety-one cases — a hundred and six exchanges — recorded byte for byte from
 five real OpenEnv servers, fed back into the four functions of
 `<openenv/embed.h>` and diffed against what came out. No port, no clock, no
 Python, single-digit milliseconds.
 
-**Ninety-one of the hundred and two replay.** The binary says so itself, in the
+**Ninety-two of the hundred and six replay.** The binary says so itself, in the
 lines it always prints:
 
 ```text
-REPLAYED             91 exchanges, byte for byte
-EXPECTED-DIVERGENT   11 exchanges
+REPLAYED             92 exchanges, byte for byte
+EXPECTED-DIVERGENT   14 exchanges
 OUT-OF-SCOPE          0 exchanges
 91 cases -> 106 exchanges: 77 replay whole, 13 do not, 1 split
 ```
@@ -76,11 +76,14 @@ OUT-OF-SCOPE          0 exchanges
 The verdict is per EXCHANGE and not per case, and that is the whole difference:
 a WebSocket case is a connection of up to eight frames, and while a case stood
 or fell whole, one bad frame took three good ones out of the corpus with it.
-The eleven are named individually with their reasons, below the counts, on every
-run — two OpenAPI documents this project deliberately writes shorter, three
-production-mode rows it does not serve, and six MCP rows where the reference's
-answer is a Python library's serialisation rather than OpenEnv's, each naming
-the exact field. The exclusions are enumerated here for the same reason the two
+The fourteen are named individually with their reasons, below the counts, on
+every run — two OpenAPI documents this project deliberately writes shorter,
+three production-mode rows it does not serve, six MCP rows where the reference's
+answer is a Python library's serialisation rather than OpenEnv's, and three
+tool-door rows (`GET /schema` on the branch whose action model carries the tool
+fields, the extra key the reference refuses on the strength of that model, and
+the undeclared keyword argument CPython refuses for it), each naming the exact
+field. The divergences are enumerated here for the same reason the two
 normalisations below are: a subtraction nobody states is a subtraction nobody
 can check.
 
@@ -96,9 +99,9 @@ can check.
    `t_ws.c`; what this file asserts is the protocol fact — that the session
    appends no text frame at all.
 
-And a third thing, which is **not** a normalisation: **fourteen of the one
-hundred and six exchanges** do not replay — the phrasing matches t_replay's own
-banner above, so the prose and the program output can be diffed by eye. Every
+And a third thing, which is **not** a normalisation: **fourteen of the
+one hundred and six exchanges** do not replay — the phrasing matches t_replay's
+own banner above, so the prose and the program output can be diffed by eye. Every
 one is **printed with its reason whether it passed or not**, and the test asserts
 all four counts, so a case the classifier ever quietly dropped is a failure and
 not a shrinking number nobody watches.
@@ -127,7 +130,7 @@ six checks below the line are what that costs.
 
 | | |
 |---|---|
-| `fixtures/` | `reference-corpus.json` — the 87 captured cases. Produced by `interop/recapture.py`, which needs five reference servers running and ships launchers for four; deliberately checked in |
+| `fixtures/` | `reference-corpus.json` — the 91 captured cases. Produced by `interop/recapture.py`, which needs five reference servers running and ships launchers for four; deliberately checked in |
 | `fuzz/` | six targets with **invariant** oracles, `standalone_main.c` so they run without libFuzzer, and a checked-in seed corpus including the regression inputs for two real bugs. `make fuzz-run` |
 | `autobahn/` | `echo.c` — `src/wire/ws.c` with a socket and nothing in between — plus `expected.txt`, one line per case with its reason. `make autobahn` |
 | `embed/` | three third-party consumers, each really built and really run: `pkg-config` after a staged install, the sources vendored under a hostile flag set, and `<openenv/embed.h>` alone. `make check-embed` |
@@ -152,6 +155,6 @@ generated documents. `make check` runs it and then this suite.
 ## See also
 
 - [`../docs/FUZZING.md`](../docs/FUZZING.md) — the six targets and their oracles, the Autobahn results case by case, and the two library bugs they found
-- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the six live oracles beyond it
+- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the ten live oracles beyond it
 - [`../docs/PACKAGING.md`](../docs/PACKAGING.md) — what `tests/embed/` proves
 - [`../CONVENTIONS.md`](../CONVENTIONS.md) — §12, every command that gates a change

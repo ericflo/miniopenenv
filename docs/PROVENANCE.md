@@ -8,15 +8,25 @@ reference implementation and recording what came out of the socket, and this
 file is the record of how.
 
 **And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.** `git ls-files` returns six `.py` files, and the
-string `BSD-3-Clause` in exactly one file that is not prose about it. Every one
-of them is accounted for:
+version was not quite true.** `git ls-files '*.py'` returns **twelve** `.py`
+files — eleven under `interop/`, plus `tools/site.py` — of which **eight import
+the reference** (`import openenv`), one imports the official `mcp` SDK and
+nothing of the reference's, and three import nothing but the standard library.
+That is the whole population: 8 + 1 + 3 = 12. The string
+`BSD-3-Clause` appears in exactly one file that is not prose about it. All
+twelve are named below — an audit that summarised a directory would be the
+slogan again:
 
-| What `git ls-files` finds | What it is |
+| What `git ls-files '*.py'` finds | What it is |
 |---|---|
 | `interop/interop_client.py`, `interop_rewards.py`, `interop_bigframe.py` | ours. Harnesses that **import** `openenv.core.env_client` and drive our server with it |
-| `interop/probe_env.py`, `reward_env.py` | ours. Environments defined against the reference's `Environment` base class, so the corpus is captured from a real reference server |
-| `interop/recapture.py` | ours. The capture tool that produced `tests/fixtures/reference-corpus.json` |
+| `interop/interop_tools.py` | ours. The same job on the agent door: **imports** `openenv.core.mcp_client` and drives `envs/echo_tools.c` with it |
+| `interop/probe_env.py`, `reward_env.py`, `mcp_srvonly_env.py` | ours. Environments defined against the reference's `Environment` base class, so the corpus is captured from a real reference server |
+| `interop/prod_env.py` | ours. `probe_env.CounterEnvironment` re-registered through the reference's `HTTPEnvServer.register_routes` in `ServerMode.PRODUCTION` — the six corpus cases captured on port 8903 |
+| `interop/interop_specmcp.py` | ours. Points the official `mcp` SDK — not the reference — at both servers in turn and asserts they refuse it with the same sentence |
+| `interop/mcp_minimal_server.py` | ours. The minimality twin. Standard library only: no `openenv`, no `fastapi`, no `fastmcp` |
+| `interop/recapture.py` | ours. The capture tool that produced `tests/fixtures/reference-corpus.json`. Standard library only — it speaks to the reference over a socket, never in-process |
+| `tools/site.py` | ours. The static-site generator, standard library only, and the one `.py` outside `interop/` |
 | `BSD-3-Clause` in `reference-corpus.json` | not source. It is inside the captured body of `GET /openapi.json` — recorded evidence, byte for byte, the same as every other case |
 
 The qualifier "that is not prose about it" is doing real work, and the reason is
@@ -57,15 +67,23 @@ the question, [`GAPS.md`](GAPS.md) says so at the line that had to choose anyway
 | `starlette` | 1.3.1 |
 | `pydantic` | 2.13.4 |
 | `uvicorn` | 0.51.0 |
-| `websockets` | 16.1.1 |
+| `mcp` | 1.28.1 |
 | `fastmcp` | 3.4.4 |
+| `websockets` | 16.1.1 — *the one row `captured_with` does not record* |
 
-The revision and the Python version are recorded inside the corpus itself, under
-`captured_with`, so a fixture file can never drift from the claim about where it
-came from. The library versions matter more than they look: `pydantic` owns the
-exact wording of eighteen validation messages this project reproduces, and
-`fastmcp` owns the shape of a `tools/list` reply that this project refuses to
-reproduce (see [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md)).
+The revision, the Python version and every row above except `websockets` are
+recorded inside the corpus itself, under `captured_with`, so a fixture file can
+never drift from the claim about where it came from — and `make interop` refuses
+a venv, or an `interop/requirements.txt`, that does not match them. `websockets`
+produced RFC 6455 framing through uvicorn during the capture and
+`interop/recapture.py` did not write it into the manifest, so that one row rests
+on this table alone; recording it belongs to the next capture.
+
+The library versions matter more than they look: `pydantic` owns the exact
+wording of eighteen validation messages this project reproduces, and `fastmcp`
+owns the shape of a `tools/list` reply that this project refuses to reproduce
+(see [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md)) — the six MCP rows below are
+its serialisations, which is why it is pinned.
 
 The reference tree is **not** part of this repository — `.gitignore` has
 `/reference/` in it. `tools/interop.sh` looks for it at `reference/OpenEnv` and
@@ -74,10 +92,10 @@ runs everything in `make check`.
 
 ---
 
-## The corpus — 87 byte-exact cases
+## The corpus — 91 byte-exact cases
 
 [`tests/fixtures/reference-corpus.json`](../tests/fixtures/reference-corpus.json)
-is the fossil record: 62 HTTP exchanges and 25 WebSocket sessions, captured from
+is the fossil record: 66 HTTP exchanges and 25 WebSocket sessions, captured from
 a running reference server, byte for byte. HTTP entries carry the status line
 and every header. WebSocket entries carry the RFC 6455 handshake, the expected
 `Sec-WebSocket-Accept` token, and every frame in both directions.
@@ -126,13 +144,16 @@ OpenEnv's own values. Hence the *split* row: exactly one case is partly
 reproduced and partly diverged, and rounding it to either whole verdict would be
 the arithmetic that hid it.
 
-Of the eleven: two `/openapi.json` documents this project answers minimally,
-three production-mode rows it does not serve, and six MCP rows where the
+Of the fourteen: two `/openapi.json` documents this project answers minimally,
+three production-mode rows it does not serve, six MCP rows where the
 reference's answer is a Python library's serialisation rather than OpenEnv's —
 `mcp.types.Tool.model_dump()`'s nine keys on each of the two agent doors,
 `fastmcp.client.client.CallToolResult` in two `result` values, the session
 extension, and one error code where the reference's own two branches disagree
-with each other. Each names the field and the type in the classifier's own
+with each other — and three tool-door rows: `GET /schema` on the branch whose
+action model carries the tool fields, the extra key the reference refuses on the
+strength of that model, and the undeclared keyword argument CPython refuses for
+it. Each names the field and the type in the classifier's own
 words, on every run. **`OUT-OF-SCOPE` is zero for the first time**, and the
 bucket is printed rather than deleted so that setting a future capture aside
 still costs somebody a line.
@@ -161,17 +182,28 @@ They are `make interop` rather than part of `make check`, because each needs a
 second implementation running. **`sh interop/setup.sh` is what builds that second
 implementation** — it clones the reference at the pinned revision, makes the
 venv, installs the reference package's own dependency set, and then installs
-`interop/requirements.txt` over the top so the six pinned versions win — and
+`interop/requirements.txt` over the top so the seven pinned versions win — and
 without it every oracle prints SKIP, which is honest and is not evidence.
-`tools/interop.sh` refuses a venv whose pydantic differs from the pin rather than
-grading against it, because a byte diff produced by a different pydantic is
-upstream's change reported as our regression.
+
+**The pin is read from the corpus, and the whole of it is checked.**
+`tools/interop.sh` reads `captured_with.packages` out of
+[`../tests/fixtures/reference-corpus.json`](../tests/fixtures/reference-corpus.json)
+— the six versions in the table above, written there by `interop/recapture.py`
+at capture time — and refuses a venv that differs from any of them rather than
+grading against it, because a byte diff produced by a different library is
+upstream's change reported as our regression. It refuses `interop/requirements.txt`
+on the same comparison, so the pins file is a checked copy of the fossil and not
+a second opinion. It used to check `pydantic` alone, against a number scraped out
+of `requirements.txt`, while `fastmcp` — which owns six of the fourteen divergence
+rows — was not pinned at all.
 
 Real output, this machine, this tree:
 
 ```console
 $ PORT_PYTHON=8950 sh tools/interop.sh
 interop.sh — /home/ericflo/Development/miniopenenv
+
+pinned peer: fastapi 0.140.0, fastmcp 3.4.4, mcp 1.28.1, pydantic 2.13.4, starlette 1.3.1, uvicorn 0.51.0
 
 ok    oracle 1: reference validator — 6/6 required criteria
 ok    oracle 2a: upstream EnvClient drove envs/counter.c to done
@@ -251,7 +283,7 @@ The reference's `/step` validator accepts the JSON string `"42"` as an integer,
 because pydantic's default mode is lax. `PROTOCOL.md`'s first draft suggested
 skipping that — strict validation is simpler and more defensible.
 
-It is also unimplementable, because two captured cases carry the error slug
+It is also unimplementable, because two of the captured cases carry the error slug
 `int_parsing` — case 20 (`POST /step bad type`) and case 66
 (`ws err: VALIDATION_ERROR int_parsing`) — and `int_parsing` is the report of a
 conversion that was **attempted**. A strict validator cannot emit it, because it

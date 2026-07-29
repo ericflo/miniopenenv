@@ -6,8 +6,8 @@
 #                   library and the targets against it under ASan + UBSan,
 #                   derives the seed corpus from the recorded reference
 #                   exchanges, and runs.
-# WHAT THIS IS NOT  A CI gate. `make check` does not call it: a fuzzing run has
-#                   a time budget, and a build step whose duration is a
+# WHAT THIS IS NOT  Part of the gate. `make check` does not call it: a fuzzing
+#                   run has a time budget, and a build step whose duration is a
 #                   parameter does not belong in the gate every contributor runs
 #                   on every commit. The corpus REPLAY is the part that is fast
 #                   and deterministic, and `make fuzz-run` with no SECONDS is

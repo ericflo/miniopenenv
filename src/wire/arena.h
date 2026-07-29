@@ -41,8 +41,8 @@
  *   will not warn you: a pointer kept across oe_arena_reset() is a
  *   use-after-release that a bump allocator will cheerfully let you read,
  *   because the bytes are still mapped and now belong to somebody else. Three
- *   mechanisms exist to make that bug loud instead of silent, and all three run
- *   in CI:
+ *   mechanisms exist to make that bug loud instead of silent, and `make test`
+ *   runs all three:
  *     - the reclaimed span is poisoned for AddressSanitizer on every reset;
  *     - OE_ARENA_DEBUG_MALLOC=1 switches to one real allocation per request,
  *       released on reset, so a sanitizer sees a genuine dangling pointer

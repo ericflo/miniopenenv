@@ -288,7 +288,7 @@ distinction is not cosmetic:
   intended length.
 
 *(This section was amended after the fact: the original rule said "twelve lines
-maximum" everywhere, and eleven of the thirteen headers in `src/wire/` broke it
+maximum" everywhere, and eleven of the fourteen headers in `src/wire/` broke it
 from the day they were written. A rule that is universally ignored teaches a
 reader to discount the rules that matter, so it is the rule that was wrong.)*
 
@@ -354,7 +354,8 @@ All of these are **[checked]** unless noted.
 - **Every header compiles standalone, twice, and the installed ones also as
   C++. [checked]**
 - `tools/` is POSIX `sh`: no `grep -P`, no `sed -i`, no `readlink -f`, no
-  GNU-only `find`/`xargs`. The macOS leg of CI is what keeps that honest.
+  GNU-only `find`/`xargs`. Running it unchanged on another machine — a macOS one
+  — is what keeps that honest.
 
 ---
 
@@ -397,9 +398,46 @@ case (a), whose consumer defines `sha1_update`, `base64_encode`, `json_parse`,
 `docs/PACKAGING.md`.
 
 `check.sh` prints one line per rule, runs every rule whatever the earlier ones
-said, and closes with a tally — `all 37 rules hold`, or how many of them were
+said, and closes with a tally — `all 45 rules hold`, or how many of them were
 violated. It does not stop at the first failure, because a run that reports one
 problem costs the same as a run that reports all of them. A rule that is SKIPPED
 names the reason and is counted apart from the ones that held: rules apply to
 files that do not exist yet, and to tools a machine may not have, and saying so
 is better than pretending to pass.
+
+## 13. A derived number lives only where a rule can see it
+
+**If a command in this repository produces a number, prose may state it only in
+a file that `tools/check.sh` section 22 pairs with that command.** Adding the
+sentence and adding the pin are one change, not two.
+
+This is the newest convention here and it is the one written in blood. Four
+times a count was typed in by hand and drifted from its producer; the fifth time
+it drifted in nine places at once — the README's front page, the site, and
+`docs/PROVENANCE.md`'s cleanroom audit — while the gate printed green, because
+the one rule guarding any of it grepped `[0-9]+ cases` and the drift had written
+`eleven`, `fourteen` and `ninety-one`. A rule that matches nothing does not
+fail. It passes.
+
+So each rule in section 22 runs the producer — the corpus file, `t_replay`,
+`git ls-files`, `tools/interop.sh`, the script's own tally — and then reads the
+prose back, in digits or in words. Every run ends by printing the whole set,
+one `<producer>  <value>` row apiece, under the heading `derived numbers — every
+one below is produced, not typed`. That block is not a gate: a rule tells you
+that you are wrong, and the block tells you what right is, without your having
+to know which command to go and run. It is deliberately not reproduced here,
+because a copy of it in a document is the exact thing this section forbids.
+
+Three consequences worth knowing before you write a sentence with a number in
+it:
+
+- **A file a rule names must state that rule's claim.** Deleting the sentence
+  fails the build until you take the file out of the rule's list, which is a
+  deliberate act with a diff. Rules going quietly blind is the failure being
+  fixed, so silence is not allowed to be an option.
+- **History is still tellable.** "Captured 87, grown to 91" has no live producer
+  in its first half and nothing to drift from. It is the **present tense** that
+  needs a pair.
+- **Some numbers have no producer here, and those are named in the rule's
+  comment rather than left to look like oversights** — Autobahn's 517 is
+  produced by the specification's own suite, in Docker, outside this gate.

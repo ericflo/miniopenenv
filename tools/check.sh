@@ -9,7 +9,8 @@
 #                   .clang-format's job, and formatting is never a review topic.
 #
 # POSIX sh only. No `grep -P`, no `sed -i`, no `readlink -f`, no GNU-only
-# find/xargs: the macOS leg of CI is what keeps that honest.
+# find/xargs: running this unchanged on another machine — a macOS one — is what
+# keeps that honest, and there is no service that does it for you.
 #
 # Exit status: 0 if every rule holds, 1 otherwise.
 # =============================================================================
@@ -19,7 +20,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 
 CC=${CC:-cc}
-# CC may carry flags ("gcc -m32"), which is how the 32-bit CI leg is spelled.
+# CC may carry flags ("gcc -m32"), which is how the 32-bit leg is spelled.
 # `command -v` needs the program alone; the compile commands below want all of
 # it, unquoted, so the flags survive.
 CC_PROG=${CC%% *}
@@ -70,6 +71,218 @@ check() {
     if [ $# -eq 0 ]; then skip "$rule" "no files in scope"; return; fi
     h=$(hits_for "$flags" "$pat" "$@")
     if [ -n "$h" ]; then fail "$rule" "$why" "$h"; else ok "$rule"; fi
+}
+
+# --- derived numbers: the machinery ------------------------------------------
+#
+# THE POLICY THESE FOUR HELPERS EXIST TO ENFORCE: a derived count may live in
+# prose ONLY where a rule can see it. Section 22 near the bottom of this file is
+# where that gets spelled out claim by claim; this is the apparatus.
+#
+# THE INCIDENT. Four separate times a number some command here produces was
+# typed into a document by hand and then drifted away from its producer. The
+# fifth time it drifted in nine places at once — README.md's front page,
+# site/index.html and docs/PROVENANCE.md's cleanroom audit all stating counts
+# their own producers contradicted — and `make check` printed green through all
+# of it, because the single rule guarding any of it grepped `[0-9]+ cases`.
+# The drift had written `eleven`, `fourteen`, `ninety-one` and `six`: numbers a
+# document writes and `[0-9]+` does not match. A rule that matches nothing does
+# not fail. It passes, silently, forever.
+#
+# So three properties below are deliberate, and each one is a hole being closed:
+#
+#   DIGITS AND WORDS ARE THE SAME THING. `to_num` reads `91`, `ninety-one`,
+#   `10,936`, `a hundred and six`, `twelfth` and `128.23` alike. The word forms
+#   are not a nicety: they are the shape the drift actually took.
+#
+#   THE ADJECTIVES ARE SPELLED OUT, NEVER WILDCARDED. Every shape names the
+#   words it tolerates between the number and its noun (`91 byte-exact captured
+#   cases`). A wildcard gap would read `eight of the fourteen exchanges` as a
+#   claim that eight exchanges diverge, and a rule that cries wolf gets deleted
+#   by the next person it interrupts — which is worse than no rule, because the
+#   deletion is quiet and the number stays.
+#
+#   A RULE THAT MATCHES NOTHING FAILS. Every file a rule names must state that
+#   rule's claim at least once. Deleting the sentence is then a deliberate act
+#   — take the file out of the rule's list — rather than a rule going blind
+#   while still printing `ok`.
+
+# Number words, for the matcher and for `to_num`. Ordinals are included because
+# README.md's provenance paragraph says `the twelfth .py in the tree`, which is
+# the same derived count as `git ls-files '*.py' | wc -l` and must move with it.
+NUM_ONE='zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve'
+NUM_ONE="$NUM_ONE|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
+NUM_ONE="$NUM_ONE|zeroth|first|second|third|fourth|fifth|sixth|seventh|eighth"
+NUM_ONE="$NUM_ONE|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth"
+NUM_ONE="$NUM_ONE|sixteenth|seventeenth|eighteenth|nineteenth"
+NUM_TEN='twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety'
+NUM_TEN="$NUM_TEN|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth"
+NUM_TEN="$NUM_TEN|eightieth|ninetieth"
+NUM_W="(($NUM_TEN)(-($NUM_ONE))?|$NUM_ONE)"
+# `a hundred and six`, `one hundred and six`, `the hundred and six` — all three
+# are in the tree, and all three are 106.
+NUM_H='(a|the|one|two|three|four|five|six|seven|eight|nine) hundred'
+# THE TOKEN EVERY SHAPE BELOW IS BUILT FROM. Digits with thousands separators
+# and an optional decimal (the two measured constants are decimals), or a number
+# spelled out to ninety-nine, or a hundred-and-something.
+NUM="([0-9][0-9,]*(\.[0-9]+)?|$NUM_H( and $NUM_W)?|$NUM_W)"
+
+# to_num PHRASE  ->  the number it means, on stdout; nothing if it means none.
+# Decimals pass through as written, so `128.23` compares as a string and this
+# script never has to do floating-point arithmetic in `sh`.
+to_num() {
+    printf '%s' "$1" | awk '
+        BEGIN {
+            split("zero one two three four five six seven eight nine ten " \
+                  "eleven twelve thirteen fourteen fifteen sixteen " \
+                  "seventeen eighteen nineteen", w, " ")
+            for (i = 1; i <= 20; i++) { V[w[i]] = i - 1 }
+            split("zeroth first second third fourth fifth sixth seventh " \
+                  "eighth ninth tenth eleventh twelfth thirteenth fourteenth " \
+                  "fifteenth sixteenth seventeenth eighteenth nineteenth", w, " ")
+            for (i = 1; i <= 20; i++) { V[w[i]] = i - 1 }
+            split("twenty thirty forty fifty sixty seventy eighty ninety", w, " ")
+            for (i = 1; i <= 8; i++) { V[w[i]] = (i + 1) * 10 }
+            split("twentieth thirtieth fortieth fiftieth sixtieth seventieth " \
+                  "eightieth ninetieth", w, " ")
+            for (i = 1; i <= 8; i++) { V[w[i]] = (i + 1) * 10 }
+            V["a"] = 1; V["the"] = 1      # "a hundred and six", "the hundred and six"
+        }
+        {
+            s = tolower($0)
+            gsub(/,/, "", s)
+            if (s ~ /^[0-9]+(\.[0-9]+)?$/) { print s; exit }
+            n = 0
+            if (s ~ / hundred/) {
+                h = s; sub(/ hundred.*$/, "", h)
+                if (!(h in V)) { exit }
+                n = V[h] * 100
+                sub(/^.* hundred/, "", s)
+                sub(/^ and /, "", s); sub(/^ +/, "", s)
+                if (s == "") { print n; exit }
+            }
+            k = index(s, "-")
+            if (k > 0) {
+                a = substr(s, 1, k - 1); b = substr(s, k + 1)
+                if (!(a in V) || !(b in V)) { exit }
+                print n + V[a] + V[b]; exit
+            }
+            if (!(s in V)) { exit }
+            print n + V[s]
+        }'
+}
+
+# The block printed at the end: one `producer -> value` line per number, so an
+# author editing a sentence sees the truth in the same run that would have
+# failed them. THIS IS THE HALF THAT IS NOT A GATE. A rule tells you that you
+# are wrong; this tells you what right is, without making you go and find the
+# command.
+DERIVED=''
+derive() {                                # derive PRODUCER VALUE
+    DERIVED="$DERIVED$(printf '  %-56s %s' "$1" "$2")
+"
+}
+
+# A pinned claim: `pin_begin` names the rule, `pin` compares one number against
+# every named file, `pin_end` reports once. Several `pin` calls make one rule,
+# because a reader looking at a failure wants "the corpus counts" and not eight
+# rows that fire together.
+PIN_RULE=''
+PIN_BAD=''
+PIN_SITES=0
+
+pin_begin() { PIN_RULE=$1; PIN_BAD=''; PIN_SITES=0; }
+
+# The shape with $NUM folded back into the word `<number>`, because $NUM expands
+# to nine hundred characters of alternation and a failure message nobody can
+# read is a failure message nobody acts on. Plain substring replacement — `s`
+# and `n` are strings to awk here, never patterns.
+pin_pretty() {
+    awk -v s="$1" -v n="$NUM" 'BEGIN {
+        while ((i = index(s, n)) > 0) {
+            s = substr(s, 1, i - 1) "<number>" substr(s, i + length(n))
+        }
+        print s
+    }'
+}
+
+# pin WANT SHAPE files...
+#
+# SHAPE is an ERE, matched case-insensitively, that contains $NUM once. The
+# value is read back as the FIRST number-shaped token of the matched text, so a
+# shape must not carry a second number in front of the one it is pinning.
+pin() {
+    _want=$1; _shape=$2; shift 2
+    for _f in "$@"; do
+        if [ ! -f "$_f" ]; then
+            PIN_BAD="$PIN_BAD$_f: this rule names it and it is not in the tree
+"
+            continue
+        fi
+        grep -onEi "$_shape" "$_f" > "$TMPD/pin" 2>/dev/null
+        if [ ! -s "$TMPD/pin" ]; then
+            PIN_BAD="$PIN_BAD$_f: states this claim nowhere, so the rule is guarding nothing there
+    (the shape it looked for: $(pin_pretty "$_shape"))
+"
+            continue
+        fi
+        while IFS= read -r _hit; do
+            _ln=${_hit%%:*}
+            _txt=${_hit#*:}
+            PIN_SITES=$((PIN_SITES + 1))
+            _got=$(to_num "$(printf '%s' "$_txt" | grep -oEi "$NUM" | head -1)")
+            [ "$_got" = "$_want" ] || PIN_BAD="$PIN_BAD$_f:$_ln: \"$_txt\" — the producer says $_want
+"
+        done < "$TMPD/pin"
+    done
+}
+
+# pin_one_of "WANT WANT ..." SHAPE files...
+#
+# The weaker form, and it is used exactly where the documents write two
+# different derived counts with the same noun: `106 exchanges` is the corpus and
+# `14 exchanges` is the bucket that diverges, and no regex can tell which one a
+# sentence means. Every stated value must be one of the producer's, which is
+# what catches a count going stale; it cannot catch one being swapped for
+# another of the four, and that is stated here rather than implied.
+pin_one_of() {
+    _wants=$1; _shape=$2; shift 2
+    for _f in "$@"; do
+        if [ ! -f "$_f" ]; then
+            PIN_BAD="$PIN_BAD$_f: this rule names it and it is not in the tree
+"
+            continue
+        fi
+        grep -onEi "$_shape" "$_f" > "$TMPD/pin" 2>/dev/null
+        if [ ! -s "$TMPD/pin" ]; then
+            PIN_BAD="$PIN_BAD$_f: states this claim nowhere, so the rule is guarding nothing there
+    (the shape it looked for: $(pin_pretty "$_shape"))
+"
+            continue
+        fi
+        while IFS= read -r _hit; do
+            _ln=${_hit%%:*}
+            _txt=${_hit#*:}
+            PIN_SITES=$((PIN_SITES + 1))
+            _got=$(to_num "$(printf '%s' "$_txt" | grep -oEi "$NUM" | head -1)")
+            case " $_wants " in
+            *" $_got "*) ;;
+            *) PIN_BAD="$PIN_BAD$_f:$_ln: \"$_txt\" — the producer says one of: $_wants
+";;
+            esac
+        done < "$TMPD/pin"
+    done
+}
+
+pin_note() { PIN_BAD="$PIN_BAD$1
+"; }                                      # a non-grep finding, same report
+
+pin_end() {                               # pin_end WHY
+    if [ -n "$PIN_BAD" ]; then
+        fail "$PIN_RULE" "$1" "$PIN_BAD"
+    else
+        ok "$PIN_RULE ($PIN_SITES sites)"
+    fi
 }
 
 # --- file sets ---------------------------------------------------------------
@@ -481,7 +694,9 @@ fi
 #
 # The other half of the same failure, and the one ARCHITECTURE §8.5 explicitly
 # commissioned ("a CI check that every §N.M citation in src/ resolves to a real
-# heading") and that was never built. Rule 11 passes a citation whose PATH
+# heading") and that was never built. The brief said CI; this repository has
+# none and asks for none, so the rule lives here, in `make check`, where every
+# other one does. Rule 11 passes a citation whose PATH
 # resolves, which is how forty-four citations of
 # `docs/evidence/REFERENCE-NOTES.md sections 3.0 … 9.1` sat green against a
 # twenty-three-line file whose second line read "*Stub.*" — including the sole
@@ -941,7 +1156,7 @@ fi
 # explained something would be a rule that taught people not to explain things.
 # The CODE column is the one carrying the claim. TOTAL is re-pasted by hand when
 # the transcript is re-recorded, and the two counts a reader might compare —
-# `envs/` and the corpus — have rules of their own (19b and 20d).
+# `envs/` and the corpus — have rules of their own (19b, and section 22).
 # =============================================================================
 if [ ! -f README.md ] || [ ! -f Makefile ]; then
     skip "README's line-count transcript is current" 'no README.md yet'
@@ -1271,58 +1486,6 @@ else
 fi
 
 # =============================================================================
-# 20d. The corpus case count in prose is the corpus case count in the file.
-#
-# THE ABSENCE OF THIS RULE WAS ITSELF A FINDING. The case count has gone stale
-# three separate times in docs/TOUR.md, tests/README.md, src/proto/README.md,
-# docs/PROVENANCE.md and README.md — every one of them a sentence whose whole
-# job is to tell a reader how much evidence there is. Rule 19 guards the `make
-# lines` transcript for exactly this reason and nothing guarded this one.
-#
-# It matches the DIGITS ONLY, in the shapes the documents actually use: `N
-# cases`, and `N cases -> M exchanges`. A document that spells the number as a
-# word ("ninety-one") is out of scope and stays a human's problem — but a
-# document that prints a transcript, which is the dangerous kind, is caught.
-# Both counts are derived from the JSON with `grep -c`, so this rule needs no
-# Python and no jq.
-# =============================================================================
-CORPUS=tests/fixtures/reference-corpus.json
-if [ ! -f "$CORPUS" ]; then
-    skip 'the corpus counts in prose match the corpus' 'no reference-corpus.json'
-else
-    # One `"kind":` per case; one `"request":` per HTTP case and per WS frame,
-    # which is one per EXCHANGE. Both keys are written by interop/recapture.py
-    # and by nothing else.
-    n_cases=$(grep -c '"kind":' "$CORPUS")
-    n_exch=$(grep -c '"request":' "$CORPUS")
-    bad=''
-    for f in README.md docs/TOUR.md docs/PROVENANCE.md tests/README.md \
-             src/proto/README.md site/index.html; do
-        [ -f "$f" ] || continue
-        # Every "<digits> cases" in the file, deduplicated.
-        for n in $(grep -oE '[0-9]+ cases' "$f" 2>/dev/null | awk '{print $1}' \
-                   | sort -u); do
-            [ "$n" = "$n_cases" ] || bad="$bad$f: says $n cases, the corpus has $n_cases
-"
-        done
-        for n in $(grep -oE '[0-9]+ exchanges' "$f" 2>/dev/null | awk '{print $1}' \
-                   | sort -u); do
-            # An exchange count only has to match when it is the WHOLE corpus;
-            # "14 exchanges" is a bucket and is asserted by t_replay instead.
-            [ "$n" -gt "$n_exch" ] && bad="$bad$f: says $n exchanges, the corpus has $n_exch
-"
-        done
-    done
-    if [ -n "$bad" ]; then
-        fail 'the corpus counts in prose match the corpus' \
-             'a stale evidence count is a document telling a reader the wrong thing about how much was checked' \
-             "$bad"
-    else
-        ok "the corpus counts in prose match the corpus ($n_cases cases, $n_exch exchanges)"
-    fi
-fi
-
-# =============================================================================
 # 21. One version, in two places, and they may not drift.
 #
 # The Makefile's VERSION fills in openenv.pc, which is what pkg-config and every
@@ -1358,10 +1521,445 @@ else
     fi
 fi
 
+# =============================================================================
+# 22. THE DERIVED NUMBERS, EACH PAIRED WITH THE COMMAND THAT PRODUCES IT.
+#
+# The apparatus is at the top of this file, under "derived numbers: the
+# machinery", and so is the incident. What follows is the list of claims: one
+# rule per KIND of number, each naming its producer, then the files that state
+# it. `make check` prints the whole set as a block at the end, so an author
+# editing a sentence can read the truth off the same run.
+#
+# THE RULE THAT DECIDES WHETHER A NUMBER MAY BE WRITTEN DOWN AT ALL: a derived
+# count lives in prose only where a rule below can see it. If you want to state
+# one that is not here, add it here in the same change. `captured 87, grown to
+# 91` is still tellable — a number that is HISTORY has no live producer and
+# nothing to drift from; it is the present tense that needs a pair.
+#
+# WHAT THESE RULES ARE NOT. They do not decide that a sentence is TRUE. They
+# decide that a number in it is the number its producer prints today, which is
+# a smaller claim and the only one a grep can make. Rule 15 says the same thing
+# about paths, for the same reason.
+#
+# THE ONE COUNT LEFT UNPAIRED, NAMED SO IT IS A DECISION AND NOT AN OVERSIGHT:
+# Autobahn's 517, in docs/FUZZING.md, docs/SECURITY.md, docs/TOUR.md and
+# README.md. Its producer is the specification's own suite, which runs in
+# Docker under `make autobahn` and is not in this gate — pinning it here would
+# mean pinning one document to another, which is the shape of the bug rather
+# than the fix. It is also why the corpus rules below name their files: `216 of
+# 517 Autobahn cases` and `91 byte-exact captured cases` are two counts that
+# read alike and mean different things.
+# =============================================================================
+
+CORPUS=tests/fixtures/reference-corpus.json
+
+# --- 22a. the corpus case count ----------------------------------------------
+#
+# THE COUNT THAT HAS GONE STALE MORE OFTEN THAN ANY OTHER NUMBER HERE — four
+# times, in docs/TOUR.md, tests/README.md, src/proto/README.md,
+# docs/PROVENANCE.md, README.md and site/index.html, every one of them a
+# sentence whose whole job is to tell a reader how much evidence there is. The
+# producer is `grep -c` over the corpus, which needs no Python and no jq: one
+# `"kind":` per case, one `"request":` per HTTP case and per WebSocket frame,
+# and both keys are written by interop/recapture.py and by nothing else.
+if [ ! -f "$CORPUS" ]; then
+    skip 'the corpus case count in prose is the count in the corpus' \
+         'no reference-corpus.json'
+    skip 'the corpus per-kind split in prose is the split in the corpus' \
+         'no reference-corpus.json'
+    skip 'every launcher and pin the corpus manifest names is in the tree' 'no reference-corpus.json'
+else
+    n_cases=$(grep -c '"kind":' "$CORPUS")
+    n_http=$(grep -c '"kind": *"http"' "$CORPUS")
+    n_ws=$(grep -c '"kind": *"ws"' "$CORPUS")
+    n_exch=$(grep -c '"request":' "$CORPUS")
+    derive "grep -c '\"kind\":' $CORPUS" "$n_cases cases"
+    derive "  of which \"http\" / \"ws\"" "$n_http http, $n_ws ws"
+    derive "grep -c '\"request\":' $CORPUS" "$n_exch exchanges"
+
+    # `91-case corpus` and `ninety-one captured reference cases` are the same
+    # claim; `the six corpus cases captured on port 8903` and `216 of 517
+    # Autobahn cases` are not, and neither matches, because the adjectives this
+    # shape tolerates are listed rather than wildcarded.
+    #
+    # THE SINGULAR NEEDS THE HYPHEN, and that is not pedantry: `one case is
+    # split` and `one documented case` are English, they are not counts of the
+    # corpus, and a shape that read them as counts would fire on two files that
+    # are correct — which is how a rule gets switched off. `91-case corpus` is
+    # the only singular spelling that means the whole of it.
+    CASE_ADJ='(byte-exact |captured |reference |whole )*'
+    CASE_SHAPE="($NUM $CASE_ADJ""cases|$NUM-$CASE_ADJ""case)"
+    pin_begin 'the corpus case count in prose is the count in the corpus'
+    pin "$n_cases" "$CASE_SHAPE" \
+        README.md docs/PROVENANCE.md site/index.html tests/README.md \
+        src/proto/README.md docs/TOUR.md docs/PORTING.md \
+        docs/evidence/OBSERVED-WIRE.md
+    pin_end 'a stale evidence count tells a reader the wrong thing about how much was checked'
+
+    # --- 22b. the per-kind split ---------------------------------------------
+    #
+    # The header census in README.md and docs/NOT-THE-PROTOCOL.md — the
+    # strongest single piece of evidence either of them offers — is stated as a
+    # denominator: `seven header names across all 66 captured HTTP responses`.
+    # A denominator that is not the size of the population is not evidence.
+    pin_begin 'the corpus per-kind split in prose is the split in the corpus'
+    pin "$n_http" "$NUM (captured )?HTTP (exchanges|responses|cases)" \
+        README.md docs/PROVENANCE.md docs/NOT-THE-PROTOCOL.md
+    pin "$n_http" "http cases: $NUM" docs/NOT-THE-PROTOCOL.md
+    pin "$n_ws" "$NUM WebSocket (sessions|cases|exchanges)" docs/PROVENANCE.md
+    pin_end 'the denominator of the header census is the number of HTTP cases in the corpus'
+
+    # --- 22c. every launcher and pin the manifest names ----------------------------------
+    #
+    # `captured_with.servers` names the five launchers the corpus was recorded
+    # against and `captured_with.packages` names the peer it was recorded from.
+    # A launcher that moved is a corpus nobody can re-capture, and a pin that is
+    # in the fossil and not in interop/requirements.txt is a peer the oracles
+    # would grade against by accident. Rule 11 makes the same argument about
+    # citations: the reader who cannot follow one is the cloner, so `resolves`
+    # asks the index and not the disk.
+    pin_begin 'every launcher and pin the corpus manifest names is in the tree'
+    manifest_paths=$(sed -n '/"servers"/,/}/p' "$CORPUS" \
+                     | sed -n 's/^.*": *"\([^"]*\)".*$/\1/p' \
+                     | awk '{ print $1 }')
+    seen=0
+    for p in $manifest_paths; do
+        case "$p" in
+        */*|*.py) ;;                      # a path of ours
+        *) continue ;;                    # `reference envs/echo_env` — not ours
+        esac
+        seen=$((seen + 1))
+        resolves "$p" || pin_note "captured_with.servers names $p, which a cloner does not get"
+    done
+    [ "$seen" -gt 0 ] || pin_note 'captured_with.servers named no launcher at all'
+    PIN_SITES=$((PIN_SITES + seen))
+    if [ -f interop/requirements.txt ]; then
+        pins=$(sed -n '/"packages"/,/}/p' "$CORPUS" \
+               | sed -n 's/^ *"\([a-z0-9_-]*\)": *"\([0-9][0-9A-Za-z.+-]*\)".*$/\1==\2/p')
+        [ -n "$pins" ] || pin_note 'captured_with.packages could not be read out of the corpus'
+        for p in $pins; do
+            PIN_SITES=$((PIN_SITES + 1))
+            grep -qxF "$p" interop/requirements.txt \
+                || pin_note "the corpus was captured against $p and interop/requirements.txt does not pin it"
+        done
+    fi
+    pin_end 'a manifest entry that names nothing is a corpus nobody can re-capture or re-grade'
+fi
+
+# --- 22d. the replay verdict -------------------------------------------------
+#
+# THE PRODUCER IS THE BINARY ITSELF, and it costs a millisecond: t_replay
+# replays the corpus through the pure functions with no socket and no clock, so
+# `make check` can afford to ask it rather than trust a transcript.
+#
+# Two different things are checked, because the documents make two different
+# kinds of claim. The transcript blocks are compared LINE FOR LINE against what
+# the binary prints — those are quoted output and nothing about them is
+# approximate. The prose around them ("the fourteen that do not replay", "a
+# hundred and six exchanges") is checked against the SET of counts the binary
+# produced, because no regex can tell which bucket a sentence means; see
+# `pin_one_of` for what that does and does not buy.
+T_REPLAY=$(find build -type f -name t_replay 2>/dev/null | sort | head -1)
+if [ -z "${T_REPLAY:-}" ] || [ ! -x "$T_REPLAY" ]; then
+    skip 'the replay verdict in prose is the verdict t_replay prints' \
+         'no t_replay built yet — run make first'
+else
+    "$T_REPLAY" > "$TMPD/replay" 2>&1
+    r_rep=$(sed -n 's/^ *REPLAYED  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
+    r_div=$(sed -n 's/^ *EXPECTED-DIVERGENT  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
+    r_oos=$(sed -n 's/^ *OUT-OF-SCOPE  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
+    r_exc=$(sed -n 's/^ *[0-9][0-9]* cases -> \([0-9][0-9]*\) exchanges.*$/\1/p' "$TMPD/replay" | head -1)
+    derive "$T_REPLAY" \
+           "$r_rep replayed, $r_div divergent, $r_oos out-of-scope, $r_exc exchanges"
+
+    # Every line of t_replay's own that a document quotes, squeezed so the
+    # column alignment of a transcript is not a review topic.
+    QUOTED='^[[:space:]]*(REPLAYED|EXPECTED-DIVERGENT|OUT-OF-SCOPE|ok +t_replay:|[0-9]+ cases (->|from) )'
+    squeeze() { sed -e 's/^[[:space:]]*//' -e 's/[[:space:]][[:space:]]*/ /g' \
+                    -e 's/[[:space:]]*$//'; }
+    grep -hE "$QUOTED" "$TMPD/replay" | squeeze | sort -u > "$TMPD/replay.said"
+
+    pin_begin 'the replay verdict in prose is the verdict t_replay prints'
+    case "$r_rep$r_div$r_oos$r_exc" in
+    ''|*[!0-9]*) pin_note 't_replay did not print the four counts this rule reads' ;;
+    esac
+    for f in README.md docs/PROVENANCE.md tests/README.md; do
+        [ -f "$f" ] || { pin_note "$f: this rule names it and it is not in the tree"; continue; }
+        n=0
+        grep -nE "$QUOTED" "$f" > "$TMPD/quoted" 2>/dev/null
+        while IFS= read -r hit; do
+            [ -n "$hit" ] || continue
+            ln=${hit%%:*}
+            txt=$(printf '%s' "${hit#*:}" | squeeze)
+            n=$((n + 1)); PIN_SITES=$((PIN_SITES + 1))
+            grep -qxF "$txt" "$TMPD/replay.said" \
+                || pin_note "$f:$ln: \"$txt\" is not a line t_replay prints"
+        done < "$TMPD/quoted"
+        [ "$n" -gt 0 ] \
+            || pin_note "$f: quotes no line of t_replay at all, so this rule is guarding nothing there"
+    done
+    pin_one_of "$r_rep $r_div $r_oos $r_exc" "$NUM exchanges" \
+        README.md docs/PROVENANCE.md tests/README.md docs/NOT-THE-PROTOCOL.md
+    pin_one_of "$r_rep $r_div $r_oos $r_exc" "$NUM reference-corpus exchanges" \
+        tests/README.md
+    pin "$r_div" "$NUM divergences?" docs/PROVENANCE.md interop/requirements.txt
+    pin "$r_div" "$NUM (that do not replay|are named individually)" \
+        docs/PROVENANCE.md tests/README.md
+    pin_end 'the counts are printed by the binary on every run; a document that quotes them differently is quoting nothing'
+fi
+
+# --- 22e. the test suite's own numbers ---------------------------------------
+#
+# THE CHECK SUM IS THE ONE NUMBER IN THIS FILE WHOSE PRODUCER IS NOT HERE, and
+# saying so is the point. Adding up 10,936 assertions means running 23 binaries,
+# two of which fork a server; that is fourteen seconds, and `make check` runs
+# the suite immediately afterwards anyway. So the Makefile's `test-run` owns
+# that comparison — it sums what the binaries printed and refuses when a
+# document says something else — and what THIS rule owns is the half the
+# Makefile cannot see: WHICH documents are covered.
+#
+# That distinction is not academic. `make test` guarded README.md alone, so
+# tests/README.md — the file whose whole subject is the test suite — sat at
+# 10,884 against a run of 10,936 with every gate green. A number stated in a
+# file the producer does not read is exactly the class this section exists to
+# close, so the file list lives in the Makefile as CHECKS_STATED_IN, every file
+# on it must state the number, and no file off it may.
+n_tbin=$(find tests -maxdepth 1 -name 't_*.c' 2>/dev/null | wc -l | tr -d ' ')
+n_prog=$( { find envs tour examples -maxdepth 1 -name '*.c' 2>/dev/null
+            find tests -maxdepth 1 -name 't_*.c' 2>/dev/null; } | wc -l | tr -d ' ')
+SUM_SHAPE="$NUM checks, run twice"
+DOCSET=$(ls README.md CONVENTIONS.md tests/README.md envs/README.md \
+            tour/README.md examples/README.md site/index.html \
+            interop/requirements.txt docs/*.md docs/evidence/*.md \
+            src/*/README.md 2>/dev/null)
+if [ ! -f Makefile ]; then
+    skip 'the check sum is stated only where make test asserts it' 'no Makefile'
+else
+    stated_in=$(sed -n 's/^CHECKS_STATED_IN[ 	]*=[ 	]*//p' Makefile | head -1)
+    pin_begin 'the check sum is stated only where make test asserts it'
+    if [ -z "$stated_in" ]; then
+        pin_note 'the Makefile has no CHECKS_STATED_IN, so nothing compares the sum to a run'
+    else
+        # Every file that states it is on the list, and every file on the list
+        # states it. `sum` is whatever README.md says; `make test` is what makes
+        # that the truth, and this only spreads it.
+        sum=$(grep -ohEi "$SUM_SHAPE" README.md 2>/dev/null | grep -oEi "$NUM" \
+              | head -1 | tr -d ',')
+        [ -n "$sum" ] || pin_note 'README.md no longer states "<N> checks, run twice"'
+        derive "make test (Makefile CHECKS_STATED_IN)" \
+               "$sum checks, stated in: $stated_in"
+        for f in $DOCSET; do
+            grep -qEi "$SUM_SHAPE" "$f" 2>/dev/null || continue
+            case " $stated_in " in
+            *" $f "*) ;;
+            *) pin_note "$f states the check sum and is not in the Makefile's CHECKS_STATED_IN, so nothing compares it to a run" ;;
+            esac
+        done
+        [ -z "$sum" ] || pin "$sum" "$SUM_SHAPE" $stated_in
+    fi
+    derive "find tests -name 't_*.c'" "$n_tbin test binaries"
+    derive "envs+tour+examples+tests sources" "$n_prog programs"
+    pin "$n_tbin" "$NUM binaries" tests/README.md
+    pin "$n_prog" "$NUM programs" README.md
+    pin_end 'a count of the tests that the tests do not produce is a count nobody re-checks'
+fi
+
+# --- 22f. the oracles --------------------------------------------------------
+#
+# `make interop` is the strongest claim this repository makes — ten live checks
+# whose judge is somebody else's code — and the count of them is stated in eight
+# documents. The producer is the set of labels tools/interop.sh actually reports
+# under, which is the only definition that cannot be padded.
+#
+# ELEVEN IS TEN PLUS THE CORPUS, and the off-by-one is real rather than a
+# rounding: README.md and site/index.html open with the total, `Eleven oracles
+# grade this implementation: one recorded corpus and ten live checks`. So the
+# same producer pins both numbers, one of them plus one, and the two files that
+# say `eleven` are named separately from the seven that say `ten`.
+if [ ! -f tools/interop.sh ]; then
+    skip 'the oracle count in prose is the number of oracles interop.sh reports' \
+         'no tools/interop.sh'
+else
+    n_oracle=$(grep -ohE "^[[:space:]]*(ok|fail) +.?oracle [0-9]+[a-z]?:" \
+                    tools/interop.sh | sed 's/.*oracle /oracle /' | sort -u \
+               | wc -l | tr -d ' ')
+    derive "tools/interop.sh: distinct 'oracle N:' labels" "$n_oracle live, +1 corpus = $((n_oracle + 1))"
+    pin_begin 'the oracle count in prose is the number of oracles interop.sh reports'
+    pin "$n_oracle" "$NUM live (oracles|checks)" README.md
+    pin "$n_oracle" "$NUM (live |more )?oracles" \
+        docs/PROVENANCE.md docs/TOUR.md docs/PROTOCOL.md tests/README.md \
+        examples/README.md docs/evidence/OBSERVED-WIRE.md \
+        docs/evidence/REFERENCE-NOTES.md interop/requirements.txt
+    pin "$((n_oracle + 1))" "$NUM oracles grade" README.md site/index.html
+    pin_end 'the number of live oracles is the number of labels interop.sh reports under'
+fi
+
+# --- 22g. the cleanroom audit ------------------------------------------------
+#
+# docs/PROVENANCE.md opens by counting the Python in this tree, because "no
+# upstream code is vendored" is the claim everything else rests on and an
+# audit that summarised a directory would be the slogan again. It said SIX
+# while `git ls-files '*.py'` returned twelve. The producer is that command.
+#
+# WHAT THIS RULE DELIBERATELY DOES NOT DECIDE is the 8 + 1 + 3 split, and the
+# reason is worth the sentence: no single grep decides it. `interop_specmcp.py`
+# imports the official SDK inside a function and `mcp_minimal_server.py` imports
+# the reference inside the half that DRIVES the server it is proving minimal, so
+# a column-0 classifier and an anywhere-classifier give two different answers
+# and both disagree with the audit's reading. The rule checks what it can: the
+# population, where it lives, that every file in it is named in the table, and
+# that the three parts of the sentence add up to the whole.
+if [ -z "$GIT_TREE" ]; then
+    skip 'the cleanroom audit counts what git ls-files returns' 'not a git tree'
+else
+    py_all=$(git ls-files '*.py' | wc -l | tr -d ' ')
+    py_interop=$(git ls-files 'interop/*.py' | wc -l | tr -d ' ')
+    derive "git ls-files '*.py'" "$py_all total, $py_interop under interop/"
+    pin_begin 'the cleanroom audit counts what git ls-files returns'
+    pin "$py_all" "returns \*\*$NUM\*\*" docs/PROVENANCE.md
+    pin "$py_all" "the $NUM \`?\.py\`? in the tree" README.md
+    pin "$py_interop" "$NUM under \`interop/\`" docs/PROVENANCE.md
+    pin "$py_interop" "the $NUM \`?\.py\`? files under" README.md
+    for p in $(git ls-files '*.py'); do
+        PIN_SITES=$((PIN_SITES + 1))
+        grep -qF "$(basename "$p")" docs/PROVENANCE.md \
+            || pin_note "$p is in the population and the audit table does not name it"
+    done
+    # `That is the whole population: 8 + 1 + 3 = 12.` — the addends are a
+    # reading no grep can reproduce, so what is checked is that they add up and
+    # that the total is the one git printed.
+    eq=$(grep -ohE '[0-9]+ \+ [0-9]+ \+ [0-9]+ = [0-9]+' docs/PROVENANCE.md | head -1)
+    if [ -z "$eq" ]; then
+        pin_note 'docs/PROVENANCE.md no longer adds the audit up, so the parts are unchecked'
+    else
+        PIN_SITES=$((PIN_SITES + 1))
+        awk -v e="$eq" -v t="$py_all" 'BEGIN {
+                split(e, p, /[^0-9]+/)
+                if (p[1] + p[2] + p[3] != p[4]) { print "does not add up" }
+                else if (p[4] != t + 0) { print "sums to " p[4] }
+            }' > "$TMPD/eq"
+        [ ! -s "$TMPD/eq" ] \
+            || pin_note "docs/PROVENANCE.md: \"$eq\" $(cat "$TMPD/eq"), and git ls-files returns $py_all"
+    fi
+    pin_end 'the audit behind "no upstream code is vendored" must count the tree it is auditing'
+fi
+
+# --- 22h. the two measured constants -----------------------------------------
+#
+# 128.23 bytes of arena per byte of source, and the 403,316-byte observation
+# that made the client's cap what it is. Neither is reproducible by a command —
+# both were measured by bisection over a real socket, once — so the source of
+# truth is src/wire/limits.h, where the measurement became a constant, and this
+# rule is the shape rule 21 has for the version: ONE number, restated in seven
+# files, and they may not drift apart.
+#
+# THE ARITHMETIC IS CHECKED TOO, and that is the half a copy-comparison would
+# miss. The cap exists BECAUSE of the measurement: 256 is the next power of two
+# above 128.23 (and the old 128 was below it, which is the whole story at
+# OE_JSON_ARENA_PER_BYTE), and the 23% margin every document quotes is what
+# 403,316 leaves in 512 KiB. A constant that stops standing in that relation to
+# the caps is a measurement that no longer explains them.
+if [ ! -f src/wire/limits.h ]; then
+    skip 'the measured constants agree with limits.h and with the caps they set' \
+         'no src/wire/limits.h'
+else
+    per_byte=$(sed -n 's/^.*d=62[[:space:]][[:space:]]*\([0-9][0-9.]*\).*<- the maximum.*$/\1/p' \
+               src/wire/limits.h | head -1)
+    big=$(sed -n 's/^.*works, at \([0-9][0-9,]*\) bytes of the.*$/\1/p' \
+          src/wire/limits.h | head -1)
+    big_n=$(printf '%s' "$big" | tr -d ',')
+    cap_cli=$(sed -n 's/^#define OE_WS_MAX_FRAME_CLIENT[^0-9]*\([0-9][0-9]*\).*/\1/p' \
+              src/wire/limits.h | head -1)
+    cap_srv=$(sed -n 's/^#define OE_WS_MAX_FRAME  *[^0-9]*\([0-9][0-9]*\).*/\1/p' \
+              src/wire/limits.h | head -1)
+    per_cap=$(sed -n 's/^#define OE_JSON_ARENA_PER_BYTE[^0-9]*\([0-9][0-9]*\).*/\1/p' \
+              src/wire/limits.h | head -1)
+    pin_begin 'the measured constants agree with limits.h and with the caps they set'
+    case "${per_byte:-}${big_n:-}${cap_cli:-}${cap_srv:-}${per_cap:-}" in
+    ''|*[!0-9.]*) pin_note 'the sweep row or a cap could not be read out of src/wire/limits.h' ;;
+    esac
+    margin=''
+    if [ -n "$big_n" ] && [ -n "$cap_cli" ] && [ "$cap_cli" -gt 0 ]; then
+        margin=$(awk -v b="$big_n" -v c="$cap_cli" 'BEGIN { printf "%d", (c - b) * 100 / c }')
+    fi
+    derive "src/wire/limits.h sweep, d=62" "$per_byte bytes of arena per source byte"
+    derive "src/wire/limits.h, the motivating observation" \
+           "$big bytes; $margin% of $cap_cli spare"
+    # The relations the two numbers exist to justify.
+    awk -v p="$per_byte" -v pc="$per_cap" -v b="$big_n" -v cc="$cap_cli" -v cs="$cap_srv" 'BEGIN {
+            if (p + 0 >= pc + 0) {
+                printf "the sweep measured %s and OE_JSON_ARENA_PER_BYTE is %s: the cap no longer covers the worst shape\n", p, pc
+            }
+            if (p + 0 <= 128) {
+                printf "the sweep measured %s, which no longer exceeds the 128 that OE_JSON_ARENA_PER_BYTE used to be — the finding the constant was raised for is gone\n", p
+            }
+            if (b + 0 >= cc + 0) {
+                printf "the motivating observation is %s bytes and OE_WS_MAX_FRAME_CLIENT is %s: a real deployment no longer fits\n", b, cc
+            }
+            if (b + 0 <= cs + 0) {
+                printf "the motivating observation is %s bytes and fits the server cap %s, so the client cap needs a new argument\n", b, cs
+            }
+        }' > "$TMPD/rel"
+    while IFS= read -r line; do
+        [ -n "$line" ] && pin_note "$line"
+    done < "$TMPD/rel"
+    PIN_SITES=$((PIN_SITES + 4))          # the four relations are four sites
+    # $NUM already accepts a decimal, which is why these two constants can be
+    # pinned by the same machinery as a case count: the comparison is textual,
+    # and `sh` never has to do floating-point arithmetic.
+    pin "$per_byte" "$NUM bytes of arena per byte of (source|input)" \
+        README.md src/client/README.md docs/MEMORY.md docs/NOT-THE-PROTOCOL.md
+    pin "$per_byte" "\*\*$NUM at (d=62|depth 62)\*\*" docs/SECURITY.md
+    pin "$per_byte" "$NUM \(d=62\)" tests/t_client.c
+    pin "$big_n" "$NUM bytes (in one unfragmented frame|in a single)" \
+        src/wire/ws.c src/client/README.md
+    pin "$big_n" "\($NUM bytes, measured\)" docs/NOT-THE-PROTOCOL.md docs/SECURITY.md
+    pin "$big_n" "\*\*$NUM bytes\*\* on the wire" docs/evidence/REFERENCE-NOTES.md
+    [ -z "$margin" ] || pin "$margin" "a $NUM% margin" README.md src/wire/limits.h
+    [ -z "$margin" ] || pin "$margin" "clears it by $NUM%" docs/evidence/REFERENCE-NOTES.md
+    pin_end 'a measurement restated in seven files is seven chances for six of them to go stale'
+fi
+
 # --- variable-length arrays --------------------------------------------------
 # Not grepped: a VLA is a property of a declaration's type, not of its spelling,
 # and -Wvla in the Makefile decides it correctly. Noted here so a reader looking
 # for the rule finds where it lives.
+
+# =============================================================================
+# 23. THE RULE COUNT — AND IT RUNS LAST, WHICH IS THE WHOLE TRICK.
+#
+# README.md says `37 structural rules`, CONVENTIONS.md quotes the tally line
+# this file prints, and site/index.html says `thirty-seven` in words. All three
+# were wrong at once, because the number they quote is produced HERE and nothing
+# read it back. It is the most self-referential number in the repository and it
+# was the least checked.
+#
+# THE OFF-BY-ONE, STATED SO NOBODY HAS TO REDERIVE IT: `ok` and `fail` have not
+# counted THIS rule yet — it has not reported. So the complement is
+# PASSED + FAILED + SKIPPED + 1, and the `+ 1` is this rule counting itself.
+# Being last is what makes that arithmetic constant rather than a function of
+# where in the file the rule sits.
+#
+# SKIPS ARE IN THE COMPLEMENT AND OUT OF THE TALLY, ON PURPOSE. The tally at the
+# bottom prints rules that RAN (`36 rules, 1 skipped`), because "all rules hold"
+# must not be able to mean "there were none". Prose says how many rules this
+# file HAS, which does not change when somebody's machine has no `nm`. On a
+# machine where nothing skips — the one in the Dockerfile, and every one this
+# has ever been released from — the two are the same number.
+RULES=$((PASSED + FAILED + SKIPPED + 1))
+derive "tools/check.sh (this run, counting this rule)" "$RULES rules"
+#
+# EACH OF THE THREE HAS ITS OWN SHAPE, because `two rules in this document stop
+# being rules and start being results` is a sentence in CONVENTIONS.md that is
+# not a count of anything, and a rule that fired on it would be teaching its
+# reader to distrust it.
+pin_begin 'the rule count in prose is the number of rules this file has'
+pin "$RULES" "$NUM structural rules" README.md
+pin "$RULES" "all $NUM rules hold" CONVENTIONS.md
+pin "$RULES" "$NUM rules," site/index.html
+pin_end 'the number is produced here and quoted in three documents; nothing else can check it'
+
+printf '\nderived numbers — every one below is produced, not typed:\n\n%s' "$DERIVED"
 
 # =============================================================================
 #

@@ -314,6 +314,59 @@ oe_err oe__client_dial_parse(oe_arena *a, oe_str url, oe_dial *out)
     return OE_OK;
 }
 
+/* THE REFUSAL, SURVIVING THE BOUNDARY.
+ *
+ * `oe_client_open` and `oe_client_wait_healthy` both answer OE_EUSAGE for a URL
+ * they will not dial, and for a while that was the whole of what a caller
+ * learned. It is not enough, because two of the reasons are different in kind:
+ * a typo is the caller's to fix, and `https://` is OURS — permanent, deliberate,
+ * and the reason examples/oe_agent used to print "never became healthy" for a
+ * host it had never opened a socket to. This function is the second question,
+ * and it is the ONLY place the two are told apart, so the answer cannot drift
+ * from what `dial_parse` above actually did.
+ *
+ * It allocates because the derivation does; the arena is gone before it
+ * returns, and nothing here touches a socket or a clock. */
+oe_url_verdict oe_client_url_verdict(const char *base_url)
+{
+    oe_arena      *a = NULL;
+    oe_str         url;
+    oe_dial        d;
+    oe_err         e;
+    oe_url_verdict v;
+
+    if (base_url == NULL) {
+        return OE_URL_MALFORMED;
+    }
+    a = oe_arena_new(0, OE_SESSION_ARENA_MAX);
+    if (a == NULL) {
+        /* Out of memory is not a verdict about the URL. The scheme is the only
+         * part of the answer that needs no allocation, so it is still exact for
+         * the one refusal that is a limit of ours; anything else is deferred to
+         * oe_client_open, which will answer OE_ENOMEM rather than OE_EUSAGE. */
+        return (oe_str_starts_with(oe_str_cstr(base_url), OE_STR("https://"))
+                || oe_str_starts_with(oe_str_cstr(base_url), OE_STR("wss://")))
+                   ? OE_URL_NO_TLS
+                   : OE_URL_OK;
+    }
+    url = oe_str_empty();
+    e   = oe__client_ws_url(a, oe_str_cstr(base_url), &url);
+    if (e == OE_OK) {
+        e = oe__client_dial_parse(a, url, &d);
+    }
+    if (e == OE_ENOMEM) {
+        v = OE_URL_OK; /* same reasoning as above */
+    } else if (e != OE_OK) {
+        v = OE_URL_MALFORMED;
+    } else if (d.tls) {
+        v = OE_URL_NO_TLS;
+    } else {
+        v = OE_URL_OK;
+    }
+    oe_arena_free(a);
+    return v;
+}
+
 /* =============================================================================
  * 2. THE HANDLE
  *
@@ -724,6 +777,10 @@ oe_err oe_client_wait_healthy(const char *base_url, int timeout_ms)
         e = oe__client_dial_parse(a, url, &d);
     }
     if (e == OE_OK && d.tls) {
+        /* Refused BEFORE the loop below, so an OE_EUSAGE from this function
+         * always means no socket was ever opened — which is what lets a caller
+         * print "no TLS" instead of "never became healthy". Which of the two
+         * OE_EUSAGEs it was, oe_client_url_verdict() says. */
         e = OE_EUSAGE;
     }
     if (e != OE_OK) {
@@ -912,7 +969,13 @@ oe_err oe_client_open(const char *base_url, const oe_client_opts *opts, oe_clien
          * connection that never completes. This client speaks no TLS; the
          * reference's own HF Spaces provider answers the same problem the same
          * way, by running a local plaintext proxy and pointing the client at it
-         * (`hf_sandbox_provider.py:286-292`). */
+         * (`hf_sandbox_provider.py:286-292`, and docs/PACKAGING.md section 5 is
+         * the transcript).
+         *
+         * The handle is destroyed, so there is no oe_client_error() to carry the
+         * sentence and the return value is all a caller gets. That is why the
+         * refusal is ALSO answerable without a handle: oe_client_url_verdict()
+         * turns this OE_EUSAGE into OE_URL_NO_TLS. */
         oe_client_close(c);
         return OE_EUSAGE;
     }

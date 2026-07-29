@@ -782,7 +782,7 @@ static void conf_01_openapi_version_available(void)
 
     /* The criterion ends at "is a string". The value and the profile it selects
      * are recorded because criterion 6 needs the paths from the same fetch, and
-     * because the profile string is what a CI log actually prints. */
+     * because the profile string is what a build log actually prints. */
     if (version.n > 0 && version.n <= sizeof g_version_buf) {
         memcpy(g_version_buf, version.p, version.n);
         g_api_version = oe_str_of(g_version_buf, version.n);

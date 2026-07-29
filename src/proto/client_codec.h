@@ -32,10 +32,11 @@
  * a place a plausible implementation is wrong:
  *
  *   `reward` and `done` are read from the TOP LEVEL of `data`, never from
- *   inside `observation` (MUST 8.B.12). The copies inside the observation are
- *   the model's defaults and always read null and false, so a client that looks
- *   there sees an episode that never terminates. Two shipped upstream
- *   environments get this wrong.
+ *   inside `observation` (MUST 8.B.12). They are MOVED there, not copied: the
+ *   reference excludes both keys from the nested dump, so a client that looks
+ *   inside the observation finds NOTHING THERE and reports its own lookup
+ *   default — an episode that never terminates, from a default argument. Two
+ *   shipped upstream environments get this wrong.
  *
  *   `reward` arrives as null, true, false, an integer OR a float (MUST 8.B.13).
  *   A double-only field silently turns `true` into a number that was never

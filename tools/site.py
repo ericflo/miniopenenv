@@ -105,7 +105,7 @@ INDEX = [
     ]),
     ("The evidence", [
         ("docs/PROVENANCE.md",
-         "how the protocol was re-derived, the 87-case corpus, the ten "
+         "how the protocol was re-derived, the 91-case corpus, the ten "
          "oracles, and the statement that no upstream code is vendored"),
         ("docs/evidence/OBSERVED-WIRE.md",
          "captured traffic, byte for byte"),

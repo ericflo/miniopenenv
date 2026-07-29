@@ -128,7 +128,7 @@ not coerced at all, because Optional[float] admits it — so `null` survives on
 both transports and is the one arm where nothing happens.
 ```
 
-Also referred to from: `envs/rewards.c:22` `examples/oe_probe.c:986` `examples/oe_probe.c:991` `examples/oe_probe.c:996` `src/proto/client_codec.c:153` `src/proto/encode.c:292` `src/proto/schema.c:386` `src/proto/types.h:128`
+Also referred to from: `envs/rewards.c:22` `examples/oe_probe.c:986` `examples/oe_probe.c:991` `examples/oe_probe.c:996` `src/proto/client_codec.c:153` `src/proto/encode.c:292` `src/proto/schema.c:386` `src/proto/types.h:131`
 
 ### `WART-04`
 
@@ -219,7 +219,7 @@ honoured-by: this call to oe__encode_state_ws against the
              actions and observations, no for state.
 ```
 
-Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:676` `src/client/client.c:1394` `src/proto/client_codec.c:290` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195`
+Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:706` `src/client/client.c:1457` `src/proto/client_codec.c:308` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195`
 
 ### `WART-06`
 
@@ -323,7 +323,7 @@ honoured-by: this function, which hands `data` to the environment untouched.
              The HTTP twin is oe__decode_reset_http, which checks both.
 ```
 
-Also referred to from: `envs/counter.c:35` `src/proto/client_codec.h:69` `src/proto/decode.h:207` `tour/02_conformant.c:156`
+Also referred to from: `envs/counter.c:35` `src/proto/client_codec.h:70` `src/proto/decode.h:207` `tour/02_conformant.c:156`
 
 ### `WART-09`
 
@@ -531,7 +531,7 @@ honoured-by: this branch and the route table's order in
 
 ### `WART-16`
 
-Declared at [`src/client/client.c:1341`](../src/client/client.c#L1341):
+Declared at [`src/client/client.c:1404`](../src/client/client.c#L1404):
 
 ```text
 WART-16: `action` goes through untouched and becomes `data` itself. The
@@ -912,7 +912,7 @@ oe__rpc_fail_tool_not_found and oe__rpc_fail_tool_error, called by
 whoever holds the table.
 ```
 
-Also referred to from: `src/proto/jsonrpc.c:58` `src/proto/jsonrpc.h:189` `src/proto/jsonrpc.h:44` `src/proto/types.h:384` `src/server/mcp.c:139`
+Also referred to from: `src/proto/jsonrpc.c:58` `src/proto/jsonrpc.h:189` `src/proto/jsonrpc.h:44` `src/proto/types.h:387` `src/server/mcp.c:139`
 
 ### `WART-28`
 

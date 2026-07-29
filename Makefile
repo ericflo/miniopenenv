@@ -175,16 +175,54 @@ ifneq ($(SAN),1)
 endif
 endif
 
+# THE CHECK COUNT IS ADDED UP HERE AND COMPARED TO EVERY DOCUMENT THAT STATES
+# IT, because a number in a document that its producer does not also assert is a
+# number nobody re-checks. Four separate counts in this repository went stale
+# exactly that way. The tests already print their own totals; this adds them and
+# refuses when a document says something else.
+#
+# THE LIST IS A VARIABLE AND NOT A LITERAL, AND THAT IS THE REPAIR. This rule
+# read README.md alone, so tests/README.md — the file whose entire subject is
+# the test suite — sat at 10,884 against a run of 10,936 with every gate green.
+# `tools/check.sh` rule 22e reads CHECKS_STATED_IN back out of this Makefile and
+# fails if any OTHER document states the sum, so the two halves close the loop:
+# nothing may quote this number anywhere the producer is not looking.
+CHECKS_STATED_IN = README.md tests/README.md
+
+# `tee` rather than a captured variable so a hanging test still shows where it
+# hung; the exit status travels through a file because a POSIX pipeline reports
+# the status of its LAST command and `pipefail` is not POSIX.
 test-run: $(TEST_BIN)
 	@if [ -z "$(strip $(TEST_BIN))" ]; then \
 	    echo "test [$(VARIANT)]: no tests/t_*.c yet — nothing to run"; \
 	else \
+	    d=$$(mktemp -d "$${TMPDIR:-/tmp}/oetest.XXXXXX") || exit 1; \
 	    fail=0; \
 	    for t in $(TEST_BIN); do \
-	        OE_ARENA_DEBUG_MALLOC=$(if $(filter san,$(VARIANT)),1,0) $$t || fail=1; \
+	        ( OE_ARENA_DEBUG_MALLOC=$(if $(filter san,$(VARIANT)),1,0) $$t; \
+	          echo $$? >"$$d/rc" ) | tee -a "$$d/log"; \
+	        [ "$$(cat $$d/rc)" = 0 ] || fail=1; \
 	    done; \
+	    ran=$$(sed -n 's/^ok  *[A-Za-z0-9_]*: \([0-9][0-9]*\) checks,.*/\1/p' "$$d/log" \
+	           | awk '{ s += $$1 } END { print s + 0 }'); \
+	    rm -rf "$$d"; \
 	    [ $$fail -eq 0 ] || { echo "test [$(VARIANT)]: FAILED"; exit 1; }; \
-	    echo "test [$(VARIANT)]: all $(words $(TEST_BIN)) binaries passed"; \
+	    for f in $(CHECKS_STATED_IN); do \
+	        [ -f "$$f" ] || continue; \
+	        said=$$(grep -oE '[0-9][0-9,]* checks, run twice' "$$f" \
+	                | head -1 | sed 's/ checks.*//; s/,//g'); \
+	        if [ -z "$$said" ]; then \
+	            echo "test [$(VARIANT)]: $$f no longer says '<N> checks, run twice'," \
+	                 "so this count is guarding nothing there. Restore the phrase" \
+	                 "or take the file out of CHECKS_STATED_IN."; \
+	            exit 1; \
+	        fi; \
+	        if [ "$$said" != "$$ran" ]; then \
+	            echo "test [$(VARIANT)]: $$f says $$said checks; this run made $$ran"; \
+	            exit 1; \
+	        fi; \
+	    done; \
+	    echo "test [$(VARIANT)]: all $(words $(TEST_BIN)) binaries passed, $$ran checks"; \
 	fi
 
 # --- Checks ------------------------------------------------------------------
@@ -247,6 +285,24 @@ interop: all
 .PHONY: demo-stateless
 demo-stateless: all
 	@BIN='$(OBJDIR)/bin' sh tools/demo.sh
+
+# --- The other demo, which is a test -----------------------------------------
+# One recorded observation, read the two ways: from the top level of `data`,
+# which is right, and from inside `observation`, which is what two shipped
+# upstream clients do (envs/chess_env/client.py:73, envs/sumo_rl_env/client.py:107
+# in the reference tree). The second one answers `false` about an episode that
+# has ended — and it would answer `true` just as readily, because the key is not
+# there and what comes back is the caller's own default.
+#
+# THE DEMO IS A TEST BINARY AND THAT IS THE POINT. A demonstration nobody
+# asserts is a screenshot; this one runs the same walk `make check` runs, over
+# every observation payload in the captured corpus, and fails if a single one of
+# them ever carries a nested `reward` or `done`. It opens no port and needs no
+# reference tree — the two cases behind it are pure functions over recorded
+# bytes — so unlike demo-stateless it is already inside `make check`.
+.PHONY: demo-two-readers
+demo-two-readers: all
+	@$(OBJDIR)/tests/t_client
 
 # --- The size ledger ---------------------------------------------------------
 # "The protocol is N lines; the RFC plumbing beneath it is M; your environment
@@ -359,7 +415,8 @@ lines-row:
 # is not. Deliberately NOT part of `check` — a step whose duration is a
 # parameter does not belong in the gate every contributor runs — but
 # `make fuzz-run` with no SECONDS is a deterministic corpus replay under
-# ASan + UBSan and takes a couple of seconds, which is the part CI wants.
+# ASan + UBSan and takes a couple of seconds, which is the part worth running
+# before every commit.
 #
 #   make fuzz                 build the targets and derive the seed corpus
 #   make fuzz-run             replay the corpus through all six
@@ -628,13 +685,17 @@ help:
 	@echo 'miniopenenv — targets that exist today:'
 	@echo '  all                 libopenenv.a + envs + tour + examples + tests'
 	@echo '  test                the suite, twice: as built, then ASan+UBSan'
-	@echo '                      V=1 prints every case name — the wire spec, 452 of them'
+	@echo '                      V=1 prints every case name, and the case names ARE'
+	@echo '                      the wire spec, one sentence each'
 	@echo '  check               tools/check.sh, then test'
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
 	@echo '  interop             ten oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
 	@echo '  demo-stateless      the same two steps over both transports: HTTP says'
 	@echo '                      2 and 2, WS /ws says 2 and 4. Asserts its own point'
+	@echo '  demo-two-readers    one recorded observation read the right way and the'
+	@echo '                      plausible-but-wrong way, and the corpus census behind'
+	@echo '                      it: zero nested reward/done. A test, so it asserts'
 	@echo '  fuzz                build the six fuzz targets and derive the seed corpus'
 	@echo '  fuzz-run            replay the corpus through all six under ASan+UBSan;'
 	@echo '                      SECONDS=n then mutates for n seconds per target'

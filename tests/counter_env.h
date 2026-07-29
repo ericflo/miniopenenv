@@ -2,10 +2,12 @@
  * docs/TOUR.md.
  *
  * WHAT THIS IS. The environment the reference corpus was captured against, in
- * C. Every one of the seventy-one exchanges in tests/fixtures/reference-corpus.json
- * was produced by a Python server running exactly the class below, so this file
- * is not "an example environment" — it is half of the oracle, and a change here
- * is a change to what the corpus means.
+ * C. Seventy-four of the hundred and six exchanges in
+ * tests/fixtures/reference-corpus.json — every one captured on ports 8901 and
+ * 8903, the same class behind two route tables — were produced by a Python
+ * server running exactly the class below, so this file is not "an example
+ * environment" — it is half of the oracle, and a change here is a change to
+ * what the corpus means.
  *
  *     class CounterAction(Action):        amount: int = 1;  note: str = ""
  *     class CounterObservation(Observation):  total: int = 0;  last_note: str = ""

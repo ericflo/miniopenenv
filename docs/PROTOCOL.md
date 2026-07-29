@@ -122,8 +122,11 @@ Every observation is these four keys, in this order:
   top level — and the hoisted copy is emitted only when it has a member.
   `WART-02`, `WART-04`.
 - `reward` and `done` are **moved** out of `observation`, not copied:
-  `data.observation.done` reads the model's class default and is never the real
-  answer. Two shipped upstream environments read it from there.
+  `data.observation.done` is **not there at all** — the nested dump is taken
+  with `exclude={"reward","done"}` — so a client that looks reports whatever
+  default its own lookup carried, and never a value the server sent. `GET
+  /schema` still advertises both as observation properties, which is where that
+  client learned to look. Two shipped upstream environments read it from there.
 
 ### There is no episode state machine
 
@@ -427,7 +430,7 @@ function with no socket in it.
 | 8.B.9 | Send `{"type":"state"}` and `{"type":"close"}` with **no** `data` key. Adding one is a `VALIDATION_ERROR` |
 | 8.B.10 | Never add extra keys to the envelope — no `id`, no `seq`, no version. All five server-side models are `extra="forbid"` |
 | 8.B.11 | Branch on `data.code`, not on `data.message`. Treat `CAPACITY_REACHED`, `FACTORY_ERROR` and `SESSION_ERROR` as terminal and the other four as recoverable |
-| 8.B.12 | Read `reward` and `done` from the **top level of `data`**, never from inside `observation` — the copies in there are class defaults and read `null`/`false` forever |
+| 8.B.12 | Read `reward` and `done` from the **top level of `data`**, never from inside `observation` — the nested dump excludes both keys, so they are **absent** in there and a lookup hands back your own default rather than anything the server sent |
 | 8.B.13 | Accept `reward` as `null`, `true`, `false`, an integer **or** a float. A `double`-only field silently invents a number nobody sent |
 | 8.B.14 | Treat top-level `metadata` as optional on the WebSocket and nullable on HTTP; fall back to `observation.metadata` |
 | 8.B.15 | Tolerate unknown keys inside `observation`. Servers add environment-specific fields freely — that is what an observation *is* |

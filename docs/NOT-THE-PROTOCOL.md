@@ -24,22 +24,24 @@ Related: [`WARTS.md`](WARTS.md) is the opposite list — reference behaviour we
 
 Each row below was established by reading captured traffic, not by reading
 documentation. Start with the strongest available evidence: **seven distinct
-header names appear across all 62 captured HTTP responses, and that is the
+header names appear across all 66 captured HTTP responses, and that is the
 complete set.**
 
 ```console
 $ python3 -c '...print every header name in the corpus...'
-http cases: 62
+http cases: 66
 every header name seen: ['allow', 'connection', 'content-length',
                          'content-type', 'date', 'location', 'server']
 ```
 
-Five of them are on every response; `allow` appears on a 405 and `location` on
-a 307. A typical one, complete, from case 0:
+Four of them — `date`, `server`, `content-length`, `connection` — are on every
+one of the 66; `content-type` is on 65, the exception being the 307 with an
+empty body; `allow` appears on the four 405s and `location` on that one 307. A
+typical response, complete, from case 0:
 
 ```text
 HTTP/1.1 200 OK
-date: Mon, 27 Jul 2026 05:54:34 GMT
+date: Tue, 28 Jul 2026 09:45:37 GMT
 server: uvicorn
 content-length: 20
 content-type: application/json
@@ -399,7 +401,7 @@ stateless HTTP mirror and keeps the transport episodes actually run on.
 returns nothing: the mode is observable and unreachable from any shipped entry
 point. We serve simulation mode, the column is in the table so that a reader who
 meets a 404 for `POST /reset` against somebody else's server finds the
-explanation, and the four production cases are four of the eleven exchanges the
+explanation, and the four production cases are four of the fourteen exchanges the
 replay reports as EXPECTED-DIVERGENT.
 
 ### The `date` and `server` headers

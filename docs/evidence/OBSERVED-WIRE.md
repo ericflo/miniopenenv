@@ -2,7 +2,7 @@
 
 The machine-readable capture is the one the tests actually assert against:
 **[`../../tests/fixtures/reference-corpus.json`](../../tests/fixtures/reference-corpus.json)**,
-87 byte-exact cases from the reference server. Test files cite it by case number
+91 byte-exact cases from the reference server. Test files cite it by case number
 (`corpus case 30`), and `tests/t_http.c`, `tests/t_ws.c` and
 `tests/t_json_write.c` each name the cases they pin.
 [`../PROVENANCE.md`](../PROVENANCE.md) is how it was made and how it is used.

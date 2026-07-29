@@ -200,20 +200,93 @@ fi
 # THE VENV IS PINNED, AND A DRIFTED ONE IS A FAILURE RATHER THAN A SKIP.
 #
 # The corpus is a recording of one set of libraries answering, down to the
-# wording of a pydantic diagnostic. Graded against a different pydantic, a byte
-# diff is upstream's change and not our regression — and the suite would report
-# it as ours, which is the worst of both. So the version is checked, and the
-# check names the command that fixes it.
-PIN_PYDANTIC=$(sed -n 's/^pydantic==//p' "$ROOT/interop/requirements.txt")
-HAVE_PYDANTIC=$("$PY" -c 'import pydantic; print(pydantic.__version__)' 2>/dev/null)
-if [ -n "$PIN_PYDANTIC" ] && [ "${HAVE_PYDANTIC:-none}" != "$PIN_PYDANTIC" ]; then
+# wording of a pydantic diagnostic and the shape of a fastmcp `tools/list` reply.
+# Graded against different libraries, a byte diff is upstream's change and not
+# our regression — and the suite would report it as ours, which is the worst of
+# both. So the versions are checked, and the check names the command that fixes
+# it.
+#
+# THE PIN IS READ FROM THE CORPUS, NOT FROM requirements.txt, AND THAT IS THE
+# FIX. This used to check `pydantic` and nothing else, against a number scraped
+# out of interop/requirements.txt — so it compared one hand-maintained file
+# against a venv while the FOSSIL ITSELF, which is the only document with
+# authority here, sat unread two directories away. `captured_with.packages` in
+# tests/fixtures/reference-corpus.json is written by interop/recapture.py at
+# capture time and by nothing else; it is what the bytes below are actually
+# graded against, so it is what the venv is compared to. requirements.txt is
+# then compared to the same manifest, which makes IT a checked artifact rather
+# than a second opinion.
+#
+# `fastmcp` is the package that made this necessary. The six MCP rows among the
+# fourteen divergences tests/t_replay.c prints are its serialisations — the
+# nine-key `mcp.types.Tool.model_dump()`, `x-fastmcp-wrap-result` inside a
+# published JSON Schema, `meta.fastmcp` on two doors, and a
+# `fastmcp.client.client.CallToolResult` in two `result` values — and
+# requirements.txt pinned everything except it, under a header arguing that it
+# need not be pinned. The classifier refutes that argument on every run.
+CORPUS_JSON="$ROOT/tests/fixtures/reference-corpus.json"
+if [ ! -f "$CORPUS_JSON" ]; then
     fail 'the venv is the one the corpus was captured against' \
-         "pydantic ${HAVE_PYDANTIC:-not installed}, and every byte below is graded against $PIN_PYDANTIC" \
-         "fix:  $PY -m pip install -r interop/requirements.txt
-      or:   sh interop/setup.sh"
+         'there is no corpus to read the pin out of' \
+         "missing: $CORPUS_JSON"
     printf '\ninterop.sh: 1 oracle(s) failed\n'
     exit 1
 fi
+
+# One "NAME WANTED HAVE REQTXT" line per package the manifest records. The venv's
+# own python does the reading, because it is the interpreter whose site-packages
+# the answer is about.
+PINS=$("$PY" - "$CORPUS_JSON" "$ROOT/interop/requirements.txt" <<'PY' 2>/dev/null
+import importlib.metadata as md
+import json
+import re
+import sys
+
+manifest = json.load(open(sys.argv[1]))["captured_with"]["packages"]
+req = {}
+for line in open(sys.argv[2]):
+    m = re.match(r"^([A-Za-z0-9._-]+)==([^\s#]+)", line)
+    if m:
+        req[m.group(1).lower()] = m.group(2)
+for name in sorted(manifest):
+    try:
+        have = md.version(name)
+    except md.PackageNotFoundError:
+        have = "ABSENT"
+    print(name, manifest[name], have, req.get(name.lower(), "UNPINNED"))
+PY
+)
+if [ -z "$PINS" ]; then
+    fail 'the venv is the one the corpus was captured against' \
+         "captured_with.packages could not be read out of the corpus" \
+         "tried: $PY - $CORPUS_JSON"
+    printf '\ninterop.sh: 1 oracle(s) failed\n'
+    exit 1
+fi
+
+drift=''
+for want_have in $(printf '%s\n' "$PINS" | tr ' ' '/'); do
+    name=$(printf '%s' "$want_have" | cut -d/ -f1)
+    want=$(printf '%s' "$want_have" | cut -d/ -f2)
+    have=$(printf '%s' "$want_have" | cut -d/ -f3)
+    inreq=$(printf '%s' "$want_have" | cut -d/ -f4)
+    [ "$have" = "$want" ] || drift="$drift  venv has $name $have, the corpus was captured with $want
+"
+    [ "$inreq" = "$want" ] \
+        || drift="$drift  interop/requirements.txt says $name $inreq, the corpus says $want
+"
+done
+if [ -n "$drift" ]; then
+    fail 'the venv is the one the corpus was captured against' \
+         'every byte below is graded against the libraries the corpus recorded, so a different one reports upstream'\''s change as our regression' \
+         "$drift
+fix:  $PY -m pip install -r interop/requirements.txt
+or:   sh interop/setup.sh"
+    printf '\ninterop.sh: 1 oracle(s) failed\n'
+    exit 1
+fi
+printf 'pinned peer: %s\n\n' \
+       "$(printf '%s\n' "$PINS" | awk '{printf "%s%s %s", (NR>1 ? ", " : ""), $1, $2}')"
 
 if ! command -v curl >/dev/null 2>&1; then
     skip 'every oracle' 'curl is not installed'

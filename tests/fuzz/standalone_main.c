@@ -385,8 +385,9 @@ int main(int argc, char **argv)
                   oe_fz_name, (unsigned long) corpus_n, (unsigned long) dict_len,
                   (unsigned long) rng_seed);
 
-    /* Pass one: the corpus, unmutated. This is the part that runs in CI, and it
-     * is the part that a regression case added after a crash makes permanent. */
+    /* Pass one: the corpus, unmutated. This is the part `make fuzz-run` with no
+     * SECONDS is, and it is the part that a regression case added after a crash
+     * makes permanent. */
     for (j = 0; j < corpus_n; j++) {
         if (!quiet) {
             (void) printf("  replay %s (%lu bytes)\n", corpus[j].from,

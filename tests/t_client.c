@@ -40,6 +40,7 @@
 #include "wire/arena.h"
 #include "wire/buf.h"
 #include "wire/json.h"
+#include "wire/json_write.h"
 #include "wire/limits.h"
 #include "wire/net.h"
 #include "wire/str.h"
@@ -204,6 +205,72 @@ static void a_url_this_client_will_not_dial(void)
     T_EQ_INT(oe__client_dial_parse(A, S("ws:///ws"), &d), OE_EUSAGE);
     T_EQ_INT(oe__client_dial_parse(A, S("http://h/ws"), &d), OE_EUSAGE);
     T_EQ_INT(oe__client_dial_parse(A, S("ws://h"), &d), OE_EUSAGE);
+}
+
+/* THE SAME TABLE, ASKED THROUGH THE PUBLIC SURFACE, because a caller of the
+ * installed header cannot see `oe_dial` and every one of the rows above reaches
+ * it as one flat OE_EUSAGE. The distinction this case pins is the one an example
+ * got wrong for as long as it existed: `https://` is a limit of OURS and is
+ * permanent, while everything else here is a typo, and a program that cannot
+ * tell them apart reports "the server never became healthy" about a host it
+ * never dialled. */
+static void the_two_shapes_of_a_refused_url_are_told_apart(void)
+{
+    /* The one permanent refusal, in both spellings a caller can write it. */
+    T_EQ_INT(oe_client_url_verdict("https://example.org"), OE_URL_NO_TLS);
+    T_EQ_INT(oe_client_url_verdict("wss://example.org"), OE_URL_NO_TLS);
+    T_EQ_INT(oe_client_url_verdict("https://example.org:8443/base"), OE_URL_NO_TLS);
+    /* Uppercase is the same scheme (RFC 3986 §3.1) and the derivation lowercases
+     * nothing, so this row is here to record what the answer actually is rather
+     * than what it ought to be: it is not recognised as TLS, and it is refused
+     * anyway — never dialled, never downgraded. */
+    T_EQ_INT(oe_client_url_verdict("HTTPS://example.org"), OE_URL_MALFORMED);
+
+    /* Everything else the dial parser refuses, which is the caller's to fix. */
+    T_EQ_INT(oe_client_url_verdict("http://user:pw@h"), OE_URL_MALFORMED);
+    T_EQ_INT(oe_client_url_verdict("http://h/x?a=1"), OE_URL_MALFORMED);
+    T_EQ_INT(oe_client_url_verdict("http://h:70000"), OE_URL_MALFORMED);
+    T_EQ_INT(oe_client_url_verdict("http://h/a b"), OE_URL_MALFORMED);
+    T_EQ_INT(oe_client_url_verdict("/"), OE_URL_MALFORMED);
+    T_EQ_INT(oe_client_url_verdict(""), OE_URL_MALFORMED);
+    T_EQ_INT(oe_client_url_verdict(NULL), OE_URL_MALFORMED);
+
+    /* And the URLs it will dial, including the bare host the derivation turns
+     * into `ws://`. A verdict that answered NO_TLS or MALFORMED here would send
+     * a caller to a proxy it does not need. */
+    T_EQ_INT(oe_client_url_verdict("http://127.0.0.1:8000"), OE_URL_OK);
+    T_EQ_INT(oe_client_url_verdict("http://127.0.0.1:8000/"), OE_URL_OK);
+    T_EQ_INT(oe_client_url_verdict("http://h/prefix"), OE_URL_OK);
+    T_EQ_INT(oe_client_url_verdict("127.0.0.1:8000"), OE_URL_OK);
+    T_EQ_INT(oe_client_url_verdict("ws://h"), OE_URL_OK);
+
+    /* THE VERDICT AND THE CALL AGREE, which is the property that keeps this
+     * function from becoming a second opinion. `oe_client_open` answers
+     * OE_EUSAGE for exactly the URLs above that are not OE_URL_OK, and it
+     * answers it WITHOUT OPENING A SOCKET — the deadlines are 200 ms, so a row
+     * that dialled anything would take longer than the whole case does. */
+    {
+        static const char *const refused[] = { "https://example.invalid",
+                                               "wss://example.invalid",
+                                               "http://user:pw@h",
+                                               "http://h/x?a=1",
+                                               "/",
+                                               "" };
+        oe_client_opts           o;
+        size_t                   i;
+
+        memset(&o, 0, sizeof o);
+        o.connect_timeout_ms = 200;
+        o.health_wait_ms     = 200;
+        for (i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+            oe_client *c = NULL;
+
+            T_TRUE(oe_client_url_verdict(refused[i]) != OE_URL_OK);
+            T_EQ_INT(oe_client_open(refused[i], &o, &c), OE_EUSAGE);
+            T_TRUE(c == NULL);
+            T_EQ_INT(oe_client_wait_healthy(refused[i], 200), OE_EUSAGE);
+        }
+    }
 }
 
 /* =============================================================================
@@ -373,27 +440,62 @@ static void reward_arrives_as_four_json_types_and_all_four_survive(void)
     T_EQ_INT(m.result.reward.tag, OE_R_NULL);
 }
 
+/* Corpus case 56, frame 2, byte for byte: the step that ends an episode, from a
+ * real server. It is the fixture for the two cases below, and the load-bearing
+ * thing about it is what it does NOT contain — search it for a `done` inside
+ * `observation` and there is not one. */
+static const char *const RECORDED_OBSERVATION =
+    "{\"type\":\"observation\",\"data\":{"
+    "\"observation\":{\"metadata\":{\"steps\":2},\"total\":6,\"last_note\":\"b\"},"
+    "\"reward\":6.0,\"done\":true,\"metadata\":{\"steps\":2}}}";
+
 static void reward_and_done_are_read_from_the_top_level(void)
 {
     oe_res_msg m;
 
     /* MUST 8.B.12, and the single most common client bug in this protocol. The
-     * frame below is what a real server sends: the copies INSIDE `observation`
-     * are the Observation model's class defaults and always read null and
-     * false, and the live values are hoisted to the top of `data`. This case is
-     * built so that a client reading the wrong one gets the opposite answer to
-     * every question. */
+     * two values are MOVED to the top of `data`, not copied: the reference
+     * takes the inner dump with exclude={"reward","done"}
+     * (serialization.py:155-160), so the keys are ABSENT from `observation`.
+     * The frame is recorded, not invented, and this case is built so that a
+     * client reading the wrong place gets the opposite answer to every
+     * question. */
+    T_EQ_INT(decode(RECORDED_OBSERVATION, &m), OE_OK);
+    T_EQ_INT(m.result.reward.tag, OE_R_REAL);
+    T_TRUE(m.result.reward.as.d > 5.9);
+    T_TRUE(m.result.done);
+
+    /* ABSENT, and that is the correction. `oe_json_get` answers NULL for a key
+     * that is not there, and both of these are not there — an earlier revision
+     * of this file pinned `{"reward":null,"done":false}` inside the observation
+     * and called it "what a real server sends", which no server has ever sent.
+     * The values a naive reader reports are its own defaults. */
+    T_TRUE(oe_json_get(m.result.observation, S("done")) == NULL);
+    T_TRUE(oe_json_get(m.result.observation, S("reward")) == NULL);
+
+    /* The naive read, in C. `oe_obj_get_bool(o, k, fb)` is the exact shape of
+     * Python's `obs_data.get("done", False)` — the fallback is the CALLER's,
+     * supplied by the call and not by the wire — and it is what
+     * envs/chess_env/client.py:73 does in the reference tree. It answers false
+     * about an episode that has ended, and nothing anywhere reports an error. */
+    T_TRUE(!oe_obj_get_bool(m.result.observation, "done", false));
+    T_TRUE(oe_obj_get_bool(m.result.observation, "done", true)); /* same key! */
+
+    /* And the observation is handed back whole: it is the environment's object
+     * and this layer does not edit it. */
+    T_EQ_INT(oe_obj_get_int(m.result.observation, "total", 0), 6);
+
+    /* A shape NO SERVER HAS BEEN OBSERVED TO SEND, kept because the decoder's
+     * correctness must not depend on the myth being false: even if a nested
+     * copy did arrive, and even if it contradicted the truth, this decoder
+     * reads the top level and nothing else. */
     T_EQ_INT(decode("{\"type\":\"observation\",\"data\":{"
                     "\"observation\":{\"reward\":null,\"done\":false,\"total\":6},"
                     "\"reward\":6.0,\"done\":true}}",
                     &m),
              OE_OK);
-    T_EQ_INT(m.result.reward.tag, OE_R_REAL);
-    T_TRUE(m.result.reward.as.d > 5.9);
     T_TRUE(m.result.done);
-    /* And the observation is handed back whole, defaults and all: it is the
-     * environment's object and this layer does not edit it. */
-    T_EQ_INT(oe_obj_get_int(m.result.observation, "total", 0), 6);
+    T_EQ_INT(m.result.reward.tag, OE_R_REAL);
 }
 
 static void unknown_keys_inside_an_observation_are_normal(void)
@@ -620,6 +722,211 @@ static void every_server_frame_the_reference_sent_decodes(void)
     if (oe_t_is_verbose()) {
         printf("      %d recorded server frames decoded\n", seen);
     }
+    oe_arena_free(corpus);
+}
+
+/* --- the census, and the two readers -------------------------------------- */
+
+/* The body of a recorded HTTP response: everything after the blank line. There
+ * is no memmem in C99 and a four-byte scan over a few kilobytes does not need
+ * a cleverer one. */
+static oe_str recorded_body(oe_str msg)
+{
+    size_t i;
+
+    for (i = 0; i + 4 <= msg.n; i++) {
+        if (msg.p[i] == '\r' && msg.p[i + 1] == '\n' && msg.p[i + 2] == '\r'
+            && msg.p[i + 3] == '\n') {
+            return oe_str_of(msg.p + i + 4, msg.n - (i + 4));
+        }
+    }
+    return oe_str_empty();
+}
+
+/* Both keys, looked for inside one recorded `observation` object. Returns the
+ * number found, which is the number that must be zero. */
+static int nested_reward_or_done(const oe_json *obs, size_t case_i)
+{
+    int found = 0;
+
+    if (oe_json_get(obs, S("reward")) != NULL) {
+        found++;
+    }
+    if (oe_json_get(obs, S("done")) != NULL) {
+        found++;
+    }
+    if (found != 0) {
+        printf("      corpus case %lu carries %d of them\n",
+               (unsigned long) case_i, found);
+    }
+    return found;
+}
+
+/* MUST 8.B.12 as a fact about the captured bytes rather than as a sentence.
+ *
+ * WHY THIS CASE EXISTS AT ALL. Four files of this repository used to say that
+ * the copies inside `observation` "are the class defaults and always read null
+ * and false". They are not there. The reference takes the inner dump with
+ * exclude={"reward","done"} (serialization.py:155-160), so both keys are
+ * ABSENT, and the false and null a naive client reports are the fallbacks IT
+ * passed to its own lookup. The claim was checkable and nothing checked it, so
+ * this walks every observation payload in the corpus — both transports — and
+ * asserts the zero.
+ *
+ * THE TOTALS ARE EQUALITIES AND NOT FLOORS. A recapture that changes them
+ * should stop the build and make somebody look, because a capture with fewer
+ * observation payloads in it is a capture that tested less, and this is exactly
+ * the kind of number that goes quietly stale. The failure prints both figures.
+ *
+ * It also prints the two readers, which is what `make demo-two-readers` shows:
+ * the same recorded frame, read the way a client should and the way two shipped
+ * upstream clients do. */
+static void the_nested_keys_are_absent_from_every_recorded_observation(void)
+{
+    oe_arena *corpus = oe_arena_new(0, (size_t) 4194304);
+    oe_str    text   = oe_str_empty();
+    oe_json  *doc;
+    const oe_json *cases;
+    size_t         i;
+    int            n_ws        = 0;
+    int            n_http      = 0;
+    int            nested      = 0;
+    int            verbatim    = 0;
+    long           verbatim_at = -1;
+    oe_err         st          = OE_OK;
+    oe_res_msg     m;
+
+    if (corpus == NULL
+        || !slurp("tests/fixtures/reference-corpus.json", corpus, &text)) {
+        printf("  SKIP  the corpus is not readable from this directory — run "
+               "`make test` from the repository root\n");
+        oe_arena_free(corpus);
+        return;
+    }
+    doc   = oe_json_parse(corpus, text.p, text.n, &st);
+    cases = oe_json_get(doc, S("cases"));
+
+    for (i = 0; i < oe_json_len(cases); i++) {
+        const oe_json *c    = oe_json_at(cases, i);
+        oe_str         path = oe_str_empty();
+        oe_str         kind = oe_str_empty();
+
+        (void) oe_json_str(oe_json_get(c, S("path")), &path);
+        (void) oe_json_str(oe_json_get(c, S("kind")), &kind);
+
+        if (oe_str_eq(path, S("/ws"))) {
+            /* The envelope route. Every text frame that decodes as an
+             * observation is one payload. (WS /mcp is bare JSON-RPC and
+             * carries no observation at all.) */
+            const oe_json *frames = oe_json_get(c, S("frames"));
+            size_t         j;
+
+            for (j = 0; j < oe_json_len(frames); j++) {
+                const oe_json *f   = oe_json_at(frames, j);
+                oe_str         res = oe_str_empty();
+
+                if (oe_json_int(oe_json_get(f, S("opcode")), 1) != 1
+                    || !oe_json_str(oe_json_get(f, S("response")), &res)) {
+                    continue;
+                }
+                /* The fixture the two cases in this file are built on says
+                 * "corpus case 56, frame 2, byte for byte" — so check it. A
+                 * hand-copied fixture that drifts from the capture it names is
+                 * the same defect as a hand-typed count that drifts from the
+                 * command that produces it. */
+                if (oe_str_eq(res, S(RECORDED_OBSERVATION))) {
+                    verbatim++;
+                    verbatim_at = (long) i;
+                }
+                oe_arena_reset(A);
+                if (oe__client_decode(A, res, &m) != OE_OK
+                    || m.kind != OE_RES_OBSERVATION
+                    || !oe_json_is_obj(m.result.observation)) {
+                    continue;
+                }
+                n_ws++;
+                nested += nested_reward_or_done(m.result.observation, i);
+            }
+        } else if (oe_str_eq(kind, S("http"))) {
+            /* HTTP has no envelope: the observation payload IS the body, and
+             * the four keys are at its top level. `done` beside the nested
+             * object is what tells an observation body apart from the two
+             * bodies that carry an `observation` and are not one — `/schema`
+             * and `/openapi.json`, which describe it rather than send it, and
+             * which are where the trap is set. */
+            oe_str         raw = oe_str_empty();
+            oe_str         body;
+            const oe_json *root;
+            const oe_json *obs;
+
+            if (!oe_json_str(oe_json_get(c, S("response")), &raw)) {
+                continue;
+            }
+            body = recorded_body(raw);
+            if (body.n == 0) {
+                continue;
+            }
+            oe_arena_reset(A);
+            st   = OE_OK;
+            root = oe_json_parse(A, body.p, body.n, &st);
+            if (st != OE_OK) {
+                continue;
+            }
+            obs = oe_json_get(root, S("observation"));
+            if (!oe_json_is_obj(obs) || oe_json_get(root, S("done")) == NULL) {
+                continue;
+            }
+            n_http++;
+            nested += nested_reward_or_done(obs, i);
+        }
+    }
+
+    /* The whole point, in one line. */
+    T_EQ_INT(nested, 0);
+    T_EQ_INT(n_ws, 23);
+    T_EQ_INT(n_http, 13);
+    /* And the fixture is the capture it claims to be, in the case it names. */
+    T_EQ_INT(verbatim, 1);
+    T_EQ_INT(verbatim_at, 56);
+
+    /* --- the demonstration, printed every run -------------------------- */
+    oe_arena_reset(A);
+    T_EQ_INT(decode(RECORDED_OBSERVATION, &m), OE_OK);
+    /* Written back out rather than quoted, so the line below cannot become a
+     * second copy of the fixture that drifts from the first. */
+    {
+        oe_buf shown;
+        oe_jw  w;
+        oe_str obs;
+
+        oe_buf_init(&shown, A);
+        oe_jw_init(&w, &shown, OE_JSON_COMPACT);
+        oe_jw_json(&w, m.result.observation);
+        obs = oe_buf_str(&shown);
+        printf("\n  TWO READERS OF ONE RECORDED OBSERVATION"
+               "  (corpus case 56, frame 2)\n");
+        printf("  observation  %.*s\n", (int) obs.n, obs.p);
+        printf("               ^ the whole of it. No reward. No done.\n");
+    }
+    printf("  reader A   data.observation.done, defaulting to false  ->  %s\n",
+           oe_obj_get_bool(m.result.observation, "done", false) ? "true" : "false");
+    printf("             the same key, defaulting to true            ->  %s\n",
+           oe_obj_get_bool(m.result.observation, "done", true) ? "true" : "false");
+    printf("             two answers, one wire: the key is ABSENT, so what came\n");
+    printf("             back was the argument. envs/chess_env/client.py:73.\n");
+    printf("  reader B   data.done                                   ->  %s\n",
+           m.result.done ? "true" : "false");
+    printf("             data.reward                                 ->  %.1f\n",
+           m.result.reward.as.d);
+    printf("  census     %d observation payloads recorded (%d ws, %d http);\n",
+           n_ws + n_http, n_ws, n_http);
+    printf("             %d of them carry a nested reward or done\n\n", nested);
+
+    /* Asserted here too, so the two lines above are not merely printed: the
+     * episode has ended and reader A says it has not. */
+    T_TRUE(m.result.done);
+    T_TRUE(!oe_obj_get_bool(m.result.observation, "done", false));
+
     oe_arena_free(corpus);
 }
 
@@ -1245,6 +1552,188 @@ static void an_observation_over_the_server_frame_cap_arrives_whole(void)
 }
 
 /* =============================================================================
+ * 6b. THE SEAM A REVERSE PROXY GOES IN, WHICH IS THE WHOLE OF WHAT "NO TLS"
+ *     COSTS
+ *
+ * `oe_client_url_verdict` refuses `https://` by name and every document in this
+ * repository answers "put a reverse proxy in front" (docs/PACKAGING.md section 5).
+ * The reference's own Spaces provider does exactly this —
+ * `hf_sandbox_provider.py:286-292` starts `_LocalAuthProxy`, which listens on
+ * the loopback in plaintext and forwards. That answer is a CLAIM, and until
+ * this case it was only a paragraph.
+ *
+ * What is proved here is the seam and not TLS, deliberately: a TLS terminator
+ * this repository cannot link is a claim it cannot check, so the proxy below is
+ * plaintext both sides. What it establishes is the only thing the workaround
+ * actually depends on — that this client's requirement on its peer is a
+ * PLAINTEXT TCP ENDPOINT AND NOTHING ELSE. It does not care what is on the far
+ * side of the forwarder, which is why substituting a TLS-terminating one
+ * changes nothing here. Everything a real proxy adds (a certificate, SNI, a
+ * header rewrite) happens on the side of it this client cannot see.
+ *
+ * The forwarder is deliberately the dumbest one that can exist: one connection
+ * at a time, bytes copied, no parsing. It never looks at a request, so it cannot
+ * accidentally be the thing that makes the exchange work.
+ * ========================================================================== */
+
+static pid_t    g_relay;
+static uint16_t g_relay_port;
+static char     g_relay_url[64];
+
+/* Copy in both directions until either end is finished. Bounded twice — by an
+ * idle timeout and by an iteration ceiling — because this runs in a forked child
+ * inside a test suite, and a proxy that can hang is a suite that can hang. */
+static void relay_pump(int a, int b)
+{
+    int i;
+
+    for (i = 0; i < 100000; i++) {
+        oe_pollfd p[2];
+        char      buf[16384];
+        int       ready = 0;
+        int       k;
+
+        p[0].fd = a;
+        p[1].fd = b;
+        for (k = 0; k < 2; k++) {
+            p[k].events  = OE_POLL_IN;
+            p[k].revents = 0;
+        }
+        if (oe_net_poll(p, 2, 5000, &ready) != OE_OK || ready == 0) {
+            return; /* five seconds with nothing said: the exchange is over */
+        }
+        for (k = 0; k < 2; k++) {
+            size_t got = 0;
+            oe_err e;
+
+            if (p[k].revents == 0) {
+                continue;
+            }
+            e = oe_net_read(p[k].fd, buf, sizeof buf, &got);
+            if (e == OE_EAGAIN) {
+                continue;
+            }
+            if (e != OE_OK || got == 0) {
+                return; /* OE_EOF: one side is done, so both are */
+            }
+            if (oe_net_write_all(k == 0 ? b : a, buf, got, 5000) != OE_OK) {
+                return;
+            }
+        }
+    }
+}
+
+static bool start_relay(void)
+{
+    if (!pick_port(&g_relay_port)) {
+        return false;
+    }
+    write_url(g_relay_url, sizeof g_relay_url, g_relay_port);
+
+    g_relay = fork();
+    if (g_relay < 0) {
+        return false;
+    }
+    if (g_relay == 0) {
+        int lfd = -1;
+        int tick;
+
+        if (oe_net_listen("127.0.0.1", g_relay_port, 0, &lfd) != OE_OK) {
+            _exit(71);
+        }
+        /* Thirty seconds, for the same reason the server child has a ceiling: a
+         * parent that dies without killing us must not leave a listener behind. */
+        for (tick = 0; tick < 300; tick++) {
+            oe_pollfd p;
+            int       ready = 0;
+            int       cfd   = -1;
+            int       ufd   = -1;
+
+            p.fd      = lfd;
+            p.events  = OE_POLL_IN;
+            p.revents = 0;
+            if (oe_net_poll(&p, 1, 100, &ready) != OE_OK) {
+                break;
+            }
+            if (ready == 0) {
+                continue;
+            }
+            if (oe_net_accept(lfd, NULL, &cfd, NULL) != OE_OK) {
+                continue;
+            }
+            if (oe_net_connect("127.0.0.1", g_port, 2000, &ufd) != OE_OK) {
+                oe_net_close(cfd);
+                continue;
+            }
+            relay_pump(cfd, ufd);
+            oe_net_close(cfd);
+            oe_net_close(ufd);
+        }
+        oe_net_close(lfd);
+        _exit(0);
+    }
+    return true;
+}
+
+static void stop_relay(void)
+{
+    int status = 0;
+
+    if (g_relay > 0) {
+        (void) kill(g_relay, SIGKILL);
+        (void) waitpid(g_relay, &status, 0);
+        g_relay = 0;
+    }
+}
+
+static void an_episode_through_a_proxy_is_an_episode(void)
+{
+    oe_client     *c = NULL;
+    oe_client_opts o;
+    oe_result      res;
+    oe_json       *action;
+    oe_err         e;
+
+    memset(&o, 0, sizeof o);
+    o.connect_timeout_ms = 5000;
+    o.call_timeout_ms    = 5000;
+    o.health_wait_ms     = 5000;
+
+    /* The URL the caller writes down is the PROXY's, and it is an ordinary
+     * `http://` one — which is the point. A real deployment differs from this
+     * line in one character. */
+    T_EQ_INT(oe_client_url_verdict(g_relay_url), OE_URL_OK);
+    T_EQ_INT(oe_client_wait_healthy(g_relay_url, 5000), OE_OK);
+
+    e = oe_client_open(g_relay_url, &o, &c);
+    T_EQ_INT(e, OE_OK);
+    if (e != OE_OK) {
+        return;
+    }
+    /* One connection, forwarded byte for byte: the RFC 6455 upgrade, a reset and
+     * two steps to `done`. The masking, the accept token and the frame headers
+     * all crossed a process that understands none of them. */
+    memset(&res, 0, sizeof res);
+    T_EQ_INT(oe_client_reset(c, NULL, &res), OE_OK);
+    T_EQ_INT(res.error, OE_WSERR_NONE);
+    T_EQ_INT(oe_obj_get_int(res.observation, "total", -1), 0);
+
+    action = oe_json_obj(oe_client_arena(c));
+    oe_obj_set_int(action, "amount", 1);
+    T_EQ_INT(oe_client_step(c, action, &res), OE_OK);
+    T_EQ_INT(oe_obj_get_int(res.observation, "total", -1), 1);
+    T_TRUE(!res.done);
+
+    action = oe_json_obj(oe_client_arena(c));
+    oe_obj_set_int(action, "amount", 2);
+    T_EQ_INT(oe_client_step(c, action, &res), OE_OK);
+    T_EQ_INT(oe_obj_get_int(res.observation, "total", -1), 3);
+    T_TRUE(res.done);
+
+    oe_client_close(c);
+}
+
+/* =============================================================================
  * 7. A SERVER THAT PINGS AND FRAGMENTS
  *
  * Our own server does neither, so neither can be observed against it — and both
@@ -1738,6 +2227,8 @@ int main(void)
     oe_arena_reset(A);
     T_RUN(a_url_this_client_will_not_dial);
     oe_arena_reset(A);
+    T_RUN(the_two_shapes_of_a_refused_url_are_told_apart);
+    oe_arena_reset(A);
     T_RUN(the_five_messages_a_client_may_send);
     oe_arena_reset(A);
     T_RUN(a_message_this_protocol_cannot_spell_costs_no_round_trip);
@@ -1757,6 +2248,7 @@ int main(void)
     T_RUN(a_frame_that_is_not_a_server_frame_is_refused);
     oe_arena_reset(A);
     T_RUN(every_server_frame_the_reference_sent_decodes);
+    T_RUN(the_nested_keys_are_absent_from_every_recorded_observation);
     oe_arena_reset(A);
     T_RUN(one_frame_two_caps_and_the_reader_decides_which);
     T_RUN(a_read_buffer_can_actually_reach_its_own_ceiling);
@@ -1771,6 +2263,12 @@ int main(void)
         T_RUN(an_observation_over_the_server_frame_cap_arrives_whole);
         T_RUN(pumping_an_idle_handle_costs_nothing_and_keeps_the_result);
         T_RUN(a_client_that_cannot_dial_says_so_rather_than_hanging);
+        if (start_relay()) {
+            T_RUN(an_episode_through_a_proxy_is_an_episode);
+            stop_relay();
+        } else {
+            printf("  SKIP  an_episode_through_a_proxy_is_an_episode — no port or no fork\n");
+        }
         stop_server();
         T_RUN(a_ping_is_answered_and_a_fragmented_answer_is_reassembled);
         T_RUN(an_idle_client_answers_a_ping_when_it_is_pumped);

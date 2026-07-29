@@ -263,11 +263,29 @@ oe_err oe__client_decode(oe_arena *a, oe_str frame, oe_res_msg *out)
     switch (out->kind) {
     case OE_RES_OBSERVATION:
         /* MUST 8.B.12, and the single most common client bug in this protocol:
-         * `reward` and `done` come off the TOP LEVEL of `data`. The copies
-         * inside `observation` are the Observation model's class defaults —
-         * they are always null and false — so a client that reads them there
-         * runs episodes that never end and learns from a reward that is never
-         * paid. MUST 8.B.15 is the line under it: everything else inside
+         * `reward` and `done` come off the TOP LEVEL of `data`. They are MOVED
+         * there and not copied — the reference takes the inner dump with
+         * exclude={"reward","done"} (`serialization.py:155-160`) — so THE KEYS
+         * ARE ABSENT FROM THE NESTED `observation` OBJECT. Not one of the
+         * observation payloads in the captured corpus carries them, on either
+         * transport; tests/t_client.c walks every one and asserts the zero.
+         *
+         * WHICH MAKES THE SCHEMA THE TRAP, NOT THE WIRE. `GET /schema`
+         * publishes `done` and `reward` as properties OF THE OBSERVATION, with
+         * defaults `false` and `null`, because it is generated from the model
+         * that declares them and the exclusion happens later, at dump time. A
+         * client written from that document looks inside the observation and
+         * finds nothing there — and what it reports is its own lookup default,
+         * not a value any server sent. Two shipped upstream environments do
+         * exactly this: `envs/chess_env/client.py:73-74` in the reference tree
+         * reads both with `obs_data.get("done", False)` / `.get("reward", 0.0)`
+         * and returns them as the step's own result, and
+         * `envs/sumo_rl_env/client.py:107-108` does the same into its
+         * observation object (its StepResult reads the top level, so only half
+         * of that one is wrong). An episode that never ends and a reward that
+         * is never paid, both supplied by a default argument.
+         *
+         * MUST 8.B.15 is the line under it: everything else inside
          * `observation` belongs to the environment and is handed back whole. */
         out->result.observation = oe_json_get(data, OE_STR(OE_K_OBSERVATION));
         out->result.reward = oe__reward_of(oe_json_get(data, OE_STR(OE_K_REWARD)));

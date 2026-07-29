@@ -552,10 +552,10 @@ invocation that is prose rather than script, which is exactly why it was the one
 nobody ran end to end. **`build/` must stay host-owned.**
 
 That is also how `cov: 52` was noticed, and therefore how the missing
-`-fsanitize=fuzzer-no-link` was found. On a CI runner clang is present and the
-`fuzz (libfuzzer)` job takes the coverage-guided path directly; the second leg
-hides clang from the probe so `standalone_main.c` is exercised too, because the
-fallback nobody runs is the fallback that rots.
+`-fsanitize=fuzzer-no-link` was found. On a machine with clang installed the
+probe takes the coverage-guided path directly and `standalone_main.c` is never
+built, so the second run hides clang from the probe on purpose — the fallback
+nobody runs is the fallback that rots, and here nobody is running it for you.
 
 **Autobahn ran in its own container**, `crossbario/autobahn-testsuite`
 `sha256:519915fb…`, over `--network host` against a `ws_echo` bound to

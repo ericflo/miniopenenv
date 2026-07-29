@@ -27,7 +27,7 @@
 #include <string.h>
 
 /* The three exit codes, named once. `2` for a usage error is the convention
- * every shell and every CI script already knows. */
+ * every shell and every build script already knows. */
 #define OE_EXIT_OK    0
 #define OE_EXIT_FAIL  1
 #define OE_EXIT_USAGE 2
