@@ -164,7 +164,8 @@ int main(int argc, char **argv)
                                   "Host: consumer\r\n"
                                   "\r\n";
         out = oe_buf_new(msg);
-        if (oe_http_handle(&TICKS, REQ, sizeof REQ - 1, msg, out) != OE_OK) {
+        if (oe_http_handle(&TICKS, REQ, sizeof REQ - 1, false, msg, out)
+            != OE_OK) {
             printf("  FAIL  GET /health returned non-OK\n");
             failures++;
         } else {

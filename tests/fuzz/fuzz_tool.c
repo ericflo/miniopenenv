@@ -193,9 +193,11 @@ static void check_decoder(const oe_json *action, oe_arena *msg)
     oe_tool_action a;
     oe_tool_action again;
     oe_env         no_tools = OE_ECHO_TOOLS_ENV;
+    oe_diag        d;
 
     memset(&a, 0xAA, sizeof a); /* the callee must write every member */
-    OE_FZ_CHECK(oe__decode_tool_action(&OE_ECHO_TOOLS_ENV, action, &a)
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    OE_FZ_CHECK(oe__decode_tool_action(&OE_ECHO_TOOLS_ENV, action, &d, &a)
                 == a.kind);
 
     switch (a.kind) {
@@ -206,27 +208,48 @@ static void check_decoder(const oe_json *action, oe_arena *msg)
         OE_FZ_CHECK(a.tool_name.n == 0 && a.arguments == NULL);
         break;
     case OE_TOOL_ACTION_CALL:
+    case OE_TOOL_ACTION_INVALID:
         /* The name is BORROWED from the parse tree, so it is a slice and never
          * a NUL-terminated copy — an empty one for a name that was absent or
-         * was not a string, which then matches no row. */
+         * was not a string, which then matches no row. INVALID keeps whichever
+         * name its shape carried, because it is a call or list refused for a
+         * forbidden key, not a third shape. */
         OE_FZ_CHECK(a.tool_name.n == 0 || a.tool_name.p != NULL);
         break;
     }
 
-    /* PURE. Same document, same gate, same answer — and a NULL `out` is a
-     * question rather than a write. */
-    OE_FZ_CHECK(oe__decode_tool_action(&OE_ECHO_TOOLS_ENV, action, &again)
+    /* GAP-22(b), AS AN INVARIANT. INVALID iff the field-set check put an item in
+     * the report — never otherwise, so an ordinary tool action leaves it empty
+     * and a NONE never reaches the check at all. */
+    OE_FZ_CHECK((a.kind == OE_TOOL_ACTION_INVALID)
+                == (d.count > 0 || d.overflowed));
+
+    /* PURE. Same document, same gate, same report, same answer. */
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    OE_FZ_CHECK(oe__decode_tool_action(&OE_ECHO_TOOLS_ENV, action, &d, &again)
                 == a.kind);
     OE_FZ_CHECK(again.kind == a.kind && again.tool_name.n == a.tool_name.n);
-    OE_FZ_CHECK(oe__decode_tool_action(&OE_ECHO_TOOLS_ENV, action, NULL)
-                == a.kind);
+
+    /* A NULL `d` OPTS OUT of the field-set check, so a shape refused for an extra
+     * key falls back to its bare LIST or CALL — pure in every other case, and a
+     * NULL `out` is a question rather than a write. */
+    {
+        oe_tool_action_kind bare =
+            oe__decode_tool_action(&OE_ECHO_TOOLS_ENV, action, NULL, NULL);
+
+        OE_FZ_CHECK(bare == a.kind
+                    || (a.kind == OE_TOOL_ACTION_INVALID
+                        && (bare == OE_TOOL_ACTION_LIST
+                            || bare == OE_TOOL_ACTION_CALL)));
+    }
 
     /* GAP-22'S GATE, AS AN INVARIANT. One declaration gates both doors, and it
      * is `env->tools != NULL` and nothing else. No document, however shaped,
      * may make an environment without a tool table recognise a tool action —
      * that is what keeps `envs/echo.c` and `envs/counter.c` byte-unchanged. */
     no_tools.tools = NULL;
-    OE_FZ_CHECK(oe__decode_tool_action(&no_tools, action, &again)
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    OE_FZ_CHECK(oe__decode_tool_action(&no_tools, action, &d, &again)
                 == OE_TOOL_ACTION_NONE);
     OE_FZ_CHECK(again.tool_name.n == 0 && again.arguments == NULL);
 
@@ -370,7 +393,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             if (oe_buf_ok(req)) {
                 oe_str r = oe_buf_str(req);
 
-                e = oe_http_handle(&OE_ECHO_TOOLS_ENV, r.p, r.n, msg, out);
+                e = oe_http_handle(&OE_ECHO_TOOLS_ENV, r.p, r.n, false, msg,
+                                   out);
                 if (e == OE_OK) {
                     OE_FZ_CHECK(oe_buf_ok(out));
                     check_http(oe_buf_str(out), msg);

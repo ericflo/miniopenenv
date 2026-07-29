@@ -852,8 +852,67 @@ oe_err oe__decode_step_http(oe_arena *a, oe_str body, oe_str content_type,
 #define OE_AK_CALL_TOOL  "call_tool"
 /* clang-format on */
 
+/* GAP-22(b): the fixed field set each tool shape declares, and nothing else.
+ * The reference's ListToolsAction and CallToolAction are pydantic classes with
+ * `extra="forbid"`, so their only legal keys are their own plus the base
+ * Action's injected `metadata` — {metadata,type} for a list, and
+ * {metadata,type,tool_name,arguments} for a call (mcp_types.py:225-253 over
+ * types.py:50-65). Re-verified live on 8902: `metadata` is accepted on both and
+ * any other key is a 422. `type` is the discriminator that got us here; the rest
+ * are these. */
+static bool tool_action_declares(oe_tool_action_kind kind, oe_str key)
+{
+    if (oe_str_eq(key, OE_STR(OE_K_TYPE))
+        || oe_str_eq(key, OE_STR(OE_K_METADATA))) {
+        return true;
+    }
+    return kind == OE_TOOL_ACTION_CALL
+           && (oe_str_eq(key, OE_STR(OE_TK_TOOL_NAME))
+               || oe_str_eq(key, OE_STR(OE_TK_ARGUMENTS)));
+}
+
+/* Every key on `action` its shape does not declare, added to `d` as an
+ * `extra_forbidden` item in object order — the tool-action twin of
+ * check_envelope_extras above, and it shares that function's two subtleties: it
+ * stops once the report has overflowed (no later key can change a byte of the
+ * answer), and a duplicate key is judged only at its surviving occurrence,
+ * because the reference reads the object into a dict and the last one wins. */
+static void check_tool_action_extras(oe_tool_action_kind kind,
+                                     const oe_json *action, oe_diag *d)
+{
+    size_t n = oe_json_len(action);
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        oe_str        key;
+        oe_diag_item *item;
+
+        if (d->overflowed) {
+            break;
+        }
+        if (!oe_json_key_at(action, i, &key)) {
+            continue;
+        }
+        if (tool_action_declares(kind, key)) {
+            continue;
+        }
+        if (oe_json_get(action, key) != oe_json_at(action, i)) {
+            continue;
+        }
+        item = oe__verr_add(d, OE_VERR_EXTRA_FORBIDDEN);
+        oe__diag_loc_key(item, key);
+        if (item != NULL) {
+            /* SAFETY: the peer's own key and value, reaching the wire only as
+             * JSON nodes handed to the writer, exactly as check_envelope_extras
+             * reflects the envelope's own extras one level up. */
+            item->input.kind = OE_INPUT_JSON;
+            item->input.json = oe_json_at(action, i);
+        }
+    }
+}
+
 oe_tool_action_kind oe__decode_tool_action(const oe_env *env,
-                                           const oe_json *action,
+                                           const oe_json *action, oe_diag *d,
                                            oe_tool_action *out)
 {
     oe_tool_action scratch;
@@ -894,33 +953,67 @@ oe_tool_action_kind oe__decode_tool_action(const oe_env *env,
      *              so that is a real, if narrow, collision, and it is why the
      *              gate is the table rather than the two strings.
      *
-     *              (b) THE STEP DOOR THEN ACCEPTS TWO ACTIONS THAT OUR OWN
-     *              `GET /schema` FORBIDS. This sniff runs BEFORE validate.c,
-     *              so for any environment with `tools != NULL` the two tool
-     *              shapes bypass the published action model entirely — extra
-     *              keys and all. Live, from build/rel/bin/echo_tools:
-     *                GET /schema -> 1234 bytes, action = {"additionalProper
-     *                  ties":false,"properties":{"metadata":{…}},"title":
-     *                  "EchoAction","type":"object"}
+     *              (b) THE STEP DOOR ACCEPTS TOOL ACTIONS THAT A GENERATED
+     *              `GET /schema` DOES NOT DESCRIBE. This sniff runs BEFORE
+     *              validate.c, so for any environment with `tools != NULL` the
+     *              two tool shapes bypass the published action model entirely —
+     *              extra keys and all. The SAME BINARY answers
+     *              `{"type":"list_tools"}` for envs/counter.c, which has no tool
+     *              table, with `422 extra_forbidden on 'type'`: the document is
+     *              contradicted only for tool-bearing environments, the
+     *              surprising direction, since those are the ones whose schema a
+     *              consumer most needs.
+     *
+     *              WHAT THE REFERENCE PUBLISHES, AND WHY WE NOW PUBLISH IT TOO.
+     *              8902's `GET /schema` is 3061 bytes and its action model is the
+     *              framework's `CallToolAction`, carrying `type`, `tool_name`
+     *              and `arguments` — a `const`/`anyOf`/`$defs` shape no field
+     *              table generates. Corpus case 88 CAPTURED it, so closing the
+     *              gap did not mean inventing protocol (which is what an earlier
+     *              version of this comment claimed): the bytes were in the corpus
+     *              the whole time. envs/echo_tools.c hands the captured
+     *              `CallToolAction`/`CallToolObservation` over through the
+     *              `action_schema_json` escape hatch (item 7), so its document
+     *              now reproduces 8902's byte for byte and REPLAYS in
+     *              tests/t_replay.c. Live, from build/rel/bin/echo_tools:
+     *                GET /schema -> 3061 bytes, action.title "CallToolAction",
+     *                  properties type/tool_name/arguments (corpus case 88)
      *                POST /step {"action":{"type":"list_tools"}}
      *                  -> 200, the full tool table
      *                POST /step {"action":{"type":"list_tools","extra":1}}
-     *                  -> 200, the full tool table
-     *              The SAME BINARY answers `{"type":"list_tools"}` for
-     *              envs/counter.c with `422 extra_forbidden on 'type'`. So the
-     *              document is contradicted only for tool-bearing environments
-     *              — the surprising direction, since those are the ones whose
-     *              schema a consumer most needs.
-     *              The reference is self-consistent here and we are not: 8902's
-     *              `GET /schema` is 3061 bytes and its action model carries
-     *              `type`, `tool_name` and `arguments` as properties, so a
-     *              client reading it learns exactly what the step door takes.
-     *              Ours publishes an action schema describing none of the
-     *              actions it accepts. Closing it would mean synthesising
-     *              schema properties we did not measure — inventing protocol to
-     *              describe protocol — so it is held as a divergence instead:
-     *              docs/NOT-THE-PROTOCOL.md divergence 8, with both /schema
-     *              documents in the corpus as EXPECTED-DIVERGENT. */
+     *                  -> 422 {"detail":[{"type":"extra_forbidden","loc":
+     *                     ["extra"],"msg":"Extra inputs are not permitted",
+     *                     "input":1,"url":"https://errors.pydantic.dev/2.13/v/
+     *                     extra_forbidden"}]}  (corpus case 89, byte for byte)
+     *              Item 8(a) closed the extra-key half: the sniff now validates
+     *              the shape against a FIXED FIELD SET — {metadata,type} for a
+     *              list, {metadata,type,tool_name,arguments} for a call — and a
+     *              key the shape does not declare is `extra_forbidden` exactly as
+     *              the `extra="forbid"` model would refuse it — see
+     *              check_tool_action_extras below, and decode.h section 3. Case
+     *              89 REPLAYS. So the residual
+     *              cost is narrower still: what the step door STILL accepts is a
+     *              `call_tool` with a MISSING `tool_name`, which the published
+     *              model marks required — item 8 scoped the sniff to the field
+     *              set, not to required fields. And the document is escaped only
+     *              by QUOTING — a tool environment that leans on the generator
+     *              (its own action fields, or none) still publishes one that does
+     *              not name the tool actions.
+     *
+     *              THE EVIDENCE THAT THE TITLE ALONE DECIDES THIS. verifiers'
+     *              shipped OpenEnv taskset (v1/tasksets/openenv/taskset.py:96-100)
+     *              reads ONE field to decide whether an environment has tools —
+     *              `action_schema["title"] in {"Action","CallToolAction",
+     *              "ListToolsAction"}` — and only then does it
+     *              `step({"type":"list_tools"})` to discover them. Our old
+     *              generated title was `EchoAction`, in no such set, so against us
+     *              that branch never fired: a real trainer saw a tool environment
+     *              as a toolless one, and our own examples/oe_agent — schema-
+     *              driven, reading the same title — sent `{}` at echo_tools for
+     *              the same reason. `CallToolAction` is in the set, so discovery
+     *              fires now, exactly as against the reference. The interop oracle
+     *              in tools/interop.sh asserts that outcome on our live server;
+     *              docs/NOT-THE-PROTOCOL.md divergence 8 is the write-up. */
     if (env == NULL || env->tools == NULL || !oe_json_is_obj(action)) {
         return out->kind;
     }
@@ -933,23 +1026,33 @@ oe_tool_action_kind oe__decode_tool_action(const oe_env *env,
 
     if (oe_str_eq(type, OE_STR(OE_AK_LIST_TOOLS))) {
         out->kind = OE_TOOL_ACTION_LIST;
-        return out->kind;
-    }
-    if (!oe_str_eq(type, OE_STR(OE_AK_CALL_TOOL))) {
-        return out->kind;
+    } else if (oe_str_eq(type, OE_STR(OE_AK_CALL_TOOL))) {
+        out->kind = OE_TOOL_ACTION_CALL;
+        /* The name and arguments are taken as the peer sent them, and neither is
+         * checked for CONTENT here — decode.h section 3 says why. An absent or
+         * non-string name arrives as the empty slice and is answered
+         * `tool_not_found`; an absent `arguments` is a NULL that every
+         * author-facing getter already tolerates, which is what
+         * `params.get("arguments", {})` means one door over. The AGENT door DOES
+         * refuse a non-mapping or undeclared `arguments` (GAP-21,
+         * src/server/mcp.c); this step door does not. */
+        (void) oe_json_str(oe_json_get(action, OE_STR(OE_TK_TOOL_NAME)),
+                           &out->tool_name);
+        out->arguments = oe_json_get(action, OE_STR(OE_TK_ARGUMENTS));
+    } else {
+        return out->kind; /* not a tool action: the field table has its say */
     }
 
-    out->kind = OE_TOOL_ACTION_CALL;
-    /* Neither of these is checked, and decode.h section 3 says why: the
-     * reference's model would 422 a missing `tool_name`, and the branch whose
-     * tool shape we emit does not check the published schema either (GAP-21 —
-     * though it DOES refuse an undeclared argument, through `**`, which we do
-     * not). An absent or non-string name
-     * arrives as the empty slice and is answered `tool_not_found`; an absent
-     * `arguments` is a NULL that every author-facing getter already tolerates,
-     * which is what `params.get("arguments", {})` means one door over. */
-    (void) oe_json_str(oe_json_get(action, OE_STR(OE_TK_TOOL_NAME)),
-                       &out->tool_name);
-    out->arguments = oe_json_get(action, OE_STR(OE_TK_ARGUMENTS));
+    /* GAP-22(b): now that the shape is known, its FIELD SET. A key the shape does
+     * not declare is `extra_forbidden`, exactly as the reference's model raises,
+     * and `d` is where that item lands — the caller renders it as the 422 (HTTP)
+     * or VALIDATION_ERROR frame (WS) it owes. A NULL `d` means the caller wanted
+     * only the shape, so the check is skipped and INVALID never arises. */
+    if (d != NULL) {
+        check_tool_action_extras(out->kind, action, d);
+        if (d->count > 0 || d->overflowed) {
+            out->kind = OE_TOOL_ACTION_INVALID;
+        }
+    }
     return out->kind;
 }

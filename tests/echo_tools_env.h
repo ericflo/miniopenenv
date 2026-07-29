@@ -22,7 +22,10 @@
  * because a pydantic dict keeps insertion order. The reset reward is `0.0` and
  * not `0`, a REAL, because the Python is `reward=0.0`. Both tools publish the
  * same argument schema as a LITERAL, for the reason spelled out at
- * OE_ECHO_TOOLS_SCHEMA below. Each of those is a byte in the fixtures.
+ * OE_ECHO_TOOLS_SCHEMA below; and `GET /schema`'s action and observation are
+ * two more literals (OE_ECHO_TOOLS_ACTION_SCHEMA below), the captured
+ * `CallToolAction`/`CallToolObservation` of corpus case 88. Each of those is a
+ * byte in the fixtures.
  */
 #ifndef OE_TESTS_ECHO_TOOLS_ENV_H
 #define OE_TESTS_ECHO_TOOLS_ENV_H
@@ -49,6 +52,65 @@
     "{\"additionalProperties\":false,\"properties\":{\"message\":{"            \
     "\"type\":\"string\",\"description\":\"The message to echo back\"}},"      \
     "\"required\":[\"message\"],\"type\":\"object\"}"
+
+/* AND TWO MORE QUOTATIONS, FOR THE SAME REASON, WHICH IS WHY `GET /schema`
+ * REPLAYS. envs/echo_tools.c states the argument at length; the short version:
+ * a tool-bearing environment with no action model of its own gets the
+ * framework's `CallToolAction`/`CallToolObservation` in its /schema, a
+ * `const`/`anyOf`/`$defs` shape src/proto/schema.c does not generate. So the
+ * environment hands the captured bytes over through the `action_schema_json` /
+ * `observation_schema_json` escape hatch, and GET /schema on 8902 reproduces
+ * corpus case 88 (the 3061-byte document) byte for byte instead of the
+ * generator's shorter EchoAction/EchoObservation. tests/t_replay.c diffs it and
+ * it is a REPLAY, not a divergence. Macros, not `static const`, so t_encoders.c
+ * — which includes this header and uses only the table — links no unused bytes.
+ * Copied out of tests/fixtures/reference-corpus.json; never synthesised. */
+#define OE_ECHO_TOOLS_ACTION_SCHEMA                                            \
+    "{\"additionalProperties\":false,\"description\":\"Call a specific tool "  \
+    "via MCP.\\n\\nThis action triggers MCP's tools/call operation with "      \
+    "the\\nspecified tool name and arguments.\","                              \
+    "\"properties\":{\"metadata\":{\"additionalProperties\":true,"             \
+    "\"description\":\"Additional metadata for the action\","                  \
+    "\"title\":\"Metadata\",\"type\":\"object\"},\"type\":{\"const\":"         \
+    "\"call_tool\",\"default\":\"call_tool\",\"description\":\"Action type "    \
+    "discriminator\",\"title\":\"Type\",\"type\":\"string\"},\"tool_name\":{"  \
+    "\"description\":\"Name of the tool to call\",\"title\":\"Tool Name\","     \
+    "\"type\":\"string\"},\"arguments\":{\"additionalProperties\":true,"       \
+    "\"description\":\"Arguments to pass to the tool\",\"title\":\"Arguments\"" \
+    ",\"type\":\"object\"}},\"required\":[\"tool_name\"],\"title\":"           \
+    "\"CallToolAction\",\"type\":\"object\"}"
+#define OE_ECHO_TOOLS_OBS_SCHEMA                                               \
+    "{\"$defs\":{\"ToolError\":{\"additionalProperties\":false,"               \
+    "\"description\":\"Structured error for tool execution failures.\\n\\nThis" \
+    " is used for transport/framework errors, NOT for errors returned\\nby "   \
+    "the tool itself (those go in the result field).\","                       \
+    "\"properties\":{\"error_type\":{\"$ref\":\"#/$defs/ToolErrorType\","      \
+    "\"description\":\"Category of the error\"},\"message\":{\"description\":"  \
+    "\"Human-readable error message\",\"title\":\"Message\",\"type\":"         \
+    "\"string\"}},\"required\":[\"error_type\",\"message\"],\"title\":"        \
+    "\"ToolError\",\"type\":\"object\"},\"ToolErrorType\":{\"description\":"    \
+    "\"Types of errors that can occur during tool execution.\",\"enum\":["     \
+    "\"execution_error\",\"invalid_args\",\"transport_error\","               \
+    "\"tool_not_found\",\"timeout\"],\"title\":\"ToolErrorType\",\"type\":"    \
+    "\"string\"}},\"additionalProperties\":false,\"description\":\"Response "   \
+    "from tool execution.\\n\\nContains the tool's result or an error if the "  \
+    "call failed.\\nTool-specific errors (from the tool itself) are included " \
+    "in the result.\\nTransport/framework errors use the error field.\","      \
+    "\"properties\":{\"done\":{\"default\":false,\"description\":\"Whether "    \
+    "the episode has terminated\",\"title\":\"Done\",\"type\":\"boolean\"},"   \
+    "\"reward\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"integer\"},{"   \
+    "\"type\":\"number\"},{\"type\":\"null\"}],\"default\":null,"              \
+    "\"description\":\"Reward signal from the last action\",\"title\":"        \
+    "\"Reward\"},\"metadata\":{\"additionalProperties\":true,\"description\":" \
+    "\"Additional metadata for the observation\",\"title\":\"Metadata\","      \
+    "\"type\":\"object\"},\"tool_name\":{\"description\":\"Name of the tool "   \
+    "that was called\",\"title\":\"Tool Name\",\"type\":\"string\"},"          \
+    "\"result\":{\"default\":null,\"description\":\"Tool-specific result (may " \
+    "include tool errors)\",\"title\":\"Result\"},\"error\":{\"anyOf\":[{"     \
+    "\"$ref\":\"#/$defs/ToolError\"},{\"type\":\"null\"}],\"default\":null,"   \
+    "\"description\":\"Transport/framework error if call failed\"}},"          \
+    "\"required\":[\"tool_name\"],\"title\":\"CallToolObservation\",\"type\":" \
+    "\"object\"}"
 
 /* One session's state. `steps` is the whole of it, and it is here to be WATCHED
  * rather than used: oe_echo_tools_count below moves it on one door and not the
@@ -191,9 +253,13 @@ static const oe_env OE_ECHO_TOOLS_ENV = {
     .description   = "EchoEnvironment environment",
     .task_env_name = "echo_env",
 
-    /* No action or observation table: this environment's vocabulary is its
-     * TOOLS. */
-    .tools = OE_ECHO_TOOLS,
+    /* No action or observation FIELD TABLE: this environment's vocabulary is
+     * its TOOLS. GET /schema still publishes the framework's tool action and
+     * observation, handed over as the two literals above — see envs/echo_tools.c
+     * and OE_ECHO_TOOLS_ACTION_SCHEMA. */
+    .tools                   = OE_ECHO_TOOLS,
+    .action_schema_json      = OE_ECHO_TOOLS_ACTION_SCHEMA,
+    .observation_schema_json = OE_ECHO_TOOLS_OBS_SCHEMA,
 
     .state_size = sizeof(oe_echo_tools),
     .reset      = oe_echo_tools_reset,

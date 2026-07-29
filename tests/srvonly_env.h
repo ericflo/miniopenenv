@@ -45,13 +45,16 @@
  *     here answers the fallback for a string, so this mirror returns 2. No
  *     capture pins it, and reproducing a language's operator overloading is not
  *     what the escape hatch is for.
- *   - `_bump(**arguments)` REFUSES four inputs this mirror accepts —
- *     `arguments` that is null or an array, and any key `bump` does not
- *     declare. Those are CPython's calling convention, measured live on 8906
- *     and tabulated at GAP-21 in `src/server/mcp.c`. We answer `{"result":2}`
- *     to all four. So "both servers validate exactly nothing" — which an
- *     earlier revision of this banner said — is wrong: the reference's SCHEMA
- *     is advertisement and its SIGNATURE is enforced, and we have no signature.
+ *   - `_bump(**arguments)` refuses four inputs with a -32603 whose MESSAGE is
+ *     CPython's own — `arguments` that is null or an array, and any key `bump`
+ *     or `cat` does not declare — measured live on 8906 and tabulated at GAP-21
+ *     in `src/server/mcp.c`. Item 8(b) made our agent door refuse the same four
+ *     with the same -32603 CODE, so the DECISION is reproduced now; the SENTENCE
+ *     is not and cannot be (it names a Python function), which is why corpus case
+ *     90 stays a divergence. The handlers below are unchanged — the host refuses
+ *     before they run — so "both servers validate exactly nothing", which an
+ *     earlier banner said, is wrong: the reference enforces its SIGNATURE and we
+ *     enforce the published schema's KEY SET as the stand-in C has for it.
  *   - The multiply SATURATES here and grows a bignum there. `{"amount":
  *     9223372036854775807}` is `18446744073709551614` on 8906 and `INT64_MAX`
  *     here; unsaturated it was undefined behaviour, which is worse than either.

@@ -1684,7 +1684,7 @@ static oe_str openapi(oe_arena *a)
 {
     oe_buf *b = oe_buf_new(a);
 
-    T_EQ_INT(oe__openapi_build(b), OE_OK);
+    T_EQ_INT(oe__openapi_build(b, false), OE_OK);
     return oe_buf_str(b);
 }
 

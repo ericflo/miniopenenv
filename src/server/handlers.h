@@ -43,10 +43,15 @@
  *
  * `env_name` is the first path segment on a templated row and is ignored on
  * every other. It is attacker-controlled and reaches the response only as a
- * JSON string node handed to the writer. */
+ * JSON string node handed to the writer.
+ *
+ * `production` reaches only one of these rows — GET /openapi.json, whose `paths`
+ * omits /reset, /step and /state in production mode. Every other answer here is
+ * a function of the environment alone and the same in both modes; the flag is
+ * threaded through rather than consulted so the seam has exactly one shape. */
 oe_err oe__srv_const_route(const oe_env *env, const oe_route *row,
                            oe_str env_name, const oe_http_req *req,
-                           oe_arena *a, oe_http_res *res);
+                           bool production, oe_arena *a, oe_http_res *res);
 
 /* [SDK] The stateless mirror: POST /reset, POST /step, GET /state. Each one
  * constructs an environment, runs one call and destroys it. See WART-01 at the

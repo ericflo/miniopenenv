@@ -27,6 +27,7 @@
 #include "wire/arena.h"
 #include "wire/buf.h"
 #include "wire/err.h"
+#include "wire/json.h"
 #include "wire/str.h"
 
 #include <stddef.h>
@@ -335,6 +336,67 @@ static void the_lookup_is_exact_and_an_empty_name_finds_nothing(void)
     T_TRUE(oe__tool_find(NULL, OE_STR("bump")) == NULL);
 }
 
+/* GAP-21's KEY SET, the gate the agent door reproduces in src/server/mcp.c. A
+ * key is declared when the tool's PUBLISHED schema names it as a property — from
+ * `args_schema_json` when a tool leans on the escape hatch (srvonly's `bump`),
+ * from the `args` field table when it does not, and from nothing at all for a
+ * tool that publishes `{}` (srvonly's `cat`). Membership is the whole test; a
+ * key's TYPE is never consulted, which is the KEY-SET-ONLY half of GAP-21. */
+static void an_undeclared_argument_is_seen_key_set_only(void)
+{
+    static const oe_field FIELD_ARGS[] = {
+        { "amount", OE_F_INT, "1", NULL },
+        OE_FIELDS_END
+    };
+    static const oe_tool TOOLS[] = {
+        /* `amount` declared through a literal schema, as srvonly's bump does. */
+        { "literal", "d", NULL,
+          "{\"properties\":{\"amount\":{\"type\":\"integer\"}},"
+          "\"type\":\"object\"}", NULL },
+        /* the same key declared through a field table instead. */
+        { "table", "d", FIELD_ARGS, NULL, NULL },
+        /* neither: publishes `{}`, so every key is undeclared. */
+        { "none", NULL, NULL, NULL, NULL },
+        OE_TOOLS_END
+    };
+    oe_arena *a  = arena_new();
+    oe_err    st = OE_OK;
+
+#define ARGS(s) oe_json_parse(a, (s), strlen(s), &st)
+
+    /* Declared passes; undeclared trips; a mix trips on the undeclared member.
+     * The literal-schema tool and the field-table tool agree — both name
+     * `amount` — which is the point: one declared set, two ways to spell it. */
+    T_TRUE(!oe__tool_arg_undeclared(&TOOLS[0], ARGS("{\"amount\":7}"), a));
+    T_TRUE(oe__tool_arg_undeclared(&TOOLS[0], ARGS("{\"nope\":1}"), a));
+    T_TRUE(oe__tool_arg_undeclared(&TOOLS[0],
+                                   ARGS("{\"amount\":7,\"nope\":1}"), a));
+    T_TRUE(!oe__tool_arg_undeclared(&TOOLS[1], ARGS("{\"amount\":7}"), a));
+    T_TRUE(oe__tool_arg_undeclared(&TOOLS[1], ARGS("{\"nope\":1}"), a));
+
+    /* TYPE is never consulted: a string where the schema says integer is a
+     * DECLARED key and passes, which is the divergence GAP-21 keeps. */
+    T_TRUE(!oe__tool_arg_undeclared(&TOOLS[0], ARGS("{\"amount\":\"seven\"}"),
+                                    a));
+
+    /* A tool that declares nothing refuses every key and accepts the empty
+     * object — `**{}` for a no-argument function. */
+    T_TRUE(oe__tool_arg_undeclared(&TOOLS[2], ARGS("{\"x\":1}"), a));
+    T_TRUE(!oe__tool_arg_undeclared(&TOOLS[2], ARGS("{}"), a));
+    T_TRUE(!oe__tool_arg_undeclared(&TOOLS[0], ARGS("{}"), a));
+
+    /* A non-object `arguments` is the caller's to refuse (the non-mapping
+     * -32603), so this KEY-SET check answers false rather than double-refusing;
+     * a NULL tool is a caller bug and answers false too. */
+    T_TRUE(!oe__tool_arg_undeclared(&TOOLS[0], ARGS("[1]"), a));
+    T_TRUE(!oe__tool_arg_undeclared(&TOOLS[0], ARGS("null"), a));
+    T_TRUE(!oe__tool_arg_undeclared(NULL, ARGS("{\"x\":1}"), a));
+
+#undef ARGS
+    T_EQ_INT(st, OE_OK); /* every ARGS above parsed */
+    oe_arena_free(a);
+}
+
 /* =============================================================================
  * 6. The sentence a missing row owes
  *
@@ -400,6 +462,7 @@ int main(void)
     T_RUN(every_setter_is_safe_on_an_unprepared_envelope);
     T_RUN(an_exhausted_arena_is_reported_once_and_never_crashes);
     T_RUN(the_lookup_is_exact_and_an_empty_name_finds_nothing);
+    T_RUN(an_undeclared_argument_is_seen_key_set_only);
     T_RUN(the_unknown_tool_sentence_is_pythons_repr);
     return T_SUMMARY("t_tool");
 }

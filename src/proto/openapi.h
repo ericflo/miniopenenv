@@ -51,12 +51,15 @@
  *                               validator infers "simulation" from the first
  *                               and checks the other two.
  *
- * WHY THAT SECOND ONE NEEDS NO RUNTIME FLAG HERE. The route table carries a
+ * WHERE THE ONE RUNTIME FLAG ENTERS. The route table carries a
  * `simulation_only` column and exactly three rows have it set — the same three
- * the criterion is about. We serve simulation mode only, so all three are
- * published and the criterion holds by construction rather than by agreement
- * between two pieces of code. A server that grew a production mode would have
- * to filter this walk, and the column is already there for it.
+ * the criterion is about. In simulation mode, the default, all three are
+ * published and the criterion's simulation arm holds. In production mode the
+ * walk skips them, so `paths` loses /reset, /step and /state together and the
+ * criterion's production arm holds instead — the mode consistency is a property
+ * of the one column rather than of two pieces of code agreeing. `production` is
+ * the only thing this generator asks of its caller, and it asks it for exactly
+ * this reason.
  *
  * NO WEBSOCKET ROUTE APPEARS. `WS /ws` and `WS /mcp` are absent from `paths`
  * and their absence is not an omission: OpenAPI 3.1 has no way to describe a
@@ -73,6 +76,8 @@
 #include "wire/err.h"
 #include "wire/json_write.h"
 
+#include <stdbool.h>
+
 /* [WIRE] The version string every OpenEnv server reports, and the only version
  * number anywhere in this protocol. It is here as a constant rather than as a
  * literal in the writer because the conformance validator parses it, and a
@@ -88,21 +93,23 @@
 #define OE_OPENAPI_TITLE "OpenEnv Environment HTTP API"
 
 /* [WIRE] Append the whole document as one JSON value to a writer the caller
- * opened. It takes no environment and no options, because it has nothing to
- * ask either of them: the answer is a function of the route table alone and is
- * therefore identical for every server this project can build.
+ * opened. It takes no environment — the answer is a function of the route table
+ * alone — but it does take `production`, the one bit that changes which rows the
+ * walk publishes: false leaves /reset, /step and /state in `paths`, true removes
+ * them together. Nothing else about the document depends on anything.
  *
  * Like every builder in this directory it returns void and is safe on an
  * exhausted arena; one oe_jw_finish is the whole error surface. */
-void oe__openapi_write(oe_jw *w);
+void oe__openapi_write(oe_jw *w, bool production);
 
 /* [WIRE] The whole `GET /openapi.json` body, appended to `out`. This is the
- * call the server makes once, at startup, with the permanent arena — the
- * answer cannot change while the process runs, so it is built into `perm` and
- * memcpy'd forever afterwards.
+ * call the server makes once per mode, at startup, with the permanent arena —
+ * the answer cannot change while the process runs, so it is built into `perm`
+ * and memcpy'd forever afterwards. `production` selects the mode, exactly as it
+ * does for oe__openapi_write.
  *
  * Returns whatever oe_jw_finish returns: OE_OK, or OE_ENOMEM for an arena that
  * refused. On any non-OK return `out` holds a prefix and must be discarded. */
-oe_err oe__openapi_build(oe_buf *out);
+oe_err oe__openapi_build(oe_buf *out, bool production);
 
 #endif /* OE_PROTO_OPENAPI_H */

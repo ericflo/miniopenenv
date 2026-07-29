@@ -243,29 +243,34 @@ oe_err oe__decode_step_http(oe_arena *a, oe_str body, oe_str content_type,
  *     {"type":"list_tools"}
  *     {"type":"call_tool","tool_name":"echo_message","arguments":{"message":…}}
  *
- * NOTHING HERE VALIDATES. The reference builds a pydantic model at this point
- * and would answer `{"type":"call_tool"}` with a 422 naming the missing
- * `tool_name`; we take the name we find, empty if there is none, and let the
- * table lookup fail. That is the same choice GAP-21 records one level down for
- * `arguments`, and it is stated at the sniff in src/proto/decode.c, where it is
- * also the cost half of GAP-22.
+ * IT VALIDATES ONE THING — THE FIELD SET — AND DECLINES TWO OTHERS. The
+ * reference builds a pydantic model at this point: ListToolsAction or
+ * CallToolAction, each `extra="forbid"` over the base Action's `metadata`
+ * (env_server/mcp_types.py:225-253, env_server/types.py:50-65). So a key the
+ * shape does not declare is a 422 `extra_forbidden`, and reproducing that is the
+ * whole of OE_TOOL_ACTION_INVALID: the two field sets are `{metadata,type}` and
+ * `{metadata,type,tool_name,arguments}`, and every other key is refused in object
+ * order, exactly as the WebSocket envelope one level up refuses its own extras.
+ * `{"type":"list_tools","extra":1}` was our 200 and is now the reference's 422;
+ * corpus case 89 REPLAYS. GAP-22(b) at the sniff in src/proto/decode.c is the
+ * argument for scoping this to the field set.
  *
- * BE PRECISE ABOUT WHAT THE REFERENCE DOES NOT DO, because an earlier revision
- * of this paragraph was not: it said the branch whose tool SHAPE we emit
- * "validates neither". That branch does not check the published schema — true,
- * and GAP-21 has the `{"amount":"seven"} -> "sevenseven"` capture — but it is
- * not permissive. It calls the handler as `f(**arguments)`, so CPython refuses
- * a non-mapping `arguments` and any key the tool does not declare, with four
- * measured rows in GAP-21. And this door, the TRAINER door, is stricter than
- * that one: 8902 answers an undeclared argument with `invalid_args` and a
- * pydantic sentence where we answer a result. We accept traffic a conforming
- * server rejects, on purpose, because that is the cheaper direction to be
- * wrong in — but it is a divergence and not an absence.
+ * THE TWO IT DECLINES ARE DELIBERATE. It does not answer a MISSING `tool_name` —
+ * the reference's model would 422 that too; we take the name we find, empty if
+ * there is none, and let the table lookup answer `tool_not_found`. And it does
+ * not touch `arguments`: that is GAP-21 one level down, where the branch whose
+ * tool SHAPE we emit is itself not permissive — it calls the handler as
+ * `f(**arguments)`, so CPython refuses a non-mapping `arguments` and any
+ * undeclared key, four measured rows in GAP-21. The AGENT door now reproduces
+ * that refusal (src/server/mcp.c); this step door still hands `arguments` on
+ * unvalidated, which is a divergence GAP-21 names and not an absence.
  * ========================================================================== */
 typedef enum {                  /* [WIRE] */
     OE_TOOL_ACTION_NONE = 0, /* an ordinary action: hand it to validate.c   */
     OE_TOOL_ACTION_LIST,     /* {"type":"list_tools"}                       */
-    OE_TOOL_ACTION_CALL      /* {"type":"call_tool",…}                      */
+    OE_TOOL_ACTION_CALL,     /* {"type":"call_tool",…}                      */
+    OE_TOOL_ACTION_INVALID   /* one of the two shapes with a forbidden key;
+                              * `d` holds the 422 the caller owes            */
 } oe_tool_action_kind;
 
 /* [WIRE] What a `call_tool` action carried. Both members are BORROWED — the
@@ -294,11 +299,21 @@ typedef struct {                /* [WIRE] */
  * always fully written, so a caller may ignore the return value and read the
  * struct, and a NULL `out` is a no-op that still answers.
  *
+ * `d` COLLECTS THE FIELD-SET REFUSAL and may be NULL. When the action IS one of
+ * the two tool shapes but carries a key that shape does not declare, each such
+ * key is added to `d` as an `extra_forbidden` item and the verdict is
+ * OE_TOOL_ACTION_INVALID — the caller writes `d` as a 422 (HTTP) or a
+ * VALIDATION_ERROR frame (WS). A NULL `d` skips that check and can never return
+ * INVALID: a caller that only wants the shape passes NULL and gets LIST or CALL
+ * for an action with extras, exactly as before this check existed. `d`'s origin
+ * must be OE_ERRS_PYDANTIC, because the reference validates the action here and
+ * the item carries a `url` and no `body` prefix (corpus case 89).
+ *
  * GAP-22 lives at the first line of the definition: the gate is
  * `env->tools != NULL` and nothing else, which is one declaration where the
  * reference uses two that can disagree. */
 oe_tool_action_kind oe__decode_tool_action(const oe_env *env,
-                                           const oe_json *action,
+                                           const oe_json *action, oe_diag *d,
                                            oe_tool_action *out);
 
 #endif /* OE_PROTO_DECODE_H */

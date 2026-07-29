@@ -363,19 +363,40 @@ void oe__rpc_fail_tool_not_found(oe_rpc_call *call, const oe_json *name,
  * environment's own prose and not a peer's bytes, so errors.h section 4a's cap
  * does not apply to it. docs/SECURITY.md says what that costs.
  *
- * AN EARLIER REVISION OF THIS COMMENT ILLUSTRATED IT WITH THE WRONG CAPTURE:
- * `{"name":"bump","arguments":{"nope":1}}` answered `-32603 "_bump() got an
- * unexpected keyword argument 'nope'"` on 8908/8906. That capture is genuine
- * and it is GAP-21's evidence, not this function's — it is the reference
- * refusing an undeclared argument through `f(**arguments)`, a thing we do not
- * do. Fed the identical request our server answers `{"jsonrpc":"2.0","id":2,
- * "result":2}`: the handler runs and succeeds, so this function is never
- * called. A worked example this function cannot produce is worse than none, in
- * a file whose banner rule is that the host must not spell its own sentences.
+ * THE UNDECLARED-ARGUMENT CAPTURE IS NOT THIS FUNCTION'S, THOUGH IT LOOKS LIKE
+ * IT. `{"name":"bump","arguments":{"nope":1}}` answered `-32603 "_bump() got an
+ * unexpected keyword argument 'nope'"` on 8908/8906 (corpus case 90) — genuine,
+ * and GAP-21's evidence: the reference refusing an undeclared argument through
+ * `f(**arguments)` BEFORE any handler body runs. The AGENT door now reproduces
+ * that DECISION, but through oe__rpc_fail_arg_undeclared below and with OUR own
+ * sentence, because the reference's is a leaked CPython TypeError no server that
+ * is not the interpreter can forge — so case 90 stays a divergence even now.
+ * This function is for a handler that RAN and failed, whose sentence is the
+ * environment's own; that is a different -32603 and the two must not be confused.
  *
  * An empty message is legal and means the environment said nothing, which is
  * the honest report when oe_tool_fail could not copy one. */
 void oe__rpc_fail_tool_error(oe_rpc_call *call, oe_str message);
+
+/* [WIRE] -32603 for a `tools/call` whose `arguments` the tool's KEY SET refuses:
+ * a non-mapping `arguments` (`oe__rpc_fail_args_not_object`), or a mapping
+ * carrying a key the tool does not declare (`oe__rpc_fail_arg_undeclared`). Both
+ * reproduce the reference's `f(**arguments)` gate — GAP-21's four measured rows —
+ * as a DECISION; src/server/mcp.c calls them after `oe__tool_arg_undeclared`.
+ *
+ * THESE ARE THE ONE PLACE THIS FILE SPELLS A SENTENCE IT DID NOT CAPTURE, and it
+ * is deliberate rather than drift. The reference's sentences here are leaked
+ * CPython TypeErrors — `argument after ** must be a mapping, not NoneType`,
+ * `_bump() got an unexpected keyword argument 'nope'` (case 90) — naming a Python
+ * function and an interpreter internal we are not. So we match the reference's
+ * CODE, the -32603 a client branches on, and spell our OWN honest sentence for
+ * the human; that is exactly why case 90 STAYS UNREPRODUCIBLE even though we now
+ * answer an error where we used to answer a result. The sentences live behind
+ * this door, and not at the call site, for the same reason every other sentence
+ * in this file does: a host that composes its own JSON-RPC prose is a host whose
+ * prose drifts, and the one exception the evidence forces is still kept here. */
+void oe__rpc_fail_args_not_object(oe_rpc_call *call);
+void oe__rpc_fail_arg_undeclared(oe_rpc_call *call);
 
 /* [WIRE] True when `call` is a `tools/list` still carrying the dispatcher's own
  * "no tool surface" answer, and therefore the one request a caller WITH a table

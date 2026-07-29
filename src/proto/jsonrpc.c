@@ -678,6 +678,28 @@ void oe__rpc_fail_tool_error(oe_rpc_call *call, oe_str message)
     msg_end(call);
 }
 
+/* The two argument-gate refusals. Their sentences are OURS — jsonrpc.h explains
+ * why this door breaks its own rule here, and why case 90 stays UNREPRODUCIBLE
+ * even though the DECISION now matches. A fixed sentence and not a reflected one:
+ * naming the offending key would echo a peer string for no fidelity, since we
+ * cannot match the reference's bytes regardless. */
+void oe__rpc_fail_args_not_object(oe_rpc_call *call)
+{
+    if (call == NULL) {
+        return;
+    }
+    fail_simple(call, OE_RPC_INTERNAL_ERROR, "Tool arguments must be an object");
+}
+
+void oe__rpc_fail_arg_undeclared(oe_rpc_call *call)
+{
+    if (call == NULL) {
+        return;
+    }
+    fail_simple(call, OE_RPC_INTERNAL_ERROR,
+                "Tool called with an undeclared argument");
+}
+
 bool oe__rpc_wants_tool_table(const oe_rpc_call *call)
 {
     return call != NULL && call->todo == OE_RPC_DO_ERROR

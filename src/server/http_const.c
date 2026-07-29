@@ -183,14 +183,14 @@ static oe_err do_schema(const oe_env *env, oe_arena *a, oe_http_res *res)
     return respond(body, oe__schema_build(env, a, body, NULL), 200, res);
 }
 
-static oe_err do_openapi(oe_arena *a, oe_http_res *res)
+static oe_err do_openapi(oe_arena *a, bool production, oe_http_res *res)
 {
     oe_buf *body = oe_buf_new(a);
 
     if (body == NULL) {
         return OE_ENOMEM;
     }
-    return respond(body, oe__openapi_build(body), 200, res);
+    return respond(body, oe__openapi_build(body, production), 200, res);
 }
 
 /* --- the Task API ---------------------------------------------------------- */
@@ -546,7 +546,7 @@ static oe_err do_list_environments(const oe_env *env, oe_arena *a,
 
 oe_err oe__srv_const_route(const oe_env *env, const oe_route *row,
                            oe_str env_name, const oe_http_req *req,
-                           oe_arena *a, oe_http_res *res)
+                           bool production, oe_arena *a, oe_http_res *res)
 {
     if (env == NULL || row == NULL || req == NULL || a == NULL || res == NULL) {
         return OE_EUSAGE;
@@ -565,7 +565,7 @@ oe_err oe__srv_const_route(const oe_env *env, const oe_route *row,
     case OE_ROUTE_SCHEMA:
         return do_schema(env, a, res);
     case OE_ROUTE_OPENAPI:
-        return do_openapi(a, res);
+        return do_openapi(a, production, res);
     case OE_ROUTE_LIST_ENVIRONMENTS:
         return do_list_environments(env, a, res);
 

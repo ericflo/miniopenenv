@@ -197,6 +197,34 @@ oe_err oe__tool_write_table(oe_jw *w, const oe_tool *tools,
  * the same answer as a peer that sent a name nobody declared. */
 const oe_tool *oe__tool_find(const oe_tool *tools, oe_str name);
 
+/* [WIRE] Does `args` carry a key this tool does not declare? The GAP-21 gate on
+ * the AGENT door, KEY SET ONLY: true when any member of `args` is outside the
+ * tool's declared argument names. It reproduces the reference's `f(**arguments)`
+ * refusing an unexpected keyword as a DECISION — the caller answers -32603 — and
+ * not as a MESSAGE, because the reference's message is a leaked CPython TypeError
+ * (`_bump() got an unexpected keyword argument 'nope'`, corpus case 90) that no
+ * server which is not the interpreter can forge.
+ *
+ * THE DECLARED SET IS THE PUBLISHED SCHEMA'S KEY SET, and nothing about a key's
+ * type: the `properties` names of `args_schema_json` when a tool leans on the
+ * escape hatch, or the `args` field-table names when it does not — whichever of
+ * the two `oe__schema_write_tool_args` would turn into the `inputSchema` a client
+ * reads. A tool with neither declares no arguments (`{}` on the wire), so any key
+ * is undeclared, exactly as `**{}` refuses one. `a` parses `args_schema_json`;
+ * that literal was already parsed once at boot, so a parse failure here cannot
+ * happen on a server that bound, and one that somehow did answers "no
+ * properties" — every key undeclared — rather than crashing.
+ *
+ * IT IS AN APPROXIMATION, AND GAP-21 IN src/server/mcp.c SAYS SO: the reference
+ * gates on the Python SIGNATURE and this gates on the published SCHEMA. They
+ * agree for every environment whose schema was generated from its arguments —
+ * which is every one in this tree — and could disagree for a hand-written
+ * `args_schema_json` naming keys the handler ignores, or a handler that reads
+ * keys the schema does not name. `args` must be an object; a NULL or non-object
+ * one answers false, since the caller refuses a non-mapping `arguments` first. */
+bool oe__tool_arg_undeclared(const oe_tool *tool, const oe_json *args,
+                             oe_arena *a);
+
 /* =============================================================================
  * THE SENTENCE A MISSING ROW OWES — and why it is here rather than in the host
  *

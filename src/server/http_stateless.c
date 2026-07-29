@@ -228,9 +228,11 @@ static oe_err do_list_tools(const oe_env *env, oe_arena *a, oe_http_res *res)
     return OE_OK;
 }
 
-/* GAP-21 is stated at the twin of this line in src/server/mcp.c: `arguments`
- * reaches the handler exactly as the peer sent it, and the `input_schema` this
- * environment publishes enforces nothing. */
+/* GAP-21 is stated at the twin of this line in src/server/mcp.c. This is the
+ * HTTP trainer door, so `arguments` reaches the handler exactly as the peer sent
+ * it and the `input_schema` this environment publishes enforces nothing — the
+ * AGENT door's key-set gate (mcp.c, item 8(b)) does not run here, the same split
+ * the WebSocket twin in src/server/session.c carries. */
 static oe_err do_call_tool(const oe_env *env, const oe_tool_action *act,
                            oe_arena *a, oe_http_res *res)
 {
@@ -311,17 +313,22 @@ static oe_err do_step(const oe_env *env, oe_str body, oe_str content_type,
      * session.c gives at the same line: the two tool actions are the protocol's
      * shapes and not this environment's, so `action_fields` has nothing to say
      * about them. An environment with no tool table never sees a non-NONE
-     * verdict here (GAP-22, at the sniff in src/proto/decode.c). */
-    switch (oe__decode_tool_action(env, dec.action, &act)) {
+     * verdict here (GAP-22, at the sniff in src/proto/decode.c). The sniff DOES
+     * check each tool shape against its own fixed field set, so a forbidden key
+     * is OE_TOOL_ACTION_INVALID and `d` is the 422 (GAP-22(b)). `d` is inited
+     * here for the sniff and the action validator both. */
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    switch (oe__decode_tool_action(env, dec.action, &d, &act)) {
     case OE_TOOL_ACTION_LIST:
         return do_list_tools(env, a, res);
     case OE_TOOL_ACTION_CALL:
         return do_call_tool(env, &act, a, res);
+    case OE_TOOL_ACTION_INVALID:
+        return write_unprocessable(&d, a, res);
     case OE_TOOL_ACTION_NONE:
         break;
     }
 
-    oe__diag_init(&d, OE_ERRS_PYDANTIC);
     e = oe__validate_action(a, dec.action, env->action_fields, &d, &validated);
     if (e == OE_EVALID) {
         return write_unprocessable(&d, a, res);

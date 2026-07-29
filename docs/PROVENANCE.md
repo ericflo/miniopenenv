@@ -112,7 +112,7 @@ listening: `interop/probe_env.py` on 8901, `interop/prod_env.py` on 8903,
 four ours, all four with their exact `uvicorn` command written down — plus the
 reference's own `echo_env` on 8902, for which this repository ships no launcher
 because it is the reference's environment and not ours. That last one holds
-nine of the ninety-one cases, eight of the fourteen exchanges `tests/t_replay.c`
+nine of the ninety-one cases, six of the nine exchanges `tests/t_replay.c`
 prints as divergent, and every byte of FastMCP's serialisation in the corpus.
 
 **How the corpus is used**, and this is the part that makes it more than a
@@ -125,13 +125,16 @@ $ ./build/rel/tests/t_replay
   91 cases from tests/fixtures/reference-corpus.json
   captured from 60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542
   ...
-  REPLAYED             92 exchanges, byte for byte
-  EXPECTED-DIVERGENT   14 exchanges
+  REPLAYED             97 exchanges, byte for byte
+  EXPECTED-DIVERGENT    9 exchanges
+    REFUSED             8  bytes we will not emit, on evidence
+    UNREPRODUCIBLE      1  a Python library's artefact, not ours to forge
+    NOT-YET             0  implementable, and not yet built
   OUT-OF-SCOPE          0 exchanges
-  91 cases -> 106 exchanges: 77 replay whole, 13 do not, 1 split
+  91 cases -> 106 exchanges: 82 replay whole, 8 do not, 1 split
 ```
 
-The fourteen that do not replay are **printed by name with the reason**, and the
+The nine that do not replay are **printed by name with the reason**, and the
 test asserts every count — so an exchange the classifier ever quietly dropped is
 a test failure and not a shrinking number nobody watches.
 
@@ -144,26 +147,34 @@ OpenEnv's own values. Hence the *split* row: exactly one case is partly
 reproduced and partly diverged, and rounding it to either whole verdict would be
 the arithmetic that hid it.
 
-Of the fourteen: two `/openapi.json` documents this project answers minimally,
-three production-mode rows it does not serve, six MCP rows where the
-reference's answer is a Python library's serialisation rather than OpenEnv's —
-`mcp.types.Tool.model_dump()`'s nine keys on each of the two agent doors,
+Of the nine: two `/openapi.json` documents this project answers minimally — one
+of them the production-mode document, ten paths not thirteen — six MCP rows where
+the reference's answer is a Python library's serialisation rather than OpenEnv's
+— `mcp.types.Tool.model_dump()`'s nine keys on each of the two agent doors,
 `fastmcp.client.client.CallToolResult` in two `result` values, the session
 extension, and one error code where the reference's own two branches disagree
-with each other — and three tool-door rows: `GET /schema` on the branch whose
-action model carries the tool fields, the extra key the reference refuses on the
-strength of that model, and the undeclared keyword argument CPython refuses for
-it. Each names the field and the type in the classifier's own
-words, on every run. **`OUT-OF-SCOPE` is zero for the first time**, and the
-bucket is printed rather than deleted so that setting a future capture aside
-still costs somebody a line.
+with each other — and one tool-door row: the undeclared keyword argument CPython
+refuses for a tool, which our agent door now refuses too but cannot spell in the
+interpreter's own words. (The other three that used to be here — the step door's
+extra key, `GET /schema` itself, and the three production-mode 404s — became
+replays as items 7, 8 and 9 landed.) Each names the field and the type in the
+classifier's own words, on every run. Each also carries one of three verdicts,
+subtotalled under the banner and asserted like every other count: **refused** on
+evidence where we could emit the bytes and decline to (the FastMCP shapes, the
+session extension, the minimal OpenAPI document), **unreproducible** for the row
+whose sentence is CPython's own, and **not-yet** — now **zero**, the conformance
+arc having closed it. That last subtotal is the one watched to zero, and it has
+arrived: a not-yet that comes back — a future capture we could match but have not
+— fails a line in `t_replay.c`. **`OUT-OF-SCOPE` is zero too**, and both empty
+buckets are printed rather than deleted so that setting a future capture aside,
+or parking a new to-do, still costs somebody a line.
 
 ---
 
 ## A fossil cannot be asked a new question
 
 A corpus proves you still agree with what the reference *said*. It cannot prove
-you agree with what the reference *does*. So ten more oracles grade this
+you agree with what the reference *does*. So eleven more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:
 
 Ten, in five families — the count is `1 + 5 + 2 + 1 + 1`, because family 2
@@ -194,7 +205,7 @@ grading against it, because a byte diff produced by a different library is
 upstream's change reported as our regression. It refuses `interop/requirements.txt`
 on the same comparison, so the pins file is a checked copy of the fossil and not
 a second opinion. It used to check `pydantic` alone, against a number scraped out
-of `requirements.txt`, while `fastmcp` — which owns six of the fourteen divergence
+of `requirements.txt`, while `fastmcp` — which owns six of the nine divergence
 rows — was not pinned at all.
 
 Real output, this machine, this tree:

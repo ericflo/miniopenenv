@@ -18,7 +18,7 @@
 #                                creates the venv, installs the reference
 #                                package's own dependency set, then installs
 #                                this file OVER it so these versions win
-#   make interop                 runs the ten oracles against it
+#   make interop                 runs the eleven oracles against it
 #
 # THIS FILE IS NOT THE WHOLE DEPENDENCY SET AND MUST NOT BECOME IT. `openenv`
 # imports gradio, typer, huggingface_hub and a dozen more at module scope;
@@ -30,7 +30,7 @@
 # `fastmcp` WAS THE ONE THAT WAS MISSING, AND THE ARGUMENT FOR LEAVING IT OUT
 # WAS THE WRONG WAY ROUND. This header used to name it as an example of software
 # this project never looks at. It is the opposite. `fastmcp` OWNS the bytes of
-# the six MCP rows among the fourteen divergences `tests/t_replay.c` prints by
+# the six MCP rows among the nine divergences `tests/t_replay.c` prints by
 # name on every run. What diverges in them is that library's own serialisation:
 # the nine-key `mcp.types.Tool.model_dump()` on each of the two agent doors,
 # `x-fastmcp-wrap-result` inside a published JSON Schema, `meta.fastmcp` signing

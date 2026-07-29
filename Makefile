@@ -260,11 +260,12 @@ check-portability:
 
 # --- Interop -----------------------------------------------------------------
 # The half of correctness `make test` cannot reach: a second implementation.
-# Ten oracles in five families, none of them ours — the reference project's own
+# Eleven oracles in six families, none of them ours — the reference project's own
 # validator (1), the upstream Python client against four servers of ours
 # (2a-2e), our client against the upstream Python server (3a, 3b), the official
-# Model Context Protocol SDK refusing both implementations the same way (4), and
-# a stdlib-only Python server that bounds how small a tool surface can be (5).
+# Model Context Protocol SDK refusing both implementations the same way (4),
+# a stdlib-only Python server that bounds how small a tool surface can be (5),
+# and a real trainer's tool-discovery predicate reading our schema (6).
 # Deliberately NOT part of `check`: it needs a reference tree and a virtualenv
 # this project does not ship, and it skips cleanly without them.
 .PHONY: interop
@@ -689,7 +690,7 @@ help:
 	@echo '                      the wire spec, one sentence each'
 	@echo '  check               tools/check.sh, then test'
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
-	@echo '  interop             ten oracles against the real Python implementation,'
+	@echo '  interop             eleven oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
 	@echo '  demo-stateless      the same two steps over both transports: HTTP says'
 	@echo '                      2 and 2, WS /ws says 2 and 4. Asserts its own point'

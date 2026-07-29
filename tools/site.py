@@ -105,8 +105,9 @@ INDEX = [
     ]),
     ("The evidence", [
         ("docs/PROVENANCE.md",
-         "how the protocol was re-derived, the 91-case corpus, the ten "
-         "oracles, and the statement that no upstream code is vendored"),
+         "No upstream code is vendored in this repository. Not a line. That "
+         "is the first thing to establish, because it is the thing that makes "
+         "everything else here worth reading"),
         ("docs/evidence/OBSERVED-WIRE.md",
          "captured traffic, byte for byte"),
         ("docs/evidence/REFERENCE-NOTES.md",

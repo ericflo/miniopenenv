@@ -10,11 +10,14 @@
  * READ THIS AFTER   src/proto/openapi.h, which says what the two conformance
  *                   criteria actually read, and src/proto/routes.c, whose row
  *                   ORDER is this document's key order.
- * KEY FACT          `paths` has thirteen members for sixteen routes, and which
- *                   three are missing is a fact about OpenAPI rather than
- *                   about this server: the two WebSocket routes cannot be
- *                   described in this format at all, and /openapi.json cannot
- *                   describe itself.
+ * KEY FACT          `paths` has thirteen members for sixteen routes in
+ *                   simulation mode, and which three are missing is a fact
+ *                   about OpenAPI rather than about this server: the two
+ *                   WebSocket routes cannot be described in this format at all,
+ *                   and /openapi.json cannot describe itself. Production mode
+ *                   drops three more — /reset, /step and /state — leaving ten,
+ *                   and that omission IS about this server: it is how a
+ *                   validator infers the mode.
  * EVIDENCE          corpus cases 4 and 47; docs/evidence/REFERENCE-NOTES.md
  *                   sections 3.0 and 3.1.
  * ========================================================================== */
@@ -138,10 +141,12 @@ static void write_operation(oe_jw *w, const oe_route *row)
  * string beginning "1." and whose `paths` lists every HTTP route we publish.
  *
  * CONF-07: mode consistency — /reset, /step and /state appear together or not
- * at all. All three are `simulation_only` rows in the table and we serve
- * simulation mode, so all three appear, and the criterion is satisfied by the
- * table rather than by a runtime agreement between two files. */
-void oe__openapi_write(oe_jw *w)
+ * at all. All three are `simulation_only` rows in the table, so the `production`
+ * bit decides the whole trio in one place: false publishes all three (the
+ * simulation arm), true skips all three (the production arm), and the criterion
+ * is satisfied by the column rather than by a runtime agreement between two
+ * files. */
+void oe__openapi_write(oe_jw *w, bool production)
 {
     size_t          count = 0;
     const oe_route *table = oe__routes(&count);
@@ -174,6 +179,9 @@ void oe__openapi_write(oe_jw *w)
         if (!row->in_openapi) {
             continue; /* the two WebSocket rows, and this route itself */
         }
+        if (production && row->simulation_only) {
+            continue; /* production removes /reset, /step and /state together */
+        }
         verb = operation_key(row->methods);
         if (verb.n == 0) {
             continue; /* a method combination this format cannot express */
@@ -193,7 +201,7 @@ void oe__openapi_write(oe_jw *w)
     oe_jw_obj_close(w);
 }
 
-oe_err oe__openapi_build(oe_buf *out)
+oe_err oe__openapi_build(oe_buf *out, bool production)
 {
     oe_jw w;
 
@@ -203,6 +211,6 @@ oe_err oe__openapi_build(oe_buf *out)
      * is still chosen deliberately, because "which encoder does this transport
      * use" is a question every writer in this program answers explicitly. */
     oe_jw_init(&w, out, OE_JSON_COMPACT);
-    oe__openapi_write(&w);
+    oe__openapi_write(&w, production);
     return oe_jw_finish(&w);
 }

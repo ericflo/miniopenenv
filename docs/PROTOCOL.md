@@ -61,10 +61,15 @@ reaches a handler that knows the word "environment" and answers
 `{"detail":"Not Found"}`. Two different 404 bodies on one server; `WART-15`.
 
 **Three rows are simulation-only.** Production mode removes `/reset`, `/step`
-and `/state` and answers **404** for them — never 405 — and leaves `WS /ws`
-untouched, so the stateful transport survives and the stateless mirror does not.
-Nothing in the reference tree reaches production mode from a shipped entry point,
-and this project serves simulation mode only.
+and `/state` and answers **404** for them — never 405, because the row ceases to
+exist and the 404 is decided before the method is looked at — and leaves
+`WS /ws` untouched, so the stateful transport survives and the stateless mirror
+does not. This project serves both modes: `oe_serve_opts.production` (and the
+`production` parameter of `oe_http_handle`) selects the reference's
+`ServerMode.PRODUCTION`, with simulation the default. Nothing in the reference
+tree reaches production from a shipped entry point, so the corpus captured it
+against a purpose-built server on port 8903 (cases 43-45), which replay byte for
+byte with the flag set.
 
 ### The four defaults that come from the framework, not the application
 
@@ -497,6 +502,6 @@ Half the lesson, and it has its own document:
 | [`WARTS.md`](WARTS.md) | every reference oddity a compatible server must reproduce, with its observed bytes — **generated from the source** |
 | [`GAPS.md`](GAPS.md) | every question this document could not answer — **generated from the source** |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's bytes for each |
-| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the ten oracles that grade it |
+| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the eleven oracles that grade it |
 | [`TOUR.md`](TOUR.md) | the reading path through the implementation |
 | [`../src/proto/types.h`](../src/proto/types.h) | this document as a header, and the place it is enforced |

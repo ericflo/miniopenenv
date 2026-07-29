@@ -512,8 +512,8 @@ typedef struct {                                                  /* [SDK] */
 typedef void (*oe_log_fn)(void *ctx, int level, const char *msg);
 
 /* Tagged per member and not at the type level, because the boundary runs
- * THROUGH this struct: eight of the nine members are ours to choose and the
- * ninth is read off the wire by any peer we refuse. A single [POLICY] on the
+ * THROUGH this struct: nine of the ten members are ours to choose and the
+ * tenth is read off the wire by any peer we refuse. A single [POLICY] on the
  * type would average over that, which is the one thing a tag must never do. */
 typedef struct {
     /* [POLICY] 0 => 8000. Every container provider maps the container side to
@@ -522,6 +522,21 @@ typedef struct {
     uint16_t    port;
 
     const char *host;   /* [POLICY] NULL => "0.0.0.0" (the observed value)   */
+
+    /* [POLICY] false => simulation mode, the default and what every corpus
+     * server but one was captured in. true selects PRODUCTION mode, and the
+     * WORD is the reference's own — `ServerMode.PRODUCTION`, an argument to its
+     * create_app. It is a deployment selector like `port` above, ours to spell
+     * as a bool where a different implementer might pick an enum or an env var;
+     * what it SELECTS is not ours at all. Production mode removes /reset, /step
+     * and /state — the three `simulation_only` rows of src/proto/routes.c — so
+     * that a request to one is the generic 404, decided before the method check
+     * (a POST /reset, the correct verb, is still a 404 and not a 405), and
+     * GET /openapi.json omits those three from `paths`. WS /ws is untouched, so
+     * the transport an episode runs on survives and only the stateless HTTP
+     * mirror goes. It is a PARAMETER and never a field on oe_env or a global:
+     * two servers in one process may run different modes. */
+    bool        production;
 
     /* [WIRE] 0 => 8. It is not merely a budget: the number is interpolated into
      * the CAPACITY_REACHED frame's message AND emitted as its `max_sessions`

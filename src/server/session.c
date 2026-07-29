@@ -353,11 +353,15 @@ static oe_err do_list_tools(oe_session *s, oe_arena *a, oe_buf *out)
  *   "result":…,"error":…},"reward":…,"done":…}}` — corpus case 74 frames 3
  * (the value diverges) and 4 (byte for byte).
  *
- * The argument path is GAP-21, and it is stated in full at the same line in
- * src/server/mcp.c because it is ONE decision on two doors: the handler
- * receives `act->arguments` as the peer sent it, NULL and all, and nothing
- * between the socket and the author's function looks at the schema this
- * environment publishes. */
+ * The argument path is GAP-21, stated in full at the same line in
+ * src/server/mcp.c. On THIS trainer door the handler receives `act->arguments`
+ * as the peer sent it, NULL and all, and nothing between the socket and the
+ * author's function looks at the schema this environment publishes — so an
+ * undeclared argument runs the handler here where the reference's pydantic model
+ * answers `invalid_args`. The AGENT door does now refuse a non-mapping or
+ * undeclared `arguments` (mcp.c), which is the one place the two doors decide
+ * differently; item 8(b) scoped that gate to the agent door, where the
+ * reference's `**arguments` evidence is, and left this one as GAP-21 names it. */
 static oe_err do_call_tool(oe_session *s, const oe_tool_action *act,
                            oe_arena *a, oe_buf *out, bool *should_close)
 {
@@ -421,18 +425,27 @@ static oe_err do_step(oe_session *s, const oe_json *action, oe_arena *a,
      * this door: an environment with `tools == NULL` never gets here with
      * anything but OE_TOOL_ACTION_NONE, so its bytes are unchanged, and one
      * with a table spends two values of `type` on the two tool actions.
-     * Neither action is validated against `action_fields` — they are not this
-     * environment's action, they are the protocol's. */
-    switch (oe__decode_tool_action(s->env, action, &act)) {
+     * Neither tool action is validated against `action_fields` — they are not
+     * this environment's action, they are the protocol's — but the sniff DOES
+     * check each against its own FIXED FIELD SET (GAP-22(b)), so a tool shape
+     * with a forbidden key is OE_TOOL_ACTION_INVALID and the `d` it filled is
+     * this frame's VALIDATION_ERROR. `d` is inited here, once, for the sniff and
+     * the validator both: a NONE verdict leaves it empty for the validator. */
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    switch (oe__decode_tool_action(s->env, action, &d, &act)) {
     case OE_TOOL_ACTION_LIST:
         return do_list_tools(s, a, out);
     case OE_TOOL_ACTION_CALL:
         return do_call_tool(s, &act, a, out, should_close);
+    case OE_TOOL_ACTION_INVALID:
+        memset(&f, 0, sizeof f);
+        f.code   = OE_WSERR_VALIDATION_ERROR;
+        f.errors = &d;
+        return write_error(out, should_close, &f);
     case OE_TOOL_ACTION_NONE:
         break;
     }
 
-    oe__diag_init(&d, OE_ERRS_PYDANTIC);
     e = oe__validate_action(a, action, s->env->action_fields, &d, &validated);
     if (e == OE_EVALID) {
         memset(&f, 0, sizeof f);

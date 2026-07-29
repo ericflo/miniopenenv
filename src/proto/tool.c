@@ -273,6 +273,65 @@ const oe_tool *oe__tool_find(const oe_tool *tools, oe_str name)
     return NULL;
 }
 
+bool oe__tool_arg_undeclared(const oe_tool *tool, const oe_json *args,
+                             oe_arena *a)
+{
+    const oe_json *props        = NULL;  /* a literal schema's `properties`     */
+    bool           have_literal = false; /* whether a literal schema was set    */
+    size_t         i;
+    size_t         n;
+
+    if (tool == NULL || !oe_json_is_obj(args)) {
+        return false;
+    }
+    /* `args_schema_json` WINS over `args` (openenv.h), so when it is set the
+     * declared set is its `properties` — even when that is absent, which then
+     * declares nothing and refuses every key, the empty `{}` schema's own
+     * behaviour. The literal parsed at boot, so `st` is a formality here. */
+    if (tool->args_schema_json != NULL) {
+        oe_err   st     = OE_OK;
+        oe_json *schema = oe_json_parse(a, tool->args_schema_json,
+                                        strlen(tool->args_schema_json), &st);
+
+        have_literal = true;
+        if (st == OE_OK) {
+            props = oe_json_get(schema, OE_STR("properties"));
+        }
+    }
+
+    n = oe_json_len(args);
+    for (i = 0; i < n; i++) {
+        oe_str key;
+        bool   declared;
+
+        if (!oe_json_key_at(args, i, &key)) {
+            continue;
+        }
+        /* A duplicate key is judged once, at its surviving occurrence, because
+         * the reference reads `arguments` into a dict and `**` sees the last. */
+        if (oe_json_get(args, key) != oe_json_at(args, i)) {
+            continue;
+        }
+        if (have_literal) {
+            declared = props != NULL && oe_json_get(props, key) != NULL;
+        } else {
+            size_t j;
+
+            declared = false;
+            for (j = 0; tool->args != NULL && tool->args[j].name != NULL; j++) {
+                if (oe_str_eq(oe_str_cstr(tool->args[j].name), key)) {
+                    declared = true;
+                    break;
+                }
+            }
+        }
+        if (!declared) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* THE SENTENCE FOR A NAME THAT IS NOT THERE, composed once for both step doors.
  *
  * Three pieces and no allocation: a constant prefix, the peer's own name

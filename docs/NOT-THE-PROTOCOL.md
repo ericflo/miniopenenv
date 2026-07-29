@@ -389,20 +389,37 @@ everywhere else. `tools/interop.sh` oracle 2e is the genuine client completing
 both `list_tools` and `call_tool` against `envs/echo_tools.c` with the session
 extension refused throughout.
 
-### Production mode
+### Production mode — served, and off by default
 
-The route table carries a `simulation_only` column, and nothing in this project
-ever sets the server to production mode. In production the reference removes
-`/reset`, `/step` and `/state` and answers **404** for them (corpus cases 43, 44,
-45) while leaving `WS /ws` working (case 78) — so "production" removes the
-stateless HTTP mirror and keeps the transport episodes actually run on.
+This section used to argue a refusal; it no longer can, and that is the point of
+the conformance arc's last step. The route table's `simulation_only` column is
+now **read at runtime**: `oe_serve_opts.production`, and the `production`
+parameter of `oe_http_handle`, select the reference's `ServerMode.PRODUCTION`
+(`register_routes(app, mode=...)`; the route set was mapped empirically in
+`reference/notes/WIRE-CAPTURE.md` §"Simulation vs production mode"). In that mode
+the three rows `/reset`, `/step` and `/state` cease to exist — a request to one
+is the generic `{"detail":"Not Found"}` **404**, answered before the method is
+checked, so `POST /reset` with the correct verb is a 404 and not a 405 — and
+`GET /openapi.json` omits them from `paths`. `WS /ws` is untouched, so the
+transport episodes actually run on survives while the stateless HTTP mirror does
+not. Corpus cases 43, 44 and 45 (port 8903) were captured against this mode and
+now **replay byte for byte**; the production `/openapi.json` (case 47) is one of
+the nine exchanges the replay still reports as `EXPECTED-DIVERGENT`, and it is
+there for the minimal-document reason case 4 is, not because of the mode.
+`docs/PROTOCOL.md` states the same behaviour in the route table there.
 
+What remains true, and is the only reason this is still worth a heading: the mode
+is **unreachable from any shipped reference entry point**.
 `grep -rn "ServerMode.PRODUCTION"` over the reference's `src/` and `envs/`
-returns nothing: the mode is observable and unreachable from any shipped entry
-point. We serve simulation mode, the column is in the table so that a reader who
-meets a 404 for `POST /reset` against somebody else's server finds the
-explanation, and the four production cases are four of the fourteen exchanges the
-replay reports as EXPECTED-DIVERGENT.
+returns nothing, and its two public factories — `create_app()` and
+`create_fastapi_app()` — accept no `mode` argument and both register the default.
+So it is a real, observable protocol mode that no environment the reference ships
+can actually be in; the corpus captured it against a purpose-built server
+(`interop/prod_env.py`, which re-registers the counter through
+`register_routes(..., ServerMode.PRODUCTION)`). This project serves it because
+the column is a protocol fact, and a fact the build can enforce should not sit in
+a comment — but simulation is the default, which is what every shipped
+environment on either side runs.
 
 ### The `date` and `server` headers
 
@@ -553,49 +570,50 @@ answer it — the exact coupling the const table exists to remove. `envs/echo.c`
 and `envs/counter.c` would each have grown a branch about a feature they do not
 have. `src/proto/encode.c` carries this at the encoder that writes the table.
 
-### 8. `GET /schema` does not describe the two tool actions
+### 8. The step door accepts a tool action our `/schema` forbids
 
-The step door accepts two actions our own published action model forbids. The
-tool sniff (`src/proto/decode.c`, `oe__decode_tool_action`) runs *before* the
-field validator, so for any environment with a tool table the two tool shapes
-bypass the action schema entirely — including its `additionalProperties:false`.
+Our `GET /schema` now publishes the reference's tool action model (see below),
+but the step door does not yet enforce it. The tool sniff
+(`src/proto/decode.c`, `oe__decode_tool_action`) runs *before* the field
+validator, so for any environment with a tool table the two tool shapes bypass
+the action schema entirely — including its `additionalProperties:false` and its
+required `tool_name`.
 
 **Measured, `build/rel/bin/echo_tools` on one socket:**
 
 ```console
 $ curl -s :8961/schema | wc -c
-1234
-$ curl -s :8961/schema | python3 -c 'import json,sys;print(json.load(sys.stdin)["action"])'
-{'additionalProperties': False, 'properties': {'metadata': {…}}, 'title': 'EchoAction', 'type': 'object'}
-
-$ curl -s -X POST :8961/step -d '{"action":{"type":"list_tools"}}'
-{"observation":{"metadata":{},"tools":[{"name":"echo_message",…}]},…}      # 200
+3061
+$ curl -s :8961/schema | python3 -c 'import json,sys;print(json.load(sys.stdin)["action"]["title"])'
+CallToolAction
 $ curl -s -X POST :8961/step -d '{"action":{"type":"list_tools","extra":1}}'
 {"observation":{"metadata":{},"tools":[{"name":"echo_message",…}]},…}      # 200
 ```
 
 The same binary, serving `envs/counter.c`, answers `{"type":"list_tools"}` with
-`422 extra_forbidden` on `type` — so the published document is contradicted
-**only for tool-bearing environments**, which is the surprising direction.
+`422 extra_forbidden` on `type` — so the behaviour is lax **only for
+tool-bearing environments**, which is the surprising direction.
 
-**The reference is self-consistent here and we are not.** `:8902/schema` is 3061
-bytes against our 1234, and its action model carries `type`, `tool_name` and
-`arguments` as properties, because the reference's tool actions are pydantic
-action classes and its schema is generated from them. A client reading it learns
-what the step door takes. A client reading ours learns about `metadata`.
+**The schema half is closed, and closing it did not cost an invention.**
+`:8902/schema` is 3061 bytes and its action model is the framework's
+`CallToolAction`, carrying `type`, `tool_name` and `arguments`. Corpus case 88
+captured that document, so `envs/echo_tools.c` hands it over whole through the
+`action_schema_json` escape hatch and our `/schema` now reproduces it byte for
+byte. The earlier claim here — that closing the gap meant synthesising JSON
+Schema we never captured — was wrong: the bytes were in the corpus the whole
+time. A client reading our `/schema` now learns exactly what the step door
+takes, and a real trainer's tool-discovery predicate, which keys on
+`action.title`, fires on `CallToolAction` where the generator's `EchoAction`
+silently turned it off (`interop/interop_verifiers_schema.py`, oracle 6).
 
-**What it costs:** a consumer that generates a request from `GET /schema` cannot
-generate a tool call, and a consumer that *validates* against it will reject one
-we accept. Both corpus documents are captured — cases 88 and 89, classified
-`EXPECTED-DIVERGENT` — so the gap is held as reference bytes rather than as a
-sentence in a comment.
-
-**The alternative, and why it was not taken:** synthesise the three properties
-into the action schema when `env->tools != NULL`. That means writing JSON Schema
-we never captured — the reference's are pydantic's rendering of two action
-classes, with `anyOf` branches and defaults we have no oracle for — which is
-inventing protocol in order to describe protocol. `GAP-22` at the sniff is the
-long form.
+**What is left, and whose it is.** The *behaviour*: the step door still accepts
+the `extra` key and the missing `tool_name` that the model we now publish
+forbids, so a consumer that *validates* a request against `GET /schema` will
+reject one we accept. That row is held as reference bytes, classified
+`EXPECTED-DIVERGENT`, and closing it is item 8. `GAP-22` at the sniff is the long
+form, and it separates this environment — which quotes the captured schema — from
+one that leans on the generator, which still cannot describe the tool actions it
+accepts.
 
 ---
 

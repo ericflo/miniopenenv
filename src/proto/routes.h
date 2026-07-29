@@ -98,11 +98,14 @@ typedef struct {                /* [WIRE] */
      * and state, so "production" removes the stateless HTTP mirror and keeps
      * the stateful transport. Removed paths answer 404, never 405.
      *
-     * We serve simulation mode only, so this column never changes a byte we
-     * emit. It is here because it is the shape of the protocol, and because a
-     * reader who meets a 404 for POST /reset against somebody else's server
-     * deserves to find the explanation in the table rather than in a bug
-     * report. */
+     * THIS COLUMN IS READ AT RUNTIME. `oe_serve_opts.production` and the
+     * `production` parameter of oe_http_handle select the mode; when it is set,
+     * the HTTP router in src/server/http_handle.c treats a match on one of these
+     * rows as no match at all (so the answer is a 404 decided before the method
+     * check), and the /openapi.json generator in src/proto/openapi.c skips them.
+     * Simulation is the default and every server but one in the captured corpus
+     * ran it, which is why most of this program never looks at the column — but
+     * the column is a fact the build now enforces, not a note in a comment. */
     bool simulation_only;
 } oe_route;
 

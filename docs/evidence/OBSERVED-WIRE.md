@@ -98,6 +98,6 @@ and each is argued at the line it decides:
 ## See also
 
 - [`REFERENCE-NOTES.md`](REFERENCE-NOTES.md) — where each measured constant came from
-- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the ten oracles, and the four kinds of claim
+- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the eleven oracles, and the four kinds of claim
 - [`../GAPS.md`](../GAPS.md) — `GAP-01` and `GAP-02` are the two this page is the evidence for
 - [`../NOT-THE-PROTOCOL.md`](../NOT-THE-PROTOCOL.md) — the eight deliberate divergences, several of which are rows in the table above

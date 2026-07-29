@@ -350,6 +350,7 @@ oe_server *oe_server_new(const oe_env *env, const oe_serve_opts *opts, oe_err *s
     s->cfg.env             = env;
     s->cfg.active_sessions = &s->active_sessions;
     s->cfg.max_sessions    = s->opts.max_sessions;
+    s->cfg.production      = s->opts.production;
     s->cfg.trace           = s->opts.trace;
     s->cfg.log             = s->opts.log;
     s->cfg.log_ctx         = s->opts.log_ctx;

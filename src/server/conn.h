@@ -199,6 +199,8 @@ typedef struct {                                                  /* [SDK] */
     const oe_env *env;
     int          *active_sessions;
     int           max_sessions;
+    bool          production; /* the server MODE, passed straight to
+                               * oe_http_handle; WS is unaffected by it */
     bool          trace;
     oe_log_fn     log;
     void         *log_ctx;

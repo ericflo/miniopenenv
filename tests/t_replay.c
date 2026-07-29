@@ -1,7 +1,7 @@
 /* t_replay.c — the whole captured reference corpus, through pure functions,
  * with no socket. Not protocol; see docs/TOUR.md.
  *
- * WHAT THIS IS. Eighty-seven cases — a hundred and two exchanges — recorded
+ * WHAT THIS IS. Ninety-one cases — a hundred and six exchanges — recorded
  * byte for byte from five real OpenEnv servers, fed back into the four
  * functions of <openenv/embed.h> (`oe_session_open`, `oe_session_frame`,
  * `oe_ws_mcp_frame`, `oe_http_handle`) and diffed against what came out. No
@@ -33,12 +33,26 @@
  *      is the protocol fact — that the session appends no text frame at all and
  *      asks to be closed.
  *
- * AND THE THIRD THING, WHICH IS NOT A NORMALISATION. Eleven of the hundred and
- * two exchanges are answered deliberately differently, and every one of them is
+ * AND THE THIRD THING, WHICH IS NOT A NORMALISATION. Nine of the hundred and
+ * six exchanges are answered deliberately differently, and every one of them is
  * PRINTED with its reason whether it passed or not — and is still DISPATCHED,
  * and still asserted to differ. A divergence that quietly stopped diverging is
  * news, and a skip you cannot see is the one thing that would make this file
  * worthless.
+ *
+ * AND THE NINE ARE NOT ONE BUCKET, because "we answer differently" flattens
+ * three different facts. Each divergence carries a VERDICT — REFUSED,
+ * UNREPRODUCIBLE or NOT-YET — printed beside its reason and subtotalled under
+ * the banner. REFUSED is a decision on evidence: the FastMCP serialisations, the
+ * session extension, the minimal OpenAPI document — bytes we could emit and will
+ * not. UNREPRODUCIBLE is a Python-library artefact we cannot forge without being
+ * that library: a CPython TypeError sentence. NOT-YET was a feature not yet
+ * built, and the conformance arc drove it to ZERO: item 7 published the action
+ * model behind the `GET /schema` half of the tool divergence, item 8 validated
+ * the sniffed tool shape behind the behaviour half, and item 9 made `production`
+ * a parameter so the three production 404s replay. The subtotals are ASSERTED,
+ * so a NOT-YET that came back — a new capture we could match but have not — costs
+ * somebody a line here, exactly as a vanished divergence does.
  *
  * NOTHING IS OUT OF SCOPE ANY MORE, and the empty third bucket is printed
  * rather than deleted. It held ten cases until the tool vocabulary landed; the
@@ -99,6 +113,19 @@ static const oe_env *env_for_case(const oe_json *c)
     }
 }
 
+/* Which MODE a case was captured in, read off the same port. 8901 and 8903 are
+ * one counter environment behind two `create_app` modes, so this is the second
+ * half of what `env_for_case` starts: the port names the environment AND the
+ * mode, and replaying an 8903 case in simulation would answer 200 where the
+ * capture is 404 and look like a bug when it is only the wrong mode. Only the
+ * HTTP transport reads this — WS /ws is unaffected by production, so case 78
+ * (an episode on port 8903) replays through the stateful path with no mode flag
+ * anywhere in it. */
+static bool production_for_case(const oe_json *c)
+{
+    return (int) oe_json_int(oe_json_get(c, OE_STR("port")), 0) == PORT_PRODUCTION;
+}
+
 /* --- reading a case's request ---------------------------------------------- */
 
 /* Everything after the blank line: the body of an HTTP request or response, and
@@ -150,6 +177,31 @@ typedef enum {
     V_OUT_OF_SCOPE  /* the question is about a server this is not */
 } verdict;
 
+/* AND WHEN THE VERDICT IS V_DIVERGENT, WHICH OF THREE. This is the boundary the
+ * whole project is about, and folding it into one number is the flattening the
+ * banner used to do. Three, and the difference between them is the difference
+ * between a decision, a limit of language, and a to-do:
+ *
+ *   D_REFUSED        We could emit these bytes and choose not to, on evidence —
+ *                    a FastMCP serialisation, the session extension, the minimal
+ *                    OpenAPI document. A conforming consumer reads ours; the
+ *                    reference's carries a library's shape and we decline it.
+ *   D_UNREPRODUCIBLE The reference leaks a Python-library artefact we cannot
+ *                    reproduce without BEING that library — a CPython TypeError
+ *                    sentence. No amount of work here reproduces it byte for
+ *                    byte, which is the fact that distinguishes it from the next.
+ *   D_NOT_YET        We could match this, and have not built the feature: the
+ *                    production-mode rows and the two tool-door rows. Items 7-9
+ *                    of the plan turn each into REPLAY, and the asserted subtotal
+ *                    is what makes "watched going to zero" literal rather than a
+ *                    hope — a NOT-YET that fossilises fails a line in this file. */
+typedef enum {
+    D_NONE = 0,       /* not a divergence: the value for REPLAY and OUT-OF-SCOPE */
+    D_REFUSED,        /* a decision on evidence; bytes we will not emit          */
+    D_UNREPRODUCIBLE, /* a Python-library artefact we cannot forge              */
+    D_NOT_YET         /* implementable, not yet built; items 7-9 drive to zero  */
+} divkind;
+
 /* EXCHANGES, not cases: one HTTP message or one WebSocket frame each. The case
  * counts below them are derived from these at the end of each case, because a
  * case is now only ever a container for exchanges that were judged separately. */
@@ -157,6 +209,13 @@ static int n_replayed;
 static int n_divergent;
 static int n_out_of_scope;
 static int n_exchanges; /* the sum of the three above */
+
+/* The divergent total, split by kind. n_refused + n_unreproducible + n_not_yet
+ * is n_divergent, and every one is asserted at the end: this is the sub-tally
+ * that stops the twelve being one flat bucket. */
+static int n_refused;
+static int n_unreproducible;
+static int n_not_yet;
 
 static int n_cases;
 static int n_cases_replayed;   /* every exchange in it replayed               */
@@ -233,38 +292,6 @@ static bool target_is(oe_str target, const char *path)
     return oe_str_eq(target, oe_str_cstr(path));
 }
 
-/* True when a step body's `action` carries a key that no tool action has. It is
- * spelled as "outside a set of four" rather than "equals `extra`" because the
- * fact being classified is a general one — our tool sniff bypasses the action
- * model, so ANY key rides along — and a rule that named the one key the capture
- * happens to use would pass for the wrong reason the day a second capture
- * lands. `metadata` is in the set because OpenEnv injects it into every action.
- * A body that is not a tool action at all answers false at the `type` test. */
-static bool action_has_extra_key(oe_str request, oe_arena *a)
-{
-    const oe_json *body = rpc_of(request, a);
-    const oe_json *act  = oe_obj_get(body, "action");
-    const char    *type = oe_as_str(oe_obj_get(act, "type"), "");
-    size_t         i;
-
-    if (strcmp(type, "list_tools") != 0 && strcmp(type, "call_tool") != 0) {
-        return false;
-    }
-    for (i = 0; i < oe_json_len(act); i++) {
-        oe_str k = oe_str_empty();
-
-        if (!oe_json_key_at(act, i, &k)) {
-            continue;
-        }
-        if (!oe_str_eq(k, OE_STR("type")) && !oe_str_eq(k, OE_STR("tool_name"))
-            && !oe_str_eq(k, OE_STR("arguments"))
-            && !oe_str_eq(k, OE_STR("metadata"))) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /* THE CLASSIFIER, AND IT IS DELIBERATELY MADE OF FACTS ABOUT THE EXCHANGE —
  * which server it came from, which path it names, which JSON-RPC method it
  * calls and whether the tool it names is declared — rather than of a list of
@@ -281,11 +308,16 @@ static bool action_has_extra_key(oe_str request, oe_arena *a)
  * out-of-scope needs only "a different server", a divergence has to be argued
  * down to the key. */
 static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
-                        const char **why)
+                        const char **why, divkind *kind)
 {
     oe_str target = http_target(field(c, "request"));
     oe_str path   = field(c, "path");
     int    port   = (int) oe_json_int(oe_json_get(c, OE_STR("port")), 0);
+
+    /* Set at every V_DIVERGENT return below and asserted-against for the rest;
+     * a divergence that forgot its verdict shows up as a sub-tally that does not
+     * add up to n_divergent. */
+    *kind = D_NONE;
 
     if (port == PORT_ECHO_MCP) {
         /* The reference's own MCP echo environment, whose `/mcp` answers are
@@ -309,6 +341,7 @@ static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
                    "because http_server.py:936 omits by_alias=True. We emit "
                    "http_server.py:945-958, the reference's own FastMCP-free "
                    "branch: {name, description, inputSchema} and nothing else";
+            *kind = D_REFUSED;
             return V_DIVERGENT;
         }
         if (mcp && strcmp(m, "tools/call") == 0) {
@@ -334,6 +367,7 @@ static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
                        "We emit the tool's return value bare, which is what "
                        "http_server.py:1034-1039 emits with no FastMCP client "
                        "in the loop";
+                *kind = D_REFUSED;
                 return V_DIVERGENT;
             }
             *why = "the reference's own two branches disagree about this row "
@@ -342,6 +376,7 @@ static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
                    "(http_server.py:1020-1025), because we emit branch 3's tool "
                    "SHAPE and one branch's decisions should not be mixed with "
                    "another's";
+            *kind = D_REFUSED;
             return V_DIVERGENT;
         }
         if (mcp && strncmp(m, OE_SESSION_PREFIX, sizeof OE_SESSION_PREFIX - 1)
@@ -354,6 +389,7 @@ static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
                    "/reset keeps answering 200. There is no server state in "
                    "which the reference emits our message, so this is a "
                    "divergence in the whole sentence and not in one field";
+            *kind = D_REFUSED;
             return V_DIVERGENT;
         }
         if (!mcp) {
@@ -376,48 +412,38 @@ static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
                        "carries. The shape around it is OpenEnv's own "
                        "CallToolObservation, and the other three frames of "
                        "this case replay byte for byte";
+                *kind = D_REFUSED;
                 return V_DIVERGENT;
             }
         }
-        /* DIVERGENCE 8, BOTH HALVES. `GET /schema` is the document that tells a
-         * consumer what `POST /step` takes; 8902's action model IS
+        /* DIVERGENCE 8 IS CLOSED, BOTH HALVES. `GET /schema` is the document
+         * that tells a consumer what `POST /step` takes; 8902's action model IS
          * `CallToolAction`, so it publishes `type`, `tool_name` and `arguments`
-         * as properties AND enforces them. Ours publishes `metadata` alone and
-         * enforces nothing on a tool action, because the sniff in
-         * src/proto/decode.c runs ahead of the field validator. The pair is
-         * captured rather than argued: the schema, and the 422 the reference
-         * answers to an extra key our server accepts. */
-        if (target_is(target, "/schema")) {
-            *why = "divergence 8: the reference's action model here is the "
-                   "pydantic CallToolAction, so its 3061 bytes carry `type`, "
-                   "`tool_name` and `arguments` and a client can generate a "
-                   "tool call from them. Ours is 1234 bytes describing "
-                   "`metadata` alone, while the step door takes both tool "
-                   "actions anyway — GAP-22's cost, held here as bytes. Case "
-                   "88 is the same document on branch 3, and it REPLAYS";
-            return V_DIVERGENT;
-        }
-        if (target_is(target, "/step") && action_has_extra_key(request, a)) {
-            *why = "divergence 8, the behaviour half: the reference validates "
-                   "a tool action against that model and answers 422 "
-                   "extra_forbidden on `extra`. Our tool sniff runs before the "
-                   "validator, so for any environment with a tool table the "
-                   "two tool shapes bypass the published action model "
-                   "entirely — we answer 200 and the full table";
-            return V_DIVERGENT;
-        }
-        /* Everything else on 8902 is an ordinary OpenEnv exchange — a reset, a
-         * discovery, an unknown tool — and falls through to REPLAY. */
+         * as properties. Item 7 made envs/echo_tools.c publish the SAME document,
+         * byte for byte, by handing the captured CallToolAction and
+         * CallToolObservation over as literals (the escape hatch at
+         * CALL_TOOL_ACTION_SCHEMA there) — so `GET /schema` on 8902 is no longer
+         * a divergence. Item 8(a) then made the step door ENFORCE that model: the
+         * sniff in src/proto/decode.c validates a tool shape against its fixed
+         * field set, so `{"action":{"type":"list_tools","extra":1}}` is a 422
+         * extra_forbidden on `extra`, byte for byte the reference's own. Neither
+         * half has a branch here now: both fall through to REPLAY below and are
+         * diffed against corpus cases 88 and 89 like any other exchange.
+         *
+         * Everything on 8902 is an ordinary OpenEnv exchange now — a reset, a
+         * discovery, an unknown tool, a schema, a refused tool-action extra — and
+         * falls through to REPLAY. */
     }
 
-    /* GAP-21, AND IT IS THE ONE ROW THAT CORRECTED THE GAP'S OWN TEXT. Branch 3
-     * does not check the published `inputSchema` — `{"amount":"seven"}` runs
-     * and answers `"sevenseven"` — but it is NOT permissive: it reaches the
-     * handler through `f(**arguments)`, so CPython refuses a non-mapping
-     * `arguments` and any keyword the tool does not declare, before the body
-     * runs. The schema is advertisement; the SIGNATURE is enforced. C has no
-     * signature, so we enforce neither and answer a result where a conforming
-     * server answers an error. */
+    /* GAP-21, AND ITEM 8(b) SHRANK IT. Branch 3 does not check the published
+     * `inputSchema` — `{"amount":"seven"}` runs and answers `"sevenseven"`, the
+     * TYPE unchecked — but it is NOT permissive: it reaches the handler through
+     * `f(**arguments)`, so CPython refuses a non-mapping `arguments` and any
+     * keyword the tool does not declare, before the body runs. C has no
+     * signature, so the AGENT door now enforces the KEY SET the PUBLISHED SCHEMA
+     * names (src/server/mcp.c) and answers -32603 too: the DECISION matches. The
+     * SENTENCE cannot — the reference's is a leaked CPython TypeError — so this
+     * row is still a divergence, now for a smaller and more honest reason. */
     if (port == PORT_SRVONLY) {
         const oe_json *rpc  = rpc_of(request, a);
         const oe_json *p    = oe_obj_get(rpc, "params");
@@ -425,32 +451,38 @@ static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
 
         if (strcmp(oe_as_str(oe_obj_get(rpc, "method"), ""), "tools/call") == 0
             && oe_obj_get(args, "nope") != NULL) {
-            *why = "GAP-21: `_bump() got an unexpected keyword argument "
-                   "'nope'` is CPython's calling convention refusing an "
-                   "undeclared keyword, not a validator and not the schema. "
-                   "Nothing here inspects `arguments` at all, so the handler "
-                   "runs and we answer {\"result\":2}. One of four rows of the "
-                   "same mechanism, tabulated at GAP-21 in src/server/mcp.c";
+            *why = "GAP-21: the reference refuses `{\"nope\":1}` with `-32603 "
+                   "\"_bump() got an unexpected keyword argument 'nope'\"`, "
+                   "CPython's calling convention and not a validator. Item 8(b) "
+                   "made the agent door refuse it too — same -32603, our own "
+                   "sentence \"Tool called with an undeclared argument\", because "
+                   "the reference's names a Python function we are not. The "
+                   "DECISION matches now; the message is UNREPRODUCIBLE without "
+                   "being the interpreter. One of four rows tabulated at GAP-21 "
+                   "in src/server/mcp.c";
+            *kind = D_UNREPRODUCIBLE;
             return V_DIVERGENT;
         }
     }
 
-    if (port == PORT_PRODUCTION
-        && (target_is(target, "/reset") || target_is(target, "/step")
-            || target_is(target, "/state"))) {
-        *why = "production mode removes the three simulation-only rows and "
-               "answers 404. The route table marks exactly those three "
-               "simulation_only, and nothing ever puts this server into "
-               "production mode. The WebSocket is unaffected, which is why "
-               "case 70 replays";
-        return V_DIVERGENT;
-    }
+    /* PRODUCTION MODE IS NO LONGER A DIVERGENCE. Port 8903's /reset, /step and
+     * /state answer the generic 404 (corpus cases 43-45), and item 9 made this
+     * project answer it too: `production_for_case` reads the port and hands
+     * `oe_http_handle` the mode, so those three now replay byte for byte and
+     * fall through to V_REPLAY below with every other exchange. The route table
+     * marks exactly the three `simulation_only` rows and the router removes them
+     * before the method check, which is why case 43's `POST /reset` — the
+     * correct verb — is a 404 and not a 405. The WebSocket is unaffected, which
+     * is why the episode on this same port (case 78) replays through the
+     * stateful path. `check_production_mode` pins both arms; the NOT-YET
+     * subtotal this row used to feed is now asserted at zero. */
 
     if (target_is(target, "/openapi.json")) {
         *why = "we emit the smallest well-formed OpenAPI 3.1 document that "
                "answers the two questions anything has ever been observed to "
                "ask of it; the reference emits 17 KB of FastAPI prose, "
                "summaries and internal models. Both are checked below";
+        *kind = D_REFUSED;
         return V_DIVERGENT;
     }
 
@@ -541,7 +573,8 @@ static void replay_http(const oe_json *c, oe_arena *a, const char *name,
     oe_buf *got     = oe_buf_new(a);
     oe_err  e;
 
-    e = oe_http_handle(env_for_case(c), request.p, request.n, a, got);
+    e = oe_http_handle(env_for_case(c), request.p, request.n,
+                       production_for_case(c), a, got);
     oe_t_eqi(__FILE__, __LINE__, name, (long long) e, (long long) OE_OK);
     judge(v, name, oe_buf_str(got), want);
 }
@@ -559,8 +592,11 @@ static void replay_http(const oe_json *c, oe_arena *a, const char *name,
  * case 74 ("frames 1, 2 and 4 replay; frame 3 diverges"). The corpus array is
  * zero-indexed and a reader who has to translate is a reader who will
  * eventually translate wrong. */
-static void report(const char *kind, int index, int frame, const char *name,
-                   const char *why)
+/* `label` prefixes the reason line: the divergence's verdict (REFUSED /
+ * UNREPRODUCIBLE / NOT-YET) so a reader scanning the per-row output sees which
+ * kind of boundary each is, or "reason" for an out-of-scope row that has none. */
+static void report(const char *kind, const char *label, int index, int frame,
+                   const char *name, const char *why)
 {
     if (frame < 0) {
         printf("      %-18s [%2d] %s\n", kind, index, name);
@@ -568,10 +604,21 @@ static void report(const char *kind, int index, int frame, const char *name,
         printf("      %-18s [%2d] frame %d of %s\n", kind, index, frame + 1,
                name);
     }
-    printf("                            reason: %s\n", why);
+    printf("                            %s: %s\n", label, why);
 }
 
-static void tally(verdict v, int index, int frame, const char *name,
+static const char *bucket_name(divkind k)
+{
+    switch (k) {
+    case D_REFUSED:        return "REFUSED";
+    case D_UNREPRODUCIBLE: return "UNREPRODUCIBLE";
+    case D_NOT_YET:        return "NOT-YET";
+    case D_NONE:           break;
+    }
+    return "reason"; /* not a divergence: the label an OUT-OF-SCOPE row keeps */
+}
+
+static void tally(verdict v, divkind k, int index, int frame, const char *name,
                   const char *why)
 {
     n_exchanges++;
@@ -581,11 +628,18 @@ static void tally(verdict v, int index, int frame, const char *name,
         return;
     case V_DIVERGENT:
         n_divergent++;
-        report("EXPECTED-DIVERGENT", index, frame, name, why);
+        switch (k) {
+        case D_REFUSED:        n_refused++;        break;
+        case D_UNREPRODUCIBLE: n_unreproducible++; break;
+        case D_NOT_YET:        n_not_yet++;        break;
+        case D_NONE:           break; /* the sub-tally will not add up: caught
+                                       * by every_case_is_accounted_for below */
+        }
+        report("EXPECTED-DIVERGENT", bucket_name(k), index, frame, name, why);
         return;
     case V_OUT_OF_SCOPE:
         n_out_of_scope++;
-        report("OUT-OF-SCOPE", index, frame, name, why);
+        report("OUT-OF-SCOPE", bucket_name(D_NONE), index, frame, name, why);
         return;
     }
 }
@@ -643,6 +697,7 @@ static void replay_ws(const oe_json *c, oe_arena *msg, const char *name,
         oe_str         want   = field(f, "response");
         int64_t        opcode = oe_json_int(oe_json_get(f, OE_STR("opcode")), 1);
         const char    *why    = "";
+        divkind        kind   = D_NONE;
         verdict        v;
         oe_buf        *out;
         oe_err         e;
@@ -660,8 +715,8 @@ static void replay_ws(const oe_json *c, oe_arena *msg, const char *name,
          * so does the parse the classifier makes of `in`, which is why the
          * verdict is taken AFTER the reset and not before it. */
         oe_arena_reset(msg);
-        v = classify(c, in, msg, &why);
-        tally(v, index, (int) i, name, why);
+        v = classify(c, in, msg, &why, &kind);
+        tally(v, kind, index, (int) i, name, why);
         out = oe_buf_new(msg);
 
         if (is_ws) {
@@ -710,14 +765,18 @@ static void check_openapi_divergence(oe_arena *a)
         "/mcp"
     };
     oe_buf        *out  = oe_buf_new(a);
+    oe_buf        *pout = oe_buf_new(a);
     const oe_json *doc  = NULL;
+    const oe_json *pdoc = NULL;
     const oe_json *paths;
+    const oe_json *ppaths;
     oe_str         body = oe_str_empty();
     size_t         at;
     size_t         i;
     oe_err         st   = OE_OK;
 
-    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, REQUEST, strlen(REQUEST), a, out),
+    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, REQUEST, strlen(REQUEST), false, a,
+                            out),
              OE_OK);
     body = oe_buf_str(out);
     T_TRUE(oe_str_chr(body, '{', &at));
@@ -742,23 +801,70 @@ static void check_openapi_divergence(oe_arena *a)
     for (i = 0; i < sizeof WANT_PATHS / sizeof WANT_PATHS[0]; i++) {
         T_EQ_STR(oe_key_at(paths, i), WANT_PATHS[i]);
     }
-    /* mode_endpoint_consistency: /reset implies /step and /state. */
+    /* mode_endpoint_consistency, simulation arm: /reset implies /step and
+     * /state, all three present. */
     T_TRUE(oe_obj_get(paths, "/reset") != NULL);
     T_TRUE(oe_obj_get(paths, "/step") != NULL);
     T_TRUE(oe_obj_get(paths, "/state") != NULL);
+
+    /* THE PRODUCTION ARM, which is corpus case 47: the same endpoint on port
+     * 8903. `paths` loses exactly /reset, /step and /state — ten members, not
+     * thirteen — and every other row keeps its place and its order. This is how
+     * a validator infers the mode, so the omission is the point, not an
+     * accident. (The document still diverges from the reference's 17 KB; that is
+     * the openapi REFUSED row, checked by the byte diff in the main loop. What
+     * is checked HERE is that our own two modes differ in exactly the three
+     * rows the column names.) */
+    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, REQUEST, strlen(REQUEST), true, a,
+                            pout),
+             OE_OK);
+    body = oe_buf_str(pout);
+    T_TRUE(oe_str_chr(body, '{', &at));
+    body = oe_str_of(body.p + at, body.n - at);
+    pdoc = oe_json_parse(a, body.p, body.n, &st);
+    T_EQ_INT(st, OE_OK);
+
+    ppaths = oe_obj_get(pdoc, "paths");
+    T_EQ_INT((long long) oe_len(ppaths),
+             (long long) (sizeof WANT_PATHS / sizeof WANT_PATHS[0]) - 3);
+    T_TRUE(oe_obj_get(ppaths, "/reset") == NULL);
+    T_TRUE(oe_obj_get(ppaths, "/step") == NULL);
+    T_TRUE(oe_obj_get(ppaths, "/state") == NULL);
+    /* Everything that is NOT one of the three removed rows survives, in order. */
+    {
+        size_t k = 0;
+
+        for (i = 0; i < sizeof WANT_PATHS / sizeof WANT_PATHS[0]; i++) {
+            if (strcmp(WANT_PATHS[i], "/reset") == 0
+                || strcmp(WANT_PATHS[i], "/step") == 0
+                || strcmp(WANT_PATHS[i], "/state") == 0) {
+                continue;
+            }
+            T_EQ_STR(oe_key_at(ppaths, k), WANT_PATHS[i]);
+            k++;
+        }
+    }
 }
 
-/* The three production-mode 404s. We answer them, and asserting that is what
- * keeps "divergent" from meaning "untested": the divergence is exactly that the
- * rows exist here, not that they behave differently.
+/* Production mode, both arms, pinned side by side — no longer a divergence but
+ * the REPLAY that item 9 turned it into. The main loop already diffs cases 43-45
+ * byte for byte against the capture with `production` on; this shows the two
+ * answers a reader is promised are real, and shows them as a contrast the corpus
+ * cannot: the SAME request, once per mode.
  *
- * IT ITERATES THE SAME RULE IT COMPENSATES FOR. The classifier excludes three
- * cases by one rule — port 8903 and one of three targets — so a compensating
- * check that probed ONE of them by hand would leave two exclusions with nothing
- * behind them: if `/reset` or `/step` stopped being served, the classifier would
- * go on excluding those cases and nothing would notice. The route table already
- * carries the `simulation_only` column, so the loop below is the rule itself. */
-static void check_production_divergence(oe_arena *a)
+ * For each of the three `simulation_only` rows, with its CORRECT verb:
+ *   simulation (the default) serves it — a 2xx, the stateless mirror working.
+ *   production removes it — and the answer is byte-for-byte the generic 404 an
+ *   unknown path gets. Not a 405 with an empty Allow, not a body of its own: the
+ *   row ceases to exist, which is the whole claim. That a request with the RIGHT
+ *   verb is a 404 in production is the "answered before the method check"
+ *   property stated as bytes — a served route with a correct verb would be 2xx.
+ *
+ * IT ITERATES THE SAME RULE THE CLASSIFIER LEANS ON. `production_for_case` keys
+ * on the port and the router keys on the `simulation_only` column, so the loop
+ * reads the column rather than a hand list, and the count check below keeps a
+ * fourth such row from joining the table without joining this test. */
+static void check_production_mode(oe_arena *a)
 {
     /* clang-format off */
     static const struct { oe_route_id id; const char *request; } ROWS[] = {
@@ -770,26 +876,49 @@ static void check_production_divergence(oe_arena *a)
         { OE_ROUTE_STATE,
           "GET /state HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n" }
     };
+    static const char *const UNKNOWN =
+        "GET /nope HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n";
     /* clang-format on */
-    size_t i;
-    int    simulation_only_rows = 0;
+    oe_buf *generic = oe_buf_new(a);
+    oe_str  not_found;
+    size_t  i;
+    int     simulation_only_rows = 0;
+
+    /* The bytes a path with no row gets. `/nope` is unknown in both modes, so
+     * simulation is a fine place to read the generic Not Found from — it is the
+     * SAME response the production rows must become. */
+    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, UNKNOWN, strlen(UNKNOWN), false, a,
+                            generic),
+             OE_OK);
+    not_found = oe_buf_str(generic);
+    T_TRUE(oe_str_starts_with(not_found, OE_STR("HTTP/1.1 404 Not Found")));
 
     for (i = 0; i < sizeof ROWS / sizeof ROWS[0]; i++) {
-        const oe_route *row = oe__route_by_id(ROWS[i].id);
-        oe_buf         *out = oe_buf_new(a);
-        oe_str          answer;
+        const oe_route *row  = oe__route_by_id(ROWS[i].id);
+        oe_buf         *sim  = oe_buf_new(a);
+        oe_buf         *prod = oe_buf_new(a);
+        size_t          len  = strlen(ROWS[i].request);
 
         T_TRUE(row != NULL);
-        T_TRUE(row->simulation_only); /* the column the classifier's rule is */
+        T_TRUE(row->simulation_only); /* the column the router keys on */
         simulation_only_rows++;
 
-        T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, ROWS[i].request,
-                                strlen(ROWS[i].request), a, out),
+        /* Simulation, the default: the row is served. */
+        T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, ROWS[i].request, len, false, a,
+                                sim),
                  OE_OK);
-        answer = oe_buf_str(out);
-        /* Served here, whatever the answer is. NOT a 404 is the divergence. */
-        T_TRUE(!oe_str_starts_with(answer, OE_STR("HTTP/1.1 404")));
-        T_TRUE(oe_str_starts_with(answer, OE_STR("HTTP/1.1 2")));
+        T_TRUE(oe_str_starts_with(oe_buf_str(sim), OE_STR("HTTP/1.1 2")));
+
+        /* Production: the row is gone, as the generic 404 byte for byte. */
+        T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, ROWS[i].request, len, true, a,
+                                prod),
+                 OE_OK);
+        {
+            oe_str p = oe_buf_str(prod);
+
+            oe_t_mem(__FILE__, __LINE__, "production removes the row",
+                     p.p, p.n, not_found.p, not_found.n);
+        }
     }
 
     /* And the column has exactly these three rows, so a fourth simulation-only
@@ -877,7 +1006,7 @@ static void check_agent_door_divergence(oe_arena *a)
         oe_buf_put_str(req, oe_str_cstr(ROWS[i].body));
 
         T_EQ_INT(oe_http_handle(&OE_ECHO_TOOLS_ENV, oe_buf_str(req).p,
-                                oe_buf_len(req), a, out),
+                                oe_buf_len(req), false, a, out),
                  OE_OK);
         {
             oe_str got = after_headers(oe_buf_str(out));
@@ -1027,10 +1156,12 @@ static void http_cannot_hold_an_episode_and_the_websocket_can(void)
      * because the environment that served the first call was destroyed before
      * the response was written. */
     a1 = oe_buf_new(msg);
-    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, STEP2, strlen(STEP2), msg, a1),
+    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, STEP2, strlen(STEP2), false, msg,
+                            a1),
              OE_OK);
     a2 = oe_buf_new(msg);
-    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, STEP2, strlen(STEP2), msg, a2),
+    T_EQ_INT(oe_http_handle(&OE_COUNTER_ENV, STEP2, strlen(STEP2), false, msg,
+                            a2),
              OE_OK);
     T_EQ_MEM(oe_buf_str(a1).p, oe_buf_len(a1), oe_buf_str(a2).p,
              oe_buf_len(a2));
@@ -1288,14 +1419,16 @@ static void the_srvonly_mirror_saturates_where_python_grows(void)
     oe_arena *a   = oe_arena_new(0, OE_MSG_ARENA_MAX);
     oe_buf   *out = oe_buf_new(a);
 
-    T_EQ_INT(oe_http_handle(&OE_SRVONLY_ENV, REQ, strlen(REQ), a, out), OE_OK);
+    T_EQ_INT(oe_http_handle(&OE_SRVONLY_ENV, REQ, strlen(REQ), false, a, out),
+             OE_OK);
     T_EQ_MEM_STR(after_headers(oe_buf_str(out)),
                  "{\"jsonrpc\":\"2.0\",\"id\":2,"
                  "\"result\":9223372036854775807}");
 
     oe_arena_reset(a);
     out = oe_buf_new(a);
-    T_EQ_INT(oe_http_handle(&OE_SRVONLY_ENV, MIN, strlen(MIN), a, out), OE_OK);
+    T_EQ_INT(oe_http_handle(&OE_SRVONLY_ENV, MIN, strlen(MIN), false, a, out),
+             OE_OK);
     T_EQ_MEM_STR(after_headers(oe_buf_str(out)),
                  "{\"jsonrpc\":\"2.0\",\"id\":3,"
                  "\"result\":-9223372036854775808}");
@@ -1311,10 +1444,74 @@ static void the_srvonly_mirror_saturates_where_python_grows(void)
             "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"id\":2,\"params\":"
             "{\"name\":\"bump\",\"arguments\":{\"amount\":21}}}";
 
-        T_EQ_INT(oe_http_handle(&OE_SRVONLY_ENV, OK21, strlen(OK21), a, out),
+        T_EQ_INT(oe_http_handle(&OE_SRVONLY_ENV, OK21, strlen(OK21), false, a,
+                                out),
                  OE_OK);
         T_EQ_MEM_STR(after_headers(oe_buf_str(out)),
                      "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":42}");
+    }
+    oe_arena_free(a);
+}
+
+/* GAP-21, ITEM 8(b): the AGENT door reproduces the reference's `f(**arguments)`
+ * gate as a DECISION. A non-mapping `arguments` and any undeclared key are a
+ * -32603 where before they ran the handler and answered a result; a DECLARED key
+ * still runs, and an ABSENT `arguments` is `{}` one door over. The sentence is
+ * OURS — the reference's is a leaked CPython TypeError (corpus case 90), whose
+ * divergent replay above asserts these bytes are NOT the reference's, and this
+ * asserts they are the -32603 we chose. */
+static void the_agent_door_refuses_arguments_by_key_set(void)
+{
+    /* clang-format off */
+    static const struct { const char *body; const char *want; } ROWS[] = {
+        /* Case 90's request: `nope` is not in bump's published schema. */
+        { "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"id\":4,\"params\":"
+          "{\"name\":\"bump\",\"arguments\":{\"nope\":1}}}",
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32603,\"message\":"
+          "\"Tool called with an undeclared argument\",\"data\":null}}" },
+        /* A non-mapping `arguments`: `**null` and `**[1]` one door over. */
+        { "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"id\":5,\"params\":"
+          "{\"name\":\"bump\",\"arguments\":null}}",
+          "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32603,\"message\":"
+          "\"Tool arguments must be an object\",\"data\":null}}" },
+        { "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"id\":6,\"params\":"
+          "{\"name\":\"bump\",\"arguments\":[1]}}",
+          "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32603,\"message\":"
+          "\"Tool arguments must be an object\",\"data\":null}}" },
+        /* A DECLARED key runs (case 81's amount); an ABSENT one is `{}`, so the
+         * handler runs against the fallback and doubles 1 to 2. */
+        { "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"id\":7,\"params\":"
+          "{\"name\":\"bump\",\"arguments\":{\"amount\":21}}}",
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":42}" },
+        { "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"id\":8,\"params\":"
+          "{\"name\":\"bump\"}}",
+          "{\"jsonrpc\":\"2.0\",\"id\":8,\"result\":2}" }
+    };
+    /* clang-format on */
+    oe_arena *a = oe_arena_new(0, OE_MSG_ARENA_MAX);
+    size_t    i;
+
+    for (i = 0; i < sizeof ROWS / sizeof ROWS[0]; i++) {
+        oe_buf *req = oe_buf_new(a);
+        oe_buf *out = oe_buf_new(a);
+        char    len[32];
+        oe_str  got;
+
+        oe_buf_put_str(req, OE_STR("POST /mcp HTTP/1.1\r\nHost: h\r\n"
+                                   "Content-Type: application/json\r\n"
+                                   "Content-Length: "));
+        (void) snprintf(len, sizeof len, "%lu",
+                        (unsigned long) strlen(ROWS[i].body));
+        oe_buf_put_str(req, oe_str_cstr(len));
+        oe_buf_put_str(req, OE_STR("\r\nConnection: close\r\n\r\n"));
+        oe_buf_put_str(req, oe_str_cstr(ROWS[i].body));
+
+        T_EQ_INT(oe_http_handle(&OE_SRVONLY_ENV, oe_buf_str(req).p,
+                                oe_buf_len(req), false, a, out),
+                 OE_OK);
+        got = after_headers(oe_buf_str(out));
+        T_EQ_MEM(got.p, got.n, ROWS[i].want, strlen(ROWS[i].want));
+        oe_arena_reset(a);
     }
     oe_arena_free(a);
 }
@@ -1376,10 +1573,12 @@ static void replay_the_corpus(void)
             /* One HTTP message is one exchange, so the case and the exchange
              * are the same thing and the verdict is taken here. A WebSocket
              * case takes one verdict per frame, inside replay_ws. */
-            const char *why = "";
-            verdict     v   = classify(c, field(c, "request"), msg, &why);
+            const char *why  = "";
+            divkind     kind = D_NONE;
+            verdict     v    = classify(c, field(c, "request"), msg, &why,
+                                        &kind);
 
-            tally(v, (int) i, -1, name, why);
+            tally(v, kind, (int) i, -1, name, why);
             if (v != V_OUT_OF_SCOPE) {
                 replay_http(c, msg, name, v);
             }
@@ -1407,13 +1606,22 @@ static void replay_the_corpus(void)
     oe_arena_reset(msg);
     check_openapi_divergence(msg);
     oe_arena_reset(msg);
-    check_production_divergence(msg);
+    /* Not a divergence any more — item 9 made it a REPLAY — but the two arms
+     * are pinned here so simulation-serves and production-removes stay a
+     * contrast a reader can see, not just three lines in the corpus. */
+    check_production_mode(msg);
     oe_arena_reset(msg);
     check_agent_door_divergence(msg);
 
     printf("  ------------------------------------------------------------\n");
     printf("  REPLAYED            %3d exchanges, byte for byte\n", n_replayed);
     printf("  EXPECTED-DIVERGENT  %3d exchanges\n", n_divergent);
+    printf("    REFUSED          %3d  bytes we will not emit, on evidence\n",
+           n_refused);
+    printf("    UNREPRODUCIBLE   %3d  a Python library's artefact, not ours to "
+           "forge\n", n_unreproducible);
+    printf("    NOT-YET          %3d  implementable, and not yet built\n",
+           n_not_yet);
     printf("  OUT-OF-SCOPE        %3d exchanges\n", n_out_of_scope);
     printf("  ------------------------------------------------------------\n");
     printf("  %d cases -> %d exchanges: %d replay whole, %d do not,"
@@ -1426,39 +1634,83 @@ static void replay_the_corpus(void)
     oe_arena_free(corpus);
 }
 
-/* Every EXCHANGE must land in exactly one bucket, and the buckets must add up.
- * A classifier that quietly dropped one would otherwise be invisible.
+/* Every EXCHANGE must land in exactly one verdict, and the verdicts must add up;
+ * and every DIVERGENCE must land in exactly one KIND, and those must add up to
+ * the divergent total. A classifier that quietly dropped an exchange, or quietly
+ * moved one across the REFUSED/UNREPRODUCIBLE/NOT-YET boundary, would otherwise
+ * be invisible — and that boundary is the whole subject of the project.
  *
  * THE NUMBERS ARE DERIVED FROM THE CORPUS AND THEN WRITTEN DOWN HERE, which is
  * the opposite of choosing them. 66 HTTP cases are 66 exchanges; 25 WebSocket
- * cases carry 40 frames between them; 66 + 40 = 106, and the three buckets have
- * to be that. The individual bucket sizes are what the classifier's rules
+ * cases carry 40 frames between them; 66 + 40 = 106, and REPLAY + DIVERGENT +
+ * OUT-OF-SCOPE has to be that. The bucket sizes are what the classifier's rules
  * produce, and the whole value of writing them down is that a rule which
  * silently starts matching one more exchange fails HERE rather than passing
  * quietly with a different corpus underneath it.
  *
- * WHERE THE FOURTEEN COME FROM, so that a future reader can check the
- * arithmetic without re-running anything: /openapi.json twice (cases 4 and 47),
- * the three production 404s (43-45), six MCP rows — 40 and 79's nine-key `Tool`
- * dumps on the two agent doors, 41 and 74's third frame carrying FastMCP's
- * `CallToolResult` in `result`, 42's session extension, and 85's branch-2 error
- * code — and three that arrived with the review of that work: 87 and 89, the
- * two halves of divergence 8 (`GET /schema` does not describe the tool actions,
- * and the extra key the reference refuses on the strength of it), and 90,
- * GAP-21's `f(**arguments)` row.
+ * THE NINE, BY VERDICT, so a future reader can check the arithmetic without
+ * re-running anything — REFUSED 8, UNREPRODUCIBLE 1, NOT-YET 0:
  *
- * CASE 88 IS THE ONE WORTH NOTICING IN THE OTHER COLUMN. It is `GET /schema` on
- * 8906 — branch 3, the branch whose tool shape we emit — and it REPLAYS byte
- * for byte. So the divergence in 87 is not "our schema generator is worse": it
- * is that the reference's tool actions are pydantic action CLASSES and ours are
- * a sniff, and only an environment whose `action_cls` is one of those two gets
- * them in its document. */
+ *   REFUSED (8), bytes we could emit and decline to, on evidence: /openapi.json
+ *   twice (cases 4 and 47), minimal where the reference is 17 KB of FastAPI; 40
+ *   and 79's nine-key `Tool` dumps on the two agent doors; 41 and 74's third
+ *   frame carrying FastMCP's `CallToolResult` in `result`; 42's session
+ *   extension, refused whole; and 85's branch-2 error code, where the
+ *   reference's own two branches disagree and we keep branch 3's throughout.
+ *   Case 47's /openapi.json is the production-mode document — ten paths, not
+ *   thirteen — and it diverges for the same minimal-vs-17-KB reason case 4 does,
+ *   not because of the mode.
+ *
+ *   UNREPRODUCIBLE (1): 90, GAP-21's `f(**arguments)` row. Item 8(b) made the
+ *   agent door answer -32603 where it used to answer a result, so the DECISION
+ *   matches now — but the message is CPython's own TypeError sentence naming a
+ *   Python function, and we cannot forge it without being the interpreter, so
+ *   the row stays a divergence.
+ *
+ *   NOT-YET (0), AND THAT ZERO IS THE POINT OF THE ARC. Item 7 turned the SCHEMA
+ *   half of divergence 8 (case 87) into a REPLAY by publishing the framework's
+ *   action model, item 8(a) turned the BEHAVIOUR half (case 89) into a REPLAY by
+ *   making the step door enforce it, and item 9 made `production` a parameter so
+ *   the three production 404s (43-45) replay too. Nothing remains that we could
+ *   match and have not: every divergence left is a decision on evidence or a
+ *   Python-library artefact, each with its reason named down to the field.
+ *
+ * BOTH `GET /schema` DOCUMENTS REPLAY NOW, BY TWO DIFFERENT MECHANISMS, and the
+ * difference is the lesson. Case 88 is `GET /schema` on 8906 — branch 3, an
+ * environment with its OWN pydantic action model (`SrvOnlyAction`, an `amount`
+ * field) — and our generator in src/proto/schema.c reproduces it from the field
+ * table. Case 87 is `GET /schema` on 8902 — branch 2, an environment with NO
+ * action model of its own, so the reference installs the framework's
+ * `CallToolAction`, a `const`/`anyOf`/`$defs` shape the generator does not
+ * produce — and envs/echo_tools.c reproduces it by handing the captured bytes
+ * over whole. Same output, byte for byte; one written by a generator, one copied
+ * from the corpus, and which one an environment needs depends only on whether it
+ * declared an action field table. */
 static void every_case_is_accounted_for(void)
 {
     T_EQ_INT(n_replayed + n_divergent + n_out_of_scope, n_exchanges);
     T_EQ_INT(n_exchanges, 106);
-    T_EQ_INT(n_replayed, 92);
-    T_EQ_INT(n_divergent, 14);
+    T_EQ_INT(n_replayed, 97);
+    T_EQ_INT(n_divergent, 9);
+
+    /* AND THE NINE ARE THREE THINGS, asserted so the boundary cannot blur
+     * unwatched: 8 + 1 + 0 = 9. The sum guards against a divergence that forgot
+     * its verdict (a D_NONE left in the classifier), and the three literals
+     * guard the boundary itself — item 7 flipped case 87, item 8(a) flipped case
+     * 89, and item 9 flipped 43-45, this subtotal dropping five to four to three
+     * to ZERO as each landed. */
+    T_EQ_INT(n_refused + n_unreproducible + n_not_yet, n_divergent);
+    T_EQ_INT(n_refused, 8);
+    T_EQ_INT(n_unreproducible, 1);
+
+    /* NOT-YET IS ZERO, WHICH IS THE WHOLE CLAIM OF THE CONFORMANCE ARC. Items 7,
+     * 8 and 9 drove it here from five, and it is asserted rather than merely
+     * printed so it CANNOT quietly climb again: a new capture we could match but
+     * have not is a failure on this line, not a NOT-YET fossilising as a
+     * permanent excuse. Every divergence that remains is REFUSED (a decision on
+     * evidence) or UNREPRODUCIBLE (a Python library's own bytes), each carrying
+     * its reason. */
+    T_EQ_INT(n_not_yet, 0);
 
     /* AND IT IS ZERO, which is a claim and not an absence. Every exchange in
      * the corpus is now either reproduced byte for byte or answered
@@ -1469,10 +1721,12 @@ static void every_case_is_accounted_for(void)
     T_EQ_INT(n_out_of_scope, 0);
 
     /* The case-level view, derived in the loop and asserted here so that the
-     * one SPLIT case cannot quietly become two. 77 + 13 + 1 = 91. */
+     * one SPLIT case cannot quietly become two. 82 + 8 + 1 = 91 — cases 87 and
+     * 89 moved from unreplayed to replayed as items 7 and 8(a) landed, and the
+     * three production cases 43-45 as item 9 did. */
     T_EQ_INT(n_cases, 91);
-    T_EQ_INT(n_cases_replayed, 77);
-    T_EQ_INT(n_cases_unreplayed, 13);
+    T_EQ_INT(n_cases_replayed, 82);
+    T_EQ_INT(n_cases_unreplayed, 8);
     T_EQ_INT(n_cases_split, 1);
     T_EQ_INT(n_cases_replayed + n_cases_unreplayed + n_cases_split, n_cases);
 }
@@ -1486,5 +1740,6 @@ int main(void)
     T_RUN(http_cannot_hold_an_episode_and_the_websocket_can);
     T_RUN(the_two_doors_disagree_about_what_a_step_is);
     T_RUN(the_srvonly_mirror_saturates_where_python_grows);
+    T_RUN(the_agent_door_refuses_arguments_by_key_set);
     return T_SUMMARY("t_replay");
 }

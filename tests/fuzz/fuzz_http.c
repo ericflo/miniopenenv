@@ -301,7 +301,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         oe_buf *out = oe_buf_new(msg);
 
         if (out != NULL) {
-            e = oe_http_handle(&OE_COUNTER_ENV, p, size, msg, out);
+            e = oe_http_handle(&OE_COUNTER_ENV, p, size, false, msg, out);
             if (e == OE_OK) {
                 OE_FZ_CHECK(oe_buf_ok(out));
                 check_response(oe_buf_str(out), head_only);

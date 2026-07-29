@@ -3,16 +3,17 @@
 # tools/interop.sh — the half of correctness `make test` deliberately cannot
 # reach: a second implementation.
 #
-# WHAT THIS IS      Ten oracles, and the judge in every one of them is somebody
-#                   else's code: the reference project's own conformance
+# WHAT THIS IS      Eleven oracles, and the judge in every one of them is
+#                   somebody else's code: the reference project's own conformance
 #                   validator (1), the genuine upstream Python client driving
 #                   four different servers of ours (2a-2e), our client driving
 #                   the genuine upstream Python server (3a, 3b), the official
 #                   Model Context Protocol SDK refusing both servers the same
-#                   way (4), and a stdlib-only Python server that bounds how
-#                   small a tool surface can be (5). Between them they close
-#                   both directions of the protocol and both doors of the
-#                   architecture.
+#                   way (4), a stdlib-only Python server that bounds how small a
+#                   tool surface can be (5), and a real trainer's own
+#                   tool-discovery predicate deciding whether our schema
+#                   advertises tools (6). Between them they close both directions
+#                   of the protocol and both doors of the architecture.
 #
 # THE NUMBERING, BECAUSE THERE ARE TWO SCHEMES AND THEY DISAGREE.
 # `MCP-STORY.md` SS4 numbers eight acceptance oracles for the whole project,
@@ -27,9 +28,9 @@
 #                               reference
 #   oracle 5   ==   oracle 8    the minimality twin
 #
-# Oracles 2 and 3 predate MCP-STORY.md and have no number there; its oracles 2,
-# 3, 5 and 7 are hermetic C tests and live in `make test`, which is where a
-# check that needs no peer belongs.
+# Oracles 2 and 3 predate MCP-STORY.md and have no number there; oracle 6
+# postdates it; its oracles 2, 3, 5 and 7 are hermetic C tests and live in
+# `make test`, which is where a check that needs no peer belongs.
 # WHAT THIS IS NOT  Part of `make test`. `make test` is hermetic on purpose —
 #                   no Python, no network, no clock — so it can run anywhere and
 #                   never flake. This target is the opposite by design: it needs
@@ -64,6 +65,11 @@ ROOT=$(pwd)
 REF=${REF:-$ROOT/reference/OpenEnv}
 PY=${PY:-$REF/.venv-oe/bin/python}
 BIN=${BIN:-$ROOT/build/rel/bin}
+# A SECOND reference tree, and the only oracle that reads it. `verifiers` is not
+# the OpenEnv repo — it is a trainer that CONSUMES OpenEnv — so it has its own
+# checkout and oracle 6 skips cleanly when it is absent, exactly as every oracle
+# skips when the OpenEnv venv is absent.
+VERIFIERS=${VERIFIERS:-$ROOT/reference/verifiers}
 
 FAILED=0
 PIDS=''
@@ -577,6 +583,38 @@ if out=$(cd "$REF" && PYTHONPATH=src "$PY" \
 else
     fail 'oracle 5: the minimality twin' \
          'no RESULT: IDENTICAL TOOL TABLE VIA BOTH DOORS' "$out"
+fi
+
+# =============================================================================
+# ORACLE 6 — A REAL TRAINER'S TOOL-DISCOVERY PREDICATE, ON OUR /schema.
+#
+# Every oracle above asks whether a peer can DRIVE our server. This one asks a
+# narrower question no byte-diff can: does the code a real trainer SHIPS decide
+# that our tool environment has tools? `verifiers`' OpenEnv taskset reads exactly
+# one field of GET /schema — `action.title` — and only if it is one of three
+# names does it go looking for tools (v1/tasksets/openenv/taskset.py). Our old
+# generated title, `EchoAction`, was in no such set, so against us that branch
+# silently never fired and a tool environment was driven as a toolless one; item
+# 7 publishes the captured `CallToolAction`, which is in the set. The judge is
+# upstream's own literal, extracted from the taskset source at run time — see
+# interop/interop_verifiers_schema.py — and the server it grades is the same
+# echo_tools already up on $PORT_TOOLS.
+#
+# It reads the `verifiers` tree, not the OpenEnv one, so it SKIPS on its own when
+# that checkout is absent even though the venv is present.
+# =============================================================================
+
+TASKSET="$VERIFIERS/verifiers/v1/tasksets/openenv/taskset.py"
+if [ ! -f "$TASKSET" ]; then
+    skip 'oracle 6: verifiers decides envs/echo_tools.c has tools' \
+         "no verifiers taskset at $TASKSET"
+elif out=$("$PY" "$ROOT/interop/interop_verifiers_schema.py" \
+           "http://127.0.0.1:$PORT_TOOLS" "$TASKSET" 2>&1) \
+     && printf '%s\n' "$out" | grep -q '^INTEROP VERIFIERS OK$'; then
+    ok "oracle 6: verifiers's taskset predicate decides envs/echo_tools.c HAS tools"
+else
+    fail 'oracle 6: verifiers decides envs/echo_tools.c has tools' \
+         'no INTEROP VERIFIERS OK' "$out"
 fi
 
 # --- verdict -----------------------------------------------------------------

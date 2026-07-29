@@ -962,14 +962,18 @@ static void the_tool_sniff_is_gated_on_the_table_alone(void)
                                           "\"Hello!\"}}");
     oe_tool_action act;
 
-    T_EQ_INT(oe__decode_tool_action(&with, list, &act), OE_TOOL_ACTION_LIST);
+    T_EQ_INT(oe__decode_tool_action(&with, list, NULL, &act),
+             OE_TOOL_ACTION_LIST);
     T_EQ_INT(act.kind, OE_TOOL_ACTION_LIST);
-    T_EQ_INT(oe__decode_tool_action(&with, call, &act), OE_TOOL_ACTION_CALL);
+    T_EQ_INT(oe__decode_tool_action(&with, call, NULL, &act),
+             OE_TOOL_ACTION_CALL);
     T_SLICE_IS(act.tool_name, "echo_message");
     T_TRUE(act.arguments != NULL);
 
-    T_EQ_INT(oe__decode_tool_action(&without, list, &act), OE_TOOL_ACTION_NONE);
-    T_EQ_INT(oe__decode_tool_action(&without, call, &act), OE_TOOL_ACTION_NONE);
+    T_EQ_INT(oe__decode_tool_action(&without, list, NULL, &act),
+             OE_TOOL_ACTION_NONE);
+    T_EQ_INT(oe__decode_tool_action(&without, call, NULL, &act),
+             OE_TOOL_ACTION_NONE);
     /* And the out-parameter is fully written on the NONE path too, so a caller
      * that switches on `kind` never reads a stale name. */
     T_EQ_INT(act.tool_name.n, 0);
@@ -1000,18 +1004,20 @@ static void only_two_type_values_are_tool_actions(void)
     };
 
     for (i = 0; i < sizeof ordinary / sizeof ordinary[0]; i++) {
-        T_EQ_INT(oe__decode_tool_action(&env, action_of(a, ordinary[i]), NULL),
+        T_EQ_INT(oe__decode_tool_action(&env, action_of(a, ordinary[i]), NULL,
+                                        NULL),
                  OE_TOOL_ACTION_NONE);
     }
 
     /* Not an object, and not there at all: both are ordinary too, and neither
      * crashes. The two step doors reach this with whatever the peer sent. */
-    T_EQ_INT(oe__decode_tool_action(&env, action_of(a, "5"), NULL),
+    T_EQ_INT(oe__decode_tool_action(&env, action_of(a, "5"), NULL, NULL),
              OE_TOOL_ACTION_NONE);
-    T_EQ_INT(oe__decode_tool_action(&env, NULL, NULL), OE_TOOL_ACTION_NONE);
+    T_EQ_INT(oe__decode_tool_action(&env, NULL, NULL, NULL),
+             OE_TOOL_ACTION_NONE);
     T_EQ_INT(oe__decode_tool_action(NULL, action_of(a, "{\"type\": "
                                                       "\"list_tools\"}"),
-                                    NULL),
+                                    NULL, NULL),
              OE_TOOL_ACTION_NONE);
 
     oe_arena_free(a);
@@ -1031,7 +1037,7 @@ static void a_call_tool_is_not_validated(void)
 
     T_EQ_INT(oe__decode_tool_action(&env, action_of(a, "{\"type\": "
                                                       "\"call_tool\"}"),
-                                    &act),
+                                    NULL, &act),
              OE_TOOL_ACTION_CALL);
     T_EQ_INT(act.tool_name.n, 0);
     T_TRUE(act.arguments == NULL);
@@ -1040,7 +1046,7 @@ static void a_call_tool_is_not_validated(void)
                                                       "\"call_tool\","
                                                       " \"tool_name\": 5,"
                                                       " \"arguments\": 7}"),
-                                    &act),
+                                    NULL, &act),
              OE_TOOL_ACTION_CALL);
     T_EQ_INT(act.tool_name.n, 0);
     T_TRUE(act.arguments != NULL); /* taken as sent; the handler reads it */
@@ -1052,7 +1058,7 @@ static void a_call_tool_is_not_validated(void)
                                                       "\"call_tool\","
                                                       " \"tool_name\": \"nope\","
                                                       " \"arguments\": {}}"),
-                                    &act),
+                                    NULL, &act),
              OE_TOOL_ACTION_CALL);
     T_SLICE_IS(act.tool_name, "nope");
 
@@ -1079,7 +1085,7 @@ static void both_step_doors_reach_the_same_sniff(void)
                                    "\"arguments\": {\"message\": \"Hi!\"}}}"),
                          &ws));
     T_EQ_INT(ws.msg.kind, OE_MSG_STEP);
-    T_EQ_INT(oe__decode_tool_action(&env, ws.msg.data, &from_ws),
+    T_EQ_INT(oe__decode_tool_action(&env, ws.msg.data, NULL, &from_ws),
              OE_TOOL_ACTION_CALL);
 
     T_EQ_INT(oe__decode_step_http(a, OE_STR("{\"action\": {\"type\": "
@@ -1088,7 +1094,7 @@ static void both_step_doors_reach_the_same_sniff(void)
                                             "{\"message\": \"Hi!\"}}}"),
                                   oe_str_cstr(JSON_CT), &http),
              OE_OK);
-    T_EQ_INT(oe__decode_tool_action(&env, http.action, &from_http),
+    T_EQ_INT(oe__decode_tool_action(&env, http.action, NULL, &from_http),
              OE_TOOL_ACTION_CALL);
 
     T_TRUE(oe_str_eq(from_ws.tool_name, from_http.tool_name));
@@ -1100,8 +1106,70 @@ static void both_step_doors_reach_the_same_sniff(void)
     T_TRUE(oe__decode_ws(a, OE_STR("{\"type\": \"step\", \"data\": "
                                    "{\"action\": {\"type\": \"list_tools\"}}}"),
                          &ws));
-    T_EQ_INT(oe__decode_tool_action(&env, ws.msg.data, NULL),
+    T_EQ_INT(oe__decode_tool_action(&env, ws.msg.data, NULL, NULL),
              OE_TOOL_ACTION_NONE);
+
+    oe_arena_free(a);
+}
+
+/* GAP-22(b): the sniff now validates a tool shape against a FIXED FIELD SET —
+ * the reference's ListToolsAction/CallToolAction, `extra="forbid"` over the base
+ * Action's `metadata`. A key outside the set is OE_TOOL_ACTION_INVALID carrying
+ * an `extra_forbidden` item, which is the 422 the reference answers to corpus
+ * case 89 (verified byte for byte in t_replay). `metadata` is the base Action's
+ * own field and is NOT an extra on either shape, re-verified live on 8902. */
+static void a_forbidden_key_on_a_tool_shape_is_invalid(void)
+{
+    oe_arena      *a   = arena_new();
+    oe_env         env = sniff_env(true);
+    oe_tool_action act;
+    oe_diag        d;
+
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    T_EQ_INT(oe__decode_tool_action(
+                 &env, action_of(a, "{\"type\": \"list_tools\", \"extra\": 1}"),
+                 &d, &act),
+             OE_TOOL_ACTION_INVALID);
+    T_EQ_INT(d.count, 1);
+    T_SLICE_IS(d.items[0].type, "extra_forbidden");
+
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    T_EQ_INT(oe__decode_tool_action(
+                 &env,
+                 action_of(a, "{\"type\": \"call_tool\", \"tool_name\": "
+                              "\"echo_message\", \"arguments\": {}, "
+                              "\"bogus\": 9}"),
+                 &d, &act),
+             OE_TOOL_ACTION_INVALID);
+    T_EQ_INT(d.count, 1);
+    T_SLICE_IS(d.items[0].type, "extra_forbidden");
+
+    /* `metadata` rides along on both shapes and is not refused. */
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    T_EQ_INT(oe__decode_tool_action(
+                 &env,
+                 action_of(a, "{\"type\": \"list_tools\", \"metadata\": {}}"),
+                 &d, &act),
+             OE_TOOL_ACTION_LIST);
+    T_EQ_INT(d.count, 0);
+
+    oe__diag_init(&d, OE_ERRS_PYDANTIC);
+    T_EQ_INT(oe__decode_tool_action(
+                 &env,
+                 action_of(a, "{\"type\": \"call_tool\", \"tool_name\": "
+                              "\"echo_message\", \"arguments\": {\"message\": "
+                              "\"hi\"}, \"metadata\": {}}"),
+                 &d, &act),
+             OE_TOOL_ACTION_CALL);
+    T_EQ_INT(d.count, 0);
+    T_SLICE_IS(act.tool_name, "echo_message");
+
+    /* A NULL `d` opts out: the same forbidden document is LIST, exactly as
+     * before this check existed, which is what the shape-only callers rely on. */
+    T_EQ_INT(oe__decode_tool_action(
+                 &env, action_of(a, "{\"type\": \"list_tools\", \"extra\": 1}"),
+                 NULL, &act),
+             OE_TOOL_ACTION_LIST);
 
     oe_arena_free(a);
 }
@@ -1143,6 +1211,7 @@ int main(void)
     T_RUN(only_two_type_values_are_tool_actions);
     T_RUN(a_call_tool_is_not_validated);
     T_RUN(both_step_doors_reach_the_same_sniff);
+    T_RUN(a_forbidden_key_on_a_tool_shape_is_invalid);
 
     return T_SUMMARY("t_decode");
 }

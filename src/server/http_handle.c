@@ -9,6 +9,11 @@
  *     3. if none does, would a path with its trailing slashes removed?
  *     4. does the row that claimed it allow this method?
  *
+ * The one thing `production` changes lands inside question 2: the three
+ * `simulation_only` rows stop existing, so /reset, /step and /state fall to the
+ * 404 of question 3 before the method of question 4 is ever read. Everything
+ * else is identical in both modes.
+ *
  * Every answer that is not "call a handler" is one of the four defaults a
  * Starlette router emits before any application code runs — a 307, a 405 with
  * an `allow` header, a 404, and the fact that HEAD and OPTIONS are not
@@ -168,8 +173,27 @@ oe_err oe__srv_http_refusal(const char *req, size_t req_len, oe_buf *out)
     return write_failure(OE_ENOMEM, out, r.method);
 }
 
+/* Route matching, with the one thing the mode changes folded in. In production
+ * mode the three `simulation_only` rows do not exist: matching one is the same
+ * as matching nothing, which is what turns a request for /reset into the generic
+ * 404 through step 3 below rather than a 405 through step 4. That the removal
+ * happens HERE, before the method is ever consulted, is what makes corpus case
+ * 43 — `POST /reset`, the correct verb — answer 404 and not 405. `env_name` is
+ * written by oe__route_match only on a templated match, and none of the three
+ * removed rows is templated, so nulling the row leaves nothing stale behind. */
+static const oe_route *match_http_row(oe_str path, bool production,
+                                      oe_str *env_name)
+{
+    const oe_route *row = oe__route_match(path, false, env_name);
+
+    if (row != NULL && production && row->simulation_only) {
+        return NULL;
+    }
+    return row;
+}
+
 oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
-                      oe_arena *msg_arena, oe_buf *out)
+                      bool production, oe_arena *msg_arena, oe_buf *out)
 {
     const oe_route *row;
     oe_http_req     r;
@@ -223,7 +247,7 @@ oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
     }
 
     /* --- 2. which row? ------------------------------------------------------ */
-    row = oe__route_match(r.path, false, &env_name);
+    row = match_http_row(r.path, production, &env_name);
 
     /* --- 3. or would a row match without the trailing slashes? --------------
      *
@@ -235,7 +259,7 @@ oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
     if (row == NULL) {
         stripped = rstrip_slashes(r.path);
         if (stripped.n > 0 && stripped.n != r.path.n
-            && oe__route_match(stripped, false, NULL) != NULL) {
+            && match_http_row(stripped, production, NULL) != NULL) {
             /* 307, not 301: the method and body must survive the redirect, and
              * a POST that silently became a GET would lose an action. The
              * `location` is built from the peer's OWN Host header and is always
@@ -284,7 +308,8 @@ oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
     case OE_ROUTE_NUM_TASKS:
     case OE_ROUTE_TASK:
     case OE_ROUTE_TASK_RANGE:
-        e = oe__srv_const_route(env, row, env_name, &r, msg_arena, &res);
+        e = oe__srv_const_route(env, row, env_name, &r, production, msg_arena,
+                                &res);
         break;
 
     case OE_ROUTE_RESET:

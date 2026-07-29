@@ -47,6 +47,9 @@ static void usage(FILE *out, const char *prog, const oe_env *env)
             "  --max-sessions N   concurrent WebSocket sessions. Default %d. This\n"
             "                     number is on the wire — a refused client reads\n"
             "                     it out of the CAPACITY_REACHED frame.\n"
+            "  --production       serve production mode: /reset, /step and /state\n"
+            "                     answer 404 (never 405) and /openapi.json omits\n"
+            "                     them. WS /ws is unchanged. Default is simulation.\n"
             "  --help             this text.\n\n",
             OE_MAX_SESSIONS);
     fprintf(out,
@@ -143,6 +146,13 @@ int oe_main(int argc, char **argv, const oe_env *env)
                 return OE_EXIT_USAGE;
             }
             opts.max_sessions = (int) n;
+            continue;
+        }
+        if (oe_str_eq(a, OE_STR("--production"))) {
+            /* A boolean flag: the mode is a parameter, not a field on the
+             * environment, so it lives on the opts the server is built from and
+             * nowhere the environment can see it. */
+            opts.production = true;
             continue;
         }
         fprintf(stderr, "%s: unknown argument\n", prog);

@@ -35,7 +35,7 @@ difference between "assertion failed" and knowing what to fix.
 
 ## What runs, and what it costs
 
-23 binaries, 10,936 checks, run twice — as built,
+23 binaries, 11,004 checks, run twice — as built,
 then under ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`, which turns every arena
 allocation into a separately-poisoned `malloc` so a retained pointer is a
 diagnosed use-after-free rather than a value that happens to still be there.
@@ -47,7 +47,7 @@ makes no system call either.
 
 | Binary | The claim it decides | Socket? |
 |---|---|---|
-| `t_replay` | **92 of the 106 reference-corpus exchanges, byte for byte**; the other 14 named, with reasons | no |
+| `t_replay` | **97 of the 106 reference-corpus exchanges, byte for byte**; the other 9 named, with reasons | no |
 | `t_conform` | the six official criteria, then six the official suite has no equivalent of | forks a server |
 | `t_conn` | five connection states, the capacity refusal, the handshake deadline | no |
 | `t_encoders` | that the two transports **disagree**, on purpose | no |
@@ -56,36 +56,47 @@ makes no system call either.
 | `t_client` | parts 1–5 the codec; part 6 forks our own server and drives a real episode. `make demo-two-readers` runs it for the two-readers demonstration in part 4 | part 6 |
 | `t_net` | the one file with `#ifdef`s in it | yes |
 
-## `t_replay` — the corpus, the fourteen it diverges on, and the two normalisations
+## `t_replay` — the corpus, the nine it diverges on, and the two normalisations
 
 Ninety-one cases — a hundred and six exchanges — recorded byte for byte from
 five real OpenEnv servers, fed back into the four functions of
 `<openenv/embed.h>` and diffed against what came out. No port, no clock, no
 Python, single-digit milliseconds.
 
-**Ninety-two of the hundred and six replay.** The binary says so itself, in the
+**Ninety-seven of the hundred and six replay.** The binary says so itself, in the
 lines it always prints:
 
 ```text
-REPLAYED             92 exchanges, byte for byte
-EXPECTED-DIVERGENT   14 exchanges
+REPLAYED             97 exchanges, byte for byte
+EXPECTED-DIVERGENT    9 exchanges
+  REFUSED             8  bytes we will not emit, on evidence
+  UNREPRODUCIBLE      1  a Python library's artefact, not ours to forge
+  NOT-YET             0  implementable, and not yet built
 OUT-OF-SCOPE          0 exchanges
-91 cases -> 106 exchanges: 77 replay whole, 13 do not, 1 split
+91 cases -> 106 exchanges: 82 replay whole, 8 do not, 1 split
 ```
 
 The verdict is per EXCHANGE and not per case, and that is the whole difference:
 a WebSocket case is a connection of up to eight frames, and while a case stood
 or fell whole, one bad frame took three good ones out of the corpus with it.
-The fourteen are named individually with their reasons, below the counts, on
-every run — two OpenAPI documents this project deliberately writes shorter,
-three production-mode rows it does not serve, six MCP rows where the reference's
-answer is a Python library's serialisation rather than OpenEnv's, and three
-tool-door rows (`GET /schema` on the branch whose action model carries the tool
-fields, the extra key the reference refuses on the strength of that model, and
-the undeclared keyword argument CPython refuses for it), each naming the exact
-field. The divergences are enumerated here for the same reason the two
-normalisations below are: a subtraction nobody states is a subtraction nobody
-can check.
+The nine are named individually with their reasons, below the counts, on
+every run — two OpenAPI documents this project deliberately writes shorter (one
+of them the production-mode document), six MCP rows where the reference's
+answer is a Python library's serialisation rather than OpenEnv's, and one
+tool-door row, each naming the exact field: the undeclared keyword argument
+CPython refuses for a tool, which our agent door now refuses too but cannot
+spell in the interpreter's own words. The two other tool-door rows and the three
+production-mode 404s became REPLAYs as items 7, 8 and 9 landed — `GET /schema`
+now publishes the framework's action model, the step door enforces it, and
+`production` is a parameter that removes /reset, /step and /state. Each
+divergence also carries one of three verdicts — refused on evidence,
+unreproducible without being a Python library, or not yet built — and the three
+subtotals shown above are asserted. **The not-yet count is now zero**: the arc
+that closed it drove the bucket to empty, and it stays asserted so a future
+capture we could match but have not costs somebody a line rather than fossilising
+out of sight. The divergences are enumerated here for the same reason the two
+normalisations below are: a subtraction nobody states is a subtraction nobody can
+check.
 
 **Two normalisations, stated here because a silent one would be a lie:**
 
@@ -99,7 +110,7 @@ can check.
    `t_ws.c`; what this file asserts is the protocol fact — that the session
    appends no text frame at all.
 
-And a third thing, which is **not** a normalisation: **fourteen of the
+And a third thing, which is **not** a normalisation: **nine of the
 one hundred and six exchanges** do not replay — the phrasing matches t_replay's
 own banner above, so the prose and the program output can be diffed by eye. Every
 one is **printed with its reason whether it passed or not**, and the test asserts
@@ -155,6 +166,6 @@ generated documents. `make check` runs it and then this suite.
 ## See also
 
 - [`../docs/FUZZING.md`](../docs/FUZZING.md) — the six targets and their oracles, the Autobahn results case by case, and the two library bugs they found
-- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the ten live oracles beyond it
+- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the eleven live oracles beyond it
 - [`../docs/PACKAGING.md`](../docs/PACKAGING.md) — what `tests/embed/` proves
 - [`../CONVENTIONS.md`](../CONVENTIONS.md) — §12, every command that gates a change

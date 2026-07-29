@@ -1669,19 +1669,27 @@ else
     r_div=$(sed -n 's/^ *EXPECTED-DIVERGENT  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
     r_oos=$(sed -n 's/^ *OUT-OF-SCOPE  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
     r_exc=$(sed -n 's/^ *[0-9][0-9]* cases -> \([0-9][0-9]*\) exchanges.*$/\1/p' "$TMPD/replay" | head -1)
+    # The divergent total split three ways: the boundary this project is about.
+    # A document that quotes a subtotal line is verified against these by the
+    # QUOTED block below, exactly as the three verdict lines above it are.
+    r_ref=$(sed -n 's/^ *REFUSED  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
+    r_unr=$(sed -n 's/^ *UNREPRODUCIBLE  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
+    r_ny=$(sed -n 's/^ *NOT-YET  *\([0-9][0-9]*\) .*$/\1/p' "$TMPD/replay" | head -1)
     derive "$T_REPLAY" \
            "$r_rep replayed, $r_div divergent, $r_oos out-of-scope, $r_exc exchanges"
+    derive "  the divergent, by verdict" \
+           "$r_ref refused, $r_unr unreproducible, $r_ny not-yet"
 
     # Every line of t_replay's own that a document quotes, squeezed so the
     # column alignment of a transcript is not a review topic.
-    QUOTED='^[[:space:]]*(REPLAYED|EXPECTED-DIVERGENT|OUT-OF-SCOPE|ok +t_replay:|[0-9]+ cases (->|from) )'
+    QUOTED='^[[:space:]]*(REPLAYED|EXPECTED-DIVERGENT|REFUSED|UNREPRODUCIBLE|NOT-YET|OUT-OF-SCOPE|ok +t_replay:|[0-9]+ cases (->|from) )'
     squeeze() { sed -e 's/^[[:space:]]*//' -e 's/[[:space:]][[:space:]]*/ /g' \
                     -e 's/[[:space:]]*$//'; }
     grep -hE "$QUOTED" "$TMPD/replay" | squeeze | sort -u > "$TMPD/replay.said"
 
     pin_begin 'the replay verdict in prose is the verdict t_replay prints'
-    case "$r_rep$r_div$r_oos$r_exc" in
-    ''|*[!0-9]*) pin_note 't_replay did not print the four counts this rule reads' ;;
+    case "$r_rep$r_div$r_oos$r_exc$r_ref$r_unr$r_ny" in
+    ''|*[!0-9]*) pin_note 't_replay did not print the counts this rule reads' ;;
     esac
     for f in README.md docs/PROVENANCE.md tests/README.md; do
         [ -f "$f" ] || { pin_note "$f: this rule names it and it is not in the tree"; continue; }

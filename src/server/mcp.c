@@ -147,71 +147,86 @@ static oe_err build_self(const oe_env *env, oe_arena *a, void **out_self)
  *              Measured on 8908 against a tool declaring `amount: integer`:
  *                {"name":"bump","arguments":{"amount":"seven"}}
  *                -> {"jsonrpc":"2.0","id":5,"result":"sevenseven"}
- *              A declared integer accepted a string and the tool RAN.
+ *              A declared integer accepted a string and the tool RAN. The TYPE
+ *              is never checked, and that half of the gap is STILL OPEN here:
+ *              `amount` is a declared key, so the gate below passes it, and our
+ *              `int` getter's fallback then answers 2. KEY SET ONLY means exactly
+ *              that — we gate on WHICH arguments a tool declares, never on their
+ *              types.
  *
- *              THAT BRANCH IS NOT PERMISSIVE, THOUGH, AND AN EARLIER REVISION
- *              OF THIS PARAGRAPH SAID IT "VALIDATES NOTHING AT ALL", WHICH IS
- *              FALSE. It reaches the handler through `f(**arguments)`, and
- *              CPython's calling convention rejects two input classes before
- *              the body runs: `arguments` that is not a mapping, and any key
- *              the tool does not declare. Four rows, live against 8906
- *              (interop/mcp_srvonly_env.py, checked in), beside ours:
+ *              WHAT THE BRANCH DOES ENFORCE IS ITS SIGNATURE, through
+ *              `f(**arguments)`: CPython's calling convention rejects two input
+ *              classes before the body runs — `arguments` that is not a mapping,
+ *              and any key the tool does not declare. Four rows, live against
+ *              8906 (interop/mcp_srvonly_env.py, checked in). The `ours` column
+ *              is what THIS AGENT DOOR answers now that it reproduces that gate
+ *              (the block just below tool_call):
  *
  *                arguments             reference 8906              ours
- *                --------------------  --------------------------  ----------
- *                null                  -32603 "…argument after **  {"result":2}
- *                                      must be a mapping, not
- *                                      NoneType"
- *                [1]                   -32603 "…must be a          {"result":2}
- *                                      mapping, not list"
- *                {"nope":1}            -32603 "_bump() got an      {"result":2}
- *                                      unexpected keyword
- *                                      argument 'nope'"
- *                cat {"x":1}           -32603 "_cat() got an       {"result":
- *                                      unexpected keyword           "meow"}
- *                                      argument 'x'"
+ *                --------------------  --------------------------  --------------
+ *                null                  -32603 "…argument after **  -32603 "Tool
+ *                                      must be a mapping, not       arguments must
+ *                                      NoneType"                    be an object"
+ *                [1]                   -32603 "…must be a          -32603 (same
+ *                                      mapping, not list"           sentence)
+ *                {"nope":1}            -32603 "_bump() got an      -32603 "Tool
+ *                                      unexpected keyword           called with an
+ *                                      argument 'nope'"             undeclared
+ *                                                                   argument"
+ *                cat {"x":1}           -32603 "_cat() got an       -32603 (same
+ *                                      unexpected keyword           undeclared
+ *                                      argument 'x'"                sentence)
  *
- *              So the real shape of the reference's branch 3 is: the SCHEMA is
- *              advertisement, the SIGNATURE is enforced. We enforce neither.
- *              Four wire divergences on a shipped path, all in the direction
- *              this project usually treats as the dangerous one — we answer a
- *              result where a conforming server answers an error.
+ *              The DECISION now matches on all four — an error where we used to
+ *              answer a result — but the SENTENCE does not and cannot: the
+ *              reference's is a leaked CPython TypeError naming a Python function
+ *              and an interpreter internal. So corpus case 90 ({"nope":1}) STAYS
+ *              a divergence, reclassified from "we answer {"result":2}" to
+ *              UNREPRODUCIBLE — same code, our own prose
+ *              (oe__rpc_fail_args_not_object / oe__rpc_fail_arg_undeclared,
+ *              jsonrpc.c). The key set we gate on is the PUBLISHED SCHEMA's
+ *              (oe__tool_arg_undeclared), not the handler's actual reads: the
+ *              approximation that stands in for the signature C does not have,
+ *              and it agrees with the signature for every environment here.
  *
- *              The trainer door is stricter still, because it does not go
- *              through `**` at all: 8902 validates the call with pydantic and
- *              answers `error_type:"invalid_args"` where we answer a result.
+ *              THE TRAINER DOOR IS A DIFFERENT STORY AND STILL DIVERGES. It does
+ *              not go through `**` at all: 8902 validates the call with pydantic
+ *              and answers `error_type:"invalid_args"` where WE STILL answer a
+ *              result, because the step-door `call_tool` (src/proto/decode.c,
+ *              src/server/session.c) hands `arguments` to the handler unvalidated
+ *              once its field set passes.
  *                {"type":"call_tool","tool_name":"echo_message",
  *                 "arguments":{"message":"x","z":1}}
  *                8902 -> …"error":{"error_type":"invalid_args","message":
  *                        "1 validation error for call[echo_message]\nz\n
  *                         Unexpected keyword argument …"}
  *                ours -> …"result":"x","error":null
- *                {"type":"call_tool","tool_name":"echo_message"}  (no arguments)
- *                8902 -> invalid_args / "message\n  Missing required argument"
- *                ours -> "result":""
  *              OE_TOOLERR_INVALID_ARGS exists because the reference emits it;
  *              this framework never raises it, and an author who wants those
  *              bytes calls oe_tool_fail(out, OE_TOOLERR_INVALID_ARGS, …).
- * we chose:    no validation of any kind — not the schema, not the signature,
- *              because C has no signature to check against. `call->arguments`
- *              goes to the handler exactly as the peer sent it, including NULL
- *              when the key was absent and including a non-object, which is
- *              `params.get("arguments", {})` one language over except that
- *              Python's `**` would then have refused it. It costs an author
- *              nothing because every getter in section 3 of
- *              <openenv/openenv.h> takes a fallback and answers it for any
- *              node shape, so `{"amount":"seven"}` and `arguments:[1]` both
- *              reach `oe_obj_get_int(args,"amount",1)` and both get the 1.
- * a different implementer might: validate against the schema they published,
- *              and would then reject traffic a conforming server accepts —
- *              the GAP-01 failure mode in a new place. Or reproduce just the
- *              `**` half, which is the narrower and better-evidenced of the
- *              two: refuse a non-mapping `arguments` and any undeclared key.
- *              That is a real option and we did not take it, because the key
- *              set a C tool "declares" is whatever its handler reads, and
- *              nothing in `struct oe_tool` knows it. The published
- *              `inputSchema` is advertisement, and this line is where you can
- *              see that nothing enforces it. */
+ * we chose:    on THIS agent door, the `**` KEY SET half and nothing more:
+ *              refuse a non-mapping `arguments` and any undeclared key with
+ *              -32603, no type check and no JSON Schema validator (the reference
+ *              runs neither on this branch). When the gate passes,
+ *              `call->arguments` still reaches the handler exactly as the peer
+ *              sent it — NULL for an absent key, `params.get("arguments", {})`
+ *              one language over — so a declared key with a surprising VALUE
+ *              costs an author nothing: every getter in section 3 of
+ *              <openenv/openenv.h> takes a fallback, and `{"amount":"seven"}`
+ *              reaches `oe_obj_get_int(args,"amount",1)` and gets the 1. On the
+ *              TRAINER door and the step-door `call_tool`, no argument gate at
+ *              all — that divergence stands and is named above.
+ * a different implementer might: also check the TYPES against the schema they
+ *              published, and would then reject traffic a conforming server
+ *              accepts — the GAP-01 failure mode in a new place, and the reason
+ *              we stopped at the key set. Or gate the TRAINER door too, at the
+ *              cost of a second refusal path whose sentence is FastMCP's and not
+ *              the interpreter's. An earlier revision of this comment said we
+ *              took NONE of the `**` half, "because the key set a C tool declares
+ *              is whatever its handler reads, and nothing in struct oe_tool knows
+ *              it"; we now take it on the strength of the PUBLISHED schema, and
+ *              the gap between advertised keys and read keys is the divergence
+ *              that remains rather than the one that stopped us. */
 static oe_err tool_call(const oe_env *env, const host_self *hs,
                         oe_rpc_call *call, oe_arena *a, oe_jw *w)
 {
@@ -250,6 +265,28 @@ static oe_err tool_call(const oe_env *env, const host_self *hs,
          * because none of the six codes means "the author of this server
          * forgot something". */
         return OE_EUSAGE;
+    }
+    /* GAP-21's `**arguments` gate, KEY SET ONLY, on this the AGENT door. The
+     * reference reaches the handler as `f(**arguments)`, which refuses a
+     * non-mapping `arguments` and any key the tool does not declare BEFORE the
+     * body runs — the four measured rows in the banner above. We reproduce the
+     * two DECISIONS (a -32603 each, jsonrpc.c) and not the sentences, which are
+     * leaked CPython TypeErrors: case 90 stays a divergence, but an honest one.
+     * An ABSENT `arguments` is NULL here and means `{}` one language over, so it
+     * passes; an explicit null, a list or a scalar is a non-mapping and does
+     * not. The key set is the published schema's, not the handler's actual
+     * reads — the approximation oe__tool_arg_undeclared names. */
+    if (call->arguments != NULL) {
+        if (!oe_json_is_obj(call->arguments)) {
+            oe__rpc_fail_args_not_object(call);
+            oe__rpc_write_call(w, call);
+            return OE_OK;
+        }
+        if (oe__tool_arg_undeclared(tool, call->arguments, a)) {
+            oe__rpc_fail_arg_undeclared(call);
+            oe__rpc_write_call(w, call);
+            return OE_OK;
+        }
     }
     /* false: the agent door. See the banner — there is nowhere in a bare
      * `result` to put a reward, so the handler is told so and the two members

@@ -599,7 +599,8 @@ static void start_closing(oe_conn *c, int64_t now_ms)
  * struct would save one scan of a header block and cost the seam its shape. */
 static void answer_http(oe_conn *c, size_t len, int64_t now_ms)
 {
-    oe_err e = oe_http_handle(c->cfg->env, c->in, len, c->msg, &c->out);
+    oe_err e = oe_http_handle(c->cfg->env, c->in, len, c->cfg->production,
+                              c->msg, &c->out);
 
     if (e != OE_OK || !oe_buf_ok(&c->out)) {
         oe__log(c->cfg, OE_LOG_ERROR, "no response could be composed",

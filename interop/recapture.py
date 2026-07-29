@@ -546,16 +546,20 @@ def main():
     #     `422 extra_forbidden` on `type`. Tools on /mcp, no tool actions on
     #     /step, and the document says so.
     #
-    # Ours publishes 8906's kind of schema and accepts 8902's kind of action.
-    # That is divergence 8 in docs/NOT-THE-PROTOCOL.md and the cost half of
-    # GAP-22, and it is held here as reference bytes so it cannot quietly stop
-    # being true.
+    # Ours now publishes 8902's schema exactly - item 7 hands echo_tools the
+    # captured CallToolAction/CallToolObservation - and still accepts 8902's kind
+    # of action without validating the extra keys that schema forbids. That
+    # BEHAVIOUR half is divergence 8 in docs/NOT-THE-PROTOCOL.md and the cost
+    # half of GAP-22; the SCHEMA half is held here as reference bytes that ours
+    # now reproduces, so a regression in either direction is a byte diff.
     http(MCP, "GET", "/schema",
          label="GET /schema (echo, branch 2) - the action model HAS the tool fields",
          note="3061 bytes; action.title is CallToolAction and its properties are "
-              "metadata/type/tool_name/arguments. Ours is 1234 bytes and its "
-              "properties are metadata alone, while the step door takes both "
-              "tool actions anyway - divergence 8")
+              "metadata/type/tool_name/arguments. Ours reproduces this document "
+              "byte for byte - envs/echo_tools.c hands over the captured "
+              "CallToolAction/CallToolObservation (item 7) - so GET /schema "
+              "REPLAYS. Divergence 8's behaviour half, the step door accepting "
+              "an extra key this schema forbids, remains")
     http(SRV, "GET", "/schema",
          label="GET /schema (srvonly, branch 3) - tools on /mcp, none on /step",
          note="1352 bytes; action.title is SrvOnlyAction, properties "

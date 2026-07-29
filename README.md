@@ -287,7 +287,7 @@ the closing handshake.
 
 ## Does it actually interoperate?
 
-Eleven oracles grade this implementation: one recorded corpus and ten live checks,
+Twelve oracles grade this implementation: one recorded corpus and eleven live checks,
 and **the judge in every live one is somebody else's code.**
 
 **Oracle zero is the corpus**: 91 cases — 106 exchanges — recorded off five real
@@ -296,11 +296,14 @@ socket, no clock and no Python:
 
 ```console
 $ ./build/rel/tests/t_replay
-  REPLAYED             92 exchanges, byte for byte
-  EXPECTED-DIVERGENT   14 exchanges
+  REPLAYED             97 exchanges, byte for byte
+  EXPECTED-DIVERGENT    9 exchanges
+    REFUSED            8  bytes we will not emit, on evidence
+    UNREPRODUCIBLE     1  a Python library's artefact, not ours to forge
+    NOT-YET            0  implementable, and not yet built
   OUT-OF-SCOPE          0 exchanges
-  91 cases -> 106 exchanges: 77 replay whole, 13 do not, 1 split
-ok   t_replay: 377 checks, 0 failed
+  91 cases -> 106 exchanges: 82 replay whole, 8 do not, 1 split
+ok   t_replay: 413 checks, 0 failed
 ```
 
 Every non-replayed exchange is printed by name with its reason, and the test asserts
@@ -308,12 +311,19 @@ all the counts, so an exchange the classifier ever quietly dropped is a failure 
 than a shrinking number nobody watches. The verdict is per EXCHANGE and not per case,
 which is why one case is *split*: three of corpus case 74's four WebSocket frames
 replay byte for byte and the fourth prints the name of the Python dataclass it
-declines to be. (The fourteen: two `/openapi.json` documents we deliberately answer
-minimally, three production-mode rows, six MCP rows where the reference's answer
-is a library's serialisation rather than OpenEnv's, and three tool-door rows — the
-`GET /schema` that does not describe the tool actions, the extra key the reference
-refuses on the strength of it, and the undeclared keyword argument CPython refuses
-for it — each naming the exact field.)
+declines to be. (The nine: two `/openapi.json` documents we deliberately answer
+minimally — one of them the production-mode document, ten paths not thirteen —
+six MCP rows where the reference's answer is a library's serialisation rather
+than OpenEnv's, and one tool-door row — the undeclared keyword argument CPython
+refuses for a tool, which our agent door now refuses too but cannot spell in the
+interpreter's own words — each naming the exact field. The step door's extra key,
+the tool action model our `GET /schema` publishes, and the three production-mode
+404s all REPLAY now, as items 7, 8 and 9 landed.) Each also lands in one of three
+verdicts — refused on evidence, unreproducible without being a Python library, or
+not yet built — the three subtotals under the banner above. **The not-yet count
+is now zero, and asserted so**: the conformance arc that closed it means every
+divergence that remains is a decision on evidence or a Python library's own
+bytes, not a to-do parked where nobody watches it.
 
 But a corpus can only answer the questions it was asked at capture time. So we also
 ask live — `sh interop/setup.sh` once to build the reference peer, then:
@@ -368,7 +378,7 @@ reach for in six months, each caught by a different oracle:
 | Answer `/health` with `{"status":"ok"}` | the reference validator | `5/6, health_endpoint failed` — and **every live client stayed green** |
 
 The last two changes were each visible to exactly one oracle, and real clients felt
-neither. No single judge sees everything; that is why there are ten live ones, and
+neither. No single judge sees everything; that is why there are eleven live ones, and
 the corpus underneath them.
 
 ---
@@ -615,8 +625,15 @@ lesson twice.
   or prompts. Neither is the reference: three genuine MCP clients — including
   fastmcp's own — cannot complete a handshake against it, both servers refuse
   them with the same sentence, and `interop/` has that as a test.
-- **Production mode is not implemented** (the mode that removes `/reset`, `/step`,
-  `/state`). Nothing in the reference's shipped entry points can reach it either.
+- **Production mode is served as a parameter; simulation is the default.**
+  `oe_serve_opts.production` (and the `production` argument of `oe_http_handle`)
+  selects the reference's `ServerMode.PRODUCTION`, which removes `/reset`,
+  `/step` and `/state` — a request to one is the generic 404, answered before the
+  method check, and `/openapi.json` omits the three. It is a parameter and never
+  a field on `oe_env` or a global, so two servers in one process may differ. WS
+  `/ws` is untouched. Corpus cases 43-45 (port 8903) replay byte for byte in this
+  mode; nothing in the reference's shipped entry points reaches it, but the
+  behaviour is real when you ask for it.
 - **`GET /openapi.json` is deliberately minimal** where the reference emits 17 kB of
   FastAPI prose; the validator accepts both.
 - **Close-frame reason strings are our prose**, not the reference's; close *codes*
@@ -669,11 +686,11 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 31 programs; 10,936 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make` / `make test` | library + 31 programs; 11,004 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
 | `make check` | 45 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
-| `make interop` | the ten live oracles (`sh interop/setup.sh` first; skips loudly without it) |
+| `make interop` | the eleven live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |

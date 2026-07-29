@@ -213,10 +213,22 @@ oe_err oe_ws_mcp_frame(const oe_env *env, const char *in_json, size_t in_len,
  * own behaviour, and it is the reason a `POST /step` demo looks broken and is
  * not: HTTP is an inspection API, and WS /ws is where episodes live.
  *
+ * `production` selects the server MODE, and it is a parameter rather than a
+ * field on `env` because it is the host's choice and not the environment's:
+ * the same environment serves both. false is simulation, which is what all but
+ * one of the captured servers ran and what every other seam here assumes. true
+ * is PRODUCTION mode — the reference's `ServerMode.PRODUCTION` — under which the
+ * three `simulation_only` rows /reset, /step and /state cease to exist: a
+ * request to one is answered by the generic 404 BEFORE the method is looked at
+ * (corpus case 43 is `POST /reset`, the correct verb, and still 404 not 405),
+ * and GET /openapi.json omits them from `paths`. Nothing else changes, and
+ * WS /ws is reached through the connection layer rather than this function, so
+ * the stateful transport is untouched in either mode.
+ *
  * The two headers this cannot produce are `date`, which needs a clock this
  * layer does not have, and `server: uvicorn`, which would be false. */
 oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
-                      oe_arena *msg_arena, oe_buf *out);
+                      bool production, oe_arena *msg_arena, oe_buf *out);
 
 #ifdef __cplusplus
 }
