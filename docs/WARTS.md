@@ -392,7 +392,7 @@ honoured-by: this function existing at all. A design with only
              client message.
 ```
 
-Also referred to from: `src/server/conn.c:7` `src/server/conn.c:704` `src/server/conn.c:823` `src/server/conn.h:87`
+Also referred to from: `src/server/conn.c:7` `src/server/conn.c:745` `src/server/conn.c:869` `src/server/conn.h:87`
 
 ### `WART-11`
 
@@ -475,7 +475,7 @@ honoured-by: this framing argument, which is the only consumer of
              OE_JSON_SPACED in the entire program.
 ```
 
-Also referred to from: `src/proto/client_codec.c:35` `src/proto/jsonrpc.c:1012` `src/proto/jsonrpc.c:1069` `src/server/conn.c:865`
+Also referred to from: `src/proto/client_codec.c:35` `src/proto/jsonrpc.c:1012` `src/proto/jsonrpc.c:1069` `src/server/conn.c:911`
 
 ### `WART-14`
 
@@ -655,7 +655,7 @@ honoured-by: this row, and PROTOCOL.md MUST 8.B.19 telling a client not
              to assume a non-2xx body parses.
 ```
 
-Also referred to from: `src/proto/decode.c:573` `src/proto/errors.h:126` `src/server/conn.c:612` `src/server/handlers.h:125` `src/server/handlers.h:139` `src/server/handlers.h:21` `src/server/http_const.c:182` `src/server/http_handle.c:111` `src/server/http_handle.c:143` `src/server/http_handle.c:35` `src/server/http_stateless.c:171` `src/server/mcp.c:105` `src/server/serve.c:237`
+Also referred to from: `src/proto/decode.c:573` `src/proto/errors.h:126` `src/server/conn.c:653` `src/server/handlers.h:125` `src/server/handlers.h:139` `src/server/handlers.h:21` `src/server/http_const.c:182` `src/server/http_handle.c:111` `src/server/http_handle.c:143` `src/server/http_handle.c:35` `src/server/http_stateless.c:171` `src/server/mcp.c:105` `src/server/serve.c:237`
 
 ### `WART-20`
 
@@ -953,13 +953,13 @@ Also referred to from: `src/proto/tool.c:426`
 | `CONF-09` | `src/server/http_stateless.c:290` | the action arrives WRAPPED under `"action"` here (WART-16), the optional `timeout_s` and `request_id` are accepted beside it, and the answer is the same four-key envelope with `reward` coerced to a number or null. |
 | `CONF-10` | `src/server/http_stateless.c:376` | a flat object carrying at least `episode_id` (string or null) and `step_count` (a non-negative integer). Here it carries exactly those two, which is the wart above and is also the whole of the requirement. |
 | `CONF-11` | `src/proto/errors.c:622` | action-validation failures carry an action-relative `loc`; envelope-validation failures carry one prefixed with "body". |
-| `CONF-12` | `src/server/conn.c:660` | the accept names no subprotocol, because /ws negotiates none. |
+| `CONF-12` | `src/server/conn.c:701` | the accept names no subprotocol, because /ws negotiates none. |
 | `CONF-13` | `src/proto/decode.c:123` | these five names are every client message WS /ws accepts. The extras pass further down is the other half of the same MUST — an envelope key that is not `type` or a declared `data` is VALIDATION_ERROR, never ignored. |
 | `CONF-14` | `src/proto/encode.c:526` | these four names, `type` before `data`, are the whole of what a server may emit on WS /ws — with `reward` uncoerced and `metadata` omitted when empty, which is what oe__encode_obs_ws above does. |
 | `CONF-15` | `src/server/session.c:46` | this pointer, held across frames, is the whole of "maintain per-connection session state". Two `step`s on one connection see accumulated state because they see the same `self`, and no `reset` is required first. |
 | `CONF-16` | `src/proto/errors.c:76` | the seven WSErrorCode strings, with VALIDATION_ERROR carrying `errors`, CAPACITY_REACHED carrying `active_sessions`/`max_sessions`, and FACTORY_ERROR carrying `factory_name`. |
 | `CONF-17` | `src/server/session.c:139` | capacity is reported in a frame, not in the handshake. |
-| `CONF-18` | `src/server/conn.c:905` | a `close` message is answered with silence and then a Close frame carrying 1000 with an empty reason. The three terminal error codes arrive here too, having already appended their frame. |
+| `CONF-18` | `src/server/conn.c:951` | a `close` message is answered with silence and then a Close frame carrying 1000 with an empty reason. The three terminal error codes arrive here too, having already appended their frame. |
 | `CONF-18` | `src/server/session.c:550` | a close message is answered with silence, not a frame. |
 | `CONF-19` | `src/proto/jsonrpc.c:846` | POST /mcp and WS /mcp implement tools/list, tools/call, openenv/session/create and openenv/session/close; anything else is -32601 "Method not found: <m>". |
 | `CONF-19` | `src/server/mcp.c:511` | every JSON-RPC error, including a parse error, is HTTP 200. The status line describes the HTTP exchange and the `error` member describes the RPC — conflating them is how a client ends up retrying a malformed request forever. |

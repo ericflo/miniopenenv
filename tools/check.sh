@@ -1522,6 +1522,59 @@ else
 fi
 
 # =============================================================================
+# 21d. THE DETERMINISTIC FUZZ REPLAY — the property oracles and every committed
+#      regression seed, run once with zero mutation, on every gate.
+#
+# THE BLIND SPOT THIS CLOSES. Every other rule in this file, and the whole
+# replay in tests/t_replay.c, watches bytes WITHIN an exchange: given this
+# request, is that response the one the reference emitted. The fuzz targets
+# carry the invariants a byte-diff cannot state — a parser that returns the
+# right bytes with the wrong length, a writer that emits a document we would
+# refuse from a peer, a reader whose answer depends on how the peer chopped its
+# writes (docs/FUZZING.md section 1 names them). Until this rule they ran only
+# under `make fuzz-run`, which no gate obliges anyone to type, so every
+# committed regression seed — including the two real library bugs among them —
+# could rot unnoticed between campaigns. Now the oracles fire and the seeds
+# replay on every `make check`.
+#
+# IT IS THE REPLAY THAT JOINS THE GATE, NOT THE CAMPAIGN. `tools/fuzz.sh run 0`
+# builds the six targets and pushes the derived seed corpus and every committed
+# seed through each entry point ONCE, then exits: SECONDS=0 is zero mutation
+# (standalone_main.c's mutation loop is `if (secs > 0)`; libFuzzer is handed the
+# files rather than the directory, which runs each once and returns). A gate
+# whose cost is a tunable parameter is a gate contributors learn to skip — which
+# is why the mutation runs and `make autobahn` stay out — and this replay has no
+# such knob to turn.
+#
+# LOUD SKIP, NOT SILENT PASS, when the build cannot be produced: no compiler at
+# all, or a toolchain that cannot compile the sanitizer build. Same discipline
+# as the nm, c++ and clang-format rules above. The three outcomes are kept
+# apart: a target that dies is a FAIL, a build that never ran is a SKIP, and the
+# discriminator is fuzz.sh's own `A TARGET DIED` line, printed only when one did.
+# =============================================================================
+if ! command -v "$CC_PROG" >/dev/null 2>&1; then
+    skip 'the fuzz oracles and committed seeds replay with no crash' \
+         "no compiler ($CC)"
+elif [ ! -f tools/fuzz.sh ]; then
+    skip 'the fuzz oracles and committed seeds replay with no crash' \
+         'tools/fuzz.sh does not exist yet'
+else
+    if CC="$CC" sh tools/fuzz.sh run 0 > "$TMPD/fuzz.log" 2>&1; then
+        fz_summary=$(sed -n \
+            's/.*engine=\([^ ]*\).*[^0-9]\([0-9][0-9]*\) committed.*/\1 engine, \2 committed seeds/p' \
+            "$TMPD/fuzz.log" | head -1)
+        ok "the fuzz oracles and committed seeds replay with no crash (${fz_summary:-replayed})"
+    elif grep -q 'A TARGET DIED' "$TMPD/fuzz.log"; then
+        fail 'the fuzz oracles and committed seeds replay with no crash' \
+             'a committed seed crashed a target or tripped a property oracle' \
+             "$(cat "$TMPD/fuzz.log")"
+    else
+        skip 'the fuzz oracles and committed seeds replay with no crash' \
+             'the sanitizer fuzz build did not complete (no working C99 sanitizer toolchain?)'
+    fi
+fi
+
+# =============================================================================
 # 22. THE DERIVED NUMBERS, EACH PAIRED WITH THE COMMAND THAT PRODUCES IT.
 #
 # The apparatus is at the top of this file, under "derived numbers: the
@@ -1604,7 +1657,7 @@ else
     # A denominator that is not the size of the population is not evidence.
     pin_begin 'the corpus per-kind split in prose is the split in the corpus'
     pin "$n_http" "$NUM (captured )?HTTP (exchanges|responses|cases)" \
-        README.md docs/PROVENANCE.md docs/NOT-THE-PROTOCOL.md
+        README.md docs/PROVENANCE.md docs/NOT-THE-PROTOCOL.md src/wire/http.h
     pin "$n_http" "http cases: $NUM" docs/NOT-THE-PROTOCOL.md
     pin "$n_ws" "$NUM WebSocket (sessions|cases|exchanges)" docs/PROVENANCE.md
     pin_end 'the denominator of the header census is the number of HTTP cases in the corpus'

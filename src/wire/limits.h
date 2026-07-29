@@ -335,6 +335,27 @@
  * which says so. */
 #define OE_JSON_ARENA_PER_BYTE    ((size_t) 256)
 
+/* WORD SIZE, AND WHY AN OVER-BUDGET TEST CANNOT HARDCODE ITS SIZE. Every ratio
+ * in the sweep above — 59.00 for dense integers, 128.23 for the worst shape — is
+ * a 64-bit figure, because the arena cost of a parsed byte is dominated by two
+ * structures that are pointer-scaled: sizeof(oe_json) (a kind, the two arena
+ * guard fields, and a union whose largest member is two pointers and two size_t)
+ * and sizeof(oe_json_member) (an oe_str and a pointer) — see wire/json.h. Halve
+ * the word and both roughly halve, so the whole sweep roughly halves: the plan's
+ * 32-bit measurement put the worst shape near 64.6 against this build's 128.23,
+ * i.e. almost exactly a factor of sizeof(void*).
+ *
+ * OE_JSON_ARENA_PER_BYTE itself does NOT change: it is a fixed over-provisioning
+ * factor a client multiplies a byte cap by, and 256 covers the 64-bit worst case
+ * with room to spare, so it covers the cheaper 32-bit one too. What changes is a
+ * TEST that means to send a document too big for a FIXED byte budget (t_conn.c's
+ * OVER_BUDGET, t_client.c's too_big). The bytes needed to overrun a fixed budget
+ * scale as 1 / cost-per-byte, so they scale as 1 / sizeof(void*): they must
+ * DOUBLE on a 32-bit build. Both tests therefore derive their size from
+ * sizeof(void*) rather than pin the 64-bit number — a hardcoded 64-bit size
+ * leaves a 32-bit build UNDER budget, where the refusal never fires and the
+ * answer is large enough that a naive drain loop spins on it. */
+
 /* --- Concurrency ---------------------------------------------------------- */
 
 /* Deliberately larger than, and distinct from, the session cap: an idle socket

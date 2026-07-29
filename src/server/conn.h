@@ -267,6 +267,19 @@ typedef struct {                                                  /* [SDK] */
     bool         in_msg;  /* a message is being assembled; do not reset yet */
     bool         peer_done; /* the peer has stopped sending                 */
 
+    /* THE HALF-CLOSE, and the two facts it rests on. See GAP-23 in wire/http.h
+     * and oe_net_shutdown_write in wire/net.h.
+     *
+     * `req_consumed` is set when a request was parsed whole — head AND declared
+     * body resident — so the peer is not mid-upload and a FIN is honest. A
+     * refusal that short-circuits before the body leaves it false, which is what
+     * keeps the half-close to the clean path.
+     *
+     * `wr_shut` latches the FIN to exactly once. Both are HTTP-only; a WebSocket
+     * closes with a frame, never with a bare FIN, and never reads either. */
+    bool         req_consumed;
+    bool         wr_shut;
+
     /* THE DEADLINE, as a monotonic millisecond stamp, and there is always one:
      * OE_HANDSHAKE_TIMEOUT_MS before the upgrade, OE_WS_IDLE_MS after it,
      * OE_WS_ASSEMBLY_MS while a message is half-delivered, OE_CONN_LINGER_MS

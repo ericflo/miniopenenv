@@ -1407,6 +1407,96 @@ static void the_two_encoders_disagree_about_one_observation(void)
     oe_arena_free(a);
 }
 
+/* --- the half-close does not eat its own answer, even when the peer overspends
+ *
+ * conn.c sends a FIN the instant an HTTP answer is flushed (GAP-23), which is
+ * why every read-to-EOF exchange in THIS file returns in microseconds now where
+ * it once waited out OE_CONN_LINGER_MS — a full second, per exchange, thirteen
+ * of them. The risk that early FIN buys is the one it is famous for: half-close,
+ * then close a socket with unread bytes still in its receive queue, and the
+ * close is an RST that can discard the answer the peer has not read yet.
+ *
+ * So this peer OVERSPENDS. It chases a `GET /health` — a request with no body —
+ * with 300 KiB the server never asked for and never reads, all of it resident in
+ * the server's receive queue at the moment it answers and half-closes. The
+ * answer still arrives (OE_EOF, never OE_EIO: an orderly FIN, not an RST) and
+ * still arrives fast (well under the linger), because the read half stays open
+ * and conn.c drains the excess before the real close. Revert the drain or the
+ * half-close and this is the case that fails. */
+static void a_peer_that_overspends_its_body_still_gets_its_answer(void)
+{
+    static char  blob[4096];
+    const size_t EXTRA = (size_t) 300 * 1024;
+    /* Room for the request buffer (~EXTRA, doubled as it grows) AND the separate
+     * CONF_IN_CAP read buffer, both out of this one arena. */
+    oe_arena    *a = oe_arena_new(0, (size_t) 2 * 1024 * 1024);
+    oe_buf       req;
+    char         authority[32];
+    char        *in      = NULL;
+    size_t       have    = 0;
+    size_t       scanned = 0;
+    size_t       hlen    = 0;
+    size_t       filled  = 0;
+    int          fd      = -1;
+    int64_t      t0;
+    int64_t      eof_ms;
+    oe_str       reqs;
+    oe_err       e;
+
+    if (a == NULL) {
+        T_TRUE(a != NULL);
+        return;
+    }
+    memset(blob, 'x', sizeof blob);
+    write_authority(authority, sizeof authority, g_srv.port);
+    oe_buf_init(&req, a);
+    oe_buf_put_cstr(&req, "GET /health HTTP/1.1\r\nHost: ");
+    oe_buf_put_cstr(&req, authority);
+    oe_buf_put_cstr(&req, "\r\nAccept: application/json\r\nConnection: close\r\n\r\n");
+    while (filled < EXTRA) { /* the overspend, appended after a complete request */
+        oe_buf_put(&req, blob, sizeof blob);
+        filled += sizeof blob;
+    }
+    in = oe_arena_alloc(a, CONF_IN_CAP);
+    if (!oe_buf_ok(&req) || in == NULL) {
+        T_TRUE(oe_buf_ok(&req) && in != NULL);
+        oe_arena_free(a);
+        return;
+    }
+    reqs = oe_buf_str(&req);
+
+    T_EQ_INT(oe_net_connect("127.0.0.1", g_srv.port, CONF_TIMEOUT_MS, &fd), OE_OK);
+    if (fd < 0) {
+        oe_arena_free(a);
+        return;
+    }
+    t0 = oe_net_now_ms();
+    e  = oe_net_write_all(fd, reqs.p, reqs.n, CONF_TIMEOUT_MS);
+    while (e == OE_OK && have < CONF_IN_CAP) {
+        size_t got = 0;
+
+        e = oe_net_read_some(fd, in + have, CONF_IN_CAP - have, CONF_TIMEOUT_MS,
+                             &got);
+        have += got;
+    }
+    eof_ms = oe_net_now_ms() - t0;
+    oe_net_close(fd);
+
+    /* OE_EOF and not OE_EIO is the whole point: the stream ended in a FIN the
+     * server chose, not an RST that threw the answer away. */
+    T_EQ_INT(e, OE_EOF);
+    T_TRUE(oe_http_head_scan(in, have, &scanned, &hlen) == OE_HTTP_HEAD_COMPLETE);
+    T_EQ_INT(status_of(oe_str_of(in, hlen)), 200);
+    T_TRUE(have > hlen); /* a body came back, not just a head */
+
+    /* And it came on the half-close, not on the linger. A full second would mean
+     * the FIN waited for the close and the latency fix regressed; half the linger
+     * is a wide margin, since draining 300 KiB on loopback is microseconds. */
+    T_TRUE(eof_ms < (int64_t) (OE_CONN_LINGER_MS / 2));
+
+    oe_arena_free(a);
+}
+
 /* =============================================================================
  * The runner
  * ========================================================================== */
@@ -1441,7 +1531,8 @@ static void skip_everything(void)
         "the_error_frame_vocabulary_a_client_switches_on",
         "a_full_server_answers_101_and_then_refuses_in_a_frame",
         "a_close_message_is_answered_with_silence_then_a_close_frame",
-        "the_two_encoders_disagree_about_one_observation"
+        "the_two_encoders_disagree_about_one_observation",
+        "a_peer_that_overspends_its_body_still_gets_its_answer"
     };
     size_t i;
 
@@ -1485,6 +1576,7 @@ int main(void)
     T_RUN(a_full_server_answers_101_and_then_refuses_in_a_frame);
     T_RUN(a_close_message_is_answered_with_silence_then_a_close_frame);
     T_RUN(the_two_encoders_disagree_about_one_observation);
+    T_RUN(a_peer_that_overspends_its_body_still_gets_its_answer);
 
     srv_stop(&g_srv);
     srv_stop(&g_full);

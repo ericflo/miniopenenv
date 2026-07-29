@@ -194,6 +194,33 @@ oe_err oe_net_write_all(int fd, const void *buf, size_t n, int timeout_ms);
 oe_err oe_net_read_some(int fd, void *buf, size_t cap, int timeout_ms,
                         size_t *out_n);
 
+/* Send the peer a FIN on the WRITE half only, and leave the read half open.
+ *
+ * This is the half-close, and it is the whole of the connection-lifetime fix
+ * GAP-23 in wire/http.h names. A client that frames a response by end-of-stream
+ * — which is what `Connection: close` invites — learns the response is complete
+ * only when it sees EOF, and EOF is our FIN. Without this call the FIN waits for
+ * the full close at the end of OE_CONN_LINGER_MS, so a peer waits a whole second
+ * for an answer that was on the wire in a fraction of a millisecond; with it the
+ * FIN goes out the instant the answer is flushed and the linger becomes what it
+ * was always meant to be — the bound on DRAINING the peer's own bytes, not the
+ * delay on the answer. Measured against build/rel/bin/counter over a real
+ * socket: time-to-EOF on GET /health falls from ~1001 ms to under a millisecond.
+ *
+ * The read half is left open ON PURPOSE. Closing a socket that still has unread
+ * bytes in its receive queue sends an RST, and an RST can discard the answer the
+ * peer has not read yet. So the one caller — src/server/conn.c — half-closes,
+ * keeps reading and discarding until the peer's own FIN or the linger deadline,
+ * and only THEN calls oe_net_close. That makes this safe to call only once the
+ * response is flushed AND the request body drained; conn.c states both.
+ *
+ * Best effort. OE_EIO means the peer was already gone — its RST or FIN raced
+ * ours — which costs nothing: the answer is either already in the peer's buffer
+ * or already lost with the connection, and the caller simply falls back to the
+ * linger-then-close path. Never blocks, and never raises SIGPIPE: a FIN is a
+ * control segment and not a write of our bytes. */
+oe_err oe_net_shutdown_write(int fd);
+
 /* Releases the descriptor. Never fails in any way a caller could act on, and
  * never retries: on Linux the descriptor is already gone when close reports
  * EINTR, so retrying closes whatever number was handed out next. */

@@ -109,7 +109,7 @@ make check-embed           # three third-party consumers, each really built and 
 make docker                # FROM scratch, then prove the container contract
 ```
 
-The first pushes 574 seed inputs through six targets — the entry points of
+The first pushes 595 seed inputs through six targets — the entry points of
 `include/openenv/embed.h` and the two layers below them, plus the client codec,
 which is the only one that reads bytes a remote SERVER chose, plus the tool
 vocabulary, which is the only one whose input reaches an environment author's
@@ -156,7 +156,7 @@ code, because it is derived from it.
 |---|---|
 | [`PROTOCOL.md`](PROTOCOL.md) | **our statement of the protocol.** The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements `CONF-nn` and `MUST 8.A.n` cite, and the twenty client requirements `MUST 8.B.n` cites |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and eight deliberate divergences with their costs |
-| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 91-case corpus, the eleven oracles, and the statement that no upstream code is vendored |
+| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 91-case corpus, the twelve oracles, and the statement that no upstream code is vendored |
 
 ### The three generated documents
 

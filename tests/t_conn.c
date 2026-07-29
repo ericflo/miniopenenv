@@ -282,27 +282,60 @@ static void feed(peer *p, oe_str bytes, int64_t now)
     oe__conn_advance(&p->c, now);
 }
 
-/* Take everything the connection owes, exactly as the socket half would, and
- * keep it for the assertions. */
-static oe_str drain(peer *p, int64_t now)
+/* Take everything the connection owes into the scratch, exactly as the socket
+ * half would, and report whether the answer OUTRAN it.
+ *
+ * THE CLAMP COMES BEFORE THE ZERO-CHECK, and the order is load-bearing. `out` is
+ * 64 KiB; once it is full, `room` is 0. With the two checks the other way round
+ * — zero-check first — a connection that still owed bytes never terminated: the
+ * clamp set the LOCAL `n` to 0 but oe__conn_wrote(0) consumed nothing, so the
+ * next oe__conn_pending re-reported the connection's real, non-zero count, and
+ * the loop spun forever on any answer larger than the scratch. Clamping first
+ * turns that answer into a clean exit — `n` becomes 0, the zero-check breaks —
+ * with `overflow` set so the caller can FAIL BY NAME instead of hanging.
+ *
+ * That answer is the connection-LIFETIME blind spot the byte diff cannot see:
+ * every one of the captured exchanges is small, so no corpus case ever drove an
+ * answer past this scratch, and the spin sat here uncaught until a test went
+ * looking for it (an_answer_larger_than_the_drain_scratch_is_named_not_a_spin).
+ * The `n > room` test is exact: it is true on some iteration if and only if the
+ * whole answer exceeds sizeof out, and false for every answer that fits — so the
+ * clamp is never taken, and drain() below is byte-for-byte its old self, on any
+ * answer a passing case ever produced. */
+static bool drain_core(peer *p, int64_t now)
 {
-    const char *q = NULL;
-    size_t      n = 0;
+    const char *q        = NULL;
+    size_t      n        = 0;
+    bool        overflow = false;
 
     p->out_n = 0;
     for (;;) {
+        size_t room = sizeof p->out - p->out_n;
+
         oe__conn_pending(&p->c, &q, &n);
+        if (n > room) { /* clamp FIRST — see the note above */
+            n        = room;
+            overflow = true;
+        }
         if (n == 0) {
             break;
-        }
-        if (n > sizeof p->out - p->out_n) {
-            n = sizeof p->out - p->out_n;
         }
         memcpy(p->out + p->out_n, q, n);
         p->out_n += n;
         oe__conn_wrote(&p->c, n);
     }
     oe__conn_advance(&p->c, now);
+    return overflow;
+}
+
+/* The everyday drainer, used by every case that expects an answer to FIT. An
+ * answer that does not is a NAMED failure here rather than a silent truncation
+ * or (as it once was) a spin: a size-only test that expects a large answer reads
+ * it with a bare pending/wrote discard loop (see BIG_ENV), not with this. */
+static oe_str drain(peer *p, int64_t now)
+{
+    bool answer_outran_the_64_kib_drain_scratch = drain_core(p, now);
+    T_TRUE(!answer_outran_the_64_kib_drain_scratch);
     return oe_str_of(p->out, p->out_n);
 }
 
@@ -849,6 +882,48 @@ static void the_message_arena_is_sized_by_the_answer_and_not_by_the_message(void
     oe_arena_free(a);
 }
 
+/* THE SPIN drain() USED TO TURN A BIG ANSWER INTO — the connection-lifetime bug
+ * the byte diff cannot see. BIG_ENV answers BIG_OBS_N bytes to a 35-byte step;
+ * capture that in a 64 KiB scratch and it overflows. Against the pre-fix order
+ * (zero-check ahead of the clamp) this case HANGS: oe__conn_wrote(0) consumes
+ * nothing while oe__conn_pending keeps re-offering the same bytes, and only a
+ * wall-clock timeout ends it — witnessed on a 32-bit build, where OVER_BUDGET's
+ * body slips under the parse budget and the un-refused answer is this large.
+ * Against the fixed order the loop RETURNS, having filled the scratch exactly and
+ * reported the overflow, which is what makes an oversized answer a named failure
+ * rather than a hang. It drives the shared loop through drain_core so it can
+ * assert the overflow it EXPECTS; the everyday drain() would (correctly) fail by
+ * name on the same answer. The real assertion this case makes is that the line
+ * below returns at all. */
+static void an_answer_larger_than_the_drain_scratch_is_named_not_a_spin(void)
+{
+    oe_arena *a = oe_arena_new(0, 65536);
+    peer      p;
+    bool      overflow;
+
+    T_TRUE(a != NULL);
+    if (a == NULL) {
+        return;
+    }
+    memset(big_obs, 'x', sizeof big_obs);
+
+    peer_open_env(&p, 8, &BIG_ENV);
+    feed(&p, OE_STR(UPGRADE), 0);
+    (void) drain(&p, 0); /* the 101 handshake, which fits */
+    T_EQ_INT(p.c.state, OE_CONN_WS_OPEN);
+
+    feed(&p, client_frame(a, OE_WS_OP_TEXT, true,
+                          OE_STR("{\"type\":\"step\",\"data\":{\"amount\":1}}")),
+         0);
+
+    overflow = drain_core(&p, 0);   /* old order: never returns from here */
+    T_TRUE(overflow);               /* the answer outran the scratch, and it said so */
+    T_TRUE(p.out_n == sizeof p.out); /* it filled the scratch, then STOPPED */
+
+    peer_free(&p);
+    oe_arena_free(a);
+}
+
 /* An upgraded connection that says nothing.
  *
  * WHAT WENT WRONG. advance_handshake set `deadline_ms = 0`, and 0 means "no
@@ -1073,9 +1148,11 @@ static void a_shutdown_says_1001_before_it_hangs_up(void)
  * ========================================================================== */
 
 /* A dense array of one-digit integers, `want` bytes exactly. Cheap per byte —
- * 59 bytes of arena per source byte, the least expensive family measured — which
- * is the point: if even THIS shape exhausts the budget at a legal length, the
- * refusal path is reachable by anything. */
+ * 59 bytes of arena per source byte on a 64-bit build, about half that on a
+ * 32-bit one, the least expensive family measured on either — which is the
+ * point: if even THIS shape exhausts the budget at a legal length, the refusal
+ * path is reachable by anything. (The halving is why OVER_BUDGET below scales
+ * with sizeof(void*).) */
 static oe_str dense_array(oe_arena *a, size_t want)
 {
     oe_buf b;
@@ -1088,6 +1165,50 @@ static oe_str dense_array(oe_arena *a, size_t want)
             oe_buf_put_char(&b, ',');
         }
         oe_buf_put_char(&b, '1');
+        first = false;
+    }
+    while (oe_buf_len(&b) + 1 < want) {
+        oe_buf_put_char(&b, ' ');
+    }
+    oe_buf_put_char(&b, ']');
+    return oe_buf_ok(&b) ? oe_buf_str(&b) : oe_str_empty();
+}
+
+/* An array of short `[` chains, `want` bytes exactly and WS_CHAIN_DEPTH deep.
+ *
+ * The WebSocket path needs this where the HTTP path uses the dense array above,
+ * and the reason is the frame cap. A single inbound frame is capped at
+ * OE_WS_MAX_FRAME (256 KiB), and on a 32-bit build the cheapest shape cannot
+ * cost enough INSIDE that cap to overrun OE_CONN_MSG_MAX: measured, a maximal
+ * dense frame reserves ~7.7 MB against the 8.31 MB budget and FITS. A few levels
+ * of nesting buy a whole node and a slot per two source bytes, dense enough that
+ * even the halved 32-bit cost clears the budget well under the frame cap.
+ * WS_CHAIN_DEPTH is 8 for two reasons at once: deep enough for that, and shallow
+ * enough that the step envelope's four object levels plus this stay clear of
+ * OE_JSON_MAX_DEPTH — a document that trips the depth cap would be refused for
+ * the wrong reason. Mirrors chain_doc in tests/t_client.c, which sweeps depth. */
+#define WS_CHAIN_DEPTH ((size_t) 8)
+
+static oe_str deep_array(oe_arena *a, size_t want)
+{
+    oe_buf b;
+    size_t elem  = 2 * WS_CHAIN_DEPTH + 1; /* '[' x d, '1', ']' x d */
+    bool   first = true;
+    size_t k;
+
+    oe_buf_init(&b, a);
+    oe_buf_put_char(&b, '[');
+    while (oe_buf_len(&b) + (first ? 0u : 1u) + elem + 1u <= want) {
+        if (!first) {
+            oe_buf_put_char(&b, ',');
+        }
+        for (k = 0; k < WS_CHAIN_DEPTH; k++) {
+            oe_buf_put_char(&b, '[');
+        }
+        oe_buf_put_char(&b, '1');
+        for (k = 0; k < WS_CHAIN_DEPTH; k++) {
+            oe_buf_put_char(&b, ']');
+        }
         first = false;
     }
     while (oe_buf_len(&b) + 1 < want) {
@@ -1119,8 +1240,27 @@ static void feed_all(peer *p, oe_str bytes, int64_t now)
 /* 200,000 bytes of dense integers needs about 11.8 MB of parse tree against the
  * 8.31 MiB one connection may have — over the budget by a comfortable margin at
  * the CHEAPEST shape, and a quarter of what OE_HTTP_MAX_BODY permits a stranger
- * to send. */
-#define OVER_BUDGET ((size_t) 200000)
+ * to send.
+ *
+ * DERIVED FROM sizeof(void*), NOT PINNED AT 200,000, because that 11.8 MB is a
+ * 64-bit figure. The per-source-byte parse cost is pointer-scaled and halves on
+ * a 32-bit build (wire/limits.h, beside OE_JSON_ARENA_PER_BYTE), while the budget
+ * this must overrun — OE_CONN_MSG_MAX — is a fixed byte count. So the bytes
+ * needed to clear it must DOUBLE when the word halves, and 8 / sizeof(void*) is
+ * exactly that multiplier: 1 on a 64-bit build (200,000) and 2 on a 32-bit one
+ * (400,000), each producing the same ~11.8 MB tree against the same ceiling. Pin
+ * the 64-bit number instead and `gcc -m32` sends a body that fits: no refusal
+ * fires, the un-refused answer overruns drain's scratch, and the test that was
+ * supposed to see a 500/1011 hangs on it instead. */
+#define OVER_BUDGET ((size_t) 200000 * 8 / sizeof(void *))
+
+/* The WebSocket path's over-budget size: SMALLER than OVER_BUDGET because it must
+ * fit one frame (OE_WS_MAX_FRAME), and paired with deep_array rather than the
+ * dense one because the cheapest shape cannot overrun the budget inside a frame
+ * on a 32-bit build. Same sizeof(void*) derivation — 100,000 bytes on a 64-bit
+ * build, 200,000 on a 32-bit one — MEASURED to overrun (1011) and to stay under
+ * the frame cap on both. */
+#define OVER_BUDGET_WS ((size_t) 100000 * 8 / sizeof(void *))
 
 static void a_body_over_the_parse_budget_is_refused_in_words_on_http(void)
 {
@@ -1181,11 +1321,13 @@ static void a_message_over_the_parse_budget_is_refused_in_words_on_ws(void)
 
     oe_buf_init(&msg, a);
     oe_buf_put_cstr(&msg, "{\"type\":\"step\",\"data\":{\"action\":{\"n\":");
-    oe_buf_put_str(&msg, dense_array(a, OVER_BUDGET));
+    oe_buf_put_str(&msg, deep_array(a, OVER_BUDGET_WS));
     oe_buf_put_cstr(&msg, "}}}");
     T_TRUE(oe_buf_ok(&msg));
-    /* One frame, under OE_WS_MAX_FRAME, so the framing layer is not what
-     * refuses: the budget is. */
+    /* One frame, under OE_WS_MAX_FRAME, so the framing layer is not what refuses:
+     * the budget is. This is exactly why the shape is deep_array and not the
+     * dense one — under this cap, on a 32-bit word, only the costlier shape
+     * overruns the budget. */
     T_TRUE(oe_buf_len(&msg) < OE_WS_MAX_FRAME);
 
     feed_all(&p, client_frame(a, OE_WS_OP_TEXT, true, oe_buf_str(&msg)), 0);
@@ -1233,6 +1375,7 @@ int main(void)
 
     T_RUN(a_slot_gives_the_memory_back_when_the_peer_hangs_up);
     T_RUN(the_message_arena_is_sized_by_the_answer_and_not_by_the_message);
+    T_RUN(an_answer_larger_than_the_drain_scratch_is_named_not_a_spin);
     T_RUN(an_upgraded_connection_that_says_nothing_is_reaped);
     T_RUN(a_stateless_upgrade_that_says_nothing_gets_the_shorter_window);
     T_RUN(a_data_frame_puts_the_idle_clock_back_and_a_ping_does_not);

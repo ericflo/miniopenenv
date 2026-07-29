@@ -287,7 +287,7 @@ the closing handshake.
 
 ## Does it actually interoperate?
 
-Twelve oracles grade this implementation: one recorded corpus and eleven live checks,
+Thirteen oracles grade this implementation: one recorded corpus and twelve live checks,
 and **the judge in every live one is somebody else's code.**
 
 **Oracle zero is the corpus**: 91 cases — 106 exchanges — recorded off five real
@@ -686,11 +686,11 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 31 programs; 11,004 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
-| `make check` | 45 structural rules: layer boundaries, banned functions, doc staleness, link rot |
+| `make` / `make test` | library + 31 programs; 11,070 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make check` | 46 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
-| `make interop` | the eleven live oracles (`sh interop/setup.sh` first; skips loudly without it) |
+| `make interop` | the twelve live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
@@ -700,10 +700,10 @@ Build targets, each of which knows how to fail:
 ## Provenance
 
 This is a cleanroom implementation. **No upstream code is vendored here.**
-The eleven `.py` files under [`interop/`](interop/) are ours — eight *import*
+The twelve `.py` files under [`interop/`](interop/) are ours — eight *import*
 the reference rather than copying it, one imports the official `mcp` SDK, and
-two import nothing but the standard library — while `tools/site.py`, which
-imports neither, is the twelfth `.py` in the tree.
+three import nothing but the standard library — while `tools/site.py`, which
+imports neither, is the thirteenth `.py` in the tree.
 The protocol was re-derived by booting the reference implementation
 and recording what came out of the socket: 91 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference

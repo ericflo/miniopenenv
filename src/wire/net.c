@@ -642,6 +642,23 @@ oe_err oe_net_read_some(int fd, void *buf, size_t cap, int timeout_ms, size_t *o
     }
 }
 
+oe_err oe_net_shutdown_write(int fd)
+{
+    if (fd < 0) {
+        return OE_EUSAGE;
+    }
+    /* SHUT_WR and not close(): this sends the FIN the peer is waiting for while
+     * leaving the read half open, so the drain in src/server/conn.c can still
+     * empty the receive queue before the real close. A half-close is a control
+     * segment, so it neither blocks nor raises SIGPIPE and needs no per-call
+     * guard; a peer that has already reset the connection is the only failure,
+     * and OE_EIO is all the one caller wants to hear about it. */
+    if (shutdown(fd, SHUT_WR) != 0) {
+        return OE_EIO;
+    }
+    return OE_OK;
+}
+
 void oe_net_close(int fd)
 {
     if (fd >= 0) {

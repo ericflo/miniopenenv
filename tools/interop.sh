@@ -3,17 +3,20 @@
 # tools/interop.sh — the half of correctness `make test` deliberately cannot
 # reach: a second implementation.
 #
-# WHAT THIS IS      Eleven oracles, and the judge in every one of them is
+# WHAT THIS IS      Twelve oracles, and the judge in every one of them is
 #                   somebody else's code: the reference project's own conformance
 #                   validator (1), the genuine upstream Python client driving
 #                   four different servers of ours (2a-2e), our client driving
 #                   the genuine upstream Python server (3a, 3b), the official
 #                   Model Context Protocol SDK refusing both servers the same
 #                   way (4), a stdlib-only Python server that bounds how small a
-#                   tool surface can be (5), and a real trainer's own
-#                   tool-discovery predicate deciding whether our schema
-#                   advertises tools (6). Between them they close both directions
-#                   of the protocol and both doors of the architecture.
+#                   tool surface can be (5), a real trainer's own tool-discovery
+#                   predicate deciding whether our schema advertises tools (6),
+#                   and a live clock and a second request measuring the connection
+#                   lifetime — time-to-EOF and keep-alive — that the corpus forced
+#                   `Connection: close` and so never saw (7). Between them they
+#                   close both directions of the protocol, both doors of the
+#                   architecture, and the connection lifetime the fossil cannot record.
 #
 # THE NUMBERING, BECAUSE THERE ARE TWO SCHEMES AND THEY DISAGREE.
 # `MCP-STORY.md` SS4 numbers eight acceptance oracles for the whole project,
@@ -28,8 +31,8 @@
 #                               reference
 #   oracle 5   ==   oracle 8    the minimality twin
 #
-# Oracles 2 and 3 predate MCP-STORY.md and have no number there; oracle 6
-# postdates it; its oracles 2, 3, 5 and 7 are hermetic C tests and live in
+# Oracles 2 and 3 predate MCP-STORY.md and have no number there; oracles 6 and 7
+# postdate it; its oracles 2, 3, 5 and 7 are hermetic C tests and live in
 # `make test`, which is where a check that needs no peer belongs.
 # WHAT THIS IS NOT  Part of `make test`. `make test` is hermetic on purpose —
 #                   no Python, no network, no clock — so it can run anywhere and
@@ -615,6 +618,133 @@ elif out=$("$PY" "$ROOT/interop/interop_verifiers_schema.py" \
 else
     fail 'oracle 6: verifiers decides envs/echo_tools.c has tools' \
          'no INTEROP VERIFIERS OK' "$out"
+fi
+
+# =============================================================================
+# ORACLE 7 — TIME-TO-EOF AND CONNECTION REUSE: THE LIFETIME THE CORPUS CANNOT SEE.
+#
+# tests/t_replay.c replays the captured corpus byte for byte, and every HTTP
+# exchange in it forced `Connection: close` (interop/recapture.py:121). A fossil
+# that always said "close" records neither how LONG a socket lived after its last
+# byte nor whether it could have carried a SECOND request, so this whole class of
+# behaviour is invisible to the byte diff BY CONSTRUCTION. GAP-23 in
+# src/wire/http.h names the blind spot; this is the live measurement of it,
+# against both servers, of the two things a capture throws away: a clock and a
+# second request on one socket.
+#
+#   time-to-EOF   A read-to-EOF client learns a response is complete only at the
+#                 FIN. Before the half-close (src/server/conn.c) ours arrived a
+#                 full OE_CONN_LINGER_MS late — ~1001 ms for an answer computed in
+#                 a fraction of a millisecond; measured here it is sub-millisecond
+#                 at both servers, because the FIN now leaves the instant the
+#                 answer is flushed. Asserted well under half the 1 s linger.
+#   reuse         A second request on the SAME socket. Here it gets a clean EOF
+#                 (or an RST): one exchange per connection, the smuggling posture
+#                 GAP-23 describes. At the reference it gets a second answer —
+#                 uvicorn honours HTTP/1.1 keep-alive. That divergence is REAL and
+#                 it is exactly what the corpus cannot grade, because its capture
+#                 client never asked for reuse. This oracle asserts it rather than
+#                 hiding it: ours closes, the reference reuses, the fossil sees
+#                 neither.
+#
+# It probes the reference started for oracle 3; if that server never came up the
+# reference half is noted unmeasured and our own half still stands on its own.
+# =============================================================================
+
+# lifetime_probe HOST PORT -> "EOF_MS=<float> REUSE=<yes|no|reset|partial>"
+lifetime_probe() {
+    "$PY" - "$1" "$2" <<'PY' 2>/dev/null
+import socket, sys, time
+host, port = sys.argv[1], int(sys.argv[2])
+def one_response(s):
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        c = s.recv(65536)
+        if not c:
+            return None, buf
+        buf += c
+    head, rest = buf.split(b"\r\n\r\n", 1)
+    clen = 0
+    for line in head.split(b"\r\n")[1:]:
+        if line.lower().startswith(b"content-length:"):
+            clen = int(line.split(b":", 1)[1].strip())
+    while len(rest) < clen:
+        c = s.recv(65536)
+        if not c:
+            break
+        rest += c
+    return head, buf
+# (1) time-to-EOF, framed by end-of-stream the way `Connection: close` invites
+s = socket.create_connection((host, port), timeout=5)
+t0 = time.monotonic()
+s.sendall(("GET /health HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\n\r\n"
+           % (host, port)).encode())
+while s.recv(65536):
+    pass
+eof_ms = (time.monotonic() - t0) * 1000.0
+s.close()
+# (2) reuse: one request WITHOUT close, then a second on the same socket
+reuse = "no"
+req = ("GET /health HTTP/1.1\r\nHost: %s:%d\r\n\r\n" % (host, port)).encode()
+s = socket.create_connection((host, port), timeout=5)
+s.sendall(req)
+one_response(s)
+try:
+    s.sendall(req)
+    h2, raw2 = one_response(s)
+    if h2 and h2.startswith(b"HTTP/"):
+        reuse = "yes"
+    elif not raw2:
+        reuse = "no"
+    else:
+        reuse = "partial"
+except (BrokenPipeError, ConnectionResetError):
+    reuse = "reset"
+s.close()
+print("EOF_MS=%.3f REUSE=%s" % (eof_ms, reuse))
+PY
+}
+
+# Under half the 1 s linger (OE_CONN_LINGER_MS in src/wire/limits.h): fast enough
+# to prove the answer did NOT wait for the linger. Before the half-close it was
+# ~1001 ms. The `> 0` guard makes an empty or non-numeric probe result fail.
+lifetime_fast() { awk -v v="$1" 'BEGIN { exit !(v + 0 > 0 && v + 0 < 500) }'; }
+
+our=$(lifetime_probe 127.0.0.1 "$PORT_COUNTER")
+our_eof=$(printf '%s' "$our" | sed -n 's/.*EOF_MS=\([0-9.]*\).*/\1/p')
+our_reuse=$(printf '%s' "$our" | sed -n 's/.*REUSE=\([a-z]*\).*/\1/p')
+
+# our server never reuses: a clean EOF (`no`) or an RST on the second write
+# (`reset`) both mean one exchange per connection; only `yes` would be a regression.
+our_ok=0
+case "$our_reuse" in
+    no | reset) lifetime_fast "${our_eof:-9999}" && our_ok=1 ;;
+esac
+
+ref_half=''
+if kill -0 "$PID_PYTHON" 2>/dev/null \
+   && curl -fsS -m2 "http://127.0.0.1:$PORT_PYTHON/health" >/dev/null 2>&1; then
+    ref=$(lifetime_probe 127.0.0.1 "$PORT_PYTHON")
+    ref_eof=$(printf '%s' "$ref" | sed -n 's/.*EOF_MS=\([0-9.]*\).*/\1/p')
+    ref_reuse=$(printf '%s' "$ref" | sed -n 's/.*REUSE=\([a-z]*\).*/\1/p')
+    ref_ok=0
+    [ "$ref_reuse" = yes ] && lifetime_fast "${ref_eof:-9999}" && ref_ok=1
+else
+    ref_half='skip'
+fi
+
+if [ "$our_ok" -ne 1 ]; then
+    fail 'oracle 7: our connection lifetime' \
+         "expected sub-linger time-to-EOF and one exchange per connection here; got EOF_MS=${our_eof:-?} REUSE=${our_reuse:-?}" \
+         "$our"
+elif [ "$ref_half" = skip ]; then
+    ok "oracle 7: time-to-EOF ${our_eof} ms here (was ~1001 ms before the half-close), one exchange per connection; reference half unmeasured — its server never came up"
+elif [ "$ref_ok" -ne 1 ]; then
+    fail 'oracle 7: the reference connection lifetime' \
+         "expected sub-linger time-to-EOF and keep-alive reuse at the reference; got EOF_MS=${ref_eof:-?} REUSE=${ref_reuse:-?}" \
+         "$ref"
+else
+    ok "oracle 7: time-to-EOF ${our_eof} ms here / ${ref_eof} ms at the reference (both sub-linger; ours was ~1001 ms before the half-close) — one socket carries one exchange here, a second at the reference (keep-alive): the lifetime divergence the corpus never captured"
 fi
 
 # --- verdict -----------------------------------------------------------------

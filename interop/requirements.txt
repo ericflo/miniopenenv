@@ -18,7 +18,7 @@
 #                                creates the venv, installs the reference
 #                                package's own dependency set, then installs
 #                                this file OVER it so these versions win
-#   make interop                 runs the eleven oracles against it
+#   make interop                 runs the twelve oracles against it
 #
 # THIS FILE IS NOT THE WHOLE DEPENDENCY SET AND MUST NOT BECOME IT. `openenv`
 # imports gradio, typer, huggingface_hub and a dozen more at module scope;

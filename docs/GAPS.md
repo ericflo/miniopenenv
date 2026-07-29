@@ -167,7 +167,7 @@ a different implementer might: return it in the response, which would be
 
 ### `GAP-08`
 
-Declared at [`src/server/conn.c:781`](../src/server/conn.c#L781):
+Declared at [`src/server/conn.c:827`](../src/server/conn.c#L827):
 
 ```text
 GAP-08: how long may a server hold an upgraded connection that says nothing?
@@ -208,7 +208,7 @@ bounds /mcp is OE_MAX_CONNECTIONS plus the clock above, which is what bounds
 every other unauthenticated socket here.
 ```
 
-Also referred to from: `src/server/conn.h:274`
+Also referred to from: `src/server/conn.h:287`
 
 ### `GAP-09`
 
@@ -616,4 +616,82 @@ a different implementer might: gate the step door on the action shape
 ```
 
 Also referred to from: `envs/echo_tools.c:286` `envs/echo_tools.c:85` `src/proto/decode.c:1046` `src/proto/decode.c:849` `src/proto/decode.c:855` `src/proto/decode.h:255` `src/proto/decode.h:312` `src/proto/encode.h:204` `src/server/http_stateless.c:316` `src/server/http_stateless.c:318` `src/server/session.c:424` `src/server/session.c:430`
+
+### `GAP-23`
+
+Declared at [`src/wire/http.h:17`](../src/wire/http.h#L17):
+
+```text
+GAP-23: connection reuse, and WHEN a connection ends — the blind spot the byte
+        replay cannot see by construction.
+unspecified: nothing above this layer says whether a client may send a second
+             request on one socket, nor how long a server may hold that socket
+             after the last byte of a response. The corpus cannot answer
+             either, because all 66 captured HTTP exchanges forced
+             `Connection: close` — so not one of them records a reuse or a
+             timing, and the whole class is invisible to a byte diff BY
+             CONSTRUCTION: a fossil has no second request and no clock. It is
+             why a client once waited ~1001 ms to EOF for a 0.14 ms answer and
+             all 91 cases stayed green.
+we chose:    one exchange per connection (the smuggling posture below), and a
+             half-close the instant the response is flushed and the request
+             drained — so time-to-EOF is the compute time and OE_CONN_LINGER_MS
+             is the DRAIN bound, not the answer's delay. See
+             oe_net_shutdown_write in wire/net.h and maybe_half_close in
+             src/server/conn.c.
+a different implementer might: keep the socket open for a second request — and
+             the reference does exactly that, honouring keep-alive whenever a
+             client does not force close. Measured live: a second request on
+             one socket gets a second answer at the reference and a clean EOF
+             here. The corpus cannot tell the two apart, because its capture
+             client always sent `Connection: close`, so tools/interop.sh
+             measures the divergence live instead.
+
+WHY THE PARSER TOUCHES NO SOCKET AND NO ARENA.
+  `oe_http_parse` is a pure function from a byte range to a struct of slices.
+  It allocates nothing, so it cannot fail for want of memory; it blocks on
+  nothing, so a peer that sends one byte and stalls cannot park the server.
+  The connection layer reads non-blocking into a buffer and calls this only
+  when the buffer might hold a whole request; when it does not, the answer is
+  OE_EAGAIN and the loop comes back. There is not one partial-read case in
+  this file.
+
+  The price is one invariant the caller owes us, and it is stated at the top
+  of the connection layer too: THE BUFFER MUST NOT MOVE OR CHANGE while an
+  oe_http_req derived from it is alive. Every slice in that struct points
+  into the caller's bytes. Nothing is copied.
+
+THE SMUGGLING RULES.
+  Request smuggling is what happens when two programs reading the same bytes
+  disagree about where one request ends and the next begins. It needs a
+  disagreement and it needs a reused connection. This file removes the
+  disagreement by refusing every construct that has ever produced one, and
+  the server removes the reuse by closing after a single exchange.
+
+    duplicate Content-Length            400, even when the two values agree
+    Content-Length that is not 1*DIGIT  400  ("-1", "+5", "0x10", "5, 5", "")
+    Content-Length over the body cap    413
+    ANY Transfer-Encoding               501, before the value is even read
+    bare CR or bare LF as a terminator  400
+    whitespace before a header colon    400  ("Content-Length : 5")
+    obs-fold (a continuation line)      400
+    NUL anywhere in the header block    400
+    a target that is not origin-form    400  (no "http://host/x", no "*")
+    a repeated Host, or none on 1.1     400
+    header block over the byte cap      431
+    more headers than the count cap     431
+    target over the target cap          414
+
+  Note what is NOT in that list: there is no rule that prefers Content-Length
+  to Transfer-Encoding, or the first Content-Length to the second. A parser
+  with a preference has an opinion an attacker can exploit. This one has no
+  opinion, because ambiguity is answered with a status code and a closed
+  socket.
+
+THE PERCENT SIGN IS SOMEBODY ELSE'S PROBLEM. `req.path` is the raw bytes the
+peer sent, undecoded. Whether `/%77idget` should reach the `/widget` handler
+is a routing decision and routing is not in this layer.
+```
+
+Also referred to from: `src/server/conn.c:500` `src/server/conn.h:270` `src/wire/net.h:200`
 

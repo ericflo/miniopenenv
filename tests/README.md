@@ -35,7 +35,7 @@ difference between "assertion failed" and knowing what to fix.
 
 ## What runs, and what it costs
 
-23 binaries, 11,004 checks, run twice — as built,
+23 binaries, 11,070 checks, run twice — as built,
 then under ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`, which turns every arena
 allocation into a separately-poisoned `malloc` so a retained pointer is a
 diagnosed use-after-free rather than a value that happens to still be there.
@@ -166,6 +166,6 @@ generated documents. `make check` runs it and then this suite.
 ## See also
 
 - [`../docs/FUZZING.md`](../docs/FUZZING.md) — the six targets and their oracles, the Autobahn results case by case, and the two library bugs they found
-- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the eleven live oracles beyond it
+- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the twelve live oracles beyond it
 - [`../docs/PACKAGING.md`](../docs/PACKAGING.md) — what `tests/embed/` proves
 - [`../CONVENTIONS.md`](../CONVENTIONS.md) — §12, every command that gates a change

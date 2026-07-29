@@ -2084,7 +2084,15 @@ static void a_ping_is_answered_and_a_fragmented_answer_is_reassembled(void)
  * never sees a byte of this one — parse_raw refuses before anything is sent. */
 static void an_over_budget_document_is_our_fault_and_says_so(void)
 {
-    const size_t too_big = 4 * OE_WS_MAX_MESSAGE;
+    /* Four times the cap on a 64-bit build; the multiplier DOUBLES on a 32-bit
+     * one, because the worst shape's per-byte parse cost is pointer-scaled and
+     * halves with the word (wire/limits.h, beside OE_JSON_ARENA_PER_BYTE). At the
+     * fixed 4x it clears this handle's fixed byte budget by 2x at 64-bit but only
+     * a percent at 32-bit — where the parse then FITS, no OE_ENOMEM is raised,
+     * and the document reaches the send path to be refused as OE_EUSAGE instead.
+     * 8 / sizeof(void*) restores the 2x margin on both, so the same source is
+     * past budget by the same wide margin whatever the word size. */
+    const size_t too_big = 4 * OE_WS_MAX_MESSAGE * 8 / sizeof(void *);
     oe_arena    *build   = oe_arena_new(0, 8 * too_big);
     oe_client   *c       = NULL;
     oe_result    res;
@@ -2102,8 +2110,8 @@ static void an_over_budget_document_is_our_fault_and_says_so(void)
         oe_arena_free(build);
         return;
     }
-    /* Legal JSON by construction, of the worst shape, four times the cap — so
-     * past this handle's budget by a wide margin whatever the multiplier is. */
+    /* Legal JSON by construction, of the worst shape, and past this handle's
+     * budget by the same wide margin on either word size (see too_big above). */
     doc  = chain_doc(build, too_big, WORST_SHAPE_DEPTH);
     text = oe_arena_alloc(build, doc.n + 1);
     T_TRUE(doc.n == too_big && text != NULL);

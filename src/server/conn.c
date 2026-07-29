@@ -495,6 +495,45 @@ oe_err oe__conn_recv(oe_conn *c)
     return e;
 }
 
+/* THE HALF-CLOSE, and the whole of the connection-lifetime fix. It lives in the
+ * socket half because it makes a system call, and the state machine below makes
+ * none — see GAP-23 in wire/http.h for what the corpus could never see, and
+ * oe_net_shutdown_write in wire/net.h for what the FIN does.
+ *
+ * Fired once, the instant an HTTP response is fully flushed, and only then. The
+ * three conditions are the ones net.h states as the precondition of a safe FIN:
+ *
+ *   route == OE_ROUTE_NONE   this is HTTP, not a WebSocket — a WebSocket says
+ *                            goodbye in a Close frame and never wants a bare FIN.
+ *   req_consumed             the whole request, body included, was read off the
+ *                            socket, so the peer is not mid-upload. A refusal
+ *                            that answered before the body leaves this false and
+ *                            keeps the slower linger-then-close path, which is
+ *                            correct and merely holds the slot a second longer.
+ *   !pending                 every byte of the answer has reached the socket, so
+ *                            the FIN queues behind a COMPLETE response and TCP
+ *                            delivers answer-then-EOF in order.
+ *
+ * The read half stays open on purpose: oe__conn_recv keeps draining in CLOSING,
+ * so the real close finds an empty receive queue and sends a clean FIN rather
+ * than an RST that could eat the answer. Best effort — a refused shutdown just
+ * falls back to the linger, so the failure is latched like a success and never
+ * retried. */
+static void maybe_half_close(oe_conn *c)
+{
+    if (c->wr_shut || c->route != OE_ROUTE_NONE || !c->req_consumed) {
+        return;
+    }
+    if (c->state != OE_CONN_HTTP_RESPONSE && c->state != OE_CONN_CLOSING) {
+        return;
+    }
+    if (pending(c)) {
+        return; /* the answer is not all on the wire yet; the FIN would precede it */
+    }
+    (void) oe_net_shutdown_write(c->fd);
+    c->wr_shut = true;
+}
+
 oe_err oe__conn_send(oe_conn *c)
 {
     const char *p     = NULL;
@@ -512,6 +551,7 @@ oe_err oe__conn_send(oe_conn *c)
     }
     oe__conn_pending(c, &p, &n);
     if (n == 0) {
+        maybe_half_close(c); /* the answer drained on an earlier call — FIN now */
         return OE_OK;
     }
     e = oe_net_write(c->fd, p, n, &moved);
@@ -522,6 +562,7 @@ oe_err oe__conn_send(oe_conn *c)
         return e;
     }
     oe__conn_wrote(c, moved);
+    maybe_half_close(c); /* did that write flush the last byte of the answer? */
     return OE_OK;
 }
 
@@ -759,8 +800,13 @@ static bool advance_request(oe_conn *c, int64_t now_ms)
     len = (c->scan.need > 0 && c->scan.need <= c->have) ? c->scan.need : c->have;
     begin_message(c);
 
+    /* A parse that returns OK means every declared body byte is resident: the
+     * request has been read whole off the socket, which is the precondition
+     * maybe_half_close checks before it may send a FIN. A refusal short-circuits
+     * before the body, so it leaves this false and keeps the linger path. */
     memset(&req, 0, sizeof req);
-    if (oe_http_parse(c->in, len, &req, &status) == OE_OK && wants_upgrade(&req)) {
+    c->req_consumed = (oe_http_parse(c->in, len, &req, &status) == OE_OK);
+    if (c->req_consumed && wants_upgrade(&req)) {
         row = oe__route_match(req.path, true, NULL);
         if (row != NULL) {
             oe__log(c->cfg, OE_LOG_TRACE, "upgrade", req.path);

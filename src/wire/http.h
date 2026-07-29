@@ -14,6 +14,31 @@
  * and the caller is expected to mean it. Those absences are not laziness, they
  * are the security posture — see THE SMUGGLING RULES below.
  *
+ * GAP-23: connection reuse, and WHEN a connection ends — the blind spot the byte
+ *         replay cannot see by construction.
+ * unspecified: nothing above this layer says whether a client may send a second
+ *              request on one socket, nor how long a server may hold that socket
+ *              after the last byte of a response. The corpus cannot answer
+ *              either, because all 66 captured HTTP exchanges forced
+ *              `Connection: close` — so not one of them records a reuse or a
+ *              timing, and the whole class is invisible to a byte diff BY
+ *              CONSTRUCTION: a fossil has no second request and no clock. It is
+ *              why a client once waited ~1001 ms to EOF for a 0.14 ms answer and
+ *              all 91 cases stayed green.
+ * we chose:    one exchange per connection (the smuggling posture below), and a
+ *              half-close the instant the response is flushed and the request
+ *              drained — so time-to-EOF is the compute time and OE_CONN_LINGER_MS
+ *              is the DRAIN bound, not the answer's delay. See
+ *              oe_net_shutdown_write in wire/net.h and maybe_half_close in
+ *              src/server/conn.c.
+ * a different implementer might: keep the socket open for a second request — and
+ *              the reference does exactly that, honouring keep-alive whenever a
+ *              client does not force close. Measured live: a second request on
+ *              one socket gets a second answer at the reference and a clean EOF
+ *              here. The corpus cannot tell the two apart, because its capture
+ *              client always sent `Connection: close`, so tools/interop.sh
+ *              measures the divergence live instead.
+ *
  * WHY THE PARSER TOUCHES NO SOCKET AND NO ARENA.
  *   `oe_http_parse` is a pure function from a byte range to a struct of slices.
  *   It allocates nothing, so it cannot fail for want of memory; it blocks on

@@ -185,7 +185,7 @@ port is 8000, the container contract; 8010 here only because this machine had
 <figcaption><span class="lead">The stack.</span> Two boundaries, both enforced
 rather than described: <code>src/proto/</code> may not contain a single system
 call, <code>src/wire/</code> may not contain a single OpenEnv word. The seams
-between the layers are two of <code>make check</code>'s forty-five rules,
+between the layers are two of <code>make check</code>'s forty-six rules,
 quoted by the names it prints for them; each layer name links to the note that
 directory keeps about itself, and each of those opens with a claim you can
 check. <span class="from">— make check</span></figcaption>
@@ -316,7 +316,7 @@ demo-stateless</span></figcaption>
 <div class="kicker"><span class="k">§ 5 · Proof</span><i></i></div>
 <h2 id="proof">Does it actually interoperate?</h2>
 
-<p>Twelve oracles grade this implementation: one recorded corpus and eleven live
+<p>Thirteen oracles grade this implementation: one recorded corpus and twelve live
 checks, and <strong>the judge in every live one is somebody else's
 code.</strong> Oracle zero is the corpus: 91 cases recorded off five real
 reference servers, checked in, and replayed through the three pure functions

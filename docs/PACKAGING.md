@@ -11,8 +11,9 @@ make docker                      # FROM scratch, then prove the container contra
 
 `make check-embed` and `make docker` are **not** part of `make check`. One
 writes files and shells out to `pkg-config`; the other needs a docker daemon and
-a network to pull alpine with. `make check` stays hermetic and under two
-seconds. Both skip loudly, with the reason printed, when a tool is missing —
+a network to pull alpine with. `make check` stays hermetic and runs in about
+eight seconds on this machine. Both skip loudly, with the reason printed, when a
+tool is missing —
 never silently, and never as a pass.
 
 Every number and every transcript below is real output from this machine

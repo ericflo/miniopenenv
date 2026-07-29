@@ -4,14 +4,20 @@ Two programs point strangers' bytes at this library on purpose. They are
 separate targets because they answer different questions:
 
 ```sh
-make fuzz-run             # replay 574 seeds through six entry points, 2.2 s
+make fuzz-run             # replay every seed through six targets, no mutation
 make fuzz-run SECONDS=60  # ... and then mutate for a minute per target
 make autobahn             # 517 RFC 6455 conformance cases, in docker, 12.3 s
 ```
 
-Neither is part of `make check`, and both reasons are the same reason: a gate
-whose cost is a parameter, or which needs a container and a network, is a gate
-contributors learn to skip. `make check` stays hermetic and under two seconds.
+The deterministic replay — `make fuzz-run` with no `SECONDS` — **is** part of
+`make check`. It has no tunable cost and needs no network, so the property
+oracles and every committed regression seed run on every gate: `tools/check.sh`
+builds the six targets and replays each seed once, which adds about a second and
+a half here once the targets are built. What stays out of the gate is what a
+contributor would learn to skip — the mutation runs, whose cost is the `SECONDS`
+parameter, and `make autobahn`, which needs a container and a network. `make
+check` stays hermetic; with the fuzz replay and the two test legs it runs in
+about eight seconds on this machine.
 
 ---
 
@@ -159,7 +165,7 @@ tests/fuzz/corpus/<target>/     hand-written and regression, in the index
 ```
 
 `tests/fuzz/mkseeds.c` reads `tests/fixtures/reference-corpus.json` — with this
-project's own JSON parser, which is the parser it is seeding — and writes 471
+project's own JSON parser, which is the parser it is seeding — and writes 487
 files: every recorded HTTP request, every WebSocket handshake, every request
 body and frame payload in either direction, those payloads wrapped in real
 RFC 6455 frames with a fixed mask key, every server RESPONSE frame again as a
@@ -178,9 +184,9 @@ the mutator outside that gate rather than inside it. The port is a fact the
 corpus records about each case, and it is the same fact `tests/t_replay.c` picks
 an environment with.
 
-`tests/fuzz/corpus/` is the other half: 103 files a recording cannot contain,
+`tests/fuzz/corpus/` is the other half: 108 files a recording cannot contain,
 because no conforming client sends them — 19 JSON, 18 HTTP, 25 WebSocket, 20
-session, 8 client, 13 tool. Nesting at the depth cap and one past it; a lone
+session, 8 client, 18 tool. Nesting at the depth cap and one past it; a lone
 surrogate;
 overlong UTF-8; `Content-Length` twice; `Content-Length` and `Transfer-Encoding`
 together; a frame with the reserved bits set; a UTF-8 character split across a

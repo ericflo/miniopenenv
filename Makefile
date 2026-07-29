@@ -127,8 +127,47 @@ ALL_H     = $(sort $(wildcard include/openenv/*.h) $(wildcard src/*/*.h) \
 all: $(LIB) $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(TEST_BIN)
 	@echo "built: $(VARIANT)  lib=$(if $(LIB),$(LIB),<none yet>)  programs=$(words $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(TEST_BIN))"
 
+# --- The flag stamp ----------------------------------------------------------
+# THE BLIND SPOT: $(OBJDIR) keys on VARIANT alone (rel/dbg/san), so it partitions
+# the three flag sets this Makefile itself chooses — and NOTHING ELSE. A build
+# that varies the flags WITHOUT changing VARIANT — `make CFLAGS=--coverage`, the
+# coverage build item 18 needs, is the case that bit us — drops incompatible
+# objects into build/rel under the same names. The sources are unchanged, so the
+# next plain `make` recompiles nothing and links the release binaries straight
+# against gcov-instrumented objects, dying in a screenful of `undefined reference
+# to __gcov_init` — out of a directory the VARIANT key swore was the release
+# tree. VARIANT records which flags this Makefile picked; it cannot record the
+# ones the caller added, and that gap is the whole defect.
+#
+# The stamp records what VARIANT cannot see. build/<variant>/.flags holds the
+# exact CC + flag set the objects there were compiled with; every compile and
+# link waits on `flagcheck` (an ORDER-ONLY prerequisite, so it runs once, before
+# the first object, and stops the build before a single stale link happens), and
+# it REFUSES in one sentence when the live flags do not match the stamp.
+#
+# REFUSE, not auto-clean, and the refusal is the safer of the two the plan
+# offers. A silent `rm -rf` of the variant would throw away a coverage run's
+# .gcda/.gcno — the very output the developer set those flags to collect — and,
+# worse, two alternating flag sets (`make`, `make CFLAGS=...`, `make`, ...) would
+# reclobber each other's entire object tree on every invocation, unasked and
+# unseen. One `make clean` is cheap; leaving the decision with the caller is the
+# same discipline the rest of this build keeps — make the boundary visible, then
+# let the human cross it. No per-flag object directories: that is the scope creep
+# the plan rejects by name.
+FLAGSIG = CC=$(CC) :: CPPFLAGS=$(CPPFLAGS_ALL) :: CFLAGS=$(CFLAGS_ALL) :: LDFLAGS=$(LDFLAGS_ALL)
+
+.PHONY: flagcheck
+flagcheck:
+	@mkdir -p $(OBJDIR)
+	@stamp=$(OBJDIR)/.flags; sig='$(FLAGSIG)'; \
+	 if [ -f "$$stamp" ] && [ "$$(cat "$$stamp")" != "$$sig" ]; then \
+	    echo "build [$(VARIANT)]: $(OBJDIR) was compiled with a different flag set (e.g. a coverage build) — run 'make clean' before building with these flags."; \
+	    exit 1; \
+	 fi; \
+	 printf '%s\n' "$$sig" > "$$stamp"
+
 # --- Compile and link --------------------------------------------------------
-$(OBJDIR)/%.o: %.c
+$(OBJDIR)/%.o: %.c | flagcheck
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP -c $< -o $@
 
@@ -137,19 +176,19 @@ $(OBJDIR)/libopenenv.a: $(LIB_OBJ)
 	@rm -f $@
 	$(AR) rcs $@ $(LIB_OBJ)
 
-$(OBJDIR)/bin/%: envs/%.c $(LIB)
+$(OBJDIR)/bin/%: envs/%.c $(LIB) | flagcheck
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
-$(OBJDIR)/bin/%: tour/%.c $(LIB)
+$(OBJDIR)/bin/%: tour/%.c $(LIB) | flagcheck
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
-$(OBJDIR)/bin/%: examples/%.c $(LIB)
+$(OBJDIR)/bin/%: examples/%.c $(LIB) | flagcheck
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
-$(OBJDIR)/tests/%: tests/%.c $(LIB)
+$(OBJDIR)/tests/%: tests/%.c $(LIB) | flagcheck
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
@@ -413,11 +452,11 @@ lines-row:
 # --- Fuzzing -----------------------------------------------------------------
 # Six targets, one entry point each, and an engine chosen by probe: clang's
 # libFuzzer when it is installed and links, tests/fuzz/standalone_main.c when it
-# is not. Deliberately NOT part of `check` — a step whose duration is a
-# parameter does not belong in the gate every contributor runs — but
-# `make fuzz-run` with no SECONDS is a deterministic corpus replay under
-# ASan + UBSan and takes a couple of seconds, which is the part worth running
-# before every commit.
+# is not. The MUTATION run is deliberately NOT part of `check` — a step whose
+# duration is a parameter does not belong in the gate every contributor runs.
+# But `make fuzz-run` with no SECONDS is a deterministic corpus replay under
+# ASan + UBSan that takes a couple of seconds, and `tools/check.sh` runs exactly
+# that on every `make check`: the property oracles and every committed seed.
 #
 #   make fuzz                 build the targets and derive the seed corpus
 #   make fuzz-run             replay the corpus through all six

@@ -8,13 +8,13 @@ reference implementation and recording what came out of the socket, and this
 file is the record of how.
 
 **And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.** `git ls-files '*.py'` returns **twelve** `.py`
-files — eleven under `interop/`, plus `tools/site.py` — of which **eight import
+version was not quite true.** `git ls-files '*.py'` returns **thirteen** `.py`
+files — twelve under `interop/`, plus `tools/site.py` — of which **eight import
 the reference** (`import openenv`), one imports the official `mcp` SDK and
-nothing of the reference's, and three import nothing but the standard library.
-That is the whole population: 8 + 1 + 3 = 12. The string
+nothing of the reference's, and four import nothing but the standard library.
+That is the whole population: 8 + 1 + 4 = 13. The string
 `BSD-3-Clause` appears in exactly one file that is not prose about it. All
-twelve are named below — an audit that summarised a directory would be the
+thirteen are named below — an audit that summarised a directory would be the
 slogan again:
 
 | What `git ls-files '*.py'` finds | What it is |
@@ -26,6 +26,7 @@ slogan again:
 | `interop/interop_specmcp.py` | ours. Points the official `mcp` SDK — not the reference — at both servers in turn and asserts they refuse it with the same sentence |
 | `interop/mcp_minimal_server.py` | ours. The minimality twin. Standard library only: no `openenv`, no `fastapi`, no `fastmcp` |
 | `interop/recapture.py` | ours. The capture tool that produced `tests/fixtures/reference-corpus.json`. Standard library only — it speaks to the reference over a socket, never in-process |
+| `interop/interop_verifiers_schema.py` | ours. Oracle 6: runs `verifiers`' own tool-discovery predicate against our `GET /schema`. Standard library only — `ast`, `json`, `urllib` — importing neither the reference nor `mcp` |
 | `tools/site.py` | ours. The static-site generator, standard library only, and the one `.py` outside `interop/` |
 | `BSD-3-Clause` in `reference-corpus.json` | not source. It is inside the captured body of `GET /openapi.json` — recorded evidence, byte for byte, the same as every other case |
 
@@ -174,7 +175,7 @@ or parking a new to-do, still costs somebody a line.
 ## A fossil cannot be asked a new question
 
 A corpus proves you still agree with what the reference *said*. It cannot prove
-you agree with what the reference *does*. So eleven more oracles grade this
+you agree with what the reference *does*. So twelve more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:
 
 Ten, in five families — the count is `1 + 5 + 2 + 1 + 1`, because family 2

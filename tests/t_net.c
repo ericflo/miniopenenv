@@ -138,6 +138,47 @@ static void a_closed_peer_reads_as_end_of_file(void)
     pair_close(&p);
 }
 
+/* --- 2b. a half-close is a FIN on the write half, and only that half ----------
+ *
+ * The primitive under src/server/conn.c's latency fix, tested where a syscall
+ * can be seen: after oe_net_shutdown_write the peer reads our last word and then
+ * EOF — the FIN a client framing by end-of-stream is waiting for — while OUR
+ * read half stays open, so the peer can still send bytes we receive. That second
+ * half is the whole reason it is not just close(): the drain in conn.c empties
+ * the receive queue AFTER the FIN, which is what keeps the real close from
+ * becoming an RST that discards the answer. See GAP-23 in wire/http.h. */
+static void a_half_close_is_a_fin_on_the_write_half_only(void)
+{
+    oe_pair p;
+    char    got[16];
+    size_t  n = 0;
+
+    T_TRUE(oe_net_shutdown_write(-1) == OE_EUSAGE); /* no descriptor, no FIN */
+
+    if (!pair_open(&p)) {
+        pair_close(&p);
+        return;
+    }
+
+    T_TRUE(oe_net_write_all(p.server, "bye", 3, 2000) == OE_OK);
+    T_TRUE(oe_net_shutdown_write(p.server) == OE_OK);
+
+    /* The answer, then EOF: the FIN arrived in order, behind the bytes, exactly
+     * as a full close would have delivered it — only now, not a linger later. */
+    T_TRUE(oe_net_read_some(p.client, got, sizeof got, 2000, &n) == OE_OK);
+    T_EQ_MEM(got, n, "bye", (size_t) 3);
+    T_TRUE(oe_net_read_some(p.client, got, sizeof got, 2000, &n) == OE_EOF);
+    T_EQ_INT((long long) n, 0);
+
+    /* AND THE READ HALF IS STILL OPEN. The peer sends more after our FIN and we
+     * still receive it — the property the drain depends on. */
+    T_TRUE(oe_net_write_all(p.client, "more", 4, 2000) == OE_OK);
+    T_TRUE(oe_net_read_some(p.server, got, sizeof got, 2000, &n) == OE_OK);
+    T_EQ_MEM(got, n, "more", (size_t) 4);
+
+    pair_close(&p);
+}
+
 /* --- 3. THE ONE. a large write is accepted in pieces --------------------------- */
 
 static void a_write_larger_than_the_send_buffer_reports_a_short_count(void)
@@ -587,6 +628,7 @@ int main(void)
 {
     T_RUN(bytes_written_at_one_end_arrive_at_the_other);
     T_RUN(a_closed_peer_reads_as_end_of_file);
+    T_RUN(a_half_close_is_a_fin_on_the_write_half_only);
     T_RUN(a_write_larger_than_the_send_buffer_reports_a_short_count);
     T_RUN(a_send_to_a_departed_peer_is_an_error_and_not_a_dead_process);
     T_RUN(a_connection_to_a_port_nobody_holds_is_refused);

@@ -6,12 +6,14 @@
 #                   library and the targets against it under ASan + UBSan,
 #                   derives the seed corpus from the recorded reference
 #                   exchanges, and runs.
-# WHAT THIS IS NOT  Part of the gate. `make check` does not call it: a fuzzing
-#                   run has a time budget, and a build step whose duration is a
-#                   parameter does not belong in the gate every contributor runs
-#                   on every commit. The corpus REPLAY is the part that is fast
-#                   and deterministic, and `make fuzz-run` with no SECONDS is
-#                   exactly that.
+# WHAT THIS IS NOT  A gate on its own. A fuzzing CAMPAIGN has a time budget, and
+#                   a step whose duration is a parameter does not belong in the
+#                   gate every contributor runs on every commit. But the corpus
+#                   REPLAY is fast and deterministic — `make fuzz-run` with no
+#                   SECONDS is exactly that — so `tools/check.sh` DOES call
+#                   `fuzz.sh run 0`: the property oracles and every committed
+#                   seed run under ASan + UBSan on every `make check`, and only
+#                   the mutation stays out.
 #
 # THE ENGINE, DECIDED BY PROBE AND NOT BY GUESS.
 #   clang with libFuzzer   coverage-guided. The real thing.
