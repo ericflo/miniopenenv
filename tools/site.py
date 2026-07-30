@@ -220,10 +220,11 @@ HAND_WRITTEN = [
      "First the handshake that opens the connection, then one complete "
      "episode frame by frame, then the close."),
     ("site/arcade.html", "arcade.html", "arcade/recordings.txt", False,
-     "Ten small game servers built on the OpenEnv protocol, and one trainer "
-     "that learns to play them over a real WebSocket. Every transcript and "
-     "every number on this page is the recorded output of programs in "
-     "arcade/."),
+     "Fourteen small environment servers built on the OpenEnv protocol: ten "
+     "games a trainer learns to play over a real WebSocket, and four task "
+     "generators that mint a fresh problem per seed and grade the answer "
+     "themselves. Every transcript and every number on this page is the "
+     "recorded output of programs in arcade/."),
 ]
 
 
@@ -1629,12 +1630,17 @@ def _split_on(items, sep):
 #
 # Three claims, and each one has a way to be wrong:
 #
-#   the count   "ten game servers" is a count of the games in the recording.
-#               Record an eleventh and every file that says `ten` fails until it
-#               says `eleven`. The <meta description> is checked too, because a
-#               link preview is prose a reader meets before the page.
+#   the count   "fourteen environment servers" is a count of the blocks in the
+#               recording. Record a fifteenth and every file that says
+#               `fourteen` fails until it says `fifteen`. The <meta
+#               description> is checked too, because a link preview is prose a
+#               reader meets before the page.
 #               (Wave 2 moved this number from five to ten by recording five
-#               more games, which is the only way it is allowed to move.)
+#               more games, which is the only way it is allowed to move.
+#               Wave 3 moved it to fourteen and moved the NOUN as well: four of
+#               the servers are not games, so a page still saying "fourteen
+#               game servers" would have been miscounting in a way no arithmetic
+#               could see.)
 #   the roster  every game in the recording has a plate on the page, and every
 #               plate is a game in the recording. A game published without a
 #               recording is a claim with no run behind it; a game recorded and
@@ -1657,7 +1663,15 @@ ARCADE_BLOCK = re.compile(r"^--- ([a-z][a-z0-9_]*) -+\s*$", re.M)
 ARCADE_PLATE = re.compile(r"PLATE\s+\d+\s+·\s+([A-Z][A-Z0-9_]*)")
 
 # The one shape that carries the count, in every file that carries it.
-ARCADE_COUNT = re.compile(r"\b([A-Za-z]+|\d+)\s+(?:small\s+)?game\s+servers?\b")
+#
+# `environment` JOINED `game` IN WAVE 3 AND `task` DELIBERATELY DID NOT. Four
+# of the fourteen are task generators rather than games, so the total can only
+# be stated over a noun that covers both — but "the four task servers" is a
+# TRUE sentence about a subset, and a pattern that matched it would read `four`
+# as the total and fail a correct page. So the rule rides the whole-set noun
+# and leaves the subset noun alone.
+ARCADE_COUNT = re.compile(
+    r"\b([A-Za-z]+|\d+)\s+(?:small\s+)?(?:game|environment)\s+servers?\b")
 
 # Files whose prose states how many games there are. Each must state it at
 # least once — a file that stops saying it is a file this rule has stopped
@@ -1666,7 +1680,8 @@ ARCADE_COUNTED = ["site/arcade.html", "arcade/README.md", "README.md"]
 
 COUNT_WORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
               6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
-              11: "eleven", 12: "twelve"}
+              11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen",
+              15: "fifteen", 16: "sixteen"}
 
 # A run of digits, optionally with one decimal point, not glued to another
 # digit on either side: `NNNNN`, `NN.N`, `N.N`. The examples here are spelled
@@ -1714,12 +1729,13 @@ def arcade_numbers():
     for path, text in sources:
         hits = ARCADE_COUNT.findall(text)
         if not hits:
-            bad.append("%s: never says how many game servers there are, so "
-                       "this rule is guarding nothing there (the shape it "
-                       "looked for: `<number> game servers`)" % path)
+            bad.append("%s: never says how many environment servers there are, "
+                       "so this rule is guarding nothing there (the shape it "
+                       "looked for: `<number> game servers` or `<number> "
+                       "environment servers`)" % path)
         for hit in hits:
             if hit.lower() not in want:
-                bad.append("%s: says `%s game servers`; %s records %d"
+                bad.append("%s: says `%s ... servers`; %s records %d"
                            % (path, hit, ARCADE_RECORDING, len(games)))
 
     # --- the roster ----------------------------------------------------------

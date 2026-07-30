@@ -529,29 +529,39 @@ demo-two-readers: all
 	@$(OBJDIR)/tests/t_client
 
 # --- The arcade ---------------------------------------------------------------
-# Ten game servers and one trainer, all of them ordinary consumers of the
-# public header. `make` already builds them; the targets here RUN them, which is
-# the part that cannot be faked:
+# Fourteen environment servers and two clients, all of them ordinary consumers
+# of the public header. `make` already builds them; the targets here RUN them,
+# which is the part that cannot be faked:
 #
-#   make arcade              build the eleven binaries and say where they are
+#   make arcade              build the sixteen binaries and say where they are
 #   make train-snake         start snake on its pinned port, train against it
 #                            over a real WebSocket, print the curve, stop it
-#   make record-arcade       do that for all ten, plus one hand-driven episode
-#                            each (oe_probe, three steps), into
+#   make task-dyna           start one synth-lab task server, point synthlab at
+#                            it, print the demo and the sweep, stop it
+#   make record-arcade       do that for all fourteen, plus one hand-driven
+#                            episode each (oe_probe, three steps), into
 #                            arcade/recordings.txt
 #
-# THE PORTS ARE PINNED PER GAME, one apart, because the recording runs all ten
-# in sequence and a port left in TIME_WAIT by the previous game is the one
-# failure that would look like a bug in the trainer. Override with PORT= for a
-# single game when 88xx is taken on your machine.
+# THE PORTS ARE PINNED PER SERVER, one apart, because the recording runs all
+# fourteen in sequence and a port left in TIME_WAIT by the previous one is the
+# one failure that would look like a bug in the client. Override with PORT= for
+# a single server when 88xx is taken on your machine.
 #
-# GAMES IS WRITTEN OUT AND NOT GLOBBED. arcade/*.c also contains the trainer,
-# and `train train` is not a thing; the list is also the order the recording is
-# written in, which is the order the site page prints. Wave 2's five are
-# appended rather than interleaved, so the ports stay ascending and plates 1-5
-# keep their numbers — renumbering a plate is churn with no reader.
+# GAMES IS WRITTEN OUT AND NOT GLOBBED. arcade/*.c also contains the two
+# clients, and `train train` is not a thing; the list is also the order the
+# recording is written in, which is the order the site page prints. Wave 2's
+# five are appended rather than interleaved, so the ports stay ascending and
+# plates 1-5 keep their numbers — renumbering a plate is churn with no reader.
 ARCADE_GAMES = bandit cartpole snake g2048 wordle \
                blackjack maze pong connect4 kuhn
+
+# WAVE 3'S FOUR ARE A SECOND LIST, NOT FIVE MORE ENTRIES ON THE FIRST, because
+# they are driven by a different client: `synthlab`, not `train` (CHARTER §3c —
+# the seam is the algorithm family). They also take a decade of their own,
+# 8821-8824, because 8811 is in the committed recording already: it serves
+# interop/bandit_env.py in the ratio section, and one port number meaning two
+# servers in one file is exactly the muddle pins exist to prevent.
+ARCADE_TASKS = dyna inducto logic filtro
 
 ARCADE_PORT_bandit    = 8801
 ARCADE_PORT_cartpole  = 8802
@@ -563,6 +573,10 @@ ARCADE_PORT_maze      = 8807
 ARCADE_PORT_pong      = 8808
 ARCADE_PORT_connect4  = 8809
 ARCADE_PORT_kuhn      = 8810
+ARCADE_PORT_dyna      = 8821
+ARCADE_PORT_inducto   = 8822
+ARCADE_PORT_logic     = 8823
+ARCADE_PORT_filtro    = 8824
 
 PORT ?=
 
@@ -591,17 +605,33 @@ $(ARCADE_TRAIN): train-%: $(OBJDIR)/bin/% $(OBJDIR)/bin/train
 	@BIN='$(OBJDIR)/bin' sh tools/arcade.sh play \
 	    $* $(if $(PORT),$(PORT),$(ARCADE_PORT_$*)) $(TRAIN_ARGS)
 
+# THE WING'S TARGETS ARE NOT CALLED train-, and the name is the honesty. Three
+# of the four synthlab runs learn nothing at all — they parse the text, compute
+# the answer and check it — so a target called `train-logic` would put a word in
+# the run's mouth that its own header refuses (CHARTER §3c). `task-` says what
+# happens: one task server, one client, one table.
+ARCADE_TASK_RUN = $(addprefix task-,$(ARCADE_TASKS))
+
+.PHONY: $(ARCADE_TASK_RUN)
+$(ARCADE_TASK_RUN): task-%: $(OBJDIR)/bin/% $(OBJDIR)/bin/synthlab
+	@BIN='$(OBJDIR)/bin' sh tools/arcade.sh play-task \
+	    $* $(if $(PORT),$(PORT),$(ARCADE_PORT_$*)) $(TRAIN_ARGS)
+
 # THE RECORDING IS THE ONLY PLACE THE SITE'S NUMBERS COME FROM. It runs the real
 # binaries — no fixtures, no hand-editing — and writes arcade/recordings.txt,
 # which site/arcade.html quotes and `make site` refuses to publish a line
 # outside of. Seeded, so a re-record reproduces the same games; the wall-clock
 # figures are measured and therefore move, which is the honest half of the
-# transaction. Budget (CHARTER §4, re-set for ten): under two minutes for all
-# ten, and no single game out-spending g2048's recorded twelve seconds.
+# transaction. Budget (CHARTER §4, re-set for ten and unchanged by wave 3):
+# under two minutes for the whole run, and no single server out-spending
+# g2048's recorded twelve seconds. The wing's four cost under two seconds
+# between them, which is why the line held without renegotiation.
 .PHONY: record-arcade
 record-arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
 	@BIN='$(OBJDIR)/bin' GAMES='$(ARCADE_GAMES)' \
 	 PORTS='$(foreach g,$(ARCADE_GAMES),$(ARCADE_PORT_$(g)))' \
+	 TASKS='$(ARCADE_TASKS)' \
+	 TASK_PORTS='$(foreach t,$(ARCADE_TASKS),$(ARCADE_PORT_$(t)))' \
 	 sh tools/arcade.sh record arcade/recordings.txt
 
 # --- The size ledger ---------------------------------------------------------
@@ -1036,13 +1066,18 @@ help:
 	@echo '                      per file. MUT=<path|substr> MUTMAX=<n>'
 	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
 	@echo '                      skips cleanly without it. See docs/FUZZING.md'
-	@echo '  arcade              the ten game servers and the trainer (built by `make`'
-	@echo '                      already; this target names them and where they are)'
+	@echo '  arcade              the fourteen environment servers and the two clients'
+	@echo '                      (built by `make` already; this target names them and'
+	@echo '                      where they are)'
 	@echo '  train-<game>        start one game on its pinned port, train against it'
 	@echo '                      over a real WebSocket, print the curve, stop it:'
 	@echo '                      bandit cartpole snake g2048 wordle blackjack maze'
 	@echo '                      pong connect4 kuhn. PORT= to move it'
-	@echo '  record-arcade       all ten, plus one hand-driven episode each, into'
+	@echo '  task-<name>         start one synth-lab task server on its pinned port,'
+	@echo '                      point synthlab at it, print the generation demo and'
+	@echo '                      the sweep or curve, stop it: dyna inducto logic'
+	@echo '                      filtro. PORT= to move it'
+	@echo '  record-arcade       all fourteen, plus one hand-driven episode each, into'
 	@echo '                      arcade/recordings.txt — the only source of the'
 	@echo '                      numbers on the arcade page of the site'
 	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'

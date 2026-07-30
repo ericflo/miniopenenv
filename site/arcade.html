@@ -1,11 +1,12 @@
 <!-- title: the arcade — miniopenenv -->
 <!--
-  site/arcade.html — the ten arcade games and the trainer that learns them.
+  site/arcade.html — the fourteen arcade servers and the two clients that
+  drive them.
 
   Every <pre> below is a verbatim slice of arcade/recordings.txt, which
-  `make record-arcade` writes by running the real binaries: each game on its
+  `make record-arcade` writes by running the real binaries: each server on its
   pinned loopback port, one episode driven by hand with oe_probe, then a
-  training run. tools/site.py checks each line against that recording and
+  client run. tools/site.py checks each line against that recording and
   fails the build on any line it does not contain — and, on this page only,
   also fails when a number in the PROSE is one the recording never printed.
   So the paragraphs can be wrong; the figures cannot be invented.
@@ -13,42 +14,53 @@
   If the recording is re-made, the numbers move: re-cut every plate. The
   quickest way to find what drifted is `make site`, which names each line.
 
-  TEN PLATES, ONE PAGE (arcade/CHARTER.md §5). The plate anatomy is fixed —
-  two sentences, the hand episode, the run, one caption, one contract table —
+  FOURTEEN PLATES, ONE PAGE (arcade/CHARTER.md §5). The plate anatomy is fixed
+  — two sentences, the hand episode, the run, one caption, one contract table —
   and each caption spends itself on ONE lesson. Wave 1's captions taught the
-  bar scale, the x axis, the state door and the whole-block rule; wave 2's
-  may point at those and may not re-teach them.
+  bar scale, the x axis, the state door and the whole-block rule; wave 2's and
+  wave 3's may point at those and may not re-teach them.
+
+  THE SYNTH LAB (plates 11-14) is the wing that is not games, and its own
+  refusals bind here: "learns" is never said of a programmed solver, the word
+  "infinite" appears once and only beside the measured distinct-count, and
+  nothing on this page says or implies that a seed reproduces a dataset row.
 -->
 
 <h1 id="the-arcade">The arcade</h1>
 
-<p class="standfirst"><strong>Ten small game servers built on the OpenEnv
-protocol, and one trainer that learns to play them over a real WebSocket.
-Every transcript and every number on this page is the recorded output of
-programs in <code>arcade/</code>.</strong></p>
+<p class="standfirst"><strong>Fourteen small environment servers built on the
+OpenEnv protocol: ten games a trainer learns to play over a real WebSocket,
+and four task generators that mint a fresh problem per seed and grade the
+answer themselves. Every transcript and every number on this page is the
+recorded output of programs in <code>arcade/</code>.</strong></p>
 
 <p class="byline">built on the protocol · not part of the teaching core · Apache-2.0</p>
 
-<p>The arcade is ten programs in
-<a href="https://github.com/ericflo/miniopenenv/tree/main/arcade"><code>arcade/</code>&#8239;&#8599;</a>:
-a ten-armed bandit, a cart-pole, snake, 2048, Wordle, blackjack, a maze, pong,
-connect four and Kuhn poker. Each one is a complete OpenEnv server, and each
-one is one file you can read in a sitting. Beside them is one trainer,
+<p>The arcade is fourteen servers in
+<a href="https://github.com/ericflo/miniopenenv/tree/main/arcade"><code>arcade/</code>&#8239;&#8599;</a>.
+Ten of them are games: a ten-armed bandit, a cart-pole, snake, 2048, Wordle,
+blackjack, a maze, pong, connect four and Kuhn poker. Four of them are the
+synth lab, and they are not games at all — they hand you a problem in text and
+grade the answer. Each one is a complete OpenEnv server, and each one is one
+file you can read in a sitting. Beside them are two clients:
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/train.c"><code>arcade/train.c</code>&#8239;&#8599;</a>,
-which opens a WebSocket to whichever game is running and learns to play it.</p>
+which opens a WebSocket to whichever game is running and learns to play it,
+and
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/synthlab.c"><code>arcade/synthlab.c</code>&#8239;&#8599;</a>,
+which reads the task servers' text and answers it.</p>
 
 <p>OpenEnv is Hugging Face's standard for running reinforcement-learning
 environments as services. A client resets an environment, then steps it with
 actions; each step returns an observation and a reward. An <em>episode</em> is
-one run of that loop: a reset, then steps, until <code>done</code>. The
-trainer links none of these games and includes none of their headers — every
-feature it uses arrived as JSON on a socket, which is why one binary trains
-all ten and would train an eleventh written in Python.</p>
+one run of that loop: a reset, then steps, until <code>done</code>. Neither
+client links any of these servers or includes any of their headers — every
+feature they use arrived as JSON on a socket, which is why one binary trains
+all ten games and would train an eleventh written in Python.</p>
 
 <p>Nothing below is a diagram. <code>make record-arcade</code> starts each
-game on a pinned port, drives one episode by hand with
+server on a pinned port, drives one episode by hand with
 <a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>oe_probe</code>&#8239;&#8599;</a>,
-trains against it, and writes the session to
+runs a client against it, and writes the session to
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code>&#8239;&#8599;</a>.
 This page quotes that file and may quote nothing else: <code>make site</code>
 exits nonzero on a transcript line the recording does not contain, and on a
@@ -80,7 +92,7 @@ with the same public API any stranger gets:
 <code>&lt;openenv/openenv.h&gt;</code>, <code>oe_main</code>, and nothing
 else.</blockquote>
 
-<p>That is the useful half of the marking. The games get the whole library —
+<p>That is the useful half of the marking. All fourteen get the whole library —
 sixteen routes, <code>GET /schema</code>, WebSocket sessions, request
 validation, the production flag — from the same public header a consumer
 installs, and they get it without being allowed to touch the evidence.</p>
@@ -103,14 +115,13 @@ absent. The directory's own note is
 <div class="kicker"><span class="k">RUN ONE</span><i></i></div>
 <h2 id="run-one">Three commands</h2>
 
-<p>The games are ordinary targets of the ordinary build, so there is nothing
-to install and nothing to configure. Build, start a game, point the trainer at
-it:</p>
+<p>These servers are ordinary targets of the ordinary build, so there is nothing
+to install and nothing to configure. Build, start one, point a client at it:</p>
 
 <figure>
-<pre class="console">
+<pre class="console wrap">
 $ make arcade
-arcade: 11 binaries in build/rel/bin — bandit blackjack cartpole connect4 g2048 kuhn maze pong snake train wordle
+arcade: 16 binaries in build/rel/bin — bandit blackjack cartpole connect4 dyna filtro g2048 inducto kuhn logic maze pong snake synthlab train wordle
         plus oe_probe for poking them by hand
         try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &)
 ...
@@ -118,22 +129,25 @@ $ build/rel/bin/snake --host 127.0.0.1 --port 8803 &
 ...
 $ build/rel/bin/train snake http://127.0.0.1:8803 --seed 7
 </pre><figcaption><span class="lead">The whole setup.</span>
-<code>make train-snake</code> is the same three commands in one, and
-<code>make record-arcade</code> is all ten games end to end. The server binds
+<code>make train-snake</code> is the same three commands in one,
+<code>make task-dyna</code> is the same three for a synth-lab server with
+<code>synthlab</code> as the client, and <code>make record-arcade</code> is all
+fourteen end to end. The server binds
 loopback because these are development servers; the seed makes the run
-repeatable, and it is the trainer's own default. A <code>...</code> line is
+repeatable, and it is the client's own default. A <code>...</code> line is
 this page saying it cut something: the three commands are recorded in three
 different places and the output between them is below, plate by plate.
 <span class="from">— make record-arcade; site-check refuses any line
 arcade/recordings.txt does not contain, and any block that reorders one.</span></figcaption>
 </figure>
 
-<p>Ten games, ten ports, one trainer. This index is the page's own, not the
-recording's — the plates below are in the order the recording made them, which
-is the order the ports ascend:</p>
+<p>Fourteen servers, fourteen ports, two clients — ten games first, then the
+four of the synth lab. This index is the page's own, not the recording's — the
+plates below are in the order the recording made them, which is the order the
+ports ascend:</p>
 
 <table>
-<tr><th>game</th><th>port</th><th>action</th><th>what its plate shows</th></tr>
+<tr><th>server</th><th>port</th><th>action</th><th>what its plate shows</th></tr>
 <tr><td><a href="#bandit">bandit</a></td><td>8801</td><td><code>{"arm": 0..9}</code></td><td>the smallest complete learning loop there is</td></tr>
 <tr><td><a href="#cartpole">cartpole</a></td><td>8802</td><td><code>{"push": 0/1}</code></td><td>a table of boxes learning to balance a pole</td></tr>
 <tr><td><a href="#snake">snake</a></td><td>8803</td><td><code>{"turn": 0/1/2}</code></td><td>features read out of a text grid by the client</td></tr>
@@ -144,14 +158,19 @@ is the order the ports ascend:</p>
 <tr><td><a href="#pong">pong</a></td><td>8808</td><td><code>{"paddle": 0/1/2}</code></td><td>a metric that is the game itself</td></tr>
 <tr><td><a href="#connect4">connect4</a></td><td>8809</td><td><code>{"col": 0..6}</code></td><td>an opponent inside the env, and <code>legal_actions</code></td></tr>
 <tr><td><a href="#kuhn">kuhn</a></td><td>8810</td><td><code>{"bet": 0/1}</code></td><td>regret matching, and a curve that wins downward</td></tr>
+<tr><td><a href="#dyna">dyna</a></td><td>8821</td><td><code>{"answer": "B"}</code></td><td>reset as a generator, measured</td></tr>
+<tr><td><a href="#inducto">inducto</a></td><td>8822</td><td><code>{"answer": "A B C"}</code></td><td>a programmed filter, and one learned bet</td></tr>
+<tr><td><a href="#logic">logic</a></td><td>8823</td><td><code>{"answer": "1"}</code></td><td>a reward you can re-derive with a pencil</td></tr>
+<tr><td><a href="#filtro">filtro</a></td><td>8824</td><td><code>{"answer": "alpha"}</code></td><td>half the context is adversarial noise</td></tr>
 </table>
 
-<p>What follows is one plate per game. Each shows an episode driven by hand —
+<p>What follows is one plate per server. Each shows an episode driven by hand —
 so you can see the shape of an observation before anything learns — and then
-the training run, whole. Both blocks are whole: the frames are in the order the
+the client run. Both blocks are in the order the
 recording has them, from the reset to the close, because a transcript with a
 step quietly removed is a transcript whose own <code>step_count</code>
-contradicts it.</p>
+contradicts it; where a plate abridges, it prints a <code>...</code> line and
+you can see the cut.</p>
 
 
 <div class="kicker"><span class="k">PLATE 1 · BANDIT</span><i></i></div>
@@ -200,7 +219,7 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.2 s · 94629 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.2 s · 92739 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
 </pre>
 <figcaption><span class="lead">Plate 1.</span> The oldest plot in the
@@ -276,13 +295,13 @@ episodes          avg return   curve  (bars span 23.47 to 124.91)
 1601-1800             110.38   ##################################
 1801-2000             124.91   ########################################
 
-2000 episodes · 121572 steps · 2.8 s · 43789 steps/s · final avg 124.91
+2000 episodes · 121572 steps · 2.7 s · 45728 steps/s · final avg 124.91
 best episode 500 steps · 103 of 162 boxes visited
 </pre>
 <figcaption><span class="lead">Plate 2.</span> This is the plate to read if
 you read one. A table of 162 boxes, nothing else — no network, no gradient,
 no physics — goes from dropping the pole in 23.47 steps to holding it for
-124.91, and its best episode ran to the 500-step cap. It took 2.7 seconds of
+124.91, and its best episode ran to the 500-step cap. It took 2.6 seconds of
 one core, and 121572 of those steps were round trips over a WebSocket. The
 claim is improvement and only improvement: 124.91 is not balanced, and this
 page will never call a cart-pole solved. Notice what the three hand-driven
@@ -355,7 +374,7 @@ episodes          avg return   curve  (bars span -0.76 to 8.05)
 4001-4500               4.87   ##########################
 4501-5000               8.05   ########################################
 
-5000 episodes · 216327 steps · 2.8 s · 78047 steps/s · final avg 8.05
+5000 episodes · 216327 steps · 2.7 s · 79219 steps/s · final avg 8.05
 last bucket avg score 8.45 · best score 25 · 254 of 288 states visited
 </pre>
 <figcaption><span class="lead">Plate 3.</span> The curve everybody wants: from
@@ -432,7 +451,7 @@ episodes          avg return   curve  (bars span 1376.39 to 1875.63)
 4801-5400            1869.58   ########################################
 5401-6000            1790.95   #################################
 
-6000 episodes · 1056853 steps · 12.3 s · 86236 steps/s · final avg 1790.95
+6000 episodes · 1056853 steps · 12.2 s · 86683 steps/s · final avg 1790.95
 random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512
 </pre>
 <figcaption><span class="lead">Plate 4.</span> The trainer measures random
@@ -454,7 +473,7 @@ did (which way, and whether anything moved) turns a table of preferences into a
 table of plans: push this way while it works, and when it stops working push
 that way instead. It still will not reach 2048, and the curve plateaus after
 about 3600 games rather than climbing to the end — the last bucket is below the
-peak two buckets earlier. 1056853 steps went over the socket in 12.3 seconds,
+peak two buckets earlier. 1056853 steps went over the socket in 12.2 seconds,
 so that part is not what is stopping you.
 <span class="from">— make record-arcade; site-check refuses any line
 arcade/recordings.txt does not contain.</span></figcaption>
@@ -518,7 +537,7 @@ episodes          avg return   curve  (bars span 3.06 to 3.16)
  8001- 9000             3.15   ####################################
  9001-10000             3.16   ########################################
 
-10000 episodes · 37843 steps · 0.8 s · 49638 steps/s · final avg 3.16
+10000 episodes · 37843 steps · 0.7 s · 50945 steps/s · final avg 3.16
 solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19
 </pre>
 <figcaption><span class="lead">Plate 5.</span> The deduction — filter the
@@ -575,8 +594,8 @@ plays all of them, over the same wire, every game still one file.</p>
 <div class="kicker"><span class="k">PLATE 6 · BLACKJACK</span><i></i></div>
 <h2 id="blackjack">The textbook's own game, dealt over a socket</h2>
 
-<p>Sutton and Barto's Example 5.1, dealt over a socket: an infinite deck, one
-decision — hit or stand — and a dealer with no choices at all. It is the plate
+<p>Sutton and Barto's Example 5.1, dealt over a socket: a deck that never runs
+out, one decision — hit or stand — and a dealer with no choices at all. It is the plate
 for a reward you can only <em>sample</em>, and for a curve that climbs and then
 stops below zero.</p>
 
@@ -617,7 +636,7 @@ hands             avg return   curve  (bars span -0.39 to -0.08)
 32001-36000            -0.11   ####################################
 36001-40000            -0.08   ########################################
 
-40000 hands · 58170 steps · 1.0 s · 57003 steps/s · final avg -0.08
+40000 hands · 58170 steps · 1.0 s · 58156 steps/s · final avg -0.08
 won 42.0% · pushed 7.7% · lost 50.3% over the last bucket · the dealer stands on every 17
 </pre>
 <figcaption><span class="lead">Plate 6.</span> Every other curve on this
@@ -697,7 +716,7 @@ episodes          avg return   curve  (bars span -2.45 to 0.70)
 1601-1800               0.66   ########################################
 1801-2000               0.70   ########################################
 
-2000 episodes · 187862 steps · 2.4 s · 79750 steps/s · final avg 0.70
+2000 episodes · 187862 steps · 2.3 s · 80831 steps/s · final avg 0.70
 shortest path 28 steps · best walk 28 · first bucket averaged 248 steps to done, last 31
 </pre>
 <figcaption><span class="lead">Plate 7.</span> The carve is an iterative
@@ -778,7 +797,7 @@ episodes          avg return   curve  (bars span -0.77 to 4.13)
 2001-2250               2.77   #############################
 2251-2500               4.13   ########################################
 
-2500 episodes · 230050 steps · 4.4 s · 52216 steps/s · final avg 4.13
+2500 episodes · 230050 steps · 4.4 s · 51967 steps/s · final avg 4.13
 longest rally 29 returns · first bucket averaged -0.8, last 4.1 · 84 of 126 boxes visited
 </pre>
 <figcaption><span class="lead">Plate 8.</span> There is no second number
@@ -854,7 +873,7 @@ episodes          avg return   curve  (bars span -0.85 to -0.03)
 4001-4500              -0.09   #####################################
 4501-5000              -0.03   ########################################
 
-5000 episodes · 56020 steps · 1.0 s · 56148 steps/s · final avg -0.03
+5000 episodes · 56020 steps · 1.0 s · 56340 steps/s · final avg -0.03
 won 45.6% · lost 48.8% · drew 5.6% over the last bucket · blocked 76.4% of the threats it was shown
 </pre>
 <figcaption><span class="lead">Plate 9.</span> Read the observation again:
@@ -937,7 +956,7 @@ hands             exploitability   curve  (bars span 0.13 down to 0.02)
 48001-54000             0.06   ###########################
 54001-60000             0.04   #################################
 
-60000 hands · 143480 steps · 2.1 s · 67604 steps/s · final avg 0.04
+60000 hands · 143480 steps · 2.1 s · 68543 steps/s · final avg 0.04
 exploitability 0.041 chips a hand · seat 0 averaged -0.060 (the equilibrium pays -1/18) · bluffs a jack 15% · bets a king 41% · calls a bet with the queen 35% (one in three at equilibrium)
 </pre>
 <figcaption><span class="lead">Plate 10.</span> Every other chart here
@@ -980,11 +999,390 @@ is zero-sum and the trainer flips the sign for seat 1 itself</td></tr>
 </table>
 
 
+<div class="kicker"><span class="k">THE SYNTH LAB</span><i></i></div>
+<h2 id="synth-lab">Four that are not games: a dataset, turned back into its distribution</h2>
+
+<p>The four plates that follow are the environment versions of four
+synthetic-pretraining datasets published by this repository's owner —
+<a href="https://huggingface.co/datasets/ericflo/dyna-50M">dyna-50M&#8239;&#8599;</a>,
+<a href="https://huggingface.co/datasets/ericflo/inducto-50M">inducto-50M&#8239;&#8599;</a>,
+<a href="https://huggingface.co/datasets/ericflo/logic-50M">logic-50M&#8239;&#8599;</a>
+and
+<a href="https://huggingface.co/datasets/ericflo/filtro-50M">filtro-50M&#8239;&#8599;</a>,
+fifty million rows apiece, generated by
+<a href="https://github.com/ericflo/synthlm">synthlm&#8239;&#8599;</a> — and the
+commission for them was one sentence: <em>I don't like the idea that it's a
+dataset instead of an environment where we could generate infinite data.</em>
+A dataset is a frozen sample and can be exhausted, memorised and contaminated
+against; an environment is the distribution the sample came from, and reset is
+the generator. The runs below open with the measurement of exactly that: a
+thousand seeds, a thousand distinct tasks, no repeats, at tens of thousands of
+tasks a second over the wire. Each server also computes its own answer in the
+same call that mints the task and pays <code>reward</code> 1 for an exact match
+and 0 for anything else — a prompt, a completion and a reward the environment
+can defend, which is the verifiable-reward shape a GRPO-style trainer such as
+<a href="https://github.com/huggingface/trl">TRL&#8239;&#8599;</a>'s
+<code>GRPOTrainer</code> consumes. What is rebuilt here is the grammar, not the
+files: no seed reproduces a dataset row, nothing in this repository replays the
+generator's random-number stream, and the four servers are original C written
+from the task specifications rather than ported from them.</p>
+
+<p>Three of the four runs below print <code>learns    nothing</code> on their
+own second line, because these tasks were built to pretrain a language model
+and not to be learned by a table of values: the client parses the text and
+computes the answer, which proves the reward channel end to end and prices what
+guessing pays beside it. Only <code>inducto</code> has a decision buried in it,
+and only <code>inducto</code> gets a curve.</p>
+
+
+<div class="kicker"><span class="k">PLATE 11 · DYNA</span><i></i></div>
+<h2 id="dyna">Reset is the generator, and here is the rate</h2>
+
+<p>A list of symbols is shuffled, then a run of operations is applied to it —
+swap two, rotate left, rotate right, reverse a segment — and one question is
+asked: what is standing at this position, or where did this element end up. The
+answer is nowhere in the text. It exists only after somebody replays every
+operation in order, which is why this family is a state-tracking task and not a
+lookup.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/dyna --host 127.0.0.1 --port 8821 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8821 --episode --steps 3 --action '{"answer":"B"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"","final_state":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"B"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":0,"done":true}}
+>> {"type":"step","data":{"answer":"B"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":null,"done":true}}
+>> {"type":"step","data":{"answer":"B"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":null,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_ops":5}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/synthlab dyna http://127.0.0.1:8821 --seed 7
+synthlab dyna — programmed replay, a seeded chance arm, presets 1-3 swept
+learns    nothing — the replay is programmed: parse the text, apply the ops, answer
+does not  dress computation as learning; the chance arm beside it is what guessing pays
+server    http://127.0.0.1:8821 — DynaEnvironment
+run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          67227 tasks/s over the WebSocket
+
+preset  knobs                                         exact match   chance   tasks/s
+     1  state 5-7, ops 5-10                               500/500   89/500     43440
+     2  state 8-12, ops 10-20                             500/500   59/500     41740
+     3  state 13-20, ops 20-50                            500/500   38/500     34575
+
+3000 tasks · 3000 steps · 0.1 s · 33016 steps/s
+answered 1500/1500 · chance 186/1500 · two implementations agreed on every task
+</pre>
+<figcaption><span class="lead">Plate 11.</span> Read the three
+<code>demo</code> lines before the table, because they are the whole reason
+this wing exists. A thousand resets produced a thousand distinct
+<code>input_text</code> values with zero repeats — and the line names its own
+judge, <code>distinct by 64-bit FNV-1a over input_text</code>, because a hash
+equality is the check that actually ran. Reset the same seed twice and the two
+texts are byte-identical, so the distribution is a faucet and not a slot
+machine. The rate is measured around the round trips, not around a loop in
+memory. The published file for this family holds fifty million rows and ends;
+the server holds none and does not. Everything below that is the demonstration that
+the grading works: a programmed replay answers every one of the fifteen hundred
+tasks and a guess of the right shape — a uniform element or a uniform index, to
+match whichever kind of question was asked — gets 186. The episode is one step
+long, so the hand-driven exchange above shows the answer arriving, the reward
+paying zero for <code>B</code> when the truth was <code>0</code>, and then the
+frozen after-done frames plate 10 explains.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"answer": "B"}</code> — a string. There is no
+illegal answer, only a wrong one: a <em>missing</em> field reads as the empty
+string and scores zero. A <em>wrong-typed</em> one never gets that far —
+<code>{"answer": 5}</code> is a <code>VALIDATION_ERROR</code> from the framework,
+because a string field takes no coercion, and the environment never sees the
+step</td></tr>
+<tr><td>reset</td><td><code>{"seed": N, "difficulty": 1|2|3}</code> — the
+difficulty moves <code>state_size</code> and <code>num_ops</code>; anything
+that is not 1, 2 or 3 means 1</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>difficulty</code>,
+<code>state_size</code>, <code>num_ops</code>, and <code>answer</code> and
+<code>final_state</code> — both empty until <code>done</code></td></tr>
+<tr><td>reward</td><td>integer 1 on exact match after whitespace is collapsed,
+0 otherwise. No partial credit and no shaping: the target is the dataset's</td></tr>
+<tr><td>done</td><td>the answer step — every episode is one step long</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 12 · INDUCTO</span><i></i></div>
+<h2 id="inducto">The filter is programmed; only the bet is learned</h2>
+
+<p>A hidden rule is drawn from a fixed inventory of twenty-six — reverse,
+rotate, drop, interleave, sort, mirror, a Caesar shift, and six composites of
+those — applied to a few short sequences of letters, which you are shown before
+and after. Then one more sequence arrives untransformed and you apply the rule
+you have not been told. At the hardest preset there are as few as one or two
+examples, which is often not enough to pin the rule down.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/inducto --host 127.0.0.1 --port 8822 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8822 --episode --steps 3 --action '{"answer":"A B C"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"","rule":"","rule_complexity":0},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"A B C"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"B B J J G G J J","rule":"DUPLICATE_EACH","rule_complexity":1},"reward":0,"done":true}}
+...
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_examples":5}}
+>> {"type":"close"}
+</pre>
+<pre class="console wrap">
+$ build/rel/bin/synthlab inducto http://127.0.0.1:8822 --seed 7
+synthlab inducto — programmed consistency filter, sample-average prior over 26 rules
+learns    which consistent rule to bet on when the shots leave a tie, from reward alone
+does not  see the rule name before done, or meet a rule outside the generator's 26
+server    http://127.0.0.1:8822 — InductoEnvironment
+run       60000 tasks · seed 7 · difficulty 3 · eps 1.00->0.05 · 26 sample averages
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          78556 tasks/s over the WebSocket
+
+ties              exact match   curve  (bars span 38.94 to 66.37)
+   1- 112              38.94
+ 113- 225              46.02   ##########
+ 226- 337              59.82   ##############################
+ 338- 450              40.71   ###
+ 451- 563              59.82   ##############################
+ 564- 675              66.37   ########################################
+ 676- 788              61.06   ################################
+ 789- 900              60.71   ################################
+ 901-1013              64.60   #####################################
+1014-1126              66.07   ########################################
+
+60000 tasks · 60000 steps · 1.5 s · 41274 steps/s · answered 59509/60000
+1126 ties · 1.9% of tasks (consistent rules disagreed on the query) · first bucket 38.9% · last 66.1% · complexity-1 rules priced at 0.03 over 178 bets
+tie oracles · uniform draw 45.7% · plurality 48.6% · draw-weighted 71.7%, the Bayes ceiling (difficulty 3 mixes a 6-rule and a 10-rule pool half and half, so a complexity-3 survivor is 5/3 the bet a complexity-2 one is)
+</pre>
+<figcaption><span class="lead">Plate 12.</span> This is the wing's one honest
+learning curve, and it is honest because of where the line between the two
+halves is drawn. The consistency filter is <em>programmed</em>: apply all
+twenty-six rules to every example the task showed, keep the ones whose outputs
+match, and there is nothing to learn in that — it is a loop. What is learned is
+what to do when more than one survivor remains and they disagree about the
+query, which happened on 1126 of the 60000 tasks, 1.9% of them. The x axis is
+those ties and not the tasks, because a task with one survivor is arithmetic
+and carries no decision. Across them the exact-match rate goes from 38.9% in
+the first bucket to 66.1% in the last, from reward alone — and the first bucket
+<em>is</em> the control, because exploration starts at 1.00 and a uniform
+tie-break is what that means. That is a hundred-odd ties a bucket, so single
+buckets swing by ten points and one of them dives to 40.71 on its way up; the
+claim is the first against the last, and the middle is sample size. The ceiling
+is not 100, and it is not uniform either.
+At this difficulty the generator picks a complexity from two of them half and
+half and only then a rule from inside that pool, and the pools are ten rules and
+six — so a complexity-3 rule arrives 5/3 as often as a complexity-2 one, and the
+Bayes tie-break is the <em>draw-weighted</em> argmax over the survivors' answers.
+The run measures that instead of asserting it: the last line scores three oracles
+over the same ties, and a uniform draw pays 45.7%, a plurality of survivors 48.6%
+and the draw-weighted argmax 71.7%. The curve's 66.1% sits below that last
+number, which is where an honest ceiling leaves a learner. Two things are
+learnable and the prior finds both from reward: the pool — the ten simplest rules
+this preset never draws, which fit a short example list anyway and lose, priced
+at 0.03 — and the ratio, that a complexity-3 survivor is the better bet.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"answer": "A B C"}</code> — the transformed
+sequence, space-joined, without the brackets</td></tr>
+<tr><td>reset</td><td><code>{"seed": N, "difficulty": 1|2|3}</code> — the
+difficulty moves how many examples are shown and which complexities the rule is
+drawn from</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>difficulty</code>,
+<code>num_examples</code>, and <code>answer</code>, <code>rule</code>,
+<code>rule_complexity</code> — the rule name is the secret and arrives only
+with <code>done</code></td></tr>
+<tr><td>reward</td><td>integer 1 on exact match, 0 otherwise</td></tr>
+<tr><td>done</td><td>the answer step</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 13 · LOGIC</span><i></i></div>
+<h2 id="logic">A reward you can re-derive with a pencil</h2>
+
+<p>Some input bits are named and assigned, then a few layers of gates are
+defined over them and over each other — AND, OR, XOR, NAND, NOR, NOT — and the
+question is the value of the last one. The difficulty knob moves the depth, the
+width and how often a gate is an XOR, which is the one that will not let you
+guess from a majority.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/logic --host 127.0.0.1 --port 8823 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8823 --episode --steps 3 --action '{"answer":"1"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"1"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":"0"},"reward":0,"done":true}}
+...
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_gates":6}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/synthlab logic http://127.0.0.1:8823 --seed 7
+synthlab logic — programmed evaluation, a coin arm, depth and XOR density swept
+learns    nothing — the evaluation is programmed, gate by gate in definition order
+does not  dress computation as learning; the coin beside it is what chance pays
+server    http://127.0.0.1:8823 — LogicEnvironment
+run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          62243 tasks/s over the WebSocket
+
+preset  knobs                                         exact match   chance   tasks/s
+     1  inputs 3-4, depth 2-3, width 2-3, xor .10         500/500  237/500     34482
+     2  inputs 4-5, depth 3-5, width 2-4, xor .30         500/500  245/500     41663
+     3  inputs 5-6, depth 5-8, width 3-5, xor .50         500/500  241/500     39484
+
+3000 tasks · 3000 steps · 0.1 s · 31741 steps/s
+answered 1500/1500 · chance 723/1500 · two implementations agreed on every task
+</pre>
+<figcaption><span class="lead">Plate 13.</span> Take the hand-driven exchange
+and check it yourself. The inputs are given: <code>x0=0 x1=1 x2=0 x3=1</code>.
+<code>g2=NAND(x2,x0)</code> is NAND of 0 and 0, so <code>g2</code> is 1;
+<code>g3=NOT(g2)</code> is 0; <code>g5=NOR(g3,g2)</code> is NOR of 0 and 1,
+which is 0. The observation says <code>answer</code> is <code>0</code>, the
+canned guess was <code>1</code>, and the reward is 0. That is the whole point
+of this plate and the whole point of the wing: the reward is not a judgement
+handed down by a model or a rubric, it is a value the environment computed and
+you can recompute. The table below it is two implementations of one
+specification agreeing — the server evaluated the circuit when it built it, the
+client evaluated it from the text alone, and they agreed on all fifteen hundred
+circuits at every preset while a coin got 723. Any daylight between those two
+columns would be a defect to fix, never a result to publish.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"answer": "1"}</code> — one bit, as a
+string</td></tr>
+<tr><td>reset</td><td><code>{"seed": N, "difficulty": 1|2|3}</code> — the
+difficulty moves the input count, the depth, the width and the XOR
+probability</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>difficulty</code>,
+<code>num_inputs</code>, <code>depth</code>, <code>width</code>,
+<code>num_gates</code>, <code>xor_count</code>, and <code>answer</code>, empty
+until <code>done</code> — the circuit is its own reveal</td></tr>
+<tr><td>reward</td><td>integer 1 on exact match, 0 otherwise</td></tr>
+<tr><td>done</td><td>the answer step</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 14 · FILTRO</span><i></i></div>
+<h2 id="filtro">Half the context is there to be ignored</h2>
+
+<p>Two graphs are interleaved into one list of edges. One uses Greek letters,
+the other colour names, and they never share a node; the query walks a fixed
+number of hops through one of them. Every edge belonging to the other stream is
+there to be suppressed, and at the hardest preset the interleaving stops being
+a neat alternation and comes in shuffled or in runs.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/filtro --host 127.0.0.1 --port 8824 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8824 --episode --steps 3 --action '{"answer":"alpha"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"","distractor":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"alpha"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"zeta","distractor":"black"},"reward":0,"done":true}}
+...
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_hops":1}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/synthlab filtro http://127.0.0.1:8824 --seed 7
+synthlab filtro — programmed walk of the queried stream, a uniform-node arm, hops 1-8 swept
+learns    nothing — the walk is programmed and reads only A: edges
+does not  dress computation as learning; suppressing B: costs a parser nothing, and says so
+server    http://127.0.0.1:8824 — FiltroEnvironment
+run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          58482 tasks/s over the WebSocket
+
+preset  knobs                                         exact match   chance   tasks/s
+     1  nodes 5-8, hops 1-2, alternating                  500/500   85/500     32717
+     2  nodes 8-12, hops 2-4, alternating or random       500/500   51/500     29618
+     3  nodes 10-15, hops 4-8, random or blocked          500/500   43/500     30596
+
+3000 tasks · 3000 steps · 0.1 s · 26263 steps/s
+answered 1500/1500 · chance 179/1500 · two implementations agreed on every task
+</pre>
+<figcaption><span class="lead">Plate 14.</span> This plate shows a sweep and no
+learning curve, and the reason is worth being blunt about. A parser does not
+find this task hard. It reads the <code>A:</code> edges, ignores the
+<code>B:</code> edges by never looking at them, and walks — five hundred out of
+five hundred at every preset, against a uniform guess among the stream's own
+nodes that manages 179 of fifteen hundred. The difficulty this family was built
+to create is a difficulty for <em>attention</em>: a model has to learn to
+suppress a stream it can see, and suppression is not free the way not-reading
+is. So the honest artifact here is the sweep across hops one through eight, not
+a curve, and nothing on this page will pretend a programmed walk getting the
+answer right says anything about that. What the sweep does establish is that
+the environment is correct at every setting of the knob, which is what a
+training target has to be before anybody points a model at it. The reveal after
+<code>done</code> carries <code>distractor</code> as well as
+<code>answer</code>: the walk through the other stream from the mirrored start,
+which is the answer the noise was selling.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"answer": "alpha"}</code> — the node the walk
+ends on</td></tr>
+<tr><td>reset</td><td><code>{"seed": N, "difficulty": 1|2|3}</code> — the
+difficulty moves the node count, the hop count and the interleaving
+pattern</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>difficulty</code>,
+<code>num_nodes</code>, <code>num_hops</code>, <code>pattern</code>, and
+<code>answer</code> and <code>distractor</code> — both empty until
+<code>done</code></td></tr>
+<tr><td>reward</td><td>integer 1 on exact match, 0 otherwise</td></tr>
+<tr><td>done</td><td>the answer step</td></tr>
+</table>
+
+
 <div class="kicker"><span class="k">GRADED BY SOMEBODY ELSE</span><i></i></div>
 <h2 id="graded">Two judges that are not ours</h2>
 
 <p>A page that grades its own games is a page that agrees with itself. So the
-recording ends with two sections whose judge is the upstream project's code.
+recording ends with two sections whose judge is the upstream project's code —
+and, between them, a third that grades the synth lab's text against the grammar
+of the datasets it replicates, which skips in writing on a clone that has no
+copy of the generator.
 The first is <code>openenv validate</code>, the reference's own conformance
 suite: six required criteria, run over the network against three of the ten,
 with nothing of ours in the loop but the server being graded. Connect four is
@@ -1037,6 +1435,36 @@ what should happen — and until this ran, nobody had checked.
 arcade/recordings.txt does not contain.</span></figcaption>
 </figure>
 
+<figure>
+<pre class="console wrap">
+$ python3 tools/synthlab_parity.py dyna reference/synthlm/reference/synthlm-rows/dyna.json http://127.0.0.1:8821
+dyna     grammar  rows 100/100 · env 1000/1000   (7193 resets/s over HTTP)
+         d1       rows state_size 5-15 · num_ops 5-29     env state_size 5-7 · num_ops 5-10
+         d2       rows state_size 5-15 · num_ops 6-30     env state_size 8-12 · num_ops 10-20
+         d3       rows state_size 5-14 · num_ops 7-25     env state_size 13-20 · num_ops 20-50
+         label    rows draw the DEFAULT range at every label (state 5-15, ops 5-30);
+                  env moves the knobs with the label (state 5-7, ops 5-10 / state 8-12, ops 10-20 / state 13-20, ops 20-50)
+...
+inducto  grammar  rows 100/100 · env 1000/1000   (7778 resets/s over HTTP)
+...
+logic    grammar  rows 100/100 · env 1000/1000   (7258 resets/s over HTTP)
+...
+filtro   grammar  rows 100/100 · env 1000/1000   (7039 resets/s over HTTP)
+</pre><figcaption><span class="lead">The difficulty column, and the difficulty
+knob.</span> One grammar per family, and both sides parsed under it: a hundred
+rows pulled out of the published file, stripped to the evaluation form by the
+generator's own <code>rsplit</code>, and a thousand fresh resets of the running
+server. Abridged at every <code>...</code>; the other three families print the
+same four lines dyna does. The second row is the wing's whole argument, and it
+is a measurement rather than a slogan: the frozen file labels every row 1, 2 or
+3 and then draws its knobs from one default range whatever the label says, so
+<code>difficulty</code> there is a column you can read — here it is a control
+that moves. What is claimed is grammar. Byte equality with a frozen row is not
+claimed, not checked and not true.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
 <p>The second is a price tag. <code>interop/bandit_env.py</code> is
 <code>arcade/bandit.c</code> ported onto the reference's own server — their
 <code>create_app</code>, their routing, their pydantic validation, under
@@ -1057,11 +1485,11 @@ run       200 episodes · seed 7 · eps 0.10 · sample-average · a new machine 
 ...
   91- 100               0.83   ########################################
 ...
-200 episodes · 20000 steps · 0.9 s · 22565 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.9 s · 21095 steps/s · final avg 0.83
 ...
-  arcade/bandit.c             94629 steps/s   C, one core, no framework
-  interop/bandit_env.py       22565 steps/s   uvicorn, FastAPI, pydantic
-  ratio                         4.2 x         same game, same client, same wire
+  arcade/bandit.c             92739 steps/s   C, one core, no framework
+  interop/bandit_env.py       21095 steps/s   uvicorn, FastAPI, pydantic
+  ratio                         4.4 x         same game, same client, same wire
 </pre><figcaption><span class="lead">Same game, two servers.</span> Abridged at every
 <code>...</code>, from a recording that carries both curves whole — the ten rows
 here are identical to plate 1's, which is the point and is why the recorder
@@ -1080,24 +1508,29 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <div class="kicker"><span class="k">BRING A REAL LEARNER</span><i></i></div>
 <h2 id="bring-a-real-learner">What these are for</h2>
 
-<p>The trainer on this page is deliberately small: ten short algorithms in one
-file, so that the loop is legible and the numbers are its own. Nine of them
-keep a table of values and one keeps a table of regrets, and none of them is a
-network. The environments are not small in the same way. They are the fast
-twins of material the upstream project already teaches with.
+<p>The clients on this page are deliberately small: ten short algorithms in one
+file and four in another, so that the loop is legible and the numbers are its
+own. Nine of the ten keep a table of values and one keeps a table of regrets;
+of the four, three keep nothing at all and one keeps twenty-six running
+averages, and none of them is a network. The environments are not small in the
+same way. Ten are the fast twins of material the upstream project already
+teaches with —
 <a href="https://github.com/huggingface/OpenEnv">huggingface/OpenEnv&#8239;&#8599;</a>
 ships a snake environment, a 2048 training tutorial and a Wordle task for GRPO,
-plus a blackjack example, a maze, a grid world and a connect four environment.
-They
-answer between 43789 and 94629 steps a second on one core, round trip, over a
-real WebSocket. They are not those environments and they do not pretend to be:
-the action names here are ours, so a client written for upstream's snake gets a
-validation error rather than a game.</p>
+plus a blackjack example, a maze, a grid world and a connect four environment —
+and four are task generators with a verifiable reward, which is what a
+GRPO-style trainer wants and what
+<a href="docs/NOT-THE-PROTOCOL.html">the boundary note</a> means when it points
+at <code>GRPOTrainer</code>. They
+answer between 26263 and 92739 steps a second on one core, round trip, over a
+real WebSocket. The ten are not those upstream environments and do not pretend
+to be: the action names here are ours, so a client written for upstream's snake
+gets a validation error rather than a game.</p>
 
 <p>Each server holds eight sessions at once by default, so eight rollout
 workers can share one process, and every one of them gets its own environment
 instance. Nothing here needs a GPU, a container or a Python runtime; the whole
-arcade is eleven binaries and no dependencies. If your learner is slower than
+arcade is sixteen binaries and no dependencies. If your learner is slower than
 these numbers — and a learner that reads a board and computes a gradient will
 be — then the environment is not your bottleneck, which is the only claim this
 page is making.</p>
@@ -1107,5 +1540,5 @@ page is making.</p>
 <a href="wire.html">the annotated episode</a>, which is what the transcripts
 above look like byte by byte; or
 <a href="arcade/index.html"><code>arcade/README.md</code></a>, the directory's
-own note, which is where the ports, the seeds and the trainer's flags are
+own note, which is where the ports, the seeds and both clients' flags are
 written down.</p>

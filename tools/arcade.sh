@@ -2,12 +2,14 @@
 # =============================================================================
 # tools/arcade.sh — run the arcade, and record it.
 #
-# WHAT THIS IS      The two ways the ten arcade games are ever run by a
+# WHAT THIS IS      The ways the fourteen arcade servers are ever run by a
 #                   target. `play` starts one game on a loopback port, trains
 #                   against it over a real WebSocket, prints the curve and
-#                   stops the server. `record` does that for all ten, plus
-#                   one hand-driven episode each, and writes the whole session
-#                   to arcade/recordings.txt.
+#                   stops the server. `play-task` does the same for one of the
+#                   four synth-lab task servers, with `synthlab` as the client
+#                   instead of `train`. `record` does both for all fourteen,
+#                   plus one hand-driven episode each, and writes the whole
+#                   session to arcade/recordings.txt.
 #
 # WHY IT MATTERS    site/arcade.html quotes that file and nothing else, and
 #                   `make site` refuses to publish a transcript line the file
@@ -31,9 +33,11 @@
 # not build.
 #
 #   BIN=build/rel/bin sh tools/arcade.sh play snake 8803 [--episodes 400]
-#   BIN=... GAMES='bandit ...' PORTS='8801 ...' sh tools/arcade.sh record OUT
+#   BIN=build/rel/bin sh tools/arcade.sh play-task dyna 8821 [--tasks 300]
+#   BIN=... GAMES='bandit ...' PORTS='8801 ...' \
+#           TASKS='dyna ...' TASK_PORTS='8821 ...' sh tools/arcade.sh record OUT
 #
-# Exit status: 0 when every game ran and every trainer exited 0.
+# Exit status: 0 when every server ran and every client exited 0.
 # =============================================================================
 
 set -u
@@ -44,6 +48,18 @@ ROOT=$(pwd)
 BIN=${BIN:-build/rel/bin}
 PROBE=$BIN/oe_probe
 TRAIN=$BIN/train
+# The wing's client. It is a SECOND binary and not a subcommand of the first
+# because the family is different: no member of it keeps a Q row and three of
+# the four learn nothing at all (CHARTER §3c). Nothing here is shared with
+# $TRAIN but the shape of a block.
+SYNTHLAB=$BIN/synthlab
+
+# The parity oracle, which needs reference/synthlm — the owner's generator — and
+# reference/ is gitignored. Absent, its section says so in writing and prints no
+# verdict, the same bargain the validator and the ratio already strike.
+PARITY=${PARITY:-tools/synthlab_parity.py}
+ROWS=${ROWS:-reference/synthlm/reference/synthlm-rows}
+PARITY_PY=${PARITY_PY:-python3}
 
 # The second implementation, for the one comparison this file records. Absent,
 # the ratio section prints why it is absent and nothing else: a steps/s figure
@@ -86,6 +102,20 @@ SEED=${SEED:-7}
 # NO OTHER GAME GETS THE FLAG, INCLUDING BLACKJACK. Its hand busts on exactly
 # the third hit, so the flag would print nothing extra and a published command
 # would carry an argument that did no work.
+#
+# ALL FOUR OF WAVE 3'S TASK SERVERS GET IT, for the opposite reason: their
+# episode is ONE step long by design — a prompt in, an answer out, done — so
+# every probe step after the first is a demonstration of the after-done rule.
+# Kuhn showed one frozen frame; the wing shows freezing as the episode's
+# normal shape.
+#
+# THE FOUR CANNED ANSWERS ARE FIXED IN THE CHARTER (§4) BEFORE ANY RECORDING
+# EXISTS, and they are not tuned to seed 7's tasks. The frame prints whichever
+# verdict the env returns, and a reward 0 in the hand episode beside the
+# client's 500/500 is the channel shown discriminating, not a blemish to edit
+# out. Note also what the hand episode is: a reset with NO parameters, which
+# every one of these envs reads as difficulty 1 — the presets above it are
+# moved by the client's sweep, three rows deep, not by this probe.
 HAND_STEPS=${HAND_STEPS:-3}
 
 hand_action() {
@@ -100,15 +130,19 @@ hand_action() {
     pong)      printf '{"paddle":1}' ;;
     connect4)  printf '{"col":3}' ;;
     kuhn)      printf '{"bet":1}' ;;
+    dyna)      printf '{"answer":"B"}' ;;
+    inducto)   printf '{"answer":"A B C"}' ;;
+    logic)     printf '{"answer":"1"}' ;;
+    filtro)    printf '{"answer":"alpha"}' ;;
     *)         printf '{}' ;;
     esac
 }
 
-# Extra oe_probe flags, per game. Empty for nine of the ten; see above.
+# Extra oe_probe flags, per server. Empty for nine of the ten games; see above.
 hand_flags() {
     case "$1" in
-    kuhn) printf -- ' --past-done' ;;
-    *)    printf '' ;;
+    kuhn|dyna|inducto|logic|filtro) printf -- ' --past-done' ;;
+    *)                              printf '' ;;
     esac
 }
 
@@ -175,7 +209,7 @@ stop_game() {
     return 0
 }
 
-# --- the block one game contributes ------------------------------------------
+# --- the block one server contributes -----------------------------------------
 # Printed to stdout, identical in `play` and in `record`, so the interactive
 # run and the committed recording can never say different things. Every line
 # beginning `$ ` is a command that was really just run, spelled the way it was
@@ -189,11 +223,19 @@ stop_game() {
 # whole conversation and are identical on every machine. It is printed as part
 # of the command because a reader has to be able to retype the line above the
 # output and get the output.
+#
+# THE CLIENT IS A PARAMETER AND NOT A DUPLICATED BLOCK. Wave 3's four servers
+# are driven by `synthlab` rather than `train`, and that is the ONLY difference
+# between their block and a game's: same start, same probe, same shape of the
+# command line, same teardown. Duplicating fifty lines to change one word would
+# have given the recorder two ways to print a section, which is how a recording
+# starts contradicting itself.
 
-game_block() {
-    _game=$1
-    _port=$2
-    shift 2
+server_block() {
+    _client=$1
+    _game=$2
+    _port=$3
+    shift 3
 
     start_game "$_game" "$_port"
 
@@ -218,16 +260,19 @@ game_block() {
     printf '\n'
 
     printf '$ %s %s http://127.0.0.1:%s --seed %s%s\n' \
-        "$TRAIN" "$_game" "$_port" "$SEED" "$(printf ' %s' "$@" | sed 's/^ $//')"
-    "$TRAIN" "$_game" "http://127.0.0.1:$_port" --seed "$SEED" "$@"
+        "$_client" "$_game" "$_port" "$SEED" "$(printf ' %s' "$@" | sed 's/^ $//')"
+    "$_client" "$_game" "http://127.0.0.1:$_port" --seed "$SEED" "$@"
     _rc=$?
     stop_game
     if [ "$_rc" -ne 0 ]; then
-        printf 'arcade: train %s exited %d\n' "$_game" "$_rc" >&2
+        printf 'arcade: %s %s exited %d\n' "$(basename "$_client")" "$_game" "$_rc" >&2
         return 1
     fi
     return 0
 }
+
+game_block() { _g=$1; _p=$2; shift 2; server_block "$TRAIN" "$_g" "$_p" "$@"; }
+task_block() { _g=$1; _p=$2; shift 2; server_block "$SYNTHLAB" "$_g" "$_p" "$@"; }
 
 # --- the conformance suite, on the fun ----------------------------------------
 # `openenv validate` is the reference project's own answer to "is this thing an
@@ -266,6 +311,68 @@ validate_block() {
             "$REF" "$_p" "'/\"summary\"/,/}/p'"
         (cd "$REF" && PYTHONPATH=src "$PY_ABS" -m openenv.cli validate \
             --url "http://127.0.0.1:$_p" 2>&1) | sed -n '/"summary"/,/}/p'
+        stop_game
+        printf '\n'
+    done
+    return 0
+}
+
+# --- grammar parity, against the generator that made the datasets -------------
+# THE WING'S ONE CLAIM THAT NEEDS AN ORACLE OUTSIDE ITSELF. arcade/dyna.c and
+# its three siblings are original C implementations of the owner's own task
+# specifications, written from reference/synthlm's four task_*.py files and from
+# a hundred real rows per family pulled out of the published datasets. The claim
+# is GRAMMAR PARITY: an `input_text` this env mints parses under the same
+# grammar a dataset row does — same keywords, same separators, same op and gate
+# and rule spellings, same query forms, the text ending `->` with the answer
+# held back. It is NOT byte equality with any frozen row, and it is not that
+# seed N reproduces row N: nothing here replays Python's Mersenne Twister, and
+# saying otherwise would be the one dishonest sentence available to this wing.
+#
+# THE SECTION LIVES HERE AND NOT IN `make check` because check.sh must pass on a
+# stranger's clone, and a stranger's clone has no reference/ — it is gitignored,
+# it is the owner's repository, and none of it is vendored. So this skips in
+# writing, the same bargain the two sections above strike, and it names what is
+# missing rather than going quiet.
+parity_block() {
+    if [ ! -d "$ROWS" ]; then
+        printf 'Not measured here: no saved dataset rows under %s,\n' "$ROWS"
+        printf 'so the grammar has nothing to be graded against. reference/ is gitignored:\n'
+        printf 'it holds the owner'"'"'s own generator and a hundred published rows per family,\n'
+        printf 'and none of it is vendored into this repository. On a clone without it the\n'
+        printf 'four servers still mint tasks and still grade them — what goes unmeasured is\n'
+        printf 'whether their text parses the way a published row does.\n'
+        printf '\n'
+        return 0
+    fi
+    if [ ! -f "$PARITY" ]; then
+        printf 'Not measured here: the grammar oracle %s is not in\n' "$PARITY"
+        printf 'this tree yet, so neither side is parsed and no verdict is printed. What it\n'
+        printf 'grades when it lands is GRAMMAR — every keyword, separator, operation, gate\n'
+        printf 'and rule spelling, both vocabularies, both query forms — over the hundred\n'
+        printf 'saved rows per family and a thousand fresh resets of the running server.\n'
+        printf 'Byte equality with a frozen row is not claimed here, not checked, and not\n'
+        printf 'true: nothing in this repository replays the generator'"'"'s Mersenne Twister,\n'
+        printf 'and a seed is not a row id.\n'
+        printf '\n'
+        return 0
+    fi
+    if ! command -v "$PARITY_PY" >/dev/null 2>&1; then
+        printf 'Not measured here: no %s on PATH to run %s.\n' "$PARITY_PY" "$PARITY"
+        printf '\n'
+        return 0
+    fi
+
+    for _pair in "dyna $1" "inducto $2" "logic $3" "filtro $4"; do
+        # shellcheck disable=SC2086
+        set -- $_pair
+        _pg=$1
+        _pp=$2
+        start_game "$_pg" "$_pp"
+        printf '$ %s %s %s %s/%s.json http://127.0.0.1:%s\n' \
+            "$PARITY_PY" "$PARITY" "$_pg" "$ROWS" "$_pg" "$_pp"
+        "$PARITY_PY" "$PARITY" "$_pg" "$ROWS/$_pg.json" \
+            "http://127.0.0.1:$_pp" 2>&1
         stop_game
         printf '\n'
     done
@@ -399,17 +506,37 @@ play)
     game_block "$GAME" "$PORT" "$@" || exit 1
     exit 0
     ;;
+play-task)
+    if [ $# -lt 2 ]; then
+        printf 'usage: BIN=... sh tools/arcade.sh play-task TASK PORT [synthlab args]\n' >&2
+        exit 2
+    fi
+    GAME=$1
+    PORT=$2
+    shift 2
+    need "$BIN/$GAME"
+    need "$SYNTHLAB"
+    need "$PROBE"
+    TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oearcade.XXXXXX") || exit 1
+    task_block "$GAME" "$PORT" "$@" || exit 1
+    exit 0
+    ;;
 record)
     OUT=${1:-arcade/recordings.txt}
     GAMES=${GAMES:-'bandit cartpole snake g2048 wordle blackjack maze pong connect4 kuhn'}
     PORTS=${PORTS:-'8801 8802 8803 8804 8805 8806 8807 8808 8809 8810'}
+    TASKS=${TASKS:-'dyna inducto logic filtro'}
+    TASK_PORTS=${TASK_PORTS:-'8821 8822 8823 8824'}
     need "$TRAIN"
+    need "$SYNTHLAB"
     need "$PROBE"
-    for g in $GAMES; do need "$BIN/$g"; done
+    for g in $GAMES $TASKS; do need "$BIN/$g"; done
     TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oearcade.XXXXXX") || exit 1
     ;;
 *)
-    printf 'usage: sh tools/arcade.sh play GAME PORT [args] | record [OUT]\n' >&2
+    printf 'usage: sh tools/arcade.sh play GAME PORT [args]\n' >&2
+    printf '       sh tools/arcade.sh play-task TASK PORT [args]\n' >&2
+    printf '       sh tools/arcade.sh record [OUT]\n' >&2
     exit 2
     ;;
 esac
@@ -431,21 +558,31 @@ NEW=$TMPD/recordings.txt
     printf 'site/arcade.html is a line of this file; `make site` refuses any transcript\n'
     printf 'line on that page this file does not contain. Do not hand-edit — re-record.\n'
     printf '\n'
-    printf 'Each game is started on a pinned loopback port, met first by oe_probe (which\n'
-    printf 'prints every byte of an exchange and knows nothing about any game) and then\n'
-    printf 'by the trainer, which learns over a real WebSocket. Seed %s throughout, so the\n' "$SEED"
-    printf 'games replay; the wall-clock figures are measured and therefore move.\n'
+    printf 'Each server is started on a pinned loopback port, met first by oe_probe (which\n'
+    printf 'prints every byte of an exchange and knows nothing about any of them) and then\n'
+    printf 'by a client over a real WebSocket: `train` for the ten games, `synthlab` for\n'
+    printf 'the four synth-lab task servers. Seed %s throughout, so the runs replay; the\n' "$SEED"
+    printf 'wall-clock figures are measured and therefore move.\n'
     printf '\n'
-    printf 'Two sections at the end have a judge that is not ours: the reference\n'
-    printf 'project'"'"'s own conformance validator run against three of the games, and the\n'
+    printf 'Three sections at the end have a judge that is not ours: the reference\n'
+    printf 'project'"'"'s own conformance validator run against three of the games; the four\n'
+    printf 'task servers parsed under the grammar of the datasets they replicate; and the\n'
     printf 'same trainer pointed at one game served two ways — arcade/bandit.c, and\n'
-    printf 'interop/bandit_env.py on the reference'"'"'s FastAPI stack. Both skip, in\n'
-    printf 'writing, when the reference virtualenv is absent.\n'
+    printf 'interop/bandit_env.py on the reference'"'"'s FastAPI stack. All three skip, in\n'
+    printf 'writing, when what they need is absent.\n'
     printf '\n'
     printf 'date      %s\n' "$(date -u '+%Y-%m-%d')"
     printf 'host      %s\n' "$(uname -srm)"
     printf 'compiler  %s\n' "$(${CC:-cc} --version 2>/dev/null | head -1)"
     printf 'build     make — release, -O2, one core, no GPU\n'
+    # THE FILE STATES ITS OWN ROSTER SIZE, because this file is the producer of
+    # that number everywhere else: tools/site.py counts the `--- <name> ---`
+    # blocks below and refuses any page, README or link preview whose count
+    # disagrees. Printing it here means the count a reader meets at the top of
+    # the recording and the count the guard derives from the bottom of it are
+    # the same arithmetic.
+    printf 'servers   %s — ten games driven by `train`, four synth-lab tasks by `synthlab`\n' \
+        "$(printf '%s\n' $GAMES $TASKS | grep -c .)"
     printf '\n'
     printf '$ make arcade\n'
     # --no-print-directory because the printed command has to produce the
@@ -482,12 +619,40 @@ for g in $GAMES; do
     i=$((i + 1))
 done
 
+# THE WING RECORDS IN THE SAME LOOP SHAPE AND WITH THE SAME SEPARATOR, because
+# site/arcade.html's own guard reads `--- <name> ---` to decide which servers
+# the recording knows about, and a section that named itself differently would
+# be a plate the page could publish with nothing behind it. What differs is one
+# word: the client is $SYNTHLAB.
+i=1
+for g in $TASKS; do
+    [ "$TOTAL_FAIL" -eq 0 ] || break
+    p=$(printf '%s\n' $TASK_PORTS | sed -n "${i}p")
+    if [ -z "$p" ]; then
+        printf 'arcade: no port for %s (TASKS and TASK_PORTS must pair up)\n' "$g" >&2
+        exit 1
+    fi
+    printf 'arcade: recording %s on port %s\n' "$g" "$p" >&2
+    {
+        printf -- '--- %s %s\n' "$g" \
+            '--------------------------------------------------------'
+        printf '\n'
+    } >> "$NEW"
+    if task_block "$g" "$p" >> "$NEW"; then
+        printf '\n' >> "$NEW"
+    else
+        TOTAL_FAIL=1
+        break
+    fi
+    i=$((i + 1))
+done
+
 if [ "$TOTAL_FAIL" -ne 0 ]; then
     printf 'arcade: recording FAILED; %s is unchanged\n' "$OUT" >&2
     exit 1
 fi
 
-# The two sections whose judge is upstream's code. Neither can fail the
+# The three sections whose judge is not this repository's. None can fail the
 # recording: a missing virtualenv is a missing peer, not a broken arcade, and
 # each says so in the file instead of in an exit status.
 printf 'arcade: recording the reference validator on bandit, snake and connect4\n' >&2
@@ -500,6 +665,17 @@ validate_block "$(printf '%s\n' $PORTS | sed -n 1p)" \
                "$(printf '%s\n' $PORTS | sed -n 3p)" \
                "$(printf '%s\n' $PORTS | sed -n 9p)" >> "$NEW"
 
+printf 'arcade: recording the synth-lab grammar parity on ports %s\n' "$TASK_PORTS" >&2
+{
+    printf -- '--- the synth lab, under the grammar of the datasets %s\n' \
+        '------------'
+    printf '\n'
+} >> "$NEW"
+parity_block "$(printf '%s\n' $TASK_PORTS | sed -n 1p)" \
+             "$(printf '%s\n' $TASK_PORTS | sed -n 2p)" \
+             "$(printf '%s\n' $TASK_PORTS | sed -n 3p)" \
+             "$(printf '%s\n' $TASK_PORTS | sed -n 4p)" >> "$NEW"
+
 # The ratio section, last, because it reads the bandit block above it.
 printf 'arcade: recording the reference-stack comparison on port %s\n' "$PORT_REF" >&2
 {
@@ -510,6 +686,6 @@ printf 'arcade: recording the reference-stack comparison on port %s\n' "$PORT_RE
 ref_block "$NEW" >> "$NEW"
 
 mv "$NEW" "$OUT" || exit 1
-printf 'arcade: recorded %s games -> %s (%s lines)\n' \
-    "$(printf '%s\n' $GAMES | grep -c .)" "$OUT" "$(grep -c '' "$OUT")"
+printf 'arcade: recorded %s servers -> %s (%s lines)\n' \
+    "$(printf '%s\n' $GAMES $TASKS | grep -c .)" "$OUT" "$(grep -c '' "$OUT")"
 exit 0

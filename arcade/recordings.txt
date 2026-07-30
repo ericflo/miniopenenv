@@ -4,24 +4,27 @@ Recorded by `make record-arcade`, from the real binaries. Every number on
 site/arcade.html is a line of this file; `make site` refuses any transcript
 line on that page this file does not contain. Do not hand-edit — re-record.
 
-Each game is started on a pinned loopback port, met first by oe_probe (which
-prints every byte of an exchange and knows nothing about any game) and then
-by the trainer, which learns over a real WebSocket. Seed 7 throughout, so the
-games replay; the wall-clock figures are measured and therefore move.
+Each server is started on a pinned loopback port, met first by oe_probe (which
+prints every byte of an exchange and knows nothing about any of them) and then
+by a client over a real WebSocket: `train` for the ten games, `synthlab` for
+the four synth-lab task servers. Seed 7 throughout, so the runs replay; the
+wall-clock figures are measured and therefore move.
 
-Two sections at the end have a judge that is not ours: the reference
-project's own conformance validator run against three of the games, and the
+Three sections at the end have a judge that is not ours: the reference
+project's own conformance validator run against three of the games; the four
+task servers parsed under the grammar of the datasets they replicate; and the
 same trainer pointed at one game served two ways — arcade/bandit.c, and
-interop/bandit_env.py on the reference's FastAPI stack. Both skip, in
-writing, when the reference virtualenv is absent.
+interop/bandit_env.py on the reference's FastAPI stack. All three skip, in
+writing, when what they need is absent.
 
 date      2026-07-30
 host      Linux 7.1.4-arch1-1 x86_64
 compiler  cc (GCC) 16.1.1 20260625
 build     make — release, -O2, one core, no GPU
+servers   14 — ten games driven by `train`, four synth-lab tasks by `synthlab`
 
 $ make arcade
-arcade: 11 binaries in build/rel/bin — bandit blackjack cartpole connect4 g2048 kuhn maze pong snake train wordle
+arcade: 16 binaries in build/rel/bin — bandit blackjack cartpole connect4 dyna filtro g2048 inducto kuhn logic maze pong snake synthlab train wordle
         plus oe_probe for poking them by hand
         try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &)
 
@@ -61,7 +64,7 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.2 s · 94629 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.2 s · 92739 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
 
 --- cartpole --------------------------------------------------------
@@ -100,7 +103,7 @@ episodes          avg return   curve  (bars span 23.47 to 124.91)
 1601-1800             110.38   ##################################
 1801-2000             124.91   ########################################
 
-2000 episodes · 121572 steps · 2.8 s · 43789 steps/s · final avg 124.91
+2000 episodes · 121572 steps · 2.7 s · 45728 steps/s · final avg 124.91
 best episode 500 steps · 103 of 162 boxes visited
 
 --- snake --------------------------------------------------------
@@ -139,7 +142,7 @@ episodes          avg return   curve  (bars span -0.76 to 8.05)
 4001-4500               4.87   ##########################
 4501-5000               8.05   ########################################
 
-5000 episodes · 216327 steps · 2.8 s · 78047 steps/s · final avg 8.05
+5000 episodes · 216327 steps · 2.7 s · 79219 steps/s · final avg 8.05
 last bucket avg score 8.45 · best score 25 · 254 of 288 states visited
 
 --- g2048 --------------------------------------------------------
@@ -178,7 +181,7 @@ episodes          avg return   curve  (bars span 1376.39 to 1875.63)
 4801-5400            1869.58   ########################################
 5401-6000            1790.95   #################################
 
-6000 episodes · 1056853 steps · 12.3 s · 86236 steps/s · final avg 1790.95
+6000 episodes · 1056853 steps · 12.2 s · 86683 steps/s · final avg 1790.95
 random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512
 
 --- wordle --------------------------------------------------------
@@ -217,7 +220,7 @@ episodes          avg return   curve  (bars span 3.06 to 3.16)
  8001- 9000             3.15   ####################################
  9001-10000             3.16   ########################################
 
-10000 episodes · 37843 steps · 0.8 s · 49638 steps/s · final avg 3.16
+10000 episodes · 37843 steps · 0.7 s · 50945 steps/s · final avg 3.16
 solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19
 
 --- blackjack --------------------------------------------------------
@@ -256,7 +259,7 @@ hands             avg return   curve  (bars span -0.39 to -0.08)
 32001-36000            -0.11   ####################################
 36001-40000            -0.08   ########################################
 
-40000 hands · 58170 steps · 1.0 s · 57003 steps/s · final avg -0.08
+40000 hands · 58170 steps · 1.0 s · 58156 steps/s · final avg -0.08
 won 42.0% · pushed 7.7% · lost 50.3% over the last bucket · the dealer stands on every 17
 
 --- maze --------------------------------------------------------
@@ -295,7 +298,7 @@ episodes          avg return   curve  (bars span -2.45 to 0.70)
 1601-1800               0.66   ########################################
 1801-2000               0.70   ########################################
 
-2000 episodes · 187862 steps · 2.4 s · 79750 steps/s · final avg 0.70
+2000 episodes · 187862 steps · 2.3 s · 80831 steps/s · final avg 0.70
 shortest path 28 steps · best walk 28 · first bucket averaged 248 steps to done, last 31
 
 --- pong --------------------------------------------------------
@@ -334,7 +337,7 @@ episodes          avg return   curve  (bars span -0.77 to 4.13)
 2001-2250               2.77   #############################
 2251-2500               4.13   ########################################
 
-2500 episodes · 230050 steps · 4.4 s · 52216 steps/s · final avg 4.13
+2500 episodes · 230050 steps · 4.4 s · 51967 steps/s · final avg 4.13
 longest rally 29 returns · first bucket averaged -0.8, last 4.1 · 84 of 126 boxes visited
 
 --- connect4 --------------------------------------------------------
@@ -373,7 +376,7 @@ episodes          avg return   curve  (bars span -0.85 to -0.03)
 4001-4500              -0.09   #####################################
 4501-5000              -0.03   ########################################
 
-5000 episodes · 56020 steps · 1.0 s · 56148 steps/s · final avg -0.03
+5000 episodes · 56020 steps · 1.0 s · 56340 steps/s · final avg -0.03
 won 45.6% · lost 48.8% · drew 5.6% over the last bucket · blocked 76.4% of the threats it was shown
 
 --- kuhn --------------------------------------------------------
@@ -412,8 +415,160 @@ hands             exploitability   curve  (bars span 0.13 down to 0.02)
 48001-54000             0.06   ###########################
 54001-60000             0.04   #################################
 
-60000 hands · 143480 steps · 2.1 s · 67604 steps/s · final avg 0.04
+60000 hands · 143480 steps · 2.1 s · 68543 steps/s · final avg 0.04
 exploitability 0.041 chips a hand · seat 0 averaged -0.060 (the equilibrium pays -1/18) · bluffs a jack 15% · bets a king 41% · calls a bet with the queen 35% (one in three at equilibrium)
+
+--- dyna --------------------------------------------------------
+
+$ build/rel/bin/dyna --host 127.0.0.1 --port 8821 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8821 --episode --steps 3 --action '{"answer":"B"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"","final_state":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"B"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":0,"done":true}}
+>> {"type":"step","data":{"answer":"B"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":null,"done":true}}
+>> {"type":"step","data":{"answer":"B"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":null,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_ops":5}}
+>> {"type":"close"}
+
+$ build/rel/bin/synthlab dyna http://127.0.0.1:8821 --seed 7
+synthlab dyna — programmed replay, a seeded chance arm, presets 1-3 swept
+learns    nothing — the replay is programmed: parse the text, apply the ops, answer
+does not  dress computation as learning; the chance arm beside it is what guessing pays
+server    http://127.0.0.1:8821 — DynaEnvironment
+run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          67227 tasks/s over the WebSocket
+
+preset  knobs                                         exact match   chance   tasks/s
+     1  state 5-7, ops 5-10                               500/500   89/500     43440
+     2  state 8-12, ops 10-20                             500/500   59/500     41740
+     3  state 13-20, ops 20-50                            500/500   38/500     34575
+
+3000 tasks · 3000 steps · 0.1 s · 33016 steps/s
+answered 1500/1500 · chance 186/1500 · two implementations agreed on every task
+
+--- inducto --------------------------------------------------------
+
+$ build/rel/bin/inducto --host 127.0.0.1 --port 8822 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8822 --episode --steps 3 --action '{"answer":"A B C"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"","rule":"","rule_complexity":0},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"A B C"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"B B J J G G J J","rule":"DUPLICATE_EACH","rule_complexity":1},"reward":0,"done":true}}
+>> {"type":"step","data":{"answer":"A B C"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"B B J J G G J J","rule":"DUPLICATE_EACH","rule_complexity":1},"reward":null,"done":true}}
+>> {"type":"step","data":{"answer":"A B C"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"B B J J G G J J","rule":"DUPLICATE_EACH","rule_complexity":1},"reward":null,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_examples":5}}
+>> {"type":"close"}
+
+$ build/rel/bin/synthlab inducto http://127.0.0.1:8822 --seed 7
+synthlab inducto — programmed consistency filter, sample-average prior over 26 rules
+learns    which consistent rule to bet on when the shots leave a tie, from reward alone
+does not  see the rule name before done, or meet a rule outside the generator's 26
+server    http://127.0.0.1:8822 — InductoEnvironment
+run       60000 tasks · seed 7 · difficulty 3 · eps 1.00->0.05 · 26 sample averages
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          78556 tasks/s over the WebSocket
+
+ties              exact match   curve  (bars span 38.94 to 66.37)
+   1- 112              38.94
+ 113- 225              46.02   ##########
+ 226- 337              59.82   ##############################
+ 338- 450              40.71   ###
+ 451- 563              59.82   ##############################
+ 564- 675              66.37   ########################################
+ 676- 788              61.06   ################################
+ 789- 900              60.71   ################################
+ 901-1013              64.60   #####################################
+1014-1126              66.07   ########################################
+
+60000 tasks · 60000 steps · 1.5 s · 41274 steps/s · answered 59509/60000
+1126 ties · 1.9% of tasks (consistent rules disagreed on the query) · first bucket 38.9% · last 66.1% · complexity-1 rules priced at 0.03 over 178 bets
+tie oracles · uniform draw 45.7% · plurality 48.6% · draw-weighted 71.7%, the Bayes ceiling (difficulty 3 mixes a 6-rule and a 10-rule pool half and half, so a complexity-3 survivor is 5/3 the bet a complexity-2 one is)
+
+--- logic --------------------------------------------------------
+
+$ build/rel/bin/logic --host 127.0.0.1 --port 8823 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8823 --episode --steps 3 --action '{"answer":"1"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"1"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":"0"},"reward":0,"done":true}}
+>> {"type":"step","data":{"answer":"1"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":"0"},"reward":null,"done":true}}
+>> {"type":"step","data":{"answer":"1"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":"0"},"reward":null,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_gates":6}}
+>> {"type":"close"}
+
+$ build/rel/bin/synthlab logic http://127.0.0.1:8823 --seed 7
+synthlab logic — programmed evaluation, a coin arm, depth and XOR density swept
+learns    nothing — the evaluation is programmed, gate by gate in definition order
+does not  dress computation as learning; the coin beside it is what chance pays
+server    http://127.0.0.1:8823 — LogicEnvironment
+run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          62243 tasks/s over the WebSocket
+
+preset  knobs                                         exact match   chance   tasks/s
+     1  inputs 3-4, depth 2-3, width 2-3, xor .10         500/500  237/500     34482
+     2  inputs 4-5, depth 3-5, width 2-4, xor .30         500/500  245/500     41663
+     3  inputs 5-6, depth 5-8, width 3-5, xor .50         500/500  241/500     39484
+
+3000 tasks · 3000 steps · 0.1 s · 31741 steps/s
+answered 1500/1500 · chance 723/1500 · two implementations agreed on every task
+
+--- filtro --------------------------------------------------------
+
+$ build/rel/bin/filtro --host 127.0.0.1 --port 8824 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8824 --episode --steps 3 --action '{"answer":"alpha"}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"","distractor":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"alpha"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"zeta","distractor":"black"},"reward":0,"done":true}}
+>> {"type":"step","data":{"answer":"alpha"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"zeta","distractor":"black"},"reward":null,"done":true}}
+>> {"type":"step","data":{"answer":"alpha"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"zeta","distractor":"black"},"reward":null,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_hops":1}}
+>> {"type":"close"}
+
+$ build/rel/bin/synthlab filtro http://127.0.0.1:8824 --seed 7
+synthlab filtro — programmed walk of the queried stream, a uniform-node arm, hops 1-8 swept
+learns    nothing — the walk is programmed and reads only A: edges
+does not  dress computation as learning; suppressing B: costs a parser nothing, and says so
+server    http://127.0.0.1:8824 — FiltroEnvironment
+run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+
+demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
+          seed 7 twice -> byte-identical
+          58482 tasks/s over the WebSocket
+
+preset  knobs                                         exact match   chance   tasks/s
+     1  nodes 5-8, hops 1-2, alternating                  500/500   85/500     32717
+     2  nodes 8-12, hops 2-4, alternating or random       500/500   51/500     29618
+     3  nodes 10-15, hops 4-8, random or blocked          500/500   43/500     30596
+
+3000 tasks · 3000 steps · 0.1 s · 26263 steps/s
+answered 1500/1500 · chance 179/1500 · two implementations agreed on every task
 
 --- the reference validator, on three of them ------------------
 
@@ -450,6 +605,40 @@ $ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli val
     "required_total_count": 6
   },
 
+--- the synth lab, under the grammar of the datasets ------------
+
+$ python3 tools/synthlab_parity.py dyna reference/synthlm/reference/synthlm-rows/dyna.json http://127.0.0.1:8821
+dyna     grammar  rows 100/100 · env 1000/1000   (7193 resets/s over HTTP)
+         d1       rows state_size 5-15 · num_ops 5-29     env state_size 5-7 · num_ops 5-10
+         d2       rows state_size 5-15 · num_ops 6-30     env state_size 8-12 · num_ops 10-20
+         d3       rows state_size 5-14 · num_ops 7-25     env state_size 13-20 · num_ops 20-50
+         label    rows draw the DEFAULT range at every label (state 5-15, ops 5-30);
+                  env moves the knobs with the label (state 5-7, ops 5-10 / state 8-12, ops 10-20 / state 13-20, ops 20-50)
+
+$ python3 tools/synthlab_parity.py inducto reference/synthlm/reference/synthlm-rows/inducto.json http://127.0.0.1:8822
+inducto  grammar  rows 100/100 · env 1000/1000   (7778 resets/s over HTTP)
+         d1       rows num_examples 2-8                   env num_examples 4-6
+         d2       rows num_examples 2-8                   env num_examples 2-4
+         d3       rows num_examples 2-8                   env num_examples 1-3
+         label    rows draw the DEFAULT range at every label (2-8 shots, complexity 1-3);
+                  env moves the knobs with the label (4-6 shots, complexity 1 / 2-4 shots, complexity 1-2 / 1-3 shots, complexity 2-3)
+
+$ python3 tools/synthlab_parity.py logic reference/synthlm/reference/synthlm-rows/logic.json http://127.0.0.1:8823
+logic    grammar  rows 100/100 · env 1000/1000   (7258 resets/s over HTTP)
+         d1       rows num_inputs 3-6 · num_gates 3-18 · xor_count 0-13 env num_inputs 3-4 · num_gates 3-10 · xor_count 0-4
+         d2       rows num_inputs 3-6 · num_gates 4-17 · xor_count 1-7 env num_inputs 4-5 · num_gates 4-17 · xor_count 0-8
+         d3       rows num_inputs 3-6 · num_gates 5-20 · xor_count 1-7 env num_inputs 5-6 · num_gates 8-32 · xor_count 1-17
+         label    rows draw the DEFAULT range at every label (inputs 3-6, depth 2-6, width 2-4, xor .30);
+                  env moves the knobs with the label (inputs 3-4, depth 2-3, width 2-3, xor .10 / inputs 4-5, depth 3-5, width 2-4, xor .30 / inputs 5-6, depth 5-8, width 3-5, xor .50)
+
+$ python3 tools/synthlab_parity.py filtro reference/synthlm/reference/synthlm-rows/filtro.json http://127.0.0.1:8824
+filtro   grammar  rows 100/100 · env 1000/1000   (7039 resets/s over HTTP)
+         d1       rows num_nodes 5-15 · num_hops 1-6      env num_nodes 5-8 · num_hops 1-2
+         d2       rows num_nodes 5-14 · num_hops 1-6      env num_nodes 8-12 · num_hops 2-4
+         d3       rows num_nodes 5-15 · num_hops 1-6      env num_nodes 10-15 · num_hops 4-8
+         label    rows draw the DEFAULT range at every label (nodes 5-15, hops 1-6, alternating);
+                  env moves the knobs with the label (nodes 5-8, hops 1-2 / nodes 8-12, hops 2-4 / nodes 10-15, hops 4-8)
+
 --- the same game on the reference stack -----------------------
 
 $ (cd reference/OpenEnv && PYTHONPATH=src:../../interop .venv-oe/bin/python -m uvicorn bandit_env:app --host 127.0.0.1 --port 8811) &
@@ -473,16 +662,16 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.9 s · 22565 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.9 s · 21095 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
 
 Both runs printed the same curve, line for line: the two servers
 dealt the same ladder and paid the same coins, so what is left
 between them is the cost of serving one step.
 
-  arcade/bandit.c             94629 steps/s   C, one core, no framework
-  interop/bandit_env.py       22565 steps/s   uvicorn, FastAPI, pydantic
-  ratio                         4.2 x         same game, same client, same wire
+  arcade/bandit.c             92739 steps/s   C, one core, no framework
+  interop/bandit_env.py       21095 steps/s   uvicorn, FastAPI, pydantic
+  ratio                         4.4 x         same game, same client, same wire
 
 That ratio compares two IMPLEMENTATIONS of one game, not two
 algorithms and not two projects. One client, one connection, one
