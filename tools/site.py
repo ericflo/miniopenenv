@@ -220,7 +220,7 @@ HAND_WRITTEN = [
      "First the handshake that opens the connection, then one complete "
      "episode frame by frame, then the close."),
     ("site/arcade.html", "arcade.html", "arcade/recordings.txt", False,
-     "Five small game servers built on the OpenEnv protocol, and one trainer "
+     "Ten small game servers built on the OpenEnv protocol, and one trainer "
      "that learns to play them over a real WebSocket. Every transcript and "
      "every number on this page is the recorded output of programs in "
      "arcade/."),
@@ -1629,10 +1629,12 @@ def _split_on(items, sep):
 #
 # Three claims, and each one has a way to be wrong:
 #
-#   the count   "five game servers" is a count of the games in the recording.
-#               Record a sixth and every file that says `five` fails until it
-#               says `six`. The <meta description> is checked too, because a
+#   the count   "ten game servers" is a count of the games in the recording.
+#               Record an eleventh and every file that says `ten` fails until it
+#               says `eleven`. The <meta description> is checked too, because a
 #               link preview is prose a reader meets before the page.
+#               (Wave 2 moved this number from five to ten by recording five
+#               more games, which is the only way it is allowed to move.)
 #   the roster  every game in the recording has a plate on the page, and every
 #               plate is a game in the recording. A game published without a
 #               recording is a claim with no run behind it; a game recorded and
@@ -1663,7 +1665,8 @@ ARCADE_COUNT = re.compile(r"\b([A-Za-z]+|\d+)\s+(?:small\s+)?game\s+servers?\b")
 ARCADE_COUNTED = ["site/arcade.html", "arcade/README.md", "README.md"]
 
 COUNT_WORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
-              6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+              6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
+              11: "eleven", 12: "twelve"}
 
 # A run of digits, optionally with one decimal point, not glued to another
 # digit on either side: `NNNNN`, `NN.N`, `N.N`. The examples here are spelled

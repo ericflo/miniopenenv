@@ -45,10 +45,10 @@ bytes observed on a socket.
   as a [211 kB container](#the-container-contract-is-two-sentences). The Python base
   image is 467 MB.
 - **You want to train something against it, today** — [`arcade/`](arcade/README.md)
-  is five game servers built on this protocol — a bandit, cart-pole, snake, 2048 and
-  Wordle — and one trainer that learns to play them over a real WebSocket.
-  `make train-cartpole` prints a learning curve of 2000 episodes over a real
-  WebSocket in a few seconds.
+  is ten game servers built on this protocol — a bandit, cart-pole, snake, 2048,
+  Wordle, blackjack, a maze, pong, connect four and Kuhn poker — and one trainer
+  that learns to play them over a real WebSocket. `make train-cartpole` prints a
+  learning curve of 2000 episodes over a real WebSocket in a few seconds.
 - **You found a byte we got wrong** — file it. A byte-level counterexample is the
   most valuable issue this project can receive. [`docs/GAPS.md`](docs/GAPS.md) is
   the roadmap of decisions most worth arguing with.
@@ -77,7 +77,7 @@ the port is one file.)
 ```console
 $ git clone https://github.com/ericflo/miniopenenv && cd miniopenenv
 $ make
-built: rel  lib=build/rel/libopenenv.a  programs=40
+built: rel  lib=build/rel/libopenenv.a  programs=45
 
 $ ./build/rel/bin/echo --port 8010 &
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -704,7 +704,7 @@ places the Autobahn oracle was wrong and the code was right.
 | threat model and every cap | [`docs/SECURITY.md`](docs/SECURITY.md) |
 | install, vendor, embed, containerize | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 | porting off POSIX | [`docs/PORTING.md`](docs/PORTING.md) — rewrite one file |
-| five games to train against | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
+| ten games to train against | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
 
 The five-minute version: [`tour/01_minimal.c`](tour/01_minimal.c) →
 [`include/openenv/openenv.h`](include/openenv/openenv.h) → [`envs/echo.c`](envs/echo.c)
@@ -717,13 +717,13 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 40 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make` / `make test` | library + 45 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
 | `make check` | 52 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
 | `make interop` | the fifteen live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
-| `make arcade` / `make train-snake` | the five game servers, and one trainer that learns over a real WebSocket. `make record-arcade` re-runs all five into `arcade/recordings.txt` |
+| `make arcade` / `make train-snake` | the ten game servers, and one trainer that learns over a real WebSocket. `make record-arcade` re-runs all ten into `arcade/recordings.txt` |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 

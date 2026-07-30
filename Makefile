@@ -529,32 +529,40 @@ demo-two-readers: all
 	@$(OBJDIR)/tests/t_client
 
 # --- The arcade ---------------------------------------------------------------
-# Five game servers and one trainer, all of them ordinary consumers of the
+# Ten game servers and one trainer, all of them ordinary consumers of the
 # public header. `make` already builds them; the targets here RUN them, which is
 # the part that cannot be faked:
 #
-#   make arcade              build the six binaries and say where they are
+#   make arcade              build the eleven binaries and say where they are
 #   make train-snake         start snake on its pinned port, train against it
 #                            over a real WebSocket, print the curve, stop it
-#   make record-arcade       do that for all five, plus one hand-driven episode
+#   make record-arcade       do that for all ten, plus one hand-driven episode
 #                            each (oe_probe, three steps), into
 #                            arcade/recordings.txt
 #
-# THE PORTS ARE PINNED PER GAME, one apart, because the recording runs all five
+# THE PORTS ARE PINNED PER GAME, one apart, because the recording runs all ten
 # in sequence and a port left in TIME_WAIT by the previous game is the one
 # failure that would look like a bug in the trainer. Override with PORT= for a
 # single game when 88xx is taken on your machine.
 #
 # GAMES IS WRITTEN OUT AND NOT GLOBBED. arcade/*.c also contains the trainer,
 # and `train train` is not a thing; the list is also the order the recording is
-# written in, which is the order the site page prints.
-ARCADE_GAMES = bandit cartpole snake g2048 wordle
+# written in, which is the order the site page prints. Wave 2's five are
+# appended rather than interleaved, so the ports stay ascending and plates 1-5
+# keep their numbers — renumbering a plate is churn with no reader.
+ARCADE_GAMES = bandit cartpole snake g2048 wordle \
+               blackjack maze pong connect4 kuhn
 
-ARCADE_PORT_bandit   = 8801
-ARCADE_PORT_cartpole = 8802
-ARCADE_PORT_snake    = 8803
-ARCADE_PORT_g2048    = 8804
-ARCADE_PORT_wordle   = 8805
+ARCADE_PORT_bandit    = 8801
+ARCADE_PORT_cartpole  = 8802
+ARCADE_PORT_snake     = 8803
+ARCADE_PORT_g2048     = 8804
+ARCADE_PORT_wordle    = 8805
+ARCADE_PORT_blackjack = 8806
+ARCADE_PORT_maze      = 8807
+ARCADE_PORT_pong      = 8808
+ARCADE_PORT_connect4  = 8809
+ARCADE_PORT_kuhn      = 8810
 
 PORT ?=
 
@@ -562,8 +570,9 @@ PORT ?=
 # pokes a freshly started server with it before any training happens, and the
 # page's own three-command setup is `make arcade`, then a server, then a probe.
 # A fresh clone that followed the page got "No such file or directory", because
-# this target built the six and left the seventh binary the page needs to
-# somebody else's earlier full build. record-arcade already knew to ask for it.
+# this target built the games and the trainer and left the one binary the page
+# needs to somebody else's earlier full build. record-arcade already knew to
+# ask for it.
 .PHONY: arcade
 arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
 	@echo "arcade: $(words $(ARCADE_BIN)) binaries in $(OBJDIR)/bin — $(notdir $(ARCADE_BIN))"
@@ -571,8 +580,10 @@ arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
 	@echo "        try: make train-bandit   (or run one by hand: $(OBJDIR)/bin/bandit --port $(ARCADE_PORT_bandit) &)"
 
 # One target per game, and they are LISTED rather than pattern-matched into
-# existence, so `make train-pong` is an error a reader can act on rather than a
-# rule that starts a server called pong and waits for it forever.
+# existence, so `make train-tetris` is an error a reader can act on rather than
+# a rule that starts a server called tetris and waits for it forever. (The
+# example used to be train-pong, which wave 2 made real — a joke that ages into
+# a working target is a comment that has stopped being true.)
 ARCADE_TRAIN = $(addprefix train-,$(ARCADE_GAMES))
 
 .PHONY: $(ARCADE_TRAIN)
@@ -585,7 +596,8 @@ $(ARCADE_TRAIN): train-%: $(OBJDIR)/bin/% $(OBJDIR)/bin/train
 # which site/arcade.html quotes and `make site` refuses to publish a line
 # outside of. Seeded, so a re-record reproduces the same games; the wall-clock
 # figures are measured and therefore move, which is the honest half of the
-# transaction. Budget: about a minute for all five.
+# transaction. Budget (CHARTER §4, re-set for ten): under two minutes for all
+# ten, and no single game out-spending g2048's recorded twelve seconds.
 .PHONY: record-arcade
 record-arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
 	@BIN='$(OBJDIR)/bin' GAMES='$(ARCADE_GAMES)' \
@@ -1024,12 +1036,13 @@ help:
 	@echo '                      per file. MUT=<path|substr> MUTMAX=<n>'
 	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
 	@echo '                      skips cleanly without it. See docs/FUZZING.md'
-	@echo '  arcade              the five game servers and the trainer (built by `make`'
+	@echo '  arcade              the ten game servers and the trainer (built by `make`'
 	@echo '                      already; this target names them and where they are)'
 	@echo '  train-<game>        start one game on its pinned port, train against it'
 	@echo '                      over a real WebSocket, print the curve, stop it:'
-	@echo '                      bandit cartpole snake g2048 wordle. PORT= to move it'
-	@echo '  record-arcade       all five, plus one hand-driven episode each, into'
+	@echo '                      bandit cartpole snake g2048 wordle blackjack maze'
+	@echo '                      pong connect4 kuhn. PORT= to move it'
+	@echo '  record-arcade       all ten, plus one hand-driven episode each, into'
 	@echo '                      arcade/recordings.txt — the only source of the'
 	@echo '                      numbers on the arcade page of the site'
 	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'

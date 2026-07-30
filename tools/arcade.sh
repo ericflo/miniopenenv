@@ -2,10 +2,10 @@
 # =============================================================================
 # tools/arcade.sh — run the arcade, and record it.
 #
-# WHAT THIS IS      The two ways the five arcade games are ever run by a
+# WHAT THIS IS      The two ways the ten arcade games are ever run by a
 #                   target. `play` starts one game on a loopback port, trains
 #                   against it over a real WebSocket, prints the curve and
-#                   stops the server. `record` does that for all five, plus
+#                   stops the server. `record` does that for all ten, plus
 #                   one hand-driven episode each, and writes the whole session
 #                   to arcade/recordings.txt.
 #
@@ -74,16 +74,41 @@ SEED=${SEED:-7}
 # It is there to show the shape of an observation, not to play well. The action
 # is the one thing about a game this script has to know, so it is written down
 # once, here, beside the game's name.
+#
+# ONE OF WAVE 2'S GAMES ENDS BEFORE ITS THIRD STEP, AND THAT IS THE FEATURE.
+# A Kuhn hand is over after two bets, so a third one is taken PAST the end —
+# and `--past-done` is what makes oe_probe take it, because without the flag it
+# stops at the terminal frame and the rule after that frame cannot be shown.
+# That third exchange is the one thing five recordings never contained: CHARTER
+# §1's after-done rule, printed rather than promised — the terminal observation
+# unchanged, `reward` null, `done` still true.
+#
+# NO OTHER GAME GETS THE FLAG, INCLUDING BLACKJACK. Its hand busts on exactly
+# the third hit, so the flag would print nothing extra and a published command
+# would carry an argument that did no work.
 HAND_STEPS=${HAND_STEPS:-3}
 
 hand_action() {
     case "$1" in
-    bandit)   printf '{"arm":3}' ;;
-    cartpole) printf '{"push":1}' ;;
-    snake)    printf '{"turn":1}' ;;
-    g2048)    printf '{"dir":0}' ;;
-    wordle)   printf '{"guess":"crane"}' ;;
-    *)        printf '{}' ;;
+    bandit)    printf '{"arm":3}' ;;
+    cartpole)  printf '{"push":1}' ;;
+    snake)     printf '{"turn":1}' ;;
+    g2048)     printf '{"dir":0}' ;;
+    wordle)    printf '{"guess":"crane"}' ;;
+    blackjack) printf '{"hit":1}' ;;
+    maze)      printf '{"move":1}' ;;
+    pong)      printf '{"paddle":1}' ;;
+    connect4)  printf '{"col":3}' ;;
+    kuhn)      printf '{"bet":1}' ;;
+    *)         printf '{}' ;;
+    esac
+}
+
+# Extra oe_probe flags, per game. Empty for nine of the ten; see above.
+hand_flags() {
+    case "$1" in
+    kuhn) printf -- ' --past-done' ;;
+    *)    printf '' ;;
     esac
 }
 
@@ -176,10 +201,12 @@ game_block() {
     printf '\n'
 
     _act=$(hand_action "$_game")
-    printf "\$ %s http://127.0.0.1:%s --episode --steps %s --action '%s' | grep '^[<>][<>] {'\n" \
-        "$PROBE" "$_port" "$HAND_STEPS" "$_act"
+    _flags=$(hand_flags "$_game")
+    printf "\$ %s http://127.0.0.1:%s --episode --steps %s --action '%s'%s | grep '^[<>][<>] {'\n" \
+        "$PROBE" "$_port" "$HAND_STEPS" "$_act" "$_flags"
+    # shellcheck disable=SC2086
     "$PROBE" "http://127.0.0.1:$_port" --episode --steps "$HAND_STEPS" \
-        --action "$_act" > "$TMPD/probe.txt" 2>&1
+        --action "$_act" $_flags > "$TMPD/probe.txt" 2>&1
     _rc=$?
     if [ "$_rc" -ne 0 ]; then
         printf 'arcade: oe_probe exited %d against %s\n' "$_rc" "$_game" >&2
@@ -206,15 +233,21 @@ game_block() {
 # `openenv validate` is the reference project's own answer to "is this thing an
 # OpenEnv environment?", and it grades six required criteria. tools/interop.sh
 # oracle 1 already runs it against envs/counter.c, the teaching oracle. This
-# runs it against two of the games, because "built ON the protocol" is a claim
+# runs it against three of the games, because "built ON the protocol" is a claim
 # and the only judge of it that is not ours is upstream's.
+#
+# CONNECT4 IS THE THIRD FOR A REASON (wave 2). Its observation carries a
+# `legal_actions` array, which is an ordinary field this env invented and not a
+# thing the protocol has ever heard of — so a conformance pass over that server,
+# graded by upstream's own code, is the boundary lesson taken out of the prose
+# and put in front of a judge.
 #
 # The pipe is in the printed command for the same reason it is in the oe_probe
 # line above: the validator prints two hundred lines of criteria JSON, all of it
 # reproducible and none of it readable in a transcript. The summary object is
 # the verdict; retype the line and you get what is under it.
 validate_block() {
-    for _pair in "bandit $1" "snake $2"; do
+    for _pair in "bandit $1" "snake $2" "connect4 $3"; do
         # shellcheck disable=SC2086
         set -- $_pair
         _g=$1
@@ -368,8 +401,8 @@ play)
     ;;
 record)
     OUT=${1:-arcade/recordings.txt}
-    GAMES=${GAMES:-'bandit cartpole snake g2048 wordle'}
-    PORTS=${PORTS:-'8801 8802 8803 8804 8805'}
+    GAMES=${GAMES:-'bandit cartpole snake g2048 wordle blackjack maze pong connect4 kuhn'}
+    PORTS=${PORTS:-'8801 8802 8803 8804 8805 8806 8807 8808 8809 8810'}
     need "$TRAIN"
     need "$PROBE"
     for g in $GAMES; do need "$BIN/$g"; done
@@ -404,7 +437,7 @@ NEW=$TMPD/recordings.txt
     printf 'games replay; the wall-clock figures are measured and therefore move.\n'
     printf '\n'
     printf 'Two sections at the end have a judge that is not ours: the reference\n'
-    printf 'project'"'"'s own conformance validator run against two of the games, and the\n'
+    printf 'project'"'"'s own conformance validator run against three of the games, and the\n'
     printf 'same trainer pointed at one game served two ways — arcade/bandit.c, and\n'
     printf 'interop/bandit_env.py on the reference'"'"'s FastAPI stack. Both skip, in\n'
     printf 'writing, when the reference virtualenv is absent.\n'
@@ -457,14 +490,15 @@ fi
 # The two sections whose judge is upstream's code. Neither can fail the
 # recording: a missing virtualenv is a missing peer, not a broken arcade, and
 # each says so in the file instead of in an exit status.
-printf 'arcade: recording the reference validator on bandit and snake\n' >&2
+printf 'arcade: recording the reference validator on bandit, snake and connect4\n' >&2
 {
-    printf -- '--- the reference validator, on two of them %s\n' \
-        '--------------------'
+    printf -- '--- the reference validator, on three of them %s\n' \
+        '------------------'
     printf '\n'
 } >> "$NEW"
 validate_block "$(printf '%s\n' $PORTS | sed -n 1p)" \
-               "$(printf '%s\n' $PORTS | sed -n 3p)" >> "$NEW"
+               "$(printf '%s\n' $PORTS | sed -n 3p)" \
+               "$(printf '%s\n' $PORTS | sed -n 9p)" >> "$NEW"
 
 # The ratio section, last, because it reads the bandit block above it.
 printf 'arcade: recording the reference-stack comparison on port %s\n' "$PORT_REF" >&2

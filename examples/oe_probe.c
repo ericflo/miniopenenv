@@ -28,9 +28,17 @@
  * so rather than pretending.
  *
  *     oe_probe [URL] [--health] [--metadata] [--schema] [--episode]
- *              [--steps N] [--action JSON]
+ *              [--steps N] [--action JSON] [--past-done]
  *
  * With no mode flag it runs all four, in that order, which is the whole tour.
+ *
+ * WHY --past-done EXISTS. The protocol says a step taken after `done` returns
+ * the terminal observation unchanged, `reward` null and `done` still true — a
+ * rule every server here honours and no transcript could show, because this
+ * program stopped stepping the moment `done` came back. A rule demonstrated is
+ * worth more than a rule asserted, so the flag keeps stepping and prints the
+ * exchange. It changes nothing else: an episode that never ends inside --steps
+ * never notices it.
  */
 
 #include "wire/arena.h"
@@ -1207,7 +1215,8 @@ static bool episode_round(probe *p, oe_str payload, note_block *notes,
     return true;
 }
 
-static bool mode_episode(probe *p, const char *action_json, int steps)
+static bool mode_episode(probe *p, const char *action_json, int steps,
+                         bool past_done)
 {
     oe_buf    msg, out;
     oe_ws_msg ev;
@@ -1236,10 +1245,22 @@ static bool mode_episode(probe *p, const char *action_json, int steps)
         hangup(p);
         return false;
     }
-    for (i = 0; i < steps && !done; i++) {
+    /* Without --past-done this stops at the terminal frame, which is what a
+     * client normally wants. With it, the steps left over are spent PAST the
+     * end on purpose: that is the only way this program can show a rule that
+     * only exists after `done`. */
+    for (i = 0; i < steps && (past_done || !done); i++) {
+        bool was_done = done;
+
         if (!episode_round(p, oe_buf_str(&step_frame), &N_STEP, &done, n++)) {
             hangup(p);
             return false;
+        }
+        if (was_done) {
+            ann("that step was taken AFTER done, and this is the whole rule: the");
+            ann("  terminal observation came back unchanged, `reward` is null, and");
+            ann("  `done` is still true. Stepping past the end is not an error and");
+            ann("  does not begin anything — only reset starts the next episode.");
         }
     }
     if (done) {
@@ -1279,7 +1300,7 @@ static void usage(FILE *out)
     fprintf(out,
             "oe_probe — print every byte of an OpenEnv exchange, annotated.\n\n"
             "usage: oe_probe [URL] [--health] [--metadata] [--schema] [--episode]\n"
-            "                [--steps N] [--action JSON]\n\n"
+            "                [--steps N] [--action JSON] [--past-done]\n\n"
             "  URL          http://host:port[/base]. Default http://127.0.0.1:8000.\n"
             "               https:// and wss:// are refused: no TLS. Put a local\n"
             "               reverse proxy in front and probe that.\n"
@@ -1287,10 +1308,14 @@ static void usage(FILE *out)
             "  --metadata   GET /metadata, the six keys.\n"
             "  --schema     GET /schema, the three JSON Schema objects.\n"
             "  --episode    WS /ws: handshake, reset, steps, state, close.\n"
-            "  --steps N    how many steps to take. Default 3; stops early on done.\n"
+            "  --steps N    how many steps to take. Default 3; stops at done unless\n"
+            "               --past-done.\n"
             "  --action J   the JSON object to step with. Default {} — this program\n"
             "               knows nothing about any environment, and an action shape\n"
-            "               is published at GET /schema, not compiled in here.\n\n"
+            "               is published at GET /schema, not compiled in here.\n"
+            "  --past-done  keep stepping after done, to SHOW what a step past the\n"
+            "               end returns: the terminal observation unchanged, reward\n"
+            "               null, done still true.\n\n"
             "With no mode flag it runs all four, in that order.\n");
 }
 
@@ -1311,6 +1336,7 @@ int main(int argc, char **argv)
     bool         health = false, metadata = false, schema = false, episode = false;
     bool         any    = false;
     bool         okay   = true;
+    bool         past_done = false;
     int          steps  = 3;
     int          i;
 
@@ -1337,6 +1363,8 @@ int main(int argc, char **argv)
                 return EXIT_USAGE;
             }
             steps = (int) v;
+        } else if (oe_str_eq(a, OE_STR("--past-done"))) {
+            past_done = true;
         } else if (oe_str_eq(a, OE_STR("--action"))) {
             action = value_of(argc, argv, &i);
             if (action == NULL) {
@@ -1403,7 +1431,7 @@ int main(int argc, char **argv)
         okay = mode_schema(&p) && okay;
     }
     if (episode) {
-        okay = mode_episode(&p, action, steps) && okay;
+        okay = mode_episode(&p, action, steps, past_done) && okay;
     }
 
     hangup(&p);

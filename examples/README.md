@@ -28,7 +28,7 @@ rule put it there.
 
 ```sh
 oe_probe [URL] [--health] [--metadata] [--schema] [--episode]
-         [--steps N] [--action JSON]
+         [--steps N] [--action JSON] [--past-done]
 ```
 
 With no mode flag it runs all four, in that order, which is the whole tour.

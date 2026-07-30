@@ -2120,7 +2120,7 @@ fi
 # close, so the file list lives in the Makefile as CHECKS_STATED_IN, every file
 # on it must state the number, and no file off it may.
 n_tbin=$(find tests -maxdepth 1 -name 't_*.c' 2>/dev/null | wc -l | tr -d ' ')
-# The same set the Makefile's `all` links, arcade/ included: `programs=40` is
+# The same set the Makefile's `all` links, arcade/ included: `programs=45` is
 # printed by the build and stated in README.md, and a program the counter cannot
 # see is a program the README can miscount.
 n_prog=$( { find envs arcade tour examples -maxdepth 1 -name '*.c' 2>/dev/null

@@ -10,7 +10,7 @@ by the trainer, which learns over a real WebSocket. Seed 7 throughout, so the
 games replay; the wall-clock figures are measured and therefore move.
 
 Two sections at the end have a judge that is not ours: the reference
-project's own conformance validator run against two of the games, and the
+project's own conformance validator run against three of the games, and the
 same trainer pointed at one game served two ways — arcade/bandit.c, and
 interop/bandit_env.py on the reference's FastAPI stack. Both skip, in
 writing, when the reference virtualenv is absent.
@@ -21,7 +21,7 @@ compiler  cc (GCC) 16.1.1 20260625
 build     make — release, -O2, one core, no GPU
 
 $ make arcade
-arcade: 6 binaries in build/rel/bin — bandit cartpole g2048 snake train wordle
+arcade: 11 binaries in build/rel/bin — bandit blackjack cartpole connect4 g2048 kuhn maze pong snake train wordle
         plus oe_probe for poking them by hand
         try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &)
 
@@ -61,7 +61,7 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.2 s · 95033 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.2 s · 94629 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
 
 --- cartpole --------------------------------------------------------
@@ -100,7 +100,7 @@ episodes          avg return   curve  (bars span 23.47 to 124.91)
 1601-1800             110.38   ##################################
 1801-2000             124.91   ########################################
 
-2000 episodes · 121572 steps · 2.7 s · 44808 steps/s · final avg 124.91
+2000 episodes · 121572 steps · 2.8 s · 43789 steps/s · final avg 124.91
 best episode 500 steps · 103 of 162 boxes visited
 
 --- snake --------------------------------------------------------
@@ -139,7 +139,7 @@ episodes          avg return   curve  (bars span -0.76 to 8.05)
 4001-4500               4.87   ##########################
 4501-5000               8.05   ########################################
 
-5000 episodes · 216327 steps · 2.7 s · 78857 steps/s · final avg 8.05
+5000 episodes · 216327 steps · 2.8 s · 78047 steps/s · final avg 8.05
 last bucket avg score 8.45 · best score 25 · 254 of 288 states visited
 
 --- g2048 --------------------------------------------------------
@@ -178,7 +178,7 @@ episodes          avg return   curve  (bars span 1376.39 to 1875.63)
 4801-5400            1869.58   ########################################
 5401-6000            1790.95   #################################
 
-6000 episodes · 1056853 steps · 12.1 s · 87368 steps/s · final avg 1790.95
+6000 episodes · 1056853 steps · 12.3 s · 86236 steps/s · final avg 1790.95
 random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512
 
 --- wordle --------------------------------------------------------
@@ -217,10 +217,205 @@ episodes          avg return   curve  (bars span 3.06 to 3.16)
  8001- 9000             3.15   ####################################
  9001-10000             3.16   ########################################
 
-10000 episodes · 37843 steps · 0.8 s · 49653 steps/s · final avg 3.16
+10000 episodes · 37843 steps · 0.8 s · 49638 steps/s · final avg 3.16
 solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19
 
---- the reference validator, on two of them --------------------
+--- blackjack --------------------------------------------------------
+
+$ build/rel/bin/blackjack --host 127.0.0.1 --port 8806 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8806 --episode --steps 3 --action '{"hit":1}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"player_sum":12,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":null,"done":false}}
+>> {"type":"step","data":{"hit":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"player_sum":17,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}
+>> {"type":"step","data":{"hit":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"player_sum":21,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}
+>> {"type":"step","data":{"hit":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"player_sum":31,"dealer_up":1,"usable_ace":false,"dealer_sum":21},"reward":-1,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"player_sum":31}}
+>> {"type":"close"}
+
+$ build/rel/bin/train blackjack http://127.0.0.1:8806 --seed 7
+train blackjack — every-visit Monte Carlo control, 200 states x 2 actions
+learns    when to hit and when to stand, from what whole hands paid
+does not  hit under twelve by choice (that is a rule here), count cards, or win
+server    http://127.0.0.1:8806 — BlackjackEnvironment
+run       40000 hands · seed 7 · eps 1.00->0.05 · sample-average returns · no alpha, no gamma
+
+hands             avg return   curve  (bars span -0.39 to -0.08)
+    1- 4000            -0.39
+ 4001- 8000            -0.32   #########
+ 8001-12000            -0.29   #############
+12001-16000            -0.25   ##################
+16001-20000            -0.25   ##################
+20001-24000            -0.21   #######################
+24001-28000            -0.19   ##########################
+28001-32000            -0.15   ###############################
+32001-36000            -0.11   ####################################
+36001-40000            -0.08   ########################################
+
+40000 hands · 58170 steps · 1.0 s · 57003 steps/s · final avg -0.08
+won 42.0% · pushed 7.7% · lost 50.3% over the last bucket · the dealer stands on every 17
+
+--- maze --------------------------------------------------------
+
+$ build/rel/bin/maze --host 127.0.0.1 --port 8807 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8807 --episode --steps 3 --action '{"move":1}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#A..........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":1,"y":1,"goal_x":13,"goal_y":13},"reward":null,"done":false}}
+>> {"type":"step","data":{"move":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#.A.........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":2,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}
+>> {"type":"step","data":{"move":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#..A........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":3,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}
+>> {"type":"step","data":{"move":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#...A.......#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":4,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"manhattan":21}}
+>> {"type":"close"}
+
+$ build/rel/bin/train maze http://127.0.0.1:8807 --seed 7
+train maze — tabular Q-learning over position, 225 states x 4 actions
+learns    the way through THIS maze, by bumping into every wall of it
+does not  carry any of it to another seed: a table of squares is one map
+server    http://127.0.0.1:8807 — MazeEnvironment
+run       2000 episodes · seed 7 · eps 1.00->0.05 · alpha 0.20 · gamma 0.95 · one maze, replayed every episode
+
+episodes          avg return   curve  (bars span -2.45 to 0.70)
+   1- 200              -2.45
+ 201- 400              -1.32   ##############
+ 401- 600              -0.26   ############################
+ 601- 800               0.11   #################################
+ 801-1000               0.32   ###################################
+1001-1200               0.45   #####################################
+1201-1400               0.54   ######################################
+1401-1600               0.62   #######################################
+1601-1800               0.66   ########################################
+1801-2000               0.70   ########################################
+
+2000 episodes · 187862 steps · 2.4 s · 79750 steps/s · final avg 0.70
+shortest path 28 steps · best walk 28 · first bucket averaged 248 steps to done, last 31
+
+--- pong --------------------------------------------------------
+
+$ build/rel/bin/pong --host 127.0.0.1 --port 8808 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8808 --episode --steps 3 --action '{"paddle":1}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.5,"ball_y":0.7299864849281856,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":null,"done":false}}
+>> {"type":"step","data":{"paddle":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.46,"ball_y":0.7258781647510962,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}
+>> {"type":"step","data":{"paddle":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.42000000000000004,"ball_y":0.7217698445740068,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}
+>> {"type":"step","data":{"paddle":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.38000000000000006,"ball_y":0.7176615243969174,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"rally":0}}
+>> {"type":"close"}
+
+$ build/rel/bin/train pong http://127.0.0.1:8808 --seed 7
+train pong — tabular Q-learning, 126 boxes x 3 actions
+learns    to be where the ball will arrive, from the gap it can see now
+does not  aim its returns, read the english it puts on, or see the court
+server    http://127.0.0.1:8808 — PongEnvironment
+run       2500 episodes · seed 7 · eps 1.00->0.05 · alpha 0.20 · gamma 0.95
+
+episodes          avg return   curve  (bars span -0.77 to 4.13)
+   1- 250              -0.77
+ 251- 500              -0.70   #
+ 501- 750              -0.51   ##
+ 751-1000              -0.41   ###
+1001-1250              -0.22   ####
+1251-1500               0.04   #######
+1501-1750               0.42   ##########
+1751-2000               1.06   ###############
+2001-2250               2.77   #############################
+2251-2500               4.13   ########################################
+
+2500 episodes · 230050 steps · 4.4 s · 52216 steps/s · final avg 4.13
+longest rally 29 returns · first bucket averaged -0.8, last 4.1 · 84 of 126 boxes visited
+
+--- connect4 --------------------------------------------------------
+
+$ build/rel/bin/connect4 --host 127.0.0.1 --port 8809 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8809 --episode --steps 3 --action '{"col":3}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n.......\n.......","legal_actions":[0,1,2,3,4,5,6],"last_env_col":-1},"reward":null,"done":false}}
+>> {"type":"step","data":{"col":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n.......\n..OX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":2},"reward":0,"done":false}}
+>> {"type":"step","data":{"col":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":1},"reward":0,"done":false}}
+>> {"type":"step","data":{"col":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n...O...\n...X...\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":3},"reward":0,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"discs":6}}
+>> {"type":"close"}
+
+$ build/rel/bin/train connect4 http://127.0.0.1:8809 --seed 7
+train connect4 — afterstate values, 72 positions after the drop, masked
+learns    which column leaves the better position: taking a four, and stopping one
+does not  see a fork coming, plan two moves ahead, or see most of the board
+server    http://127.0.0.1:8809 — Connect4Environment
+run       5000 games · seed 7 · eps 1.00->0.05 · alpha 0.15 · gamma 0.95 · masked by legal_actions
+
+episodes          avg return   curve  (bars span -0.85 to -0.03)
+   1- 500              -0.85
+ 501-1000              -0.80   ###
+1001-1500              -0.79   ###
+1501-2000              -0.66   ##########
+2001-2500              -0.61   ############
+2501-3000              -0.50   #################
+3001-3500              -0.34   #########################
+3501-4000              -0.23   ##############################
+4001-4500              -0.09   #####################################
+4501-5000              -0.03   ########################################
+
+5000 episodes · 56020 steps · 1.0 s · 56148 steps/s · final avg -0.03
+won 45.6% · lost 48.8% · drew 5.6% over the last bucket · blocked 76.4% of the threats it was shown
+
+--- kuhn --------------------------------------------------------
+
+$ build/rel/bin/kuhn --host 127.0.0.1 --port 8810 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8810 --episode --steps 3 --action '{"bet":1}' --past-done | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"","pot":2,"deal":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"bet":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"to_act":1,"card":3,"history":"b","pot":3,"deal":""},"reward":0,"done":false}}
+>> {"type":"step","data":{"bet":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":-2,"done":true}}
+>> {"type":"step","data":{"bet":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":null,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":2,"pot":4}}
+>> {"type":"close"}
+
+$ build/rel/bin/train kuhn http://127.0.0.1:8810 --seed 7
+train kuhn — outcome-sampling regret matching, 12 information sets
+learns    a mixed strategy for both seats, from what one sampled hand paid
+does not  reach Nash, see the other seat's card, or ever stop exploring
+server    http://127.0.0.1:8810 — KuhnPokerEnvironment
+run       60000 hands · seed 7 · regret matching · 0.10 exploration floor · 12 information sets
+
+hands             exploitability   curve  (bars span 0.13 down to 0.02)
+    1- 6000             0.13
+ 6001-12000             0.05   ############################
+12001-18000             0.04   #################################
+18001-24000             0.02   ########################################
+24001-30000             0.03   #####################################
+30001-36000             0.03   ######################################
+36001-42000             0.03   ####################################
+42001-48000             0.05   ###############################
+48001-54000             0.06   ###########################
+54001-60000             0.04   #################################
+
+60000 hands · 143480 steps · 2.1 s · 67604 steps/s · final avg 0.04
+exploitability 0.041 chips a hand · seat 0 averaged -0.060 (the equilibrium pays -1/18) · bluffs a jack 15% · bets a king 41% · calls a bet with the queen 35% (one in three at equilibrium)
+
+--- the reference validator, on three of them ------------------
 
 $ build/rel/bin/bandit --host 127.0.0.1 --port 8801 &
 
@@ -236,6 +431,17 @@ $ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli val
 $ build/rel/bin/snake --host 127.0.0.1 --port 8803 &
 
 $ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli validate --url http://127.0.0.1:8803) | sed -n '/"summary"/,/}/p'
+  "summary": {
+    "passed_count": 6,
+    "total_count": 6,
+    "failed_criteria": [],
+    "required_passed_count": 6,
+    "required_total_count": 6
+  },
+
+$ build/rel/bin/connect4 --host 127.0.0.1 --port 8809 &
+
+$ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli validate --url http://127.0.0.1:8809) | sed -n '/"summary"/,/}/p'
   "summary": {
     "passed_count": 6,
     "total_count": 6,
@@ -267,15 +473,15 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.9 s · 22529 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.9 s · 22565 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
 
 Both runs printed the same curve, line for line: the two servers
 dealt the same ladder and paid the same coins, so what is left
 between them is the cost of serving one step.
 
-  arcade/bandit.c             95033 steps/s   C, one core, no framework
-  interop/bandit_env.py       22529 steps/s   uvicorn, FastAPI, pydantic
+  arcade/bandit.c             94629 steps/s   C, one core, no framework
+  interop/bandit_env.py       22565 steps/s   uvicorn, FastAPI, pydantic
   ratio                         4.2 x         same game, same client, same wire
 
 That ratio compares two IMPLEMENTATIONS of one game, not two

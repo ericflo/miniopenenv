@@ -128,7 +128,7 @@ not coerced at all, because Optional[float] admits it — so `null` survives on
 both transports and is the one arm where nothing happens.
 ```
 
-Also referred to from: `envs/rewards.c:22` `examples/oe_probe.c:986` `examples/oe_probe.c:991` `examples/oe_probe.c:996` `src/proto/client_codec.c:153` `src/proto/encode.c:292` `src/proto/schema.c:386` `src/proto/types.h:131`
+Also referred to from: `envs/rewards.c:22` `examples/oe_probe.c:1004` `examples/oe_probe.c:994` `examples/oe_probe.c:999` `src/proto/client_codec.c:153` `src/proto/encode.c:292` `src/proto/schema.c:386` `src/proto/types.h:131`
 
 ### `WART-04`
 
@@ -154,7 +154,7 @@ this path too: an empty dict is never handed to the response model, so
 the model dumps its own declared default, which is None.
 ```
 
-Also referred to from: `examples/oe_probe.c:207` `src/proto/encode.c:307` `src/proto/encode.c:711` `src/proto/encode.c:739` `src/proto/encode.h:185`
+Also referred to from: `examples/oe_probe.c:215` `src/proto/encode.c:307` `src/proto/encode.c:711` `src/proto/encode.c:739` `src/proto/encode.h:185`
 
 ### `WART-05`
 
@@ -219,7 +219,7 @@ honoured-by: this call to oe__encode_state_ws against the
              actions and observations, no for state.
 ```
 
-Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:734` `src/client/client.c:1457` `src/proto/client_codec.c:308` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195` `tour/03_client.c:606`
+Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1053` `include/openenv/openenv.h:734` `src/client/client.c:1457` `src/proto/client_codec.c:308` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195` `tour/03_client.c:606`
 
 ### `WART-06`
 
