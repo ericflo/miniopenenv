@@ -1,0 +1,219 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="arcade/README.md, rendered from the miniopenenv repository.">
+<title>arcade/README.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="arcade/README.md — miniopenenv">
+<meta property="og:description" content="arcade/README.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="index.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="arcade/README.md — miniopenenv">
+<meta name="twitter:description" content="arcade/README.md, rendered from the miniopenenv repository.">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
+    <a href="../arcade.html">arcade</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">arcade/README.md → html</p>
+
+<main>
+<h1 id="arcade--five-game-servers-you-can-train-against">arcade/ — five game servers you can train against</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-five-and-the-port-each-one-is-recorded-on">The five, and the port each one is recorded on</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-five-learners"><code>train.c</code> — one client, five learners</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
+<pre class="lang-sh plate"><code>make arcade            # six binaries: the five games and one trainer
+make train-cartpole    # start it, train against it over a WebSocket, print the curve
+make record-arcade     # all five, end to end, into arcade/recordings.txt</code></pre>
+<p>The second command runs 2000 episodes over a real WebSocket in a few seconds and
+prints a learning curve made of hashes. Nothing in this directory is mocked,
+stubbed or replayed: the trainer opens a real socket to a real server and plays
+until the numbers move. While it plays it says where it has got to, on stderr,
+so a twelve-second run is not twelve seconds of silence.</p>
+<p><strong>This directory is the ecosystem side of this repository's own boundary.</strong>
+<a href="../envs/index.html"><code>../envs/</code></a> teaches the protocol and is corpus-coupled — its
+bytes are diffed against captured recordings, so those files may not change.
+These are built <em>on</em> the protocol and are free. Delete the directory and no
+corpus case, oracle verdict or generated ledger changes.</p>
+<p>That is why every file here opens with the same seven-line banner, and why the
+banner is the first thing a reader sees — <code>tools/check.sh</code> <code>cmp</code>s those seven
+lines against <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/CHARTER.md"><code>CHARTER.md</code> ↗</a>'s copy in every arcade source, so the
+marking cannot drift file by file:</p>
+<blockquote><p>ARCADE — built ON the OpenEnv protocol, not part of the teaching core. <code>envs/</code>
+is the other side of this boundary: corpus-coupled oracles that may not change,
+because tests diff their bytes against recordings. Delete this directory and no
+corpus case, oracle verdict or generated ledger in this repository changes: the
+one oracle that names a file here skips without it. These are ordinary
+downstream environments, written with the same public API any stranger gets:
+<code>&lt;openenv/openenv.h&gt;</code>, <code>oe_main</code>, and nothing else.</p></blockquote>
+<p><strong>What deleting it does cost, exactly.</strong> The sentence above says <em>proof</em> and
+means it, because the experiment has been run — <code>mv arcade /tmp &amp;&amp; sh tools/check.sh</code> — and it is not free. Two of <code>make check</code>'s <strong>document</strong> rules
+point here, both named by the line they print:</p>
+<ul>
+<li><em>every citation resolves, in the index and not only on disk</em> — the root
+README links here twice and <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> once, and a
+link to a directory that is gone is a dead link.</li>
+<li><em>the check sum is stated only where make test asserts it</em> — the root README
+states <code>40 programs</code>, and the producer behind that number counts <code>arcade/*.c</code>.</li>
+</ul>
+<p><code>make site</code> stops too, because this file is a registered page and
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>recordings.txt</code> ↗</a> is the arcade page's quoted source. Remove
+the directory and those lines move with it. What does not move: <code>make test</code>
+prints the same 11,200 checks and <code>t_replay</code> the same 103 cases, because no
+corpus case, no oracle verdict and no conformance figure touches this
+directory. <code>make interop</code>'s eighth oracle is the one place the arcade appears
+in a suite, and it <em>skips</em> when the binary is absent.</p>
+<p>(Rules are cited by name and never by number. Their ordinals shift the moment
+anybody adds a rule above them — which is what adding 19d and 19e did — and a
+number that drifts silently is the whole defect this repository is built
+against.)</p>
+<div class="kicker"><span class="k">§ 1 · The five, and the port each one is recorded on</span><i></i></div>
+<h2 id="the-five-and-the-port-each-one-is-recorded-on">The five, and the port each one is recorded on</h2>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">File</th><th>Environment</th><th class="num nowrap">Port</th><th class="nowrap">Action</th><th>The interesting part</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/bandit.c"><code>bandit.c</code> ↗</a></td><td><code>BanditEnvironment</code></td><td class="num nowrap">8801</td><td><code>{"arm": 0..9}</code></td><td>ten Bernoulli arms; the smallest complete learning loop there is</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/cartpole.c"><code>cartpole.c</code> ↗</a></td><td><code>CartPoleEnvironment</code></td><td class="num nowrap">8802</td><td><code>{"push": 0/1}</code></td><td>the Barto-Sutton-Anderson equations, Euler-integrated</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/snake.c"><code>snake.c</code> ↗</a></td><td><code>SnakeEnvironment</code></td><td class="num nowrap">8803</td><td><code>{"turn": 0/1/2}</code></td><td>a grid as text, a growing tail, and food</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/g2048.c"><code>g2048.c</code> ↗</a></td><td><code>Game2048Environment</code></td><td class="num nowrap">8804</td><td><code>{"dir": 0..3}</code></td><td>the real merge rules, one merge per tile per move</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/wordle.c"><code>wordle.c</code> ↗</a></td><td><code>WordleEnvironment</code></td><td class="num nowrap">8805</td><td><code>{"guess": "crane"}</code></td><td>the two-pass colouring, so duplicate letters behave</td></tr>
+</tbody></table></div>
+<p><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/words.h"><code>words.h</code> ↗</a> is the one header an arcade file may include: 1466 common
+five-letter words typed into this repository — not downloaded, not scraped, not
+lifted from another program's list — so the table ships under this repository's
+own licence and building the arcade needs no network and no data file. The
+environment and the trainer read the same list, because a player knows the
+words — the secret is the answer. <code>make check</code> rule 19e reads the shape back:
+lowercase, five letters, strictly ascending, at least eight hundred entries.
+The order is load-bearing, because <code>reset {"seed": N}</code> answers with
+<code>ARCADE_WORDS[mix(N) % N]</code> — insert one word and every seed picks a different
+answer, which is how the committed recordings go stale.</p>
+<div class="kicker"><span class="k">§ 2 · Every one of them obeys the same five rules</span><i></i></div>
+<h2 id="every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</h2>
+<ol>
+<li><strong>One file, one <code>oe_main</code>.</strong> No arcade file includes another, except
+<code>words.h</code>. What each program gets from the library is what any stranger gets
+after <code>make install</code>: sixteen routes, <code>GET /schema</code>, WebSocket sessions,
+request validation, the production flag.</li>
+<li><strong><code>reset</code> reads <code>{"seed": N}</code></strong> and reseeds everything from it. Absent or
+wrong-typed means zero, so a run with no seed is still reproducible.</li>
+<li><strong>The randomness is ours.</strong> splitmix64, six lines, one copy per file. No
+<code>rand</code>, no clock, no <code>/dev/urandom</code> — an environment that reads a clock
+cannot be replayed, and replay is the whole point.</li>
+<li><strong>After <code>done</code>, a step returns the terminal observation unchanged</strong>, with
+<code>reward</code> null and <code>done</code> true. A trainer bug then shows up as a flat line
+rather than a haunted curve.</li>
+<li><strong>A bad discrete action is an error, not a default.</strong> An out-of-range <code>arm</code>,
+<code>push</code> or <code>dir</code> sets the session's error string and returns <code>OE_EENV</code>, which
+is the protocol's <code>EXECUTION_ERROR</code> frame, exercised honestly.</li>
+</ol>
+<div class="kicker"><span class="k">§ 3 · train.c — one client, five learners</span><i></i></div>
+<h2 id="trainc--one-client-five-learners"><code>train.c</code> — one client, five learners</h2>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train --help</span></code></pre>
+<p>One binary, five subcommands, one curve printer, one clock. It speaks
+<code>&lt;openenv/openenv.h&gt;</code> and nothing else of ours: it links no environment and
+includes no environment's header, so every feature it uses arrived as JSON over
+the socket. That is the constraint that makes the whole thing a demonstration
+rather than a diagram — the same binary would train a sixth game written in
+Python.</p>
+<p>Before it trains, it fetches <code>GET /metadata</code> and refuses a server whose
+environment name is not the one it was asked for. A trainer that grades the
+wrong game silently is worse than one that will not start.</p>
+<p>The algorithms are deliberately small and are named on the first line of every
+run: epsilon-greedy for the bandit, tabular Q-learning for cart-pole, snake and
+2048, and for Wordle a programmed deduction with an epsilon-greedy choice of
+opening word. Each run prints what it <em>learns</em> and what it <em>does not</em>, and no run
+claims to solve its game. Wordle's finale does say <code>solved 99.0%</code>, and that is
+the game's own verb for finding an answer, reported for the programmed deduction
+— not a claim about the curve, which is only ever about the opening word.</p>
+<p>The curve's header names what its bars span, because the bars are scaled between
+the run's own smallest and largest bucket. Forty hashes means "the top of this
+run", not "good": Wordle moves the return from 3.06 to 3.16 and snake from -0.76
+to 8.05, and both draw the same last bar. The numbers beside them carry the size.</p>
+<div class="kicker"><span class="k">§ 4 · The recording</span><i></i></div>
+<h2 id="the-recording">The recording</h2>
+<p><code>make record-arcade</code> starts each game on its pinned port, drives one episode by
+hand with <code>oe_probe</code>, trains against it, stops the server, and writes the whole
+session to <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>recordings.txt</code> ↗</a>. That file is the only source of
+the numbers on the arcade page of the site: <code>make site</code> refuses to publish a
+transcript line the recording does not contain, and refuses a figure in that
+page's prose the recording never printed.</p>
+<p>The games replay exactly — same seed, same actions, same observations — so
+re-recording changes only the wall-clock figures, which are measured and
+therefore move. The whole run takes well under a minute.</p>
+<p>Two sections at the end are graded by somebody else's code. <code>openenv validate</code>,
+the reference project's own conformance suite, is run against two of the games
+over the network. And <a href="https://github.com/ericflo/miniopenenv/blob/main/interop/bandit_env.py"><code>../interop/bandit_env.py</code> ↗</a> is
+<code>bandit.c</code> ported onto the reference's own server — their <code>create_app</code>, their
+pydantic validation, under uvicorn — so the same trainer at the same seed can
+be pointed at two implementations of one game. Both must print the same curve
+before a throughput ratio is printed at all; the recorder diffs them and says
+so either way. Both sections skip, in writing, when the reference virtualenv is
+absent.</p>
+<div class="kicker"><span class="k">§ 5 · What this directory is not</span><i></i></div>
+<h2 id="what-this-directory-is-not">What this directory is not</h2>
+<p>It is not a benchmark suite. There is exactly one comparison in the recording
+and it is between two implementations of one game, on one machine, with one
+request in flight — a per-request latency figure and not a verdict on anybody's
+project.</p>
+<p>Its <em>runs</em> are not part of <code>make check</code>: a gate that binds ports and trains for
+a minute is a gate contributors learn to route around. The <em>sources</em> are gated
+like every other consumer — <code>arcade</code> joins ALL_SRC, NONWIRE_SRC and NOALLOC_SRC
+in <code>tools/check.sh</code>, so banned functions, the <code>goto</code> rule, the OE_TRY dialect
+and allocator confinement all cover this directory — plus the two rules that
+are only about this directory: 19d <code>cmp</code>s the banner against the charter's copy
+in every file here, and 19e reads back the shape of <code>words.h</code>.</p>
+<p>The one place the arcade appears in a <em>suite</em> is <code>make interop</code>'s eighth oracle,
+which trains <code>bandit.c</code> with upstream's own Python client — and that oracle
+SKIPS when the binary is absent, which is why no verdict in this repository
+depends on the arcade being present.</p>
+<div class="kicker"><span class="k">§ 6 · See also</span><i></i></div>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../envs/index.html"><code>../envs/README.md</code></a> — the other side of the boundary: what an environment author writes when the corpus is watching</li>
+<li><a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> — how any of this works, in sixteen steps</li>
+<li><a href="../examples/index.html"><code>../examples/README.md</code></a> — <code>oe_probe</code>, which drives the hand episode in the recording, and <code>oe_agent</code>, which plays any environment from its schema alone</li>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/include/openenv/openenv.h"><code>../include/openenv/openenv.h</code> ↗</a> — the whole author API, every declaration tagged</li>
+</ul>
+<nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from arcade/README.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

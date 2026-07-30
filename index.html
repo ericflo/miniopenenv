@@ -39,6 +39,7 @@
          so a narrow window breaks the nav between items and never inside one -->
     <a href="docs/TOUR.html">tour</a><span class="sep">·</span>
     <a href="wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
+    <a href="arcade.html">arcade</a><span class="sep">·</span>
     <a href="docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
     <a href="docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
     <a href="docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
@@ -129,6 +130,15 @@ it.</blockquote>
   </div>
 
   <div class="door">
+    <dt>You want to train something against it, today</dt>
+    <dd><a href="arcade.html">the arcade</a> is five game servers built on this
+    protocol — a bandit, cart-pole, snake, 2048 and Wordle — and one trainer
+    that learns to play them over a real WebSocket.
+    <code>make train-cartpole</code> prints a learning curve of 2000 episodes
+    over a real WebSocket in a few seconds.</dd>
+  </div>
+
+  <div class="door">
     <dt>You found a byte we got wrong</dt>
     <dd><a href="https://github.com/ericflo/miniopenenv/issues">file
     it&#8239;&#8599;</a>. A byte-level counterexample is the most valuable issue
@@ -151,7 +161,7 @@ file.)</p>
 <figure>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> git clone https://github.com/ericflo/miniopenenv &amp;&amp; cd miniopenenv</span>
 <span class="cmd"><span class="sig">$</span> make</span>
-built: rel  lib=build/rel/libopenenv.a  programs=34
+built: rel  lib=build/rel/libopenenv.a  programs=40
 
 <span class="cmd"><span class="sig">$</span> ./build/rel/bin/echo --port 8010 &amp;</span>
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -220,7 +230,7 @@ taken.) <span class="from">— make interop, oracle 1</span></figcaption>
 <figcaption><span class="lead">The stack.</span> Two boundaries, both enforced
 rather than described: <code>src/proto/</code> may not contain a single system
 call, and <code>src/wire/</code> may not contain a single OpenEnv word. The
-seams between the layers are two of <code>make check</code>'s fifty rules,
+seams between the layers are two of <code>make check</code>'s fifty-two rules,
 quoted here by the names it prints for them. Each layer name links to the note
 that directory keeps about itself, and each of those notes opens with a claim
 you can check. <span class="from">— make check</span></figcaption>
@@ -344,11 +354,11 @@ demo-stateless</span></figcaption>
 <h2 id="proof">Does it actually interoperate?</h2>
 
 <p>An <em>oracle</em>, here, is an independent judge — usually upstream's own
-code. Fifteen oracles grade this implementation: one recorded corpus and
-fourteen live checks. <strong>The judge in every live one is somebody else's
+code. Sixteen oracles grade this implementation: one recorded corpus and
+fifteen live checks. <strong>The judge in every live one is somebody else's
 code.</strong> Oracle zero is the corpus: 103 cases recorded off six real
 reference servers and checked in. The replay drives them through the four pure
-functions with no socket, no clock and no Python. The other fourteen ask live:</p>
+functions with no socket, no clock and no Python. The other fifteen ask live:</p>
 
 <figure>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> make interop</span>
@@ -409,7 +419,7 @@ maintainer would reach for in six months, each caught by a different oracle:</p>
 
 <p>The last two changes were each visible to exactly one oracle, and real
 clients felt neither. No single judge sees everything; that is why there are
-fourteen live oracles, and the corpus underneath them.</p>
+fifteen live oracles, and the corpus underneath them.</p>
 
 
 <div class="kicker"><span class="k">§ 6 · How big is it, really?</span><i></i></div>

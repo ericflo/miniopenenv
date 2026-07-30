@@ -39,6 +39,7 @@
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
     <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
+    <a href="../arcade.html">arcade</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
     <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
     <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
@@ -59,13 +60,13 @@ everything else here worth reading. The protocol was re-derived by running the
 reference — huggingface/OpenEnv, the Python original — and recording what came
 out of the socket. This file is the record of how.</p>
 <p><strong>And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.</strong> <code>git ls-files '*.py'</code> returns <strong>eighteen</strong> <code>.py</code>
-files: sixteen under <code>interop/</code>, plus <code>tools/site.py</code> and <code>tools/mutate.py</code>.
-Of the eighteen, <strong>ten import the reference</strong> (<code>import openenv</code>), one imports
+version was not quite true.</strong> <code>git ls-files '*.py'</code> returns <strong>twenty</strong> <code>.py</code>
+files: eighteen under <code>interop/</code>, plus <code>tools/site.py</code> and <code>tools/mutate.py</code>.
+Of the twenty, <strong>twelve import the reference</strong> (<code>import openenv</code>), one imports
 the official <code>mcp</code> SDK and nothing of the reference's, and seven import nothing
-but the standard library. That is the whole population: 10 + 1 + 7 = 18. The
+but the standard library. That is the whole population: 12 + 1 + 7 = 20. The
 string <code>BSD-3-Clause</code> appears in exactly one file that is not prose about it.
-All eighteen are named below — an audit that summarised a directory would be
+All twenty are named below — an audit that summarised a directory would be
 the slogan again:</p>
 <div class="scroll plate"><table>
 <thead><tr><th>What <code>git ls-files '*.py'</code> finds</th><th>What it is</th></tr></thead>
@@ -81,6 +82,8 @@ the slogan again:</p>
 <tr><td><code>interop/mcp_minimal_server.py</code></td><td>ours. The minimality twin. Standard library only: no <code>openenv</code>, no <code>fastapi</code>, no <code>fastmcp</code></td></tr>
 <tr><td><code>interop/recapture.py</code></td><td>ours. The capture tool that produced <code>tests/fixtures/reference-corpus.json</code>. Standard library only — it speaks to the reference over a socket, never in-process</td></tr>
 <tr><td><code>interop/interop_verifiers_schema.py</code></td><td>ours. Oracle 6: runs <code>verifiers</code>' own tool-discovery predicate against our <code>GET /schema</code>. Standard library only — <code>ast</code>, <code>json</code>, <code>urllib</code> — importing neither the reference nor <code>mcp</code></td></tr>
+<tr><td><code>interop/train_bandit.py</code></td><td>ours. Oracle 8: <strong>imports</strong> <code>openenv.core.env_client</code> and runs epsilon-greedy against <code>arcade/bandit.c</code> — the oracle whose verdict is a learning curve rather than a diff</td></tr>
+<tr><td><code>interop/bandit_env.py</code></td><td>ours. <code>arcade/bandit.c</code> ported onto the reference's <code>Environment</code> base and <code>create_app</code>, so <code>make record-arcade</code> can time one game on two server implementations. <strong>Imports</strong> the reference; a port, never a copy — there is no upstream bandit to copy from</td></tr>
 <tr><td><code>tools/site.py</code></td><td>ours. The static-site generator, standard library only, and one of the two <code>.py</code> outside <code>interop/</code></td></tr>
 <tr><td><code>tools/mutate.py</code></td><td>ours. The <code>make mutate</code> driver — plants one edit per rebuild and grades it on the SAN leg. Standard library only, and the other <code>.py</code> outside <code>interop/</code></td></tr>
 <tr><td><code>BSD-3-Clause</code> in <code>reference-corpus.json</code></td><td>not source. It is inside the captured body of <code>GET /openapi.json</code> — recorded evidence, byte for byte, the same as every other case</td></tr>
@@ -227,7 +230,7 @@ aside, or parking a new to-do, still costs somebody a line.</p>
 <div class="kicker"><span class="k">§ 3 · A fossil cannot be asked a new question</span><i></i></div>
 <h2 id="a-fossil-cannot-be-asked-a-new-question">A fossil cannot be asked a new question</h2>
 <p>A corpus proves you still agree with what the reference <em>said</em>. It cannot prove
-you agree with what the reference <em>does</em>. So fourteen more oracles grade this
+you agree with what the reference <em>does</em>. So fifteen more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:</p>
 <p>Fourteen, in seven families — the count is <code>1 + 5 + 4 + 1 + 1 + 1 + 1</code>, because
 family 2 drives four different servers with five scripts and family 3 grades the

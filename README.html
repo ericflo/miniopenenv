@@ -39,6 +39,7 @@
          so a narrow window breaks the nav between items and never inside one -->
     <a href="docs/TOUR.html">tour</a><span class="sep">·</span>
     <a href="wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
+    <a href="arcade.html">arcade</a><span class="sep">·</span>
     <a href="docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
     <a href="docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
     <a href="docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
@@ -92,6 +93,11 @@ each field obeys. <code>make &amp;&amp; build/rel/bin/oe_probe http://your-serve
 environment is <a href="#write-an-environment-45-statements">45 statements of C</a> and ships
 as a <a href="#the-container-contract-is-two-sentences">211 kB container</a>. The Python base
 image is 467 MB.</li>
+<li><strong>You want to train something against it, today</strong> — <a href="arcade/index.html"><code>arcade/</code></a>
+is five game servers built on this protocol — a bandit, cart-pole, snake, 2048 and
+Wordle — and one trainer that learns to play them over a real WebSocket.
+<code>make train-cartpole</code> prints a learning curve of 2000 episodes over a real
+WebSocket in a few seconds.</li>
 <li><strong>You found a byte we got wrong</strong> — file it. A byte-level counterexample is the
 most valuable issue this project can receive. <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> is
 the roadmap of decisions most worth arguing with.</li>
@@ -116,7 +122,7 @@ system: Linux, macOS, the BSDs. (Elsewhere, see <a href="docs/PORTING.html"><cod
 the port is one file.)</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> git clone https://github.com/ericflo/miniopenenv &amp;&amp; cd miniopenenv</span>
 <span class="cmd"><span class="sig">$</span> make</span>
-built: rel  lib=build/rel/libopenenv.a  programs=34
+built: rel  lib=build/rel/libopenenv.a  programs=40
 
 <span class="cmd"><span class="sig">$</span> ./build/rel/bin/echo --port 8010 &amp;</span>
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -285,7 +291,7 @@ the closing handshake.</p>
 <div class="kicker"><span class="k">§ 4 · Does it actually interoperate?</span><i></i></div>
 <h2 id="does-it-actually-interoperate">Does it actually interoperate?</h2>
 <p>An <em>oracle</em>, here, is an independent judge — usually upstream's own code.
-Fifteen oracles grade this implementation: one recorded corpus and fourteen live
+Sixteen oracles grade this implementation: one recorded corpus and fifteen live
 checks. <strong>The judge in every live one is somebody else's code.</strong></p>
 <p><strong>Oracle zero is the corpus</strong>: 103 cases (118 exchanges) recorded off six real
 reference servers and checked in. The replay drives them through the four pure
@@ -370,7 +376,7 @@ reach for in six months, each caught by a different oracle:</p>
 <tr><td>Answer <code>/health</code> with <code>{"status":"ok"}</code></td><td>the reference validator</td><td><code>5/6, health_endpoint failed</code> — and <strong>every live client stayed green</strong></td></tr>
 </tbody></table></div>
 <p>The last two changes were each visible to exactly one oracle, and real clients felt
-neither. No single judge sees everything; that is why there are fourteen live oracles, and
+neither. No single judge sees everything; that is why there are fifteen live oracles, and
 the corpus underneath them.</p>
 <hr>
 <div class="kicker"><span class="k">§ 5 · How big is it, really?</span><i></i></div>
@@ -627,7 +633,7 @@ places the Autobahn oracle was wrong and the code was right.</p>
 <hr>
 <div class="kicker"><span class="k">§ 10 · Going deeper</span><i></i></div>
 <h2 id="going-deeper">Going deeper</h2>
-<div class="scroll"><table>
+<div class="scroll plate"><table>
 <thead><tr><th>You want</th><th class="nowrap">Read</th></tr></thead>
 <tbody>
 <tr><td>the whole thing, guided</td><td><a href="docs/TOUR.html"><code>docs/TOUR.md</code></a> — sixteen steps, about an hour</td></tr>
@@ -640,6 +646,7 @@ places the Autobahn oracle was wrong and the code was right.</p>
 <tr><td>threat model and every cap</td><td><a href="docs/SECURITY.html"><code>docs/SECURITY.md</code></a></td></tr>
 <tr><td>install, vendor, embed, containerize</td><td><a href="docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a></td></tr>
 <tr><td>porting off POSIX</td><td><a href="docs/PORTING.html"><code>docs/PORTING.md</code></a> — rewrite one file</td></tr>
+<tr><td>five games to train against</td><td><a href="arcade/index.html"><code>arcade/README.md</code></a> — built <em>on</em> the protocol, not part of the teaching core</td></tr>
 </tbody></table></div>
 <p>The five-minute version: <a href="https://github.com/ericflo/miniopenenv/blob/main/tour/01_minimal.c"><code>tour/01_minimal.c</code> ↗</a> →
 <a href="https://github.com/ericflo/miniopenenv/blob/main/include/openenv/openenv.h"><code>include/openenv/openenv.h</code> ↗</a> → <a href="https://github.com/ericflo/miniopenenv/blob/main/envs/echo.c"><code>envs/echo.c</code> ↗</a>
@@ -650,12 +657,13 @@ opens with a claim you can check.</p>
 <p>Build targets, each of which knows how to fail:</p>
 <div class="scroll plate"><table>
 <tbody>
-<tr><td><code>make</code> / <code>make test</code></td><td>library + 34 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and <code>make test</code> asserts that number against this line</td></tr>
-<tr><td><code>make check</code></td><td>50 structural rules: layer boundaries, banned functions, doc staleness, link rot</td></tr>
+<tr><td><code>make</code> / <code>make test</code></td><td>library + 40 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and <code>make test</code> asserts that number against this line</td></tr>
+<tr><td><code>make check</code></td><td>52 structural rules: layer boundaries, banned functions, doc staleness, link rot</td></tr>
 <tr><td><code>make demo-stateless</code></td><td>the four-curl lesson above, asserted</td></tr>
 <tr><td><code>make demo-two-readers</code></td><td>one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12)</td></tr>
-<tr><td><code>make interop</code></td><td>the fourteen live oracles (<code>sh interop/setup.sh</code> first; skips loudly without it)</td></tr>
+<tr><td><code>make interop</code></td><td>the fifteen live oracles (<code>sh interop/setup.sh</code> first; skips loudly without it)</td></tr>
 <tr><td><code>make lines</code> / <code>make docs</code></td><td>the size ledger; regenerate the three generated docs</td></tr>
+<tr><td><code>make arcade</code> / <code>make train-snake</code></td><td>the five game servers, and one trainer that learns over a real WebSocket. <code>make record-arcade</code> re-runs all five into <code>arcade/recordings.txt</code></td></tr>
 <tr><td><code>make fuzz-run</code> / <code>make autobahn</code></td><td>the fuzzers; 517 RFC 6455 conformance cases</td></tr>
 <tr><td><code>make install</code> / <code>make check-embed</code> / <code>make docker</code></td><td><a href="docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a></td></tr>
 </tbody></table></div>
@@ -663,11 +671,11 @@ opens with a claim you can check.</p>
 <div class="kicker"><span class="k">§ 11 · Provenance</span><i></i></div>
 <h2 id="provenance">Provenance</h2>
 <p>This is a cleanroom implementation. <strong>No upstream code is vendored here.</strong>
-The sixteen <code>.py</code> files under <a href="https://github.com/ericflo/miniopenenv/tree/main/interop/"><code>interop/</code> ↗</a> are ours — ten <em>import</em>
+The eighteen <code>.py</code> files under <a href="https://github.com/ericflo/miniopenenv/tree/main/interop/"><code>interop/</code> ↗</a> are ours — twelve <em>import</em>
 the reference rather than copying it, one imports the official <code>mcp</code> SDK, and
 five import nothing but the standard library — while <code>tools/site.py</code> and
-<code>tools/mutate.py</code>, which import neither, are the seventeenth and
-the eighteenth <code>.py</code> in the tree.
+<code>tools/mutate.py</code>, which import neither, are the nineteenth and
+the twentieth <code>.py</code> in the tree.
 The protocol was re-derived by booting the reference implementation
 and recording what came out of the socket: 103 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference

@@ -39,6 +39,7 @@
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
     <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
+    <a href="../arcade.html">arcade</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
     <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
     <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
@@ -167,6 +168,10 @@ both, with the transcripts.</p>
     examples/README.md tests/README.md</code></pre>
 <p>A sixty-second architectural tour. Each one opens with a claim you can check
 with one command, and each says what is deliberately <em>not</em> in its directory.</p>
+<p><a href="../arcade/index.html"><code>../arcade/README.md</code></a> is the other side of the boundary:
+game servers built <em>on</em> this protocol, cited by no test and by no corpus case,
+there to be trained against. One oracle names one of them and skips when it is
+absent, which is why no verdict here depends on the arcade being built.</p>
 <div class="kicker"><span class="k">§ 4 · The rest of the documentation</span><i></i></div>
 <h2 id="the-rest-of-the-documentation">The rest of the documentation</h2>
 <p>Three of these are <strong>generated from the source</strong> by <code>make docs</code>, and <code>make check</code> fails the build when they go stale — so the index cannot lie about the
@@ -176,7 +181,7 @@ code, because it is derived from it.</p>
 <tbody>
 <tr><td><a href="PROTOCOL.html"><code>PROTOCOL.md</code></a></td><td><strong>our statement of the protocol.</strong> The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements <code>CONF-nn</code> and <code>MUST 8.A.n</code> cite, and the twenty client requirements <code>MUST 8.B.n</code> cites</td></tr>
 <tr><td><a href="NOT-THE-PROTOCOL.html"><code>NOT-THE-PROTOCOL.md</code></a></td><td>every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and eight deliberate divergences with their costs</td></tr>
-<tr><td><a href="PROVENANCE.html"><code>PROVENANCE.md</code></a></td><td>how the protocol was re-derived, the 103-case corpus, the fourteen oracles, and the statement that no upstream code is vendored</td></tr>
+<tr><td><a href="PROVENANCE.html"><code>PROVENANCE.md</code></a></td><td>how the protocol was re-derived, the 103-case corpus, the fifteen oracles, and the statement that no upstream code is vendored</td></tr>
 </tbody></table></div>
 <h3 id="the-three-generated-documents">The three generated documents</h3>
 <p><code>tools/gendocs.sh</code> writes three files, not the five an earlier design named. The
