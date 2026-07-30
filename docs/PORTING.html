@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,6 +53,8 @@
 <main>
 <h1 id="porting">Porting</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#the-claim">The claim</a> · <a href="#what-you-have-to-reimplement">What you have to reimplement</a> · <a href="#why-no-platform-type-appears-in-a-header">Why no platform type appears in a header</a> · <a href="#feature-test-macros-live-in-c-files">Feature-test macros live in <code>.c</code> files</a> · <a href="#what-tested-means-for-a-port">What "tested" means for a port</a> · <a href="#see-also">See also</a></nav>
+<p>This page is how to move this project to another operating system, and what a
+port has to keep true. The short version: rewrite one file.</p>
 <div class="kicker"><span class="k">§ 1 · The claim</span><i></i></div>
 <h2 id="the-claim">The claim</h2>
 <blockquote><p><strong>To move this project to another platform, rewrite one file:
@@ -129,13 +131,13 @@ signature exists to make impossible.</li>
 <code>-std=c99 -pedantic-errors</code> with no feature-test macros defined</strong>, and every one
 of those spellings fails that test.</p>
 <p>So the header defines its own <code>oe_pollfd</code> and its own three readiness flags, and
-<code>net.c</code> translates them. That buys a second thing worth knowing about: <code>poll</code>'s
-<code>events</code> field is a <code>short</code>, and <code>POLLIN | POLLOUT</code> promotes to <code>int</code>, so a
+<code>net.c</code> translates them. That buys a second thing worth knowing about. <code>poll</code>'s
+<code>events</code> field is a <code>short</code>, and <code>POLLIN | POLLOUT</code> promotes to <code>int</code>. So a
 <code>short</code> field would be a narrowing assignment that <code>-Wconversion</code> is right to
 complain about <em>at every call site</em>. Making the field an <code>int</code> moves that one
 narrowing into one line of <code>net.c</code>, where a reader can watch it happen.</p>
 <p>The same reasoning is why the public API says <code>oe_server_fds(int *, short *, int)</code>
-rather than taking a <code>struct pollfd *</code>: in a prototype, an undeclared struct
+rather than taking a <code>struct pollfd *</code>. In a prototype, an undeclared struct
 type declares a <em>new</em> incomplete type at prototype scope and breaks every
 caller.</p>
 <hr>
@@ -166,7 +168,7 @@ translation unit and every header with exactly four flags and no <code>-D</code>
 check-portability: 72 sources, 35 headers, flags: -std=c99 -pedantic-errors -Wall -Wextra
 check-portability: ok</code></pre>
 <p><strong>One honest limitation.</strong> A consumer who pins <code>_POSIX_C_SOURCE</code> to a <em>pre-2008</em>
-value on the command line cannot vendor <code>src/wire/net.c</code> — the <code>#ifndef</code> above
+value on the command line cannot vendor <code>src/wire/net.c</code>. The <code>#ifndef</code> above
 declines to raise it, and the declarations <code>net.c</code> needs are then not there. The
 error output is pasted in <a href="PACKAGING.html"><code>PACKAGING.md</code></a>.</p>
 <hr>
@@ -185,10 +187,10 @@ useful consequence of the layering:</p>
 </tbody></table></div>
 <p>So the sequence for a new platform is: rewrite <code>net.c</code>, run <code>t_net</code>, then run
 everything else and expect it to have been passing already.</p>
-<p>The two supported targets today are <strong>Linux and macOS</strong>, and running <code>make check</code>
+<p>The two supported targets today are <strong>Linux and macOS</strong>. Running <code>make check</code>
 on the second machine is also what keeps <code>tools/</code> honest: every script here is
 POSIX <code>sh</code> with no <code>grep -P</code>, no <code>sed -i</code>, no <code>readlink -f</code> and no GNU-only
-<code>find</code>/<code>xargs</code>. Nothing does that for you — this repository has no build service
+<code>find</code>/<code>xargs</code>. Nothing does that for you. This repository has no build service
 and asks for none, so a port is proved by somebody running these targets.</p>
 <hr>
 <div class="kicker"><span class="k">§ 6 · See also</span><i></i></div>

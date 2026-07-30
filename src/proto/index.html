@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -66,12 +66,13 @@ allocator and owns no writable file-scope memory (rule 14), so it cannot
 decide <em>when</em> any byte moves.</li>
 </ul>
 <p>What is left in the middle is a pure function from one JSON frame to one JSON
-frame. That is not a metaphor about the design; it is the reason
+frame. That is not a metaphor about the design. It is the reason
 <code>tests/t_replay.c</code> can push the entire captured reference corpus through this
-code in about a millisecond with no socket, no port, no Python and no
-network — measured, not estimated: a hundred consecutive replays of all
-one hundred and three cases take 0.12 s of wall clock — and therefore why it runs on every commit for every contributor
-instead of ceremonially, once, before a release.</p>
+code in about a millisecond, with no socket, no port, no Python and no
+network. Measured, not estimated: a hundred consecutive replays of all
+one hundred and three cases take 0.12 s of wall clock. And it is why the
+replay runs on every commit for every contributor, instead of ceremonially,
+once, before a release.</p>
 <p>The purity rule is also what makes the protocol <em>embeddable</em>. A caller who
 already owns a main loop, an event framework, or a transport we have never heard
 of gets the protocol without inheriting our I/O.</p>
@@ -91,10 +92,10 @@ index rather than a haystack:</p>
 </tbody></table></div>
 <p>An unmarked line in this directory is a line that reproduces the protocol
 because the protocol says so.</p>
-<p><code>make docs</code> turns those markers into three documents and <code>make check</code> refuses to
-let them go stale: <a href="../../docs/WARTS.html"><code>docs/WARTS.md</code></a> prints every <code>WART-</code>
-body verbatim beside the twenty-three <code>CONF-</code> citations,
-<a href="../../docs/GAPS.html"><code>docs/GAPS.md</code></a> prints every <code>GAP-</code>, and
+<p><code>make docs</code> turns those markers into three documents, and <code>make check</code> refuses
+to let them go stale. <a href="../../docs/WARTS.html"><code>docs/WARTS.md</code></a> prints every
+<code>WART-</code> body verbatim beside the twenty-three <code>CONF-</code> citations;
+<a href="../../docs/GAPS.html"><code>docs/GAPS.md</code></a> prints every <code>GAP-</code>; and
 <a href="../../docs/BOUNDARY.html"><code>docs/BOUNDARY.md</code></a> prints the tags and then every
 <code>SAFETY:</code> line. <strong>The index cannot lie about the code, because it is derived from
 it.</strong></p>

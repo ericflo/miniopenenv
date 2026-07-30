@@ -9,8 +9,8 @@
 <!-- the description is a sentence the page itself says: the door page's is
      README.md's standfirst, the wire page's is its own, and a rendered
      document's names the file it was rendered from -->
-<meta name="description" content="One OpenEnv episode, whole: the opening handshake, five frames out with every frame header decoded, and the closing handshake at the end.">
-<title>the wire — miniopenenv</title>
+<meta name="description" content="One recorded session with an OpenEnv server, explained line by line. First the handshake that opens the connection, then one complete episode frame by frame, then the close.">
+<title>one episode, annotated — miniopenenv</title>
 <link rel="stylesheet" href="site.css">
 <!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
      Inline like every other pixel this site draws, so the tab icon is not an
@@ -23,12 +23,12 @@
      no host is ever named — it works from file:// and /miniopenenv/ alike; and
      there is no og:image, because the brief refuses external pixels. -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="the wire — miniopenenv">
-<meta property="og:description" content="One OpenEnv episode, whole: the opening handshake, five frames out with every frame header decoded, and the closing handshake at the end.">
+<meta property="og:title" content="one episode, annotated — miniopenenv">
+<meta property="og:description" content="One recorded session with an OpenEnv server, explained line by line. First the handshake that opens the connection, then one complete episode frame by frame, then the close.">
 <meta property="og:url" content="wire.html">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="the wire — miniopenenv">
-<meta name="twitter:description" content="One OpenEnv episode, whole: the opening handshake, five frames out with every frame header decoded, and the closing handshake at the end.">
+<meta name="twitter:title" content="one episode, annotated — miniopenenv">
+<meta name="twitter:description" content="One recorded session with an OpenEnv server, explained line by line. First the handshake that opens the connection, then one complete episode frame by frame, then the close.">
 </head>
 <body>
 
@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,32 +53,50 @@
 <main>
 
 
-<h1 id="the-wire">The wire</h1>
+<h1 id="the-wire">One episode, annotated</h1>
 
-<p class="standfirst"><strong>One OpenEnv episode, whole: the opening
-handshake, five frames out with every frame header decoded, and the closing
-handshake at the end. Nothing here is a diagram of the protocol — it is the
-bytes.</strong></p>
+<p class="standfirst"><strong>One recorded session with an OpenEnv server,
+explained line by line. First the handshake that opens the connection, then
+one complete episode frame by frame, then the close. Nothing here is a
+diagram of the protocol — it is the bytes.</strong></p>
 
 <p class="byline">envs/counter.c · WS /ws · GET /schema · recorded 27 July 2026</p>
 
-<p>What follows is a single session, printed by
+<p>OpenEnv is Hugging Face's standard for running reinforcement-learning
+environments as services. A client resets an environment, then steps it with
+actions; each step returns an observation and a reward. An <em>episode</em>
+is one run of that loop: a reset, then steps, until <code>done</code>.
+OpenEnv speaks two transports: single HTTP calls, and a WebSocket connection
+that stays open and carries a whole episode. Below, <em>the
+reference</em> means
+<a href="https://github.com/huggingface/OpenEnv">huggingface/OpenEnv ↗</a>,
+the Python implementation this repository was captured from.</p>
+
+<p>What follows is a single session against one small environment, printed by
 <a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>examples/oe_probe.c</code> ↗</a>
 and reproduced here unedited. The probe links none of this repository's
-protocol code — only sockets, HTTP/1.1, RFC 6455 and JSON — so what scrolls
-past is the wire and not our model of it. It speaks to <em>any</em> OpenEnv
-server, including a pure-Python one you are debugging:
-<code>build/rel/bin/oe_probe http://your-server --episode</code>.</p>
+protocol code: only sockets, HTTP/1.1, RFC 6455 (the WebSocket
+specification) and JSON. So what scrolls past is <em>the wire</em>: the
+bytes actually exchanged on the socket, not our model of them. The probe
+speaks to <em>any</em> OpenEnv server, including a pure-Python one you are
+debugging: <code>build/rel/bin/oe_probe http://your-server --episode</code>.</p>
 
-<p>Nine plates follow, in session order. Each is a verbatim slice of one
-recording,
-<a href="https://github.com/ericflo/miniopenenv/blob/main/site/wire.txt"><code>site/wire.txt</code> ↗</a>,
-and <code>make site</code> exits nonzero if a line printed here is not a line
-of that file — the annotation included, because the annotation is the probe's
-and not this page's. Run the two commands in plate 1 yourself and the nonce,
-the accept hash and every masking key will differ; nothing else will.</p>
+<p>Nine plates follow, in session order. A <em>plate</em> is a numbered
+block of transcript, quoted verbatim from the one recording behind this
+page,
+<a href="https://github.com/ericflo/miniopenenv/blob/main/site/wire.txt"><code>site/wire.txt</code> ↗</a>.
+The quoting is enforced: <code>make site</code> exits nonzero if a line
+printed here is not a line of that file. The <code>~</code> annotation lines
+are held to the same rule, because they are the probe's words and not this
+page's. The prose between the plates can be wrong; the bytes cannot be
+invented.</p>
 
-<p>The grammar is the probe's own:</p>
+<p>Run the two commands in plate 1 yourself and you will get the same
+session back. Only the random values will differ — the key in the handshake,
+the accept hash computed from it, and the masking key on each client frame,
+each explained where it first appears. Nothing else will.</p>
+
+<p>Three marks, printed by the probe itself, carry the whole transcript:</p>
 
 <dl class="legend">
   <dt class="tx">&gt;&gt;</dt><dd>bytes this program sent</dd>
@@ -90,10 +108,14 @@ the accept hash and every masking key will differ; nothing else will.</p>
 <div class="kicker"><span class="k">§ 1 · The session</span><i></i></div>
 <h2 id="the-session">The session</h2>
 
-<p>A counter environment on port 8990, and a probe pointed at it. Both write
-to the same terminal, which is why the server's <code>session opened</code>
-lands in the middle of the probe's banner: two processes, one tty, and no
-editing afterwards.</p>
+<p>Plate 1 is the setup. The first command starts
+<a href="https://github.com/ericflo/miniopenenv/blob/main/envs/counter.c"><code>envs/counter.c</code> ↗</a>
+on port 8990: a deliberately small environment whose every step adds
+<code>amount</code> to a running total. The second command points the probe
+at it and asks for one episode of two steps. Both programs write to the same
+terminal, so their lines interleave: the server's <code>session
+opened</code> lands in the middle of the probe's banner. Two processes, one
+terminal, and no editing afterwards.</p>
 
 <figure>
 <pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/counter --port 8990 &amp;</span>
@@ -108,8 +130,8 @@ oe_probe — http://127.0.0.1:8990
   JSON — so what scrolls past is the wire itself.</code></pre>
 <figcaption><span class="lead">Plate 1.</span> The two commands the rest of
 this page is the output of. The probe knows nothing about the environment on
-the other end and asks it nothing: the action shape came from the command
-line, and every mode it has works the same against a server written in any
+the other end and asks it nothing — the action shape came from the command
+line. Every mode it has works the same against a server written in any
 language. <span class="from">— site/wire.txt</span></figcaption>
 </figure>
 
@@ -117,9 +139,14 @@ language. <span class="from">— site/wire.txt</span></figcaption>
 <div class="kicker"><span class="k">§ 2 · The opening handshake</span><i></i></div>
 <h2 id="the-opening-handshake">The opening handshake</h2>
 
-<p>An HTTP request whose purpose is to stop speaking HTTP. Four headers do all
-of it, and the reply is one line, one header, and a promise about every byte
-after the blank line.</p>
+<p>A WebSocket connection begins as an ordinary HTTP request. The client
+asks the server to switch this socket away from HTTP; the server agrees with
+status <code>101</code>. That request and reply are the <em>opening
+handshake</em>, and they are the last HTTP this socket will speak. Four
+request headers do all of it. The reply that matters is one line and one
+header: the status, and <code>Sec-WebSocket-Accept</code>, a hash of the
+client's key that proves the server read the same specification. After the
+reply's blank line, every byte on this socket is WebSocket.</p>
 
 <figure>
 <pre class="lang-console wrap"><code>=== WS /ws — the opening handshake =========================================
@@ -150,9 +177,9 @@ after the blank line.</p>
   <span class="note">~ this proves the peer read the specification and nothing else. It</span>
   <span class="note">~   authenticates nobody: the key is a nonce, not a secret.</span></code></pre>
 <figcaption><span class="lead">Plate 2.</span> The only cryptography in
-OpenEnv, and it authenticates nobody: <code>Sec-WebSocket-Accept</code> is
-<code>base64(SHA1(key + GUID))</code>, a proof that the peer read RFC 6455 and
-nothing more. Our SHA-1 is
+OpenEnv, and it authenticates nobody. <code>Sec-WebSocket-Accept</code> is
+<code>base64(SHA1(key + GUID))</code> — a proof that the peer read RFC 6455
+and nothing more. Our SHA-1 is
 <a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/sha1.c"><code>src/wire/sha1.c</code> ↗</a>,
 and it exists for this one line.
 <span class="from">— site/wire.txt</span></figcaption>
@@ -162,10 +189,19 @@ and it exists for this one line.
 <div class="kicker"><span class="k">§ 3 · Frame 1 — reset</span><i></i></div>
 <h2 id="frame-1-reset">Frame 1 — reset</h2>
 
-<p>Six bytes of header, then twenty-six of payload. The header is read here a
-bit at a time: the FIN bit, the three reserved bits nothing sets, the opcode,
-the mask bit, the seven-bit length, and the four mask bytes that make a client
-frame look like noise in a capture and a server frame look like text.</p>
+<p>From here on, every message travels in a <em>frame</em>: a short binary
+header, then the payload, which is the message itself. The header says what
+kind of payload follows (the opcode), how long it is, and whether it is
+masked. Frame 1 spends six bytes on the header and twenty-six on the
+payload, and the annotations read the header back a bit at a time.</p>
+
+<p><em>Masking</em> is the one rule that differs by direction. A client XORs
+every payload byte with four fresh random bytes called the masking key,
+carried in the header. A server sends its payload bare. RFC 6455 requires
+both, and that is why a captured client frame looks like noise while a
+captured server frame is readable text. The message inside this frame is
+<code>reset</code>: start an episode, and send back the first
+observation.</p>
 
 <figure>
 <pre class="lang-console wrap plate"><code>=== WS /ws — the episode ===================================================
@@ -219,12 +255,14 @@ frame look like noise in a capture and a server frame look like text.</p>
   <span class="note">~   encodings. WART-04.</span>
   <span class="note">~ `metadata` also appears INSIDE observation, unconditionally. It is emitted</span>
   <span class="note">~   twice on purpose, and the nested copy is the one always present.</span></code></pre>
-<figcaption><span class="lead">Plate 3.</span> The four-key envelope, and it is
-the whole data model: <code>observation</code>, <code>reward</code>,
-<code>done</code>, <code>metadata</code>. Note what is <em>absent</em> — no id,
-no sequence number, no protocol version, no terminated/truncated pair. The
-missing top-level <code>metadata</code> is
-<a href="docs/WARTS.html"><code>WART-04</code></a>: HTTP would have sent
+<figcaption><span class="lead">Plate 3.</span> The four-key envelope: the
+JSON object every observation travels in. It is the whole data model —
+<code>observation</code>, <code>reward</code>, <code>done</code>,
+<code>metadata</code>. Note what is <em>absent</em>: no id, no sequence
+number, no protocol version, no terminated/truncated pair. The missing
+top-level <code>metadata</code> is
+<a href="docs/WARTS.html"><code>WART-04</code></a>, a reference accident this
+implementation reproduces: HTTP would have sent
 <code>"metadata":null</code> here. <span class="from">— site/wire.txt</span></figcaption>
 </figure>
 
@@ -232,11 +270,18 @@ missing top-level <code>metadata</code> is
 <div class="kicker"><span class="k">§ 4 · Frames 2 and 3 — the two steps</span><i></i></div>
 <h2 id="frames-2-and-3-the-two-steps">Frames 2 and 3 — the two steps</h2>
 
-<p>The same action twice, <code>{"amount":2}</code>. Over
-<code>POST /step</code> the identical object arrives wrapped under an
-<code>"action"</code> key and the counter reads 2 both times, because each HTTP
-call builds an environment, runs one step and destroys it. Here the action is
-bare and one connection is one session is one environment instance.</p>
+<p>A <em>step</em> is one move of the loop: the client sends an action, and
+the environment answers with an observation and a reward. The probe sends
+the same action twice, <code>{"amount":2}</code>, and the total climbs — 2,
+then 4. That climb is state surviving from one step to the next, and this
+transport is the only one that has it.</p>
+
+<p>Over HTTP there is no climb: each <code>POST /step</code> call builds an
+environment, runs one step and destroys it, so the counter reads 2 both
+times. Here one connection is one session is one environment instance. The
+action's shape differs too. <code>POST /step</code> wraps the identical
+object under an <code>"action"</code> key; on this transport the action is
+bare.</p>
 
 <figure>
 <pre class="lang-console wrap plate"><code>--- frame 2 -------------------------------------------------
@@ -260,10 +305,10 @@ bare and one connection is one session is one environment instance.</p>
   <span class="note">~ reward is a float. On this transport that means the environment</span>
   <span class="note">~   produced a float; over HTTP it would mean nothing at all, because</span>
   <span class="note">~   HTTP coerces every reward to one.</span></code></pre>
-<figcaption><span class="lead">Plate 4.</span> The second frame header is four
-bytes, not two: 126 in the length field is an escape, so the real length —
-144 — follows in two big-endian bytes. RFC 6455 also requires the shortest
-form that fits, and
+<figcaption><span class="lead">Plate 4.</span> The second frame header is
+four bytes, not two. A length field of 126 is an escape: the real length,
+144, follows in the next two bytes, big-endian (highest byte first). RFC
+6455 also requires the shortest form that fits, and
 <a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/ws.c"><code>src/wire/ws.c</code> ↗</a>
 closes a padded one with 1002. <span class="from">— site/wire.txt</span></figcaption>
 </figure>
@@ -295,9 +340,11 @@ OpenEnv where an episode can exist.
 <div class="kicker"><span class="k">§ 5 · Frame 4 — state</span><i></i></div>
 <h2 id="frame-4-state">Frame 4 — state</h2>
 
-<p>Sixteen bytes of payload, and the shortest legal message in the protocol:
-<code>state</code> carries no <code>data</code> key at all, and sending an
-empty one is a <code>VALIDATION_ERROR</code>.</p>
+<p><code>state</code> asks the environment for its internal bookkeeping: the
+fields it tracks that are not part of any observation. At sixteen bytes of
+payload it is the shortest legal message in the protocol, because it carries
+no <code>data</code> key at all. Sending an empty one is a
+<code>VALIDATION_ERROR</code>.</p>
 
 <figure>
 <pre class="lang-console wrap"><code>--- frame 4 -------------------------------------------------
@@ -331,9 +378,12 @@ client genuinely cannot see everything.
 <div class="kicker"><span class="k">§ 6 · Frame 5 — close</span><i></i></div>
 <h2 id="frame-5-close">Frame 5 — close</h2>
 
-<p>The one message answered with silence. No frame comes back; the server
-breaks its loop and starts the closing handshake instead, and the reply to it
-is written by the frame reader rather than by any caller.</p>
+<p><code>close</code> ends the session, and it is the one message answered
+with silence: no observation comes back. The server breaks its loop and
+starts the <em>closing handshake</em> instead. Each side sends a small CLOSE
+frame, a goodbye, so the socket ends by agreement rather than by dropping.
+The probe's half of that goodbye was written by its frame reader, not by any
+caller.</p>
 
 <figure>
 <pre class="lang-console wrap"><code>--- frame 5 -------------------------------------------------
@@ -370,15 +420,17 @@ the peer was still saying. <span class="from">— site/wire.txt</span></figcapti
 </figure>
 
 
-<div class="kicker"><span class="k">§ 7 · The typing channel</span><i></i></div>
-<h2 id="the-typing-channel">The typing channel</h2>
+<div class="kicker"><span class="k">§ 7 · GET /schema — the typing channel</span><i></i></div>
+<h2 id="the-typing-channel">GET /schema — the typing channel</h2>
 
-<p>Everything above assumed the shape of an action. Nothing on the WebSocket
-publishes one. <code>GET /schema</code> is the only place a non-Python client
-can learn what an environment accepts, and it answers with three JSON Schema
-objects in 1,468 bytes — one line, and much the longest on this page. Every
-plate here soft-wraps the way a terminal does; where the line breaks is the
-window's business and not the protocol's.</p>
+<p>One question is still open: how does a client know what an action looks
+like? The probe never asked; <code>{"amount":2}</code> came from its command
+line. Nothing on the WebSocket publishes the shape. <code>GET /schema</code>
+is the only place a non-Python client can learn what an environment accepts.
+The answer is three JSON Schema objects in 1,468 bytes, on one line — much
+the longest on this page. Every plate here soft-wraps the way a terminal
+does; where the line breaks is the window's business and not the
+protocol's.</p>
 
 <figure>
 <pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8990 --schema</span>
@@ -422,11 +474,11 @@ oe_probe — http://127.0.0.1:8990
   <span class="note">~ examples/oe_agent.c turns exactly this document into an action.</span>
 
 oe_probe: every exchange completed.</code></pre>
-<figcaption><span class="lead">Plate 8.</span> The trap the probe shouts about
-is real and shipped: <code>done</code> and <code>reward</code> are declared on
-the observation model and neither is ever serialised <em>inside</em>
-<code>observation</code> on any transport. Read both from the top level of
-<code>data</code>, as plates 3 to 5 do.
+<figcaption><span class="lead">Plate 8.</span> The trap the probe shouts
+about is real and shipped. <code>done</code> and <code>reward</code> are
+declared on the observation model, and neither is ever serialised
+<em>inside</em> <code>observation</code> on any transport. Read both from
+the top level of <code>data</code>, as plates 3 to 5 do.
 <a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_agent.c"><code>examples/oe_agent.c</code> ↗</a>
 turns exactly this document into an action.
 <span class="from">— site/wire.txt</span></figcaption>
@@ -446,18 +498,19 @@ cutting-room floor. The server logged one line on its way out.
 <h2 id="what-to-read-next">What to read next</h2>
 
 <p>That was one environment on one transport. <a href="docs/TOUR.html">The
-tour</a> is sixteen steps and about an hour, and it ends with the protocol
-rather than a codebase; <a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a>
-states it as twenty-three numbered server requirements and twenty client ones.
-The probe that printed this page is
+tour</a> is sixteen steps and about an hour, and at the end you know the
+protocol rather than a codebase.
+<a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a> states the
+same protocol as twenty-three numbered server requirements and twenty client
+ones. The probe that printed this page is
 <a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>examples/oe_probe.c</code> ↗</a>
-— one file, no protocol code of ours linked, and
+— one file, with none of this repository's protocol code linked, and with
 <code>--health</code>, <code>--metadata</code> and
 <code>--schema</code> beside <code>--episode</code>. The captured reference
 traffic all of this was derived from is
 <a href="docs/evidence/OBSERVED-WIRE.html"><code>docs/evidence/OBSERVED-WIRE.md</code></a>.</p>
 
-<p>Point it at something you did not write:
+<p>Point the probe at something you did not write:
 <code>build/rel/bin/oe_probe http://your-server --episode</code>. If it prints
 a byte this repository gets wrong,
 <a href="https://github.com/ericflo/miniopenenv/issues">that is the most

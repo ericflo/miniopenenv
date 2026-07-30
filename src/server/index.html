@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -63,20 +63,20 @@ keeping apart in your head:</p>
 <li><strong>The seam</strong> — <code>session.c</code>, <code>mcp.c</code>, <code>http_handle.c</code>, <code>http_stateless.c</code>,
 <code>http_const.c</code>. These hold state that outlives a message (a WebSocket session
 is an environment instance) and they route, which is why they are not in
-<code>src/proto/</code>. They still touch no socket, no clock and no allocator: they are
+<code>src/proto/</code>. They still touch no socket, no clock and no allocator. They are
 the four functions <code>include/openenv/embed.h</code> exports, and
 <code>tests/t_replay.c</code> replays the entire captured reference corpus through them
 with no network, no port and no Python.</li>
-<li><strong>The loop</strong> — <code>conn.c</code>, <code>serve.c</code>, <code>main.c</code>. That is where the syscalls are,
-and it is where every question the seam refuses to answer gets answered: when
+<li><strong>The loop</strong> — <code>conn.c</code>, <code>serve.c</code>, <code>main.c</code>. That is where the syscalls are.
+It is where every question the seam refuses to answer gets answered: when
 a byte moves, which descriptor it moves on, what happens when there are
 sixty-five peers and eight session slots, and what a termination signal means.</li>
 </ul>
 <p>The split is not decoration. Everything in the first layer can be embedded in
 somebody else's event loop, fuzzed without a socket, and diffed against captured
 bytes; nothing in the second can. And the second layer is split again along the
-same line — <code>oe__conn_advance</code> decides and makes no system call, while
-<code>oe__conn_recv</code> and <code>oe__conn_send</code> make system calls and decide nothing — which
+same line: <code>oe__conn_advance</code> decides and makes no system call, while
+<code>oe__conn_recv</code> and <code>oe__conn_send</code> make system calls and decide nothing. That
 is why <code>tests/t_conn.c</code> can drive all five connection states, the capacity
 refusal and the handshake deadline without opening a port.</p>
 <div class="kicker"><span class="k">§ 1 · The files</span><i></i></div>
@@ -97,14 +97,14 @@ refusal and the handshake deadline without opening a port.</p>
 <div class="kicker"><span class="k">§ 2 · One thread, and what that costs</span><i></i></div>
 <h2 id="one-thread-and-what-that-costs">One thread, and what that costs</h2>
 <p>There is no thread pool, no <code>fork</code> and no prefork, and the reason is on the wire
-rather than in a benchmark: <code>max_sessions</code> is a number the server <strong>puts in a
+rather than in a benchmark. <code>max_sessions</code> is a number the server <strong>puts in a
 frame</strong>, so four workers holding two sessions each would tell a refused client
 <code>2/2</code> while eight sessions ran. That is the server lying about itself to a peer.
 OpenEnv's own answer to parallelism is one container per environment.</p>
 <p>The cost, stated where it cannot be missed: an environment's <code>step()</code> runs
 inside the loop, so a slow step blocks every other session and <code>GET /health</code>
 with it. That matches the reference under a synchronous environment, where
-<code>timeout_s</code> is validated and then never enforced — but it makes this server the
+<code>timeout_s</code> is validated and then never enforced. But it makes this server the
 wrong host for an environment whose step makes a network call of its own.
 Everything else is non-blocking: reads, writes, and a parser that is only ever
 handed a complete, resident message.</p>

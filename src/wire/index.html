@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -54,12 +54,12 @@
 <h1 id="srcwire--the-plumbing-does-not-know-what-it-is-carrying">src/wire/ — the plumbing does not know what it is carrying</h1>
 <pre class="lang-sh plate"><code>grep -riE 'openenv|observations?|rewards?|episodes?|jsonrpc' src/wire --include='*.[ch]'
 make check     # rule 5, "wire/ knows no application vocabulary"</code></pre>
-<p>The first command prints nothing. (<code>--include</code> is not a technicality: this
+<p>The first command prints nothing. (<code>--include</code> is not a technicality. This
 README has to spell the banned words in order to explain the ban, and
 <code>tools/check.sh</code> scans <code>.c</code> and <code>.h</code> files for exactly that reason.)</p>
-<p><strong>This is the load-bearing claim of the whole repository.</strong> Not that the code is
-layered — everybody says that — but that the layering is decided by a program
-rather than by a reviewer's memory. It is checked in two tiers, because some
+<p><strong>This is the load-bearing claim of the whole repository.</strong> Everybody says
+their code is layered. The claim here is that the layering is decided by a
+program, not by a reviewer's memory. It is checked in two tiers, because some
 words are genuinely generic:</p>
 <ul>
 <li><strong>Tier A</strong> — words with no plumbing meaning at all (<code>observation</code>, <code>reward</code>,

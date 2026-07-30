@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -80,8 +80,8 @@ its own abstractions would be showing you the wrong thing — what scrolls past 
 the wire, not our idea of the wire. That is why it includes from <code>src/wire/</code> and
 nothing from <code>src/proto/</code> or <code>src/client/</code>, and the second <code>grep</code> at the top of
 this file is that claim.</p>
-<p>Read <code>--episode</code> top to bottom and WebSocket stops being a black box: the
-handshake is four headers and one SHA-1, and a frame header is at most fourteen
+<p>Read <code>--episode</code> top to bottom and WebSocket stops being a black box. The
+handshake is four headers and one SHA-1. A frame header is at most fourteen
 bytes, printed here in hexadecimal with the meaning of every bit beside it. It
 is <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> step 13b for exactly that reason — the
 gentler on-ramp to reading <code>src/wire/ws.c</code>.</p>
@@ -89,7 +89,7 @@ gentler on-ramp to reading <code>src/wire/ws.c</code>.</p>
 minute</strong>, which is the real reason it is in the repository. A claim about bytes
 that you cannot reproduce is a claim you have to take on trust.</p>
 <p><strong>Two things it refuses</strong>, by name rather than by a confusing failure: TLS
-(<code>https://</code> and <code>wss://</code>), and any environment knowledge at all — the action it
+(<code>https://</code> and <code>wss://</code>), and any environment knowledge at all. The action it
 steps with is <code>{}</code> unless you pass <code>--action</code>, because an action shape is the
 environment's business and <code>GET /schema</code> is where it is published.</p>
 <p><strong>One limit it states rather than hides</strong>: a single 64 KiB input buffer, so a
@@ -127,17 +127,17 @@ oe_agent — a random agent that has never heard of this environment.
 <p>Run it against all three of <code>envs/</code> and watch it not care. That output is
 against <code>envs/echo</code>; nothing in the program mentions <code>message</code>.</p>
 <p><strong>There is no fallback action.</strong> When <code>/schema</code> is not enough to build a valid
-action the agent says so, loudly, and stops — because an agent with a hardcoded
+action the agent says so, loudly, and stops. An agent with a hardcoded
 fallback proves nothing about the protocol and everything about the one
 environment it was tested against.</p>
 <p><strong>On its randomness.</strong> A hand-written splitmix64 seeded by <code>--seed</code>, which
 defaults to a constant, so two runs against the same server produce the same
 episode. That is a feature: a reinforcement-learning demonstration you cannot
 replay is a demonstration you cannot debug. The one place in this conversation
-where unpredictability is a <em>security</em> property — the WebSocket masking key — is
-inside the library and comes from the kernel, which is why C's <code>rand</code> is banned
-repository-wide (<code>make check</code> enforces it) and this file still gets to be
-random.</p>
+where unpredictability is a <em>security</em> property — the WebSocket masking key —
+is inside the library and comes from the kernel. That is why C's <code>rand</code> is
+banned repository-wide (<code>make check</code> enforces it) and this file still gets to
+be random.</p>
 <p><code>tools/interop.sh</code> oracle 3a points this program at the <strong>genuine upstream
 Python server</strong> and asserts it reaches <code>done</code>. That is the only test in the tree
 that puts our client in front of a server we did not write.</p>

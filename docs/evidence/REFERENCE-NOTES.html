@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,24 +53,27 @@
 <main>
 <h1 id="reference-notes--the-measurements-the-source-cites-by-number">Reference notes — the measurements the source cites by number</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#2-the-protocol-line--what-is-protocol-and-what-is-one-implementation">2. The protocol line — what is protocol and what is one implementation</a> · <a href="#3-the-wire-exhaustively">3. The wire, exhaustively</a> · <a href="#30-the-route-table-and-the-four-framework-defaults" class="sub">3.0 The route table, and the four framework defaults</a> · <a href="#31-infoversion" class="sub">3.1 <code>info.version</code></a> · <a href="#32-request-decoding-the-action-is-wrapped-on-http-and-bare-on-websocket" class="sub">3.2 Request decoding: the action is wrapped on HTTP and bare on WebSocket</a> · <a href="#33-the-reward-divergence--the-two-transports-disagree-about-one-value" class="sub">3.3 The reward divergence — the two transports disagree about one value</a> · <a href="#35-get-state-drops-a-state-subclasss-own-fields" class="sub">3.5 <code>GET /state</code> drops a State subclass's own fields</a> · <a href="#36-the-error-shapes" class="sub">3.6 The error shapes</a> · <a href="#37-get-schema--what-required-looks-like-and-where-it-sorts" class="sub">3.7 <code>GET /schema</code> — what <code>required</code> looks like, and where it sorts</a> · <a href="#38-the-task-api" class="sub">3.8 The Task API</a> · <a href="#39-post-mcp--the-dispatch-order-and-the-three-tool-table-shapes" class="sub">3.9 <code>POST /mcp</code> — the dispatch order, and the three tool-table shapes</a> · <a href="#310-ws-ws--the-envelope-and-metadata-when-it-is-empty" class="sub">3.10 <code>WS /ws</code> — the envelope, and <code>metadata</code> when it is empty</a> · <a href="#311-the-three-mcp-framings" class="sub">3.11 The three MCP framings</a> · <a href="#4-the-data-model">4. The data model</a> · <a href="#45-deserialisation-pydantics-lax-mode-and-it-is-load-bearing" class="sub">4.5 Deserialisation: pydantic's LAX mode, and it is load-bearing</a> · <a href="#5-lifecycle">5. Lifecycle</a> · <a href="#54-the-handshake-and-ws_max_size" class="sub">5.4 The handshake, and <code>ws_max_size</code></a> · <a href="#55-close-frame-reason-strings--1002-1009-and-the-1011-that-never-comes" class="sub">5.5 Close-frame reason strings — 1002, 1009, and the 1011 that never comes</a> · <a href="#8-the-conformance-checklist">8. The conformance checklist</a> · <a href="#9-implications-for-a-c99-implementation">9. Implications for a C99 implementation</a> · <a href="#91-the-three-that-are-genuinely-hard-and-one-piece-of-advice-that-was-wrong" class="sub">9.1 The three that are genuinely hard, and one piece of advice that was wrong</a> · <a href="#see-also">See also</a></nav>
-<p>This is the document the <code>EVIDENCE</code> line of every header in <code>src/proto/</code> and of
-both installed headers points at. When a comment says <em>"REFERENCE-NOTES.md
-section 3.3"</em>, this is section 3.3, and the number means what it means here.</p>
-<p><strong>Why the numbering looks like somebody else's.</strong> It is: these sections re-derive
-the internal protocol notes this implementation was written from, and they keep
-those notes' numbering so that a citation written during implementation still
-resolves. Those notes are not part of this repository — <code>/reference/</code> is
-gitignored, because it holds a checkout of somebody else's project and an
-analysis of it. What ships is this file: the same numbers, holding the
-<strong>measurement</strong> rather than the prose, so a reader can re-run it.</p>
+<p>This file holds the measurements this implementation was derived from, one
+numbered section per subject. It is the document the <code>EVIDENCE</code> line of every
+header in <code>src/proto/</code> and of both installed headers points at. When a comment
+says <em>"REFERENCE-NOTES.md section 3.3"</em>, this is section 3.3, and the number
+means what it means here.</p>
+<p><strong>Why the numbering looks like somebody else's.</strong> It is. These sections
+re-derive the internal protocol notes this implementation was written from,
+and they keep those notes' numbering so that a citation written during
+implementation still resolves. Those notes are not part of this repository —
+<code>/reference/</code> is gitignored, because it holds a checkout of somebody else's
+project and an analysis of it. What ships is this file: the same numbers,
+holding the <strong>measurement</strong> rather than the prose, so a reader can re-run it.</p>
 <p><strong>Every exchange below was re-measured for this document</strong>, against
 <code>openenv</code> at <code>60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542</code> with <code>fastapi 0.140.0</code>,
 <code>pydantic 2.13.4</code>, <code>starlette 1.3.1</code>, <code>uvicorn 0.51.0</code>, CPython 3.13.7. The
 probe environments are in <a href="https://github.com/ericflo/miniopenenv/tree/main/interop/"><code>../../interop/</code> ↗</a> and the setup that
 produces the venv is <a href="https://github.com/ericflo/miniopenenv/blob/main/interop/setup.sh"><code>../../interop/setup.sh</code> ↗</a>.
-Where a fact is pinned by the captured corpus instead of by a probe, the section
-says so and names the case: a wart backed by captured bytes is a fact about the
-protocol, a wart backed by a probe is a fact about one implementation of it, and
+Where a fact is pinned by the captured corpus instead of by a probe, the
+section says so and names the case. The distinction matters. A wart
+(<a href="../WARTS.html"><code>../WARTS.md</code></a>) backed by captured bytes is a fact about the
+protocol; a wart backed by a probe is a fact about one implementation of it.
 <a href="../PROVENANCE.html#where-each-kind-of-claim-comes-from"><code>../PROVENANCE.md</code></a>
 explains why a third implementer deserves to know which they are reading.</p>
 <p><strong>Sections 3.4, 3.7, 3.12 and 3.13 are not here.</strong> Nothing in the tree cites
@@ -79,10 +82,10 @@ the source keeps meaning what it meant.</p>
 <hr>
 <div class="kicker"><span class="k">§ 1 · The protocol line — what is protocol and what is one implementation</span><i></i></div>
 <h2 id="2-the-protocol-line--what-is-protocol-and-what-is-one-implementation">2. The protocol line — what is protocol and what is one implementation</h2>
-<p>The distinction this whole project is organised around, and it is not a matter
-of taste: <code>include/openenv/openenv.h</code> tags every public declaration <code>[WIRE]</code>,
-<code>[SDK]</code> or <code>[POLICY]</code>, <a href="../BOUNDARY.html"><code>../BOUNDARY.md</code></a> is the generated index
-of all of them, and <code>make check</code> fails if the index is stale.</p>
+<p>This is the distinction the whole project is organised around, and it is not a
+matter of taste. <code>include/openenv/openenv.h</code> tags every public declaration
+<code>[WIRE]</code>, <code>[SDK]</code> or <code>[POLICY]</code>. <a href="../BOUNDARY.html"><code>../BOUNDARY.md</code></a> is the
+generated index of all of them, and <code>make check</code> fails if the index is stale.</p>
 <p>The short form: <strong>the protocol is sixteen routes, five client message types,
 four server response types, seven error strings and a four-key envelope.</strong>
 Everything else — arenas, the poll loop, the field table, the log format, the
@@ -198,9 +201,9 @@ read bool/int/float rewards back as themselves"</em>. Honoured by
 WebSocket. <strong>Why:</strong> the route is registered with <code>response_model=State</code>, so
 FastAPI re-serialises the returned object through the BASE model and a subclass
 field has nowhere to go.</p>
-<p>The corpus pins the one-field version of this — case 3 is
+<p>The corpus pins the one-field version of this: case 3 is
 <code>{"episode_id":null,"step_count":0}</code> from an environment whose <code>total</code> is 0, and
-case 48 frame 4 is <code>{"episode_id":"ep-fixed","step_count":2,"total":6}</code> — so the
+case 48 frame 4 is <code>{"episode_id":"ep-fixed","step_count":2,"total":6}</code>. The
 general case above is the probe that shows it is not a coincidence of the value
 being zero. Honoured by <code>oe__encode_state_http</code> in <code>src/proto/encode.c</code>
 (<code>WART-06</code>), which is <code>write_base_state</code> and a closing brace.</p>
@@ -269,14 +272,14 @@ into an observation.</li>
 as its second oracle and corpus case <a href="../../corpus.html#case-2">2</a> as its first.</p>
 <h3 id="38-the-task-api">3.8 The Task API</h3>
 <p>Six routes, all POST except <code>GET /list_environments</code> and <code>GET /{env_name}/splits</code>.
-<code>501 {"detail":"&lt;method&gt; is not supported for this environment"}</code> is a conforming
-answer, and it is the one this project gives — captured now against the REGISTERED
-name <code>counter_env</code> (cases 91-95), which closed the old GAP-20: every earlier case
-named the class <code>CounterEnvironment</code> and hit the name check first. An <code>env_name</code>
-that does not match, case-insensitively, is a SECOND 404 body —
-<code>{"detail":"unknown environment 'X'"}</code> — on a server that also answers
-<code>{"detail":"Not Found"}</code> for an unmatched path (<code>WART-15</code>). Honoured by
-<code>src/server/http_const.c</code>.</p>
+<code>501 {"detail":"&lt;method&gt; is not supported for this environment"}</code> is a
+conforming answer, and it is the one this project gives. It is captured now
+against the REGISTERED name <code>counter_env</code> (cases 91-95), which closed the old
+GAP-20: every earlier case named the class <code>CounterEnvironment</code> and hit the
+name check first. An <code>env_name</code> that does not match, case-insensitively, gets
+a SECOND 404 body, <code>{"detail":"unknown environment 'X'"}</code> — on a server that
+also answers <code>{"detail":"Not Found"}</code> for an unmatched path (<code>WART-15</code>).
+Honoured by <code>src/server/http_const.c</code>.</p>
 <p>What a reference environment WITH a provider returns — captured from
 <code>interop/task_env.py</code> (cases 96-102), the shapes no shipped env can produce:</p>
 <pre class="lang-text"><code>GET  /list_environments   ["task_env"]                      (no provider needed)
@@ -313,16 +316,16 @@ function.</p>
 places in the reference tree with mutually incompatible result shapes
 (<code>core/mcp_client.py</code>, <code>core/env_server/mcp_types.py</code>,
 <code>envs/calendar_env/.../mcp_handler.py</code>), and no <em>single</em> OpenEnv-defined shape
-covers all of them. That observation is why a door rule is needed at all, and it
-is what this project implements: <strong>one shape per door, each one the reference's
+covers all of them. That observation is why a door rule is needed at all. The
+rule this project implements: <strong>one shape per door, each one the reference's
 own FastMCP-free spelling.</strong> The trainer door gets <code>mcp_types.py:179-195</code> — a
 pydantic model with <code>extra="forbid"</code> and exactly <code>name</code>, <code>description</code>,
 <code>input_schema</code>; the agent door gets <code>http_server.py:945-958</code>, the same server's
 hand-written <code>inputSchema</code> camelCase three. The third shape,
-<code>mcp.types.Tool.model_dump()</code>'s nine keys, is the one we decline, because its
-provenance is a Python library's model rather than an OpenEnv decision — and
-because that call site omits <code>by_alias=True</code>, so its <code>_meta</code> key comes out
-spelled <code>meta</code> and it is not even the MCP specification's shape
+<code>mcp.types.Tool.model_dump()</code>'s nine keys, is the one we decline. Its
+provenance is a Python library's model rather than an OpenEnv decision. And
+that call site omits <code>by_alias=True</code>, so its <code>_meta</code> key comes out spelled
+<code>meta</code> — it is not even the MCP specification's shape
 (<a href="../NOT-THE-PROTOCOL.html#out-of-scope--on-somebodys-wire-and-refused"><code>../NOT-THE-PROTOCOL.md</code> § <em>out of scope</em></a>).</p>
 <p>An earlier revision of this paragraph said this project answers an empty tool
 table on every door and refuses the rest outright. That was true when it was
@@ -335,15 +338,16 @@ linked above opens by recanting the wide version.</p>
 <p><code>reward</code> and <code>done</code> are HOISTED to the top level of <code>data</code> and are <strong>not</strong> left
 behind: the nested dump is taken with <code>exclude={"reward","done"}</code>
 (<code>serialization.py:155-160</code>), so neither key appears inside <code>observation</code> on
-either transport — zero of the observation payloads in the captured corpus carry
+either transport. Zero of the observation payloads in the captured corpus carry
 one, on either transport, and
 <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/t_client.c"><code>../../tests/t_client.c</code> ↗</a> walks every one of them and
-asserts that zero. <code>GET /schema</code> nevertheless advertises both as
-properties of the observation, with defaults <code>false</code> and <code>null</code>, because it is
-generated from the model that declares them; that document is where a client
-learns to look in the wrong place, and what it reads there is its own lookup
-default rather than anything the server sent. Episodes that never end; two
-shipped upstream environments do exactly that.
+asserts that zero. <code>GET /schema</code> nevertheless advertises both as properties of
+the observation, with defaults <code>false</code> and <code>null</code>, because it is generated from
+the model that declares them. That document is where a client learns to look in
+the wrong place. What it reads there is its own lookup default rather than
+anything the server sent — <code>done</code> stays <code>false</code> forever, and the episode never
+ends. Two shipped upstream environments read the keys from exactly that wrong
+place.
 <code>MUST 8.B.12</code> in <a href="../PROTOCOL.html#the-twenty-client-requirements"><code>../PROTOCOL.md</code></a>
 is the client's half of it.</p>
 <p><strong><code>metadata</code> differs by transport and it is not the same difference as
@@ -395,7 +399,7 @@ returns four hits, none of them a validation mode: two are a CLI helper's
 parameter and two are a comment about network egress.</p>
 <p><strong>This cannot be skipped.</strong> <code>int_parsing</code> is what a conversion reports when it
 was ATTEMPTED and failed, so its presence in the corpus (case 20) is proof that
-the reference attempts one, and case 25 is the same conversion succeeding —
+the reference attempts one. Case 25 is the same conversion succeeding:
 <code>{"action":{"amount":"42"}}</code> returns 200 and drives the counter to 42. A
 validator that never attempts a conversion emits <code>int_type</code> there and fails the
 replay. Honoured by the six functions in part 3 of <code>src/proto/validate.c</code>, one
@@ -409,19 +413,18 @@ tries them (<code>WART-20</code>).</p>
 reference closes above it. <code>OE_WS_MAX_FRAME</code> is deliberately <strong>lower</strong> — see the
 DIVERGENCE note at that <code>#define</code> in <code>src/wire/limits.h</code>, and divergence 3 in
 <a href="../NOT-THE-PROTOCOL.html"><code>../NOT-THE-PROTOCOL.md</code></a>.</p>
-<p>The asymmetry is deliberate on the client side too: the reference CLIENT raises
-its own inbound limit a hundredfold above its library's default
-(<code>max_message_size_mb: float = 100.0</code>, <code>core/env_client.py:284</code>), which is the
+<p>The asymmetry is deliberate on the client side too. The reference CLIENT
+raises its own inbound limit a hundredfold above its library's default
+(<code>max_message_size_mb: float = 100.0</code>, <code>core/env_client.py:284</code>). That is the
 same reasoning that makes <code>OE_WS_MAX_FRAME_CLIENT</code> larger than the server's
-number. A server chooses what it will accept; a client must accept what the peer
-sends.</p>
+number. A server chooses what it will accept; a client must accept what the
+peer sends.</p>
 <p>The reference can afford 100 MB there and this implementation cannot afford
-anything like it, which is a fact about the two memory models rather than about
+anything like it. That is a fact about the two memory models rather than about
 nerve. CPython's parser produces objects the allocator can free individually;
 ours produces an arena that is released in one piece, and that arena is the
-binding resource — so <code>OE_WS_MAX_FRAME_CLIENT</code> is 512 KiB, being the arena
-divided by the measured cost of parsing a byte. See the <code>#define</code> for the
-measurements.</p>
+binding resource. So <code>OE_WS_MAX_FRAME_CLIENT</code> is 512 KiB: the arena divided by
+the measured cost of parsing a byte. See the <code>#define</code> for the measurements.</p>
 <h3 id="55-close-frame-reason-strings--1002-1009-and-the-1011-that-never-comes">5.5 Close-frame reason strings — 1002, 1009, and the 1011 that never comes</h3>
 <p>Captured against the live reference on <code>/ws</code> (8901), one malformed frame per
 fresh connection, <code>websockets</code> 16.1.1 under <code>uvicorn</code> 0.51.0. These confirm the
@@ -442,12 +445,12 @@ and 1002 here, because a malformed header should not invite a retry with a small
 number.</p>
 <p><strong>The 1011 class has no reference counterpart on this transport.</strong> 1011 is <em>our</em>
 close for an internal failure — an exhausted per-message arena. The reference
-never reaches it through the OpenEnv handler: a non-object payload, the sharpest
+never reaches it through the OpenEnv handler. A non-object payload, the sharpest
 thing a well-framed peer can send, is answered with a <code>SESSION_ERROR</code> frame
-(<code>{"type":"error","data":{"message":"'int' object has no attribute 'get'", "code":"SESSION_ERROR"}}</code>) and then a NORMAL close — code 1000, empty reason —
-because the handler's blanket <code>except Exception</code> turns every application failure
-into a frame before the transport could 1011 it. CPython's heap is unbounded, so
-it never hits the budget that produces ours. Recorded so a reader who greps for
+(<code>{"type":"error","data":{"message":"'int' object has no attribute 'get'", "code":"SESSION_ERROR"}}</code>) and then a NORMAL close: code 1000, empty reason.
+The handler's blanket <code>except Exception</code> turns every application failure into
+a frame before the transport could 1011 it. CPython's heap is unbounded, so it
+never hits the budget that produces ours. Recorded so a reader who greps for
 our 1011 does not go hunting for the reference's.</p>
 <div class="kicker"><span class="k">§ 5 · The conformance checklist</span><i></i></div>
 <h2 id="8-the-conformance-checklist">8. The conformance checklist</h2>
@@ -469,10 +472,10 @@ environment. One fact, three consumers, no way for them to disagree.</li>
 a parser that widens everything to double cannot reproduce the WebSocket
 encoder at all. <code>src/wire/json_parse.c</code> keeps the distinction, and
 <code>oe_reward</code> is a tagged union with four arms rather than a <code>double</code>.</li>
-<li><strong>Messages that are genuinely large.</strong> Observations can be megabytes:
+<li><strong>Messages that are genuinely large.</strong> Observations can be megabytes.
 <code>envs/atari_env</code> publishes its screen as a flattened <code>List[int]</code> of
-<code>[210,160,3]</code> — <strong>100,800 integers per frame</strong> (<code>envs/atari_env/models.py:47</code>),
-which is <strong>403,316 bytes</strong> on the wire when a uvicorn server sends that shape,
+<code>[210,160,3]</code> — <strong>100,800 integers per frame</strong> (<code>envs/atari_env/models.py:47</code>).
+When a uvicorn server sends that shape it is <strong>403,316 bytes</strong> on the wire,
 measured, and comfortably over 256 KiB. That number is why
 <code>OE_WS_MAX_FRAME_CLIENT</code> is not the server's cap, and the argument is beside
 both constants in <code>src/wire/limits.h</code>. It is also the number that sets the
@@ -482,8 +485,8 @@ clear 403,316, and at 512 KiB it clears it by 23%.</li>
 <p><strong>The advice that was wrong, recorded because getting it wrong is instructive.</strong>
 The original note said to skip pydantic's lax coercion: <em>"a compatibility
 nicety, not a requirement, and getting it half-right is worse than not doing
-it."</em> Corpus cases <a href="../../corpus.html#case-20">20</a> and <a href="../../corpus.html#case-25">25</a> make both of those cases unpassable without it, and
-they are inside the project's primary acceptance test — so the coercion is
+it."</em> Corpus cases <a href="../../corpus.html#case-20">20</a> and <a href="../../corpus.html#case-25">25</a> make both of those cases unpassable without it,
+and they are inside the project's primary acceptance test. So the coercion is
 implemented and the advice is superseded. <code>src/proto/validate.c</code> records the
 supersession at the line that decides it.</p>
 <p>The same note also said to emit <code>url</code> on action-relative errors and omit it on

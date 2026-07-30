@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,19 +53,22 @@
 <main>
 <h1 id="fuzzing-and-the-websocket-conformance-suite">Fuzzing, and the WebSocket conformance suite</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#1-the-six-fuzz-targets">1. The six fuzz targets</a> · <a href="#what-is-not-fuzzed-named-rather-than-left-to-be-discovered" class="sub">What is NOT fuzzed, named rather than left to be discovered</a> · <a href="#2-two-engines-and-the-difference-is-not-cosmetic">2. Two engines, and the difference is not cosmetic</a> · <a href="#3-the-corpus-derived-plus-the-seeds-in-the-index">3. The corpus: derived, plus the seeds in the index</a> · <a href="#4-what-it-found">4. What it found</a> · <a href="#1-int64_t-d-on-an-out-of-range-double--reachable-in-one-request" class="sub">1. <code>(int64_t) d</code> on an out-of-range double — reachable in one request</a> · <a href="#2-oe_json_dup-refused-a-document-oe_json_parse-accepts" class="sub">2. <code>oe_json_dup</code> refused a document <code>oe_json_parse</code> accepts</a> · <a href="#3-the-bug-in-the-fuzzing-itself" class="sub">3. The bug in the fuzzing itself</a> · <a href="#4-three-places-the-oracle-was-wrong-and-the-code-was-right" class="sub">4. Three places the oracle was wrong and the code was right</a> · <a href="#5-autobahn">5. Autobahn</a> · <a href="#the-one-defect-the-suite-found" class="sub">The one defect the suite found</a> · <a href="#6-the-runs-these-numbers-came-from">6. The runs these numbers came from</a> · <a href="#7-what-was-actually-run-on-what">7. What was actually run, on what</a></nav>
-<p>Two programs point strangers' bytes at this library on purpose. They are
-separate targets because they answer different questions:</p>
+<p>Two programs point strangers' bytes at this library on purpose: the fuzzers,
+and the WebSocket conformance suite. This page is how each one works and what
+it found. They are separate targets because they answer different questions:</p>
 <pre class="lang-sh"><code>make fuzz-run             # replay every seed through six targets, no mutation
 make fuzz-run SECONDS=60  # ... and then mutate for a minute per target
 make autobahn             # 517 RFC 6455 conformance cases, in docker, 12.3 s</code></pre>
 <p>The deterministic replay — <code>make fuzz-run</code> with no <code>SECONDS</code> — <strong>is</strong> part of
 <code>make check</code>. It has no tunable cost and needs no network, so the property
-oracles and every committed regression seed run on every gate: <code>tools/check.sh</code>
-builds the six targets and replays each seed once, which adds about a second and
-a half here once the targets are built. What stays out of the gate is what a
-contributor would learn to skip — the mutation runs, whose cost is the <code>SECONDS</code>
-parameter, and <code>make autobahn</code>, which needs a container and a network. <code>make check</code> stays hermetic; with the fuzz replay and the two test legs it runs in
-about eight seconds on this machine.</p>
+oracles — the independent checks that grade each target's output — and every
+committed regression seed run on every gate. <code>tools/check.sh</code> builds the six
+targets and replays each seed once, which adds about a second and a half here
+once the targets are built. What stays out of the gate is what a contributor
+would learn to skip: the mutation runs, whose cost is the <code>SECONDS</code> parameter,
+and <code>make autobahn</code>, which needs a container and a network. <code>make check</code> stays
+hermetic; with the fuzz replay and the two test legs it runs in about eight
+seconds on this machine.</p>
 <hr>
 <div class="kicker"><span class="k">§ 1 · The six fuzz targets</span><i></i></div>
 <h2 id="1-the-six-fuzz-targets">1. The six fuzz targets</h2>
@@ -86,24 +89,24 @@ clang's <code>undefined</code> group and outside gcc's, and it is the check that
 worst bug on this page.</p>
 <p><strong>A fuzz target that only waits for a segfault is worth about a tenth of one
 that checks invariants.</strong> Almost every memory error in this codebase would be
-caught by the sanitizer anyway; what the sanitizer cannot see is a parser that
-returns a slice pointing at the right bytes with the wrong length, an encoder
-that emits a document we would refuse from a peer, or a reader whose answer
-depends on how the peer chopped its writes. So every target carries oracles.
-The load-bearing ones:</p>
+caught by the sanitizer anyway. What the sanitizer cannot see is three things.
+A parser that returns a slice pointing at the right bytes with the wrong
+length. An encoder that emits a document we would refuse from a peer. A reader
+whose answer depends on how the peer chopped its writes. So every target
+carries oracles. The load-bearing ones:</p>
 <ul>
 <li><strong><code>fuzz_json</code>: write, re-parse, write again — and require the two renderings
 to be identical.</strong> Never compared against the input, because a writer owes no
-one the peer's whitespace; compared against itself, which is the property that
+one the peer's whitespace. Compared against itself, which is the property that
 fails the moment a byte survives the parser and does not survive the writer.</li>
 <li><strong><code>fuzz_json</code>: the source arena is released while the <code>oe_json_dup</code> copy is
 still live, and the copy is then walked.</strong> That is the one escape from the
 memory rule, and it is only an escape if the copy shares nothing.</li>
 <li><strong><code>fuzz_ws</code>: no cut changes the answer.</strong> The same byte stream is read twice,
-once whole and once revealed one byte per call, and the event sequence, the
+once whole and once revealed one byte per call. The event sequence, the
 payload digest, the close code and every byte written back to the peer must
 match. This is the only oracle here that needs no specification to say what
-the right answer is — it needs only the two answers to agree — and it is the
+the right answer is; it needs only the two answers to agree. And it is the
 one that finds buffer-boundary bugs, which is the entire bug class of a frame
 reader.</li>
 <li><strong><code>fuzz_ws</code>: everything the reader writes back is parsed again, by us, in the
@@ -113,22 +116,22 @@ broken the closing handshake for every peer.</li>
 carry one of the four envelope <code>type</code> spellings, and an <code>error</code> must carry one
 of the seven codes.</li>
 <li><strong><code>fuzz_http</code>: the response's <code>content-length</code> is compared against the body
-that follows it</strong>, which is the same arithmetic the request side is checked
+that follows it.</strong> That is the same arithmetic the request side is checked
 for, applied to the direction where we are the one making the claim.</li>
 <li><strong><code>fuzz_client</code>: a derived WebSocket URL may not INTRODUCE a query or a
 fragment.</strong> Stated as a comparison with the input rather than as a rule about
-the output, and the first version got that wrong — see <em>What it found</em>, item
+the output — and the first version got that wrong. See <em>What it found</em>, item
 four, where the fuzzer refuted this document's own oracle in nine seconds.</li>
 <li><strong><code>fuzz_tool</code>: an environment with no tool table cannot be made to recognise
-a tool action, by any document.</strong> That is <code>GAP-22</code>'s gate — one declaration,
-<code>env-&gt;tools != NULL</code>, for both doors — and it is the reason <code>envs/echo.c</code> and
+a tool action, by any document.</strong> That is <code>GAP-22</code>'s gate: one declaration,
+<code>env-&gt;tools != NULL</code>, for both doors. It is the reason <code>envs/echo.c</code> and
 <code>envs/counter.c</code> did not change a byte when the tool vocabulary landed. The
 same input is decoded twice and with a NULL output as well, because the
 decoder claims to be a pure function of the document and the gate.</li>
 <li><strong><code>fuzz_tool</code>: neither <code>echo_message</code> nor <code>echo_with_length</code> can be made to
 FAIL.</strong> They read an argument with a fallback and put a value in the answer,
 which is the whole author contract section 9 of the installed header
-advertises; an <code>error</code> or a <code>message</code> coming back from one of them would mean
+advertises. An <code>error</code> or a <code>message</code> coming back from one of them would mean
 a peer's bytes had reached <code>oe_tool_fail</code> through a table that never calls it.
 A promise made to environment authors is worth fuzzing.</li>
 </ul>
@@ -136,7 +139,7 @@ A promise made to environment authors is worth fuzzing.</li>
 <ul>
 <li><strong><code>src/client/client.c</code>'s socket half</strong> — the reads, the deadlines, the buffer
 growth. <code>fuzz_client</code> covers the two PURE functions a client applies to a
-server's bytes, which is everything in the client that decides anything; the
+server's bytes, which is everything in the client that decides anything. The
 socket half needs a peer and a clock, so a target for it would have to be a
 mutating server rather than a byte-span function. That is the honest shape of
 the remaining gap, and it is roughly 900 lines.</li>
@@ -168,7 +171,7 @@ more confusing failure than not having clang at all.</p>
 </tbody></table></div>
 <p>The standalone engine is strictly weaker and this document is not going to blur
 that. gcc does not ship libFuzzer, and gcc's <code>-fsanitize-coverage=</code> offers only
-<code>trace-pc</code>, whose callback identifies an edge by a return address — using it
+<code>trace-pc</code>, whose callback identifies an edge by a return address. Using it
 would put a compiler builtin and a second <code>#ifdef</code>-bearing file into a project
 whose portability claim is <em>every <code>#ifdef</code> is in <code>src/wire/net.c</code></em>. The trade
 taken here is a weaker engine and an unbroken claim.</p>
@@ -180,17 +183,17 @@ dictionary is a table of <code>oe_str</code> and not of C strings for exactly on
 half the interesting tokens in RFC 6455 contain a zero byte.</p>
 <p><strong>A crash is reproducible.</strong> The loop is a deterministic function of
 <code>(seed, corpus)</code>, the seed is printed at startup, and the input about to be
-executed is written to <code>--dump PATH</code> first — so when the process dies, that
+executed is written to <code>--dump PATH</code> first. So when the process dies, that
 file is the input that killed it.</p>
 <p><strong>The input ceiling is chosen against the caps, not left to the engine</strong>, and
 that is a correction rather than a flourish. <code>tools/fuzz.sh</code> passes
 <code>--max 786432</code> to the standalone engine and <code>-max_len=786432</code> to libFuzzer.
 Their defaults are 65,536 and 4,096 bytes; the smallest document that exhausts
-<code>OE_CONN_MSG_MAX</code> is about 68 KB and <code>OE_WS_MAX_MESSAGE</code> is 512 KB, so until
+<code>OE_CONN_MSG_MAX</code> is about 68 KB, and <code>OE_WS_MAX_MESSAGE</code> is 512 KB. So until
 this was set, <strong>no execution in any campaign had ever reached an
-arena-exhaustion path</strong> — the harnesses were right (<code>fuzz_session.c</code>,
+arena-exhaustion path</strong>. The harnesses were right — <code>fuzz_session.c</code>,
 <code>fuzz_ws.c</code>, <code>fuzz_http.c</code> and <code>fuzz_client.c</code> all build their arenas at the
-real budgets) and only the input size was wrong. A fuzzer whose inputs cannot
+real budgets — and only the input size was wrong. A fuzzer whose inputs cannot
 reach a cap is not fuzzing that cap. 786,432 clears <code>OE_WS_MAX_MESSAGE</code>,
 <code>OE_HTTP_MAX_BODY</code> and every parse budget with room, and stays under
 <code>standalone_main.c</code>'s own 1 MiB <code>INPUT_MAX</code>. Larger inputs cost executions per
@@ -202,14 +205,19 @@ second; §6 records what the rate actually is.</p>
 tests/fuzz/corpus/&lt;target&gt;/     hand-written and regression, in the index</code></pre>
 <p><code>tests/fuzz/mkseeds.c</code> reads <code>tests/fixtures/reference-corpus.json</code> — with this
 project's own JSON parser, which is the parser it is seeding — and
-writes 523 files: every recorded HTTP request, every WebSocket handshake, every request
-body and frame payload in either direction, those payloads wrapped in real
-RFC 6455 frames with a fixed mask key, every server RESPONSE frame again as a
-<code>client</code> seed because that target reads the direction the others write, and
-every request recorded against one of the two servers that HAVE a tool surface
-again as a <code>tool</code> seed. Every byte of it came off a real Python server, so
-mutating it lands in the neighbourhood of valid rather than in the space of
-noise.</p>
+writes 523 files:</p>
+<ul>
+<li>every recorded HTTP request;</li>
+<li>every WebSocket handshake;</li>
+<li>every request body and frame payload, in either direction;</li>
+<li>those payloads wrapped in real RFC 6455 frames with a fixed mask key;</li>
+<li>every server RESPONSE frame again as a <code>client</code> seed, because that target
+reads the direction the others write;</li>
+<li>and every request recorded against one of the two servers that HAVE a tool
+surface, again as a <code>tool</code> seed.</li>
+</ul>
+<p>Every byte of it came off a real Python server, so mutating it lands in the
+neighbourhood of valid rather than in the space of noise.</p>
 <p><strong>The <code>tool</code> selection is by PORT and not by content</strong>, which is worth one
 sentence because the obvious rule is wrong. "This document mentions
 <code>tools/call</code>" would seed the target with requests sent to <code>interop/probe_env.py</code>
@@ -227,16 +235,16 @@ together; a frame with the reserved bits set; a UTF-8 character split across a
 fragment boundary; a control frame one byte over the limit. Ten of them are
 named <code>regress-*</code> and are the inputs fuzzing has already produced; each is cited
 from the comment beside the code it broke.</p>
-<p>Under libFuzzer the generated directory is also the engine's WRITABLE corpus, so
-after a coverage-guided run it holds what fuzzing has found rather than only
+<p>Under libFuzzer the generated directory is also the engine's WRITABLE corpus.
+After a coverage-guided run it holds what fuzzing has found rather than only
 what <code>mkseeds</code> put there — 2,429 files after the first campaign. It is build
 output; only <code>tests/fuzz/corpus/</code> is in the index.</p>
 <p><strong>And that word is counted rather than asserted.</strong> <code>tools/fuzz.sh</code> prints the
 seed count as <code>N committed</code> only when <code>git ls-files tests/fuzz/corpus | wc -l</code>
 equals what is on disk, and as <code>N on disk, of which M committed</code> otherwise. That
-line used to say "82 committed" while <code>git ls-files</code> returned <strong>0</strong> — the two
-regression inputs for the two real bugs below, the headline result of this whole
-page, were in no commit and no cloner received them. A tool that asserts its own
+line used to say "82 committed" while <code>git ls-files</code> returned <strong>0</strong>. The two
+regression inputs for the two real bugs below — the headline result of this whole
+page — were in no commit, and no cloner received them. A tool that asserts its own
 claim can be wrong forever; one that measures it cannot.</p>
 <hr>
 <div class="kicker"><span class="k">§ 4 · What it found</span><i></i></div>
@@ -252,7 +260,7 @@ that a release build silently gets away with.</p>
 <pre class="lang-c"><code>if (d != (double) (int64_t) d) { ...it is not an integer... }</code></pre>
 <p>C99 6.3.1.4 makes a floating-to-integer conversion <strong>undefined</strong> — not lossy,
 not implementation-defined — when the integral part is outside the target's
-range, and that line is the undefined conversion written twice. It is reachable
+range. That line is the undefined conversion written twice. It is reachable
 from one unauthenticated request, because the JSON grammar puts no bound on a
 number's length and this parser degrades an integer too large for <code>int64_t</code> into
 an <code>OE_REAL</code>:</p>
@@ -264,8 +272,8 @@ JSON-RPC <code>id</code> through <code>oe__validate_coerce</code> with <code>OE_
 reason <code>"id":true</code> echoes as <code>1</code>.</p>
 <p>On a build with the check enabled the process aborts, which turns one POST into
 a remote kill. The fix is one helper, <code>integral_real</code>, which decides the range
-<strong>on the double side, before a cast exists to be undefined</strong> — and the boundary
-is exactly where the obvious spelling is wrong: <code>(double) INT64_MAX</code> rounds <em>up</em>
+<strong>on the double side, before a cast exists to be undefined</strong>. The boundary is
+exactly where the obvious spelling is wrong: <code>(double) INT64_MAX</code> rounds <em>up</em>
 to 2^63, so <code>d &lt;= (double) INT64_MAX</code> admits precisely the one value that
 overflows. <code>-(double) INT64_MIN</code> is exactly 2^63 and is the right bound. NaN and
 both infinities fail the range test and are refused, which is the answer they
@@ -274,7 +282,7 @@ needed anyway.</p>
 refusal was always correct; it just travelled through undefined behaviour to
 get there. Pinned by <code>a_real_outside_int64_is_refused_and_never_converted</code> in
 <code>tests/t_validate.c</code>, which also records the fact that
-<code>-9223372036854775809</code> is <em>accepted</em>, as <code>-9223372036854775808</code>: the rounding
+<code>-9223372036854775809</code> is <em>accepted</em>, as <code>-9223372036854775808</code>. The rounding
 into a double happens before any range test can see it.</p>
 <p><strong>And the reason it had never been caught: <code>-fsanitize=undefined</code> does not mean
 the same thing to the two compilers.</strong> <code>float-cast-overflow</code> is in clang's
@@ -297,10 +305,10 @@ artifacts are in <code>tests/fuzz/corpus/</code> verbatim —
 <p><code>[</code> × 64 + <code>1</code> + <code>]</code> × 64. The parser's depth cap counts <strong>containers</strong> and is
 tested before one is opened, so a scalar inside the sixty-fourth costs no level
 and the document is legal. <code>dup_into</code> tested the cap for <strong>every node</strong>,
-including that scalar, and answered <code>NULL</code> — falsifying the sentence in
+including that scalar, and answered <code>NULL</code>. That falsified the sentence in
 <code>src/proto/value.c</code> that said anything the parser accepted can be copied, and
-making the one documented escape from the memory rule fail on the one input at
-the boundary.</p>
+it made the one documented escape from the memory rule fail on the one input
+at the boundary.</p>
 <p>The mutator produced it from the hand-written <code>depth-at-cap.json</code> seed, which
 had left the innermost array <em>empty</em> and therefore missed the boundary by
 exactly one level. <code>the_parser_the_writer_and_the_copy_cap_at_the_same_level</code> in
@@ -309,8 +317,8 @@ because the failure was an off-by-one only one of the cells could see.</p>
 <h3 id="3-the-bug-in-the-fuzzing-itself">3. The bug in the fuzzing itself</h3>
 <p>The first libFuzzer run reported <code>cov: 52</code> for a JSON parser. <code>-fsanitize=fuzzer</code>
 was on the <em>target</em> and not on the library, so the only edges the engine could
-see were the ones in <code>tests/fuzz/fuzz_json.c</code>: a coverage-guided fuzzer guided by
-nothing, building and running and reporting success. <code>-fsanitize=fuzzer-no-link</code>
+see were the ones in <code>tests/fuzz/fuzz_json.c</code>. That is a coverage-guided fuzzer
+guided by nothing, building and running and reporting success. <code>-fsanitize=fuzzer-no-link</code>
 on every library translation unit is the fix, and the numbers moved from
 <code>cov: 52</code> to <code>cov: 623</code> / <code>1344</code> / <code>284</code> / <code>933</code>. It is written down because the
 failure mode is silent and the transcript looks identical either way.</p>
@@ -337,16 +345,16 @@ outside, which nothing had written down.
 <code>UNKNOWN_TYPE</code>) and two envelope <code>type</code> values where there are four
 (<code>observation</code>, <code>state</code>, <code>error</code>, <code>mcp</code>). Trivial, and the reason the oracles
 are written from the wire and from <code>docs/</code> rather than by asking the
-implementation: an oracle that consults the code for the right answer agrees
+implementation. An oracle that consults the code for the right answer agrees
 with it by construction and tests nothing.</li>
 <li><strong>A fourth, added with <code>fuzz_client</code>, and it is the cleanest of them.</strong> The
 URL oracle asserted that a derived WebSocket URL contains no <code>?</code>, reading
 MUST 8.B.1's <em>"no query parameter is ever added"</em> as a property of the OUTPUT.
 Nine seconds into the first run: <code>FUZZ INVARIANT FAILED url.p[i] != '?'</code>. The
-rule is a property of the TRANSFORM — the reference is five lines of string
+rule is a property of the TRANSFORM. The reference is five lines of string
 surgery that neither parses the URL nor removes anything, so
-<code>http://h/?x=1</code> really does derive to <code>ws://h/?x=1/ws</code>, upstream and here, and
-a client that stripped the query would be diverging to tidy up after its
+<code>http://h/?x=1</code> really does derive to <code>ws://h/?x=1/ws</code>, upstream and here. A
+client that stripped the query would be diverging to tidy up after its
 caller. Restated as a comparison with the input, it holds. The oracle was
 written from a specification sentence and the specification sentence was about
 something else; that is the failure mode this whole section is about.</li>
@@ -361,19 +369,19 @@ implementation of it — against <code>tests/autobahn/echo.c</code>, in the
 <p><strong>It really runs, and it runs against an echo server rather than against <code>/ws</code>.</strong>
 Both halves of that sentence matter. <code>pip install autobahntestsuite</code> is a
 Python 2 package and does not install on a modern interpreter (this machine has
-Python 3.14.6 and no <code>pip</code> at all), so the container is the only route; without
+Python 3.14.6 and no <code>pip</code> at all), so the container is the only route. Without
 docker the target prints a SKIP that says so rather than pretending. And
-Autobahn tests RFC 6455 <strong>by echoing</strong> — case 1.1.1 sends a text message and
-asserts the same bytes come back — while the <code>/ws</code> route answers with
-observations, so pointing the suite at it would measure the protocol layer with
-an instrument that knows nothing about it and fail every payload comparison for
+Autobahn tests RFC 6455 <strong>by echoing</strong>: case 1.1.1 sends a text message and
+asserts the same bytes come back. The <code>/ws</code> route answers with observations.
+So pointing the suite at it would measure the protocol layer with an
+instrument that knows nothing about it, and fail every payload comparison for
 a reason that is not a defect. The layer Autobahn is about is <code>src/wire/ws.c</code>,
 and <code>tests/autobahn/echo.c</code> is that layer with a socket and nothing in between.</p>
 <p>The verdict is read by <code>tests/autobahn/report.c</code>, which parses Autobahn's own
 <code>index.json</code> with this project's JSON parser and diffs it against
 <code>tests/autobahn/expected.txt</code>. A case that is expected to fail and passes is
-<strong>also</strong> a mismatch, and an expectation line that matches no case is a third —
-because a list of exceptions that only ever grows is a list nobody reads.</p>
+<strong>also</strong> a mismatch, and an expectation line that matches no case is a third.
+A list of exceptions that only ever grows is a list nobody reads.</p>
 <p>Recorded result, 517 cases:</p>
 <pre><code>  OK / OK                  258
   expected exceptions      259
@@ -402,7 +410,7 @@ expected."</em></li>
 <h3 id="the-one-defect-the-suite-found">The one defect the suite found</h3>
 <p>Case 9.2.3 — a 1 MiB binary message — originally reported <code>remoteCloseCode: null</code> and <em>"did not receive message"</em>, where the identical text case 9.1.3
 reported a clean 1009. The bug was in the harness, not the library, and it is
-the classic one: <code>close()</code> on a socket whose receive queue still holds unread
+the classic one. <code>close()</code> on a socket whose receive queue still holds unread
 bytes sends a TCP <strong>RST</strong>, and a RST discards whatever was still in flight —
 including the Close frame we had just written. <code>tests/autobahn/echo.c</code> now
 drains what is already queued before closing, bounded by <code>OE_CONN_LINGER_MS</code>,
@@ -419,8 +427,8 @@ socket and the full run takes <strong>12 seconds</strong>.</p>
 <p>Both engines, against the code as it ships, 240 seconds per target on one core
 of a 32-core machine. <strong>No crash, no leak, no sanitizer report, in either.</strong>
 Both tables below are FOUR targets, because they were recorded before
-<code>fuzz_client</code> existed; the five-target run is a few paragraphs down and is
-labelled with its own duration rather than folded in here.</p>
+<code>fuzz_client</code> existed. The five-target run is a few paragraphs down, labelled
+with its own duration rather than folded in here.</p>
 <p>libFuzzer, coverage-guided, <code>clang 21.1.8</code>, <code>-O1 -g</code> under ASan + UBSan +
 float-cast-overflow:</p>
 <pre><code>=== fuzz_json     Done  5,239,778 runs in 241s    cov: 623   ft: 3594
@@ -440,10 +448,10 @@ the whole protocol per input costs and buys.</p>
 fuzz: 4 targets, no crash</code></pre>
 <p><strong>Read the two tables together, because they do not say what they look like they
 say.</strong> The black-box engine executes MORE inputs than the guided one on three of
-the four targets, and thirteen times more on <code>fuzz_session</code> — and it is still
-the weaker engine, because it spends those executions re-testing the shallow
-refusals it already knows how to produce while libFuzzer spends its own
-budget going one branch deeper each time. Execution count is the number a
+the four targets, and thirteen times more on <code>fuzz_session</code>. It is still the
+weaker engine. It spends those executions re-testing the shallow refusals it
+already knows how to produce, while libFuzzer spends its own budget going one
+branch deeper each time. Execution count is the number a
 coverage-free fuzzer can report, and it is close to meaningless on its own. The
 column that matters is the one only the guided run has: <code>cov</code>, <code>ft</code>, and the
 corpus it grew from 391 files to 2,429.</p>
@@ -477,20 +485,20 @@ entry points instead of four, and the fifth builds and tears down an
 environment. Fewer executions of strictly more code is the trade that was
 wanted.</p>
 <p><strong>No finding.</strong> That is the honest report and it is a weaker statement than it
-looks. <strong><code>fuzz_tool</code> has never had a coverage-guided run at all</strong> — clang is not
-installed on this machine (§7), so every number above it is black-box, and this
+looks. <strong><code>fuzz_tool</code> has never had a coverage-guided run at all.</strong> clang is not
+installed on this machine (§7), so every number above it is black-box. And this
 is the target where that gap costs the most: it is the newest, the
 thinnest-seeded, and the only one whose reachable code includes a function
 pointer out of somebody else's table. 2.4 million executions of a black-box
 mutator against a target whose whole grammar is a dictionary token away is not
-the same evidence as a coverage-guided campaign, and the two attacker-controlled
+the same evidence as a coverage-guided campaign. The two attacker-controlled
 values it exists for —
 a tool NAME reaching a <code>repr</code> and a length cap, and an <code>arguments</code> object
 reaching an environment author's handler — are exactly where a finding would be
 most interesting. The seed count is the smallest of the six because the corpus
-only holds tool traffic from two of its six servers; eighteen of the
-thirty-five are hand-written for the branches no recording reaches, which is a
-higher proportion than any other target and says where the coverage actually
+only holds tool traffic from two of its six servers. Eighteen of the
+thirty-five are hand-written for the branches no recording reaches — a higher
+proportion than any other target, and it says where the coverage actually
 comes from. Five of those eighteen were added with the HTTP doors: the two
 <code>{"action":{…}}</code> step bodies, the extra-key shape the reference refuses,
 an INT64_MAX argument, and the undeclared-argument row from GAP-21.</p>
@@ -514,18 +522,18 @@ running the same <code>tools/fuzz.sh</code> inside it, unmodified:</p>
 <pre class="lang-sh"><code>docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/w -w /w silkeh/clang \
     sh -c 'sh tools/fuzz.sh run 240'</code></pre>
 <p><strong><code>--user</code> is not optional and its absence was measured.</strong> Without it the
-container runs as root, the campaign works exactly as documented — 16,259 runs,
-no crash — and it leaves 1,662 root-owned files under <code>build/fuzz/</code>, after which
-<code>make clean</code> fails with <code>rm: cannot remove 'build/fuzz/obj-libFuzzer/src_proto_jsonrpc.o': Permission denied</code> and so does
+container runs as root, and the campaign works exactly as documented — 16,259
+runs, no crash. But it leaves 1,662 root-owned files under <code>build/fuzz/</code>.
+After that, <code>make clean</code> fails with <code>rm: cannot remove 'build/fuzz/obj-libFuzzer/src_proto_jsonrpc.o': Permission denied</code>, and so does
 every subsequent host-side <code>make fuzz</code>. Repairing it needs another container
 (<code>docker run --rm -v "$PWD/build":/b alpine chown -R …</code>). <code>tools/autobahn.sh</code>
-two files away has always passed <code>--user</code>; this recipe is the one docker
+two files away has always passed <code>--user</code>. This recipe is the one docker
 invocation that is prose rather than script, which is exactly why it was the one
 nobody ran end to end. <strong><code>build/</code> must stay host-owned.</strong></p>
 <p>That is also how <code>cov: 52</code> was noticed, and therefore how the missing
-<code>-fsanitize=fuzzer-no-link</code> was found. On a machine with clang installed the
+<code>-fsanitize=fuzzer-no-link</code> was found. On a machine with clang installed, the
 probe takes the coverage-guided path directly and <code>standalone_main.c</code> is never
-built, so the second run hides clang from the probe on purpose — the fallback
+built. So the second run hides clang from the probe on purpose: the fallback
 nobody runs is the fallback that rots, and here nobody is running it for you.</p>
 <p><strong>Autobahn ran in its own container</strong>, <code>crossbario/autobahn-testsuite</code>
 <code>sha256:519915fb…</code>, over <code>--network host</code> against a <code>ws_echo</code> bound to

@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -59,8 +59,8 @@ grep -rn 'oe_ws_\|oe_net_' src/proto/      # -&gt; nothing. The protocol dials n
 <p>Two files, and one of them is a header describing a struct with six members.
 That is the entire client, and it is small for the same reason the server is
 small: <strong>every byte it sends and every rule it applies to what comes back lives
-in <code>src/proto/client_codec.c</code></strong>, which makes no system call and is tested with
-no port open.</p>
+in <code>src/proto/client_codec.c</code></strong>. That file makes no system call and is tested
+with no port open.</p>
 <div class="kicker"><span class="k">§ 1 · The split, and where each half is tested</span><i></i></div>
 <h2 id="the-split-and-where-each-half-is-tested">The split, and where each half is tested</h2>
 <div class="scroll plate"><table>
@@ -70,10 +70,10 @@ no port open.</p>
 <tr><td>the host</td><td><code>src/client/client.c</code></td><td>when to read, how long to wait, what a closed socket means, and how large a buffer to grow</td><td><code>tests/t_client.c</code> part 6, which forks our own server and drives a real episode</td></tr>
 </tbody></table></div>
 <p><code>client.h</code> is the seam between them: it holds <code>oe_dial</code>, which is what is left
-of a URL once the protocol has finished with it — a host for the resolver, a
-port, the authority for the <code>Host</code> header, and the request target. Splitting it
-out is what lets the table of URLs a client will and will not dial be a test
-rather than a paragraph.</p>
+of a URL once the protocol has finished with it. That is a host for the
+resolver, a port, the authority for the <code>Host</code> header, and the request target.
+Splitting it out is what lets the table of URLs a client will and will not dial
+be a test rather than a paragraph.</p>
 <div class="kicker"><span class="k">§ 2 · The shape of the whole thing</span><i></i></div>
 <h2 id="the-shape-of-the-whole-thing">The shape of the whole thing</h2>
 <pre><code>    one request frame  -&gt;  block  -&gt;  exactly one response frame</code></pre>
@@ -82,24 +82,25 @@ server-initiated message, so there is no state machine, no queue and no
 callback. Every entry point is that line with a different <code>type</code> in it. The
 protocol's own words for this are MUSTs 8.B.7 and 8.B.16 in
 <a href="../../docs/PROTOCOL.html#the-twenty-client-requirements"><code>docs/PROTOCOL.md</code></a>,
-which is where all twenty client requirements are published — the ones cited by
-number from this directory, from <code>src/proto/client_codec.c</code> and from the
-installed header.</p>
+which is where all twenty client requirements are published. Those are the
+requirements cited by number from this directory, from
+<code>src/proto/client_codec.c</code> and from the installed header.</p>
 <div class="kicker"><span class="k">§ 3 · One handle, one thread</span><i></i></div>
 <h2 id="one-handle-one-thread">One handle, one thread</h2>
 <p>An <code>oe_client</code> is <strong>single-thread-confined</strong>. Every call on a given handle must
 be made from one thread, and two calls on one handle must never overlap. This is
-not a lock that could be bolted on later: the handle <em>is</em> a single socket
+not a lock that could be bolted on later. The handle <em>is</em> a single socket
 descriptor, three arenas that are <strong>reset out from under you</strong> at the top of
 almost every call, one read buffer grown and moved between reads, and a <code>dead</code>
-latch — the six mutable members of <code>struct oe_client</code>, and no synchronisation
-over any of them. Two threads sharing one handle interleave <code>read</code>/<code>write</code> on
-the same fd and reset an arena while the other is still reading its result: a
-data race, not a slow path. There is deliberately nothing to lock, because
-lock-step already means a handle is doing exactly one thing at a time.</p>
+latch. Those are the six mutable members of <code>struct oe_client</code>, and there is no
+synchronisation over any of them. Two threads sharing one handle interleave
+<code>read</code>/<code>write</code> on the same fd and reset an arena while the other is still
+reading its result: a data race, not a slow path. There is deliberately nothing
+to lock, because lock-step already means a handle is doing exactly one thing at
+a time.</p>
 <p>What <em>is</em> concurrent is <strong>a handle per thread</strong>. The client keeps no
-process-global mutable state — no registry, no shared buffer, no cached
-connection — so N threads each holding their own <code>oe_client</code>, each dialled to
+process-global mutable state: no registry, no shared buffer, no cached
+connection. So N threads each holding their own <code>oe_client</code>, each dialled to
 their own server, run without interference. That is the intended shape for
 parallel rollouts: one connection, one environment instance, one thread, N times
 over. The confinement is a contract this library <strong>requires</strong>, not a guarantee
@@ -126,8 +127,8 @@ it had not heard of would work against exactly one environment.</li>
 </ol>
 <h3 id="why-a-reasonable-client-reads-the-wrong-place-and-what-it-sees-when-it-does">Why a reasonable client reads the wrong place, and what it sees when it does</h3>
 <p>The trap is in the schema, not on the wire. <code>GET /schema</code> publishes <code>done</code> and
-<code>reward</code> as <strong>properties of the observation</strong>, with defaults <code>false</code> and <code>null</code>,
-because that document is generated from the model that declares them and the
+<code>reward</code> as <strong>properties of the observation</strong>, with defaults <code>false</code> and <code>null</code>.
+That document is generated from the model that declares them, and the
 exclusion happens later, at dump time. Generate your parser from the schema and
 you will look inside the observation — and find nothing there.</p>
 <p>What you report then is <strong>your own lookup default</strong>, not a value any server
@@ -135,17 +136,17 @@ sent. That distinction is the whole of it: <code>false</code> from a missing key
 indistinguishable, in the answer, from <code>false</code> on the wire, and no error is
 raised on the way past. In the reference tree,
 <code>envs/chess_env/client.py:73-74</code> reads <code>obs_data.get("done", False)</code> and
-<code>obs_data.get("reward", 0.0)</code> and hands both back as the step's own result, and
-<code>envs/sumo_rl_env/client.py:107-108</code> does the same into its observation object
-— that one then reads the top level for its <code>StepResult</code>, so only half of it is
-wrong, which is why the bug survives review. An episode that never ends and a
+<code>obs_data.get("reward", 0.0)</code> and hands both back as the step's own result.
+<code>envs/sumo_rl_env/client.py:107-108</code> does the same into its observation object.
+That one then reads the top level for its <code>StepResult</code>, so only half of it is
+wrong — which is why the bug survives review. An episode that never ends and a
 reward that is never paid, both supplied by a default argument.</p>
 <p>Run it:</p>
 <pre><code>make demo-two-readers</code></pre>
-<p>That target reads one recorded observation two ways, prints both answers side by
-side, walks every observation payload in the captured corpus asserting that
-<strong>zero</strong> of them carry a nested <code>reward</code> or <code>done</code>, and fails if any of that
-stops being true. The cases behind it are <code>reward_and_done_are_read_from_the_top_level</code>
+<p>That target reads one recorded observation two ways and prints both answers
+side by side. It walks every observation payload in the captured corpus
+asserting that <strong>zero</strong> of them carry a nested <code>reward</code> or <code>done</code>, and it fails
+if any of that stops being true. The cases behind it are <code>reward_and_done_are_read_from_the_top_level</code>
 and <code>the_nested_keys_are_absent_from_every_recorded_observation</code> in
 <code>tests/t_client.c</code>.</p>
 <div class="kicker"><span class="k">§ 5 · The one number that is not the server's</span><i></i></div>
@@ -154,21 +155,23 @@ and <code>the_nested_keys_are_absent_from_every_recorded_observation</code> in
 of that sentence carry an argument.</p>
 <p><em>Why larger:</em> <strong>a server chooses what it will accept, a client must accept what
 the peer sends.</strong> A server is dialled by strangers, sixty-four at a time, and its
-per-frame cap is a memory budget multiplied by that number; a client dialled out
-to one address its operator chose and holds one peer, and what that peer sends is
-an observation — one shipped upstream environment's is 403,316 bytes in a single
-unfragmented frame, measured, which the server's cap would refuse.</p>
+per-frame cap is a memory budget multiplied by that number. A client is dialled
+out to one address its operator chose, and it holds one peer. What that peer
+sends is an observation — one shipped upstream environment's is
+403,316 bytes in a single unfragmented frame, measured, which the server's cap
+would refuse.</p>
 <p><em>Why not larger still:</em> the frame is only the beginning. What arrives is a
-document, and a document has to be <strong>parsed</strong> into this handle's message arena at
-up to <strong>128.23 bytes of arena per byte of source</strong> — measured, and the worst shape
-is neither a dense integer array (59.00) nor an array of one-element arrays
-(93.25) but an array of <code>[</code> chains one level short of <code>OE_JSON_MAX_DEPTH</code>. So the
-cap is <code>OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE</code> = 128 MiB / 256, and not
-a number picked for how it sounds. It was 16 MiB, and a caller met an inner cap at
-between 1.05 MB and 4.19 MB depending on the SHAPE of the payload, with an error
-naming a constant nobody had advertised.</p>
+document, and a document has to be <strong>parsed</strong> into this handle's message arena
+at up to <strong>128.23 bytes of arena per byte of source</strong> — measured. The worst
+shape is neither a dense integer array (59.00) nor an array of one-element
+arrays (93.25) but an array of <code>[</code> chains one level short of
+<code>OE_JSON_MAX_DEPTH</code>. So the cap is
+<code>OE_CLIENT_MSG_ARENA_MAX / OE_JSON_ARENA_PER_BYTE</code> = 128 MiB / 256, and not
+a number picked for how it sounds. It was 16 MiB, and a caller met an inner cap
+at between 1.05 MB and 4.19 MB depending on the SHAPE of the payload, with an
+error naming a constant nobody had advertised.</p>
 <p><em>And the divisor was measured twice.</em> It was 128, from a sweep over one shape
-family's inner length that never varied depth — under the true 128.23, so the
+family's inner length that never varied depth — under the true 128.23. So the
 division came out exact, the static assertion passed, and a maximal document of
 the deep shape was still refused with <code>OE_ENOMEM</code> at 523,775 bytes over a real
 socket. That is the same defect one layer up, and it is why <code>tests/t_client.c</code>
@@ -177,18 +180,18 @@ a measurement.</p>
 <p><strong>What this means for you:</strong> one number, <code>OE_ETOOBIG</code> past it, for every payload
 shape that has been measured — five families, bisected over a real socket, all
 stopping at 524,288 bytes. A payload over half a megabyte is refused, including
-string-shaped ones the old cap would have carried, so an environment shipping
-appreciably more than 100,800 integers per message needs the constant raised, and
-raising it means raising <code>OE_CLIENT_MSG_ARENA_MAX</code> with it. Three static
+string-shaped ones the old cap would have carried. So an environment shipping
+appreciably more than 100,800 integers per message needs the constant raised,
+and raising it means raising <code>OE_CLIENT_MSG_ARENA_MAX</code> with it. Three static
 assertions in <code>client.c</code> will not let you do one without the others — the third
 covers the thirteen HTTP describing routes, which parse into the same arena and
 were unreconciled until it existed. Budget <strong>128 MiB</strong> per handle worst case: it
 is a ceiling, not a reservation, and an ordinary exchange costs a few kilobytes.</p>
-<p><code>wire/limits.h</code> carries the argument beside every constant, <code>wire/ws.c</code> rule 7 is
-the single branch that picks between the two frame caps, and in <code>tests/t_client.c</code>
-<code>one_frame_two_caps_and_the_reader_decides_which</code> pins the split while
-<code>the_advertised_cap_is_a_document_this_client_can_actually_parse</code> pins the
-promise.</p>
+<p><code>wire/limits.h</code> carries the argument beside every constant, and <code>wire/ws.c</code>
+rule 7 is the single branch that picks between the two frame caps. In
+<code>tests/t_client.c</code>, <code>one_frame_two_caps_and_the_reader_decides_which</code> pins the
+split, and <code>the_advertised_cap_is_a_document_this_client_can_actually_parse</code>
+pins the promise.</p>
 <div class="kicker"><span class="k">§ 6 · Marker polarity</span><i></i></div>
 <h2 id="marker-polarity">Marker polarity</h2>
 <p><strong>Everything in this directory is our own hosting decision unless a marker says
@@ -224,8 +227,8 @@ rather than delayed.</p>
 <p><code>oe_client_pump(c, 0)</code> is the answer where a thread would have been: it reads
 whatever control frames have arrived, writes the pongs they oblige, and
 returns. Put it in your think loop. It is the one call on a handle that does
-<strong>not</strong> obey the memory rule — the previous result is still live afterwards,
-because a keepalive that invalidated the observation you are reasoning about
+<strong>not</strong> obey the memory rule: the previous result is still live afterwards.
+A keepalive that invalidated the observation you are reasoning about
 would be unusable in the loop it exists for.</p></li>
 </ul>
 <nav class="rail"><p class="back"><a href="../../docs/index.html">every document, described one line each</a></p></nav>

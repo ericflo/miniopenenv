@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -100,10 +100,10 @@ upstream client to complete a full episode. <strong>It is the reference project'
 admission of how small the protocol is.</strong> It is just hard to notice from inside
 164,000 lines.</p>
 <p><code>01_minimal.c</code> is two programs with a fence between them, and <code>make lines</code>
-measures both halves. Read the count before you read the code: comparing the
+measures both halves. Read the count before you read the code. Comparing the
 file's 466 lines of C against 109 lines of Python and concluding that C is
-verbose is the exact mistake the fence exists to prevent — most of those are
-the teaching comment, and 254 of them are statements.</p>
+verbose is the exact mistake the fence exists to prevent. Most of those lines
+are the teaching comment, and 254 of them are statements.</p>
 <p><strong>It uses <code>src/wire/</code> and nothing from <code>src/proto/</code>.</strong> So when the genuine
 Python <code>EnvClient</code> completes an episode against it, what is proved is that <em>the
 protocol</em> is small — not that our SDK is good. Those are different claims and
@@ -142,15 +142,15 @@ all. Every one of its 77 statements is the environment — the state, the two
 shapes, the three callbacks, the arithmetic — and not one of them is transport.</p>
 <p><strong>That is why the README prints <code>01_minimal.c</code> beside the Python and not
 <code>envs/echo.c</code>.</strong> Printing the 45-statement <code>echo.c</code> against the 78-line Python
-file would be a category error: the Python file <em>contains</em> the protocol,
-<code>echo.c</code> <em>delegates</em> it to 3,900 lines of ours, and the comparison silently
+file would be a category error. The Python file <em>contains</em> the protocol;
+<code>echo.c</code> <em>delegates</em> it to 3,900 lines of ours. The comparison silently
 swaps "the protocol is small" for "our API is small" — the exact conflation this
 project exists to end.</p>
 <hr>
 <div class="kicker"><span class="k">§ 3 · 03_client.c — the other chair, and the twenty client MUSTs made small</span><i></i></div>
 <h2 id="03_clientc--the-other-chair-and-the-twenty-client-musts-made-small"><code>03_client.c</code> — the other chair, and the twenty client MUSTs made small</h2>
 <p><code>01_minimal.c</code> measures the protocol from the SERVER chair. <code>03_client.c</code>
-measures it from the CLIENT chair: it is the client half of the protocol —
+measures it from the CLIENT chair. It is the client half of the protocol —
 <code>docs/PROTOCOL.md</code>'s twenty <code>8.B</code> MUSTs — hand-written with <code>src/wire/</code> and
 <strong>nothing</strong> from <code>src/proto/</code> or <code>src/client/</code>, fenced the same way so the count
 is a measurement. <strong>73 statements of client protocol</strong>, against <code>01_minimal.c</code>'s
@@ -158,8 +158,8 @@ is a measurement. <strong>73 statements of client protocol</strong>, against <co
 chair.</p>
 <p>Its socket half — <strong>391 statements of socket</strong> — is <em>larger</em> than
 <code>01_minimal.c</code>'s 177, and that is a fact about the two roles, not about the code.
-A client <strong>initiates</strong> — it parses a URL, polls <code>GET /health</code> over HTTP, and
-drives the RFC 6455 handshake — where a server binds a port and answers. The
+A client <strong>initiates</strong>: it parses a URL, polls <code>GET /health</code> over HTTP, and
+drives the RFC 6455 handshake. A server binds a port and answers. The
 transport a client pays for is the price of no <code>websockets</code> library, exactly as
 <code>01_minimal.c</code>'s 177 is the price of no uvicorn.</p>
 <p><strong>Two proofs it is the real protocol and not a mirror</strong>, both in

@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,10 +53,12 @@
 <main>
 <h1 id="not-the-protocol">Not the protocol</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#absent--there-is-nothing-there">[absent] — there is nothing there</a> · <a href="#the-refusal-that-did-not-survive-its-own-evidence">The refusal that did not survive its own evidence</a> · <a href="#what-a-tool-surface-is" class="sub">What a tool surface is</a> · <a href="#out-of-scope--on-somebodys-wire-and-refused">[out of scope] — on somebody's wire, and refused</a> · <a href="#fastmcps-nine-key-tool-dump" class="sub">FastMCP's nine-key <code>Tool</code> dump</a> · <a href="#fastmcps-calltoolresult-envelope" class="sub">FastMCP's <code>CallToolResult</code> envelope</a> · <a href="#spec-mcp-initialize-and-the-whole-lifecycle-behind-it" class="sub">Spec-MCP: <code>initialize</code>, and the whole lifecycle behind it</a> · <a href="#openenvsessioncreate" class="sub"><code>openenv/session/create</code></a> · <a href="#production-mode--served-and-off-by-default" class="sub">Production mode — served, and off by default</a> · <a href="#the-date-and-server-headers" class="sub">The <code>date</code> and <code>server</code> headers</a> · <a href="#divergent--different-bytes-on-purpose-at-a-cost">[divergent] — different bytes, on purpose, at a cost</a> · <a href="#1-non-minimal-websocket-frame-lengths--we-refuse-the-reference-accepts" class="sub">1. Non-minimal WebSocket frame lengths — we refuse, the reference accepts</a> · <a href="#2-a-websocket-version-mismatch--426-against-the-references-400" class="sub">2. A WebSocket version mismatch — 426 against the reference's 400</a> · <a href="#3-oe_ws_max_frame--256-kib-against-the-references-16-mib" class="sub">3. <code>OE_WS_MAX_FRAME</code> — 256 KiB against the reference's 16 MiB</a> · <a href="#4-oe_ws_max_message_server--1-mib-against-the-references-16-mib" class="sub">4. <code>OE_WS_MAX_MESSAGE_SERVER</code> — 1 MiB against the reference's 16 MiB</a> · <a href="#5-close-code-1002-where-the-reference-sends-1009" class="sub">5. Close code 1002 where the reference sends 1009</a> · <a href="#6-integers-wider-than-int64_t" class="sub">6. Integers wider than <code>int64_t</code></a> · <a href="#7-discovery-does-not-advance-step_count" class="sub">7. Discovery does not advance <code>step_count</code></a> · <a href="#8-the-step-door-accepts-a-tool-action-our-schema-forbids" class="sub">8. The step door accepts a tool action our <code>/schema</code> forbids</a> · <a href="#also-ours-rather-than-the-protocols">Also ours rather than the protocol's</a></nav>
-<p><strong>Refusals are pedagogy.</strong> This project exists to make visible where the OpenEnv
-protocol ends, and the sharpest way to do that is to say what a conforming
-implementation does <em>not</em> have to do — with the reference's own bytes beside
-each claim, so that "not protocol" is a measurement rather than an opinion.</p>
+<p>This page lists what a conforming OpenEnv implementation does <em>not</em> have to
+do, with the reference's own captured bytes beside each claim. The reference —
+huggingface/OpenEnv, the Python implementation this repository was captured
+from — is quoted so that "not protocol" is a measurement rather than an
+opinion. And that is the point of the list: the sharpest way to show where the
+protocol ends is to name what lies outside it. Refusals are pedagogy.</p>
 <p>Three different things are on this page, and confusing them is the mistake this
 document exists to prevent:</p>
 <div class="scroll plate"><table>
@@ -68,12 +70,13 @@ document exists to prevent:</p>
 </tbody></table></div>
 <p>Related: <a href="WARTS.html"><code>WARTS.md</code></a> is the opposite list — reference behaviour we
 <em>do</em> reproduce even though nobody would have designed it.
-<a href="GAPS.html"><code>GAPS.md</code></a> is the third category, where nobody decided at all.</p>
+<a href="GAPS.html"><code>GAPS.md</code></a> is the third category, where nobody decided at all. A
+<code>WART-nn</code> or <code>GAP-nn</code> below is a numbered entry in those two ledgers.</p>
 <hr>
 <div class="kicker"><span class="k">§ 1 · [absent] — there is nothing there</span><i></i></div>
 <h2 id="absent--there-is-nothing-there">[absent] — there is nothing there</h2>
 <p>Each row below was established by reading captured traffic, not by reading
-documentation. Start with the strongest available evidence: <strong>seven distinct
+documentation. Start with the strongest available evidence. <strong>Seven distinct
 header names appear across all 78 captured HTTP responses, and that is the
 complete set.</strong></p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> python3 -c '...print every header name in the corpus...'</span>
@@ -81,9 +84,9 @@ http cases: 78
 every header name seen: ['allow', 'connection', 'content-length',
                          'content-type', 'date', 'location', 'server']</code></pre>
 <p>Four of them — <code>date</code>, <code>server</code>, <code>content-length</code>, <code>connection</code> — are on every
-one of the 66; <code>content-type</code> is on 65, the exception being the 307 with an
-empty body; <code>allow</code> appears on the four 405s and <code>location</code> on that one 307. A
-typical response, complete, from case 0:</p>
+one of the 78 HTTP responses. <code>content-type</code> is on 77, the exception being the
+307 with an empty body. <code>allow</code> appears on the four 405s, and <code>location</code> on
+that one 307. A typical response, complete, from case 0:</p>
 <pre class="lang-text"><code>HTTP/1.1 200 OK
 date: Tue, 28 Jul 2026 09:45:37 GMT
 server: uvicorn
@@ -110,14 +113,14 @@ every payload.</p>
 <tr><td><strong>an agent-facing rollout path</strong></td><td>no consumer in the ecosystem drives an OpenEnv environment over JSON-RPC. Every <code>/mcp</code> exchange in the corpus was provoked by our own capture script; no shipped client sends these bytes — see below</td></tr>
 <tr><td><strong>rubrics, evals, harnesses, trainers, the CLI, <code>openenv.yaml</code>, the Hub integration, container providers, the Gradio UI</strong></td><td>zero wire footprint, all of it. None of it changes a byte a non-Python client sees</td></tr>
 </tbody></table></div>
-<p>The last row is the largest thing on this page by volume and the least
-interesting on the wire, which is exactly the point this repository was built to
-make.</p>
+<p>The last row is the largest thing on this page by volume, and the least
+interesting on the wire. That is exactly the point this repository was built
+to make.</p>
 <p><strong>And the second-to-last row is the strongest one here</strong>, because it is about
 the architecture's headline feature. OpenEnv documents a <em>dual API boundary</em> —
 a trainer door and an agent door — and the agent door has no traffic. That is
-established by reading the consumers rather than the wire, so it is the one row
-above with a different kind of evidence, and it deserves to be spelled out:</p>
+established by reading the consumers rather than the wire, so it is the one
+row above with a different kind of evidence. It deserves to be spelled out:</p>
 <div class="scroll plate"><table>
 <thead><tr><th>Consumer</th><th>How it reaches a tool</th><th>MCP bytes on a socket</th></tr></thead>
 <tbody>
@@ -128,21 +131,23 @@ above with a different kind of evidence, and it deserves to be spelled out:</p>
 </tbody></table></div>
 <p>So a server that refused tool tables outright would still be byte-compatible
 with every shipped consumer. We implement the agent door anyway, and the next
-section is that decision with its evidence: a boundary this repository
+section is that decision with its evidence. A boundary this repository
 <em>documents</em> and cannot <em>show</em> is a diagram, not an architecture.</p>
 <hr>
 <div class="kicker"><span class="k">§ 2 · The refusal that did not survive its own evidence</span><i></i></div>
 <h2 id="the-refusal-that-did-not-survive-its-own-evidence">The refusal that did not survive its own evidence</h2>
-<p>This page used to refuse MCP tool tables outright: <em>there is no OpenEnv-defined
-shape for one, so emitting any shape would be inventing protocol.</em> The refusal
-was published with its evidence, the evidence was re-examined, and it did not
-survive. It has been replaced by three narrower refusals, further down, which
-are worth more precisely because each one names the bytes it declines.</p>
-<p><strong>What killed it was its own byte-identity claim.</strong> The old entry said our canned
-<code>-32603</code> was byte-identical to what the reference emits for <code>envs/counter</code>'s
-Python twin. It is not, and the corpus had never been shown the input that
-proves it — a <code>tools/call</code> carrying <code>params</code>. The reference's own <code>probe_env</code>,
-which has no tool surface of any kind:</p>
+<p>This page used to refuse MCP (Model Context Protocol) tool tables outright:
+<em>there is no OpenEnv-defined shape for one, so emitting any shape would be
+inventing protocol.</em> The refusal was published with its evidence, the evidence
+was re-examined, and it did not survive. It has been replaced by three narrower
+refusals, further down, which are worth more precisely because each one names
+the bytes it declines.</p>
+<p><strong>What killed it was its own byte-identity claim.</strong> The old entry said our
+canned <code>-32603</code> was byte-identical to what the reference emits for
+<code>envs/counter</code>'s Python twin. It is not. And the corpus — the captured
+reference traffic in <code>tests/fixtures/reference-corpus.json</code> — had never been
+shown the input that proves it: a <code>tools/call</code> carrying <code>params</code>. The
+reference's own <code>probe_env</code>, which has no tool surface of any kind:</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> curl -s -X POST :8901/mcp -d '{"jsonrpc":"2.0","method":"tools/call","id":2,"params":{}}'</span>
 {"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Missing 'name' in params","data":null}}
 <span class="cmd"><span class="sig">$</span> curl -s -X POST :8901/mcp -d '{"jsonrpc":"2.0","method":"tools/call","id":3,"params":{"name":"x"}}'</span>
@@ -150,13 +155,13 @@ which has no tool surface of any kind:</p>
 <p>The dispatcher reads <code>params["name"]</code> at <code>http_server.py:967</code> and answers about
 the <em>params</em> at <code>:970-975</code> — <strong>above</strong> the <code>mcp_client is None and mcp_server is None</code> test at <code>:977</code>. We answered <code>-32603</code> to both, so the first row was one
 input with a wrong code and a wrong message, in the single case the refusal
-cited as its proof. <code>WART-27</code> is the branch that fixes it and corpus cases <a href="../corpus.html#case-83">83</a>,
-<a href="../corpus.html#case-84">84</a> and <a href="../corpus.html#case-86">86</a> are the rows that now pin it, on an environment with tools and on one
+cited as its proof. <code>WART-27</code> is the branch that fixes it. Corpus cases <a href="../corpus.html#case-83">83</a>, <a href="../corpus.html#case-84">84</a>
+and <a href="../corpus.html#case-86">86</a> are the rows that now pin it, on an environment with tools and on one
 without.</p>
 <h3 id="what-a-tool-surface-is">What a tool surface is</h3>
 <p>Three keys, and one spelling per door. Live from <code>build/rel/bin/echo_tools</code>,
-which is the reference's own <code>echo_env</code> in C — two tools, and no action fields
-at all, because its tools <em>are</em> its surface. The <strong>trainer</strong> door first
+which is the reference's own <code>echo_env</code> in C. It has two tools and no action
+fields at all, because its tools <em>are</em> its surface. The <strong>trainer</strong> door first
 (<code>POST /step</code>, and <code>{"type":"step"}</code> on <code>/ws</code>):</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> curl -s -X POST :8931/step -H 'content-type: application/json' \</span>
        -d '{"action":{"type":"list_tools"}}'
@@ -173,8 +178,8 @@ the provided message.","inputSchema":{ …the same schema… }}, …]}}
 {"jsonrpc":"2.0","id":2,"result":"Hello!"}</code></pre>
 <p><code>name</code>, a sentence, an argument schema. A <code>tools/call</code> answer is the tool's
 return value, <strong>bare</strong> — <code>{"result":"Hello!"}</code> is a whole reply, and so is
-<code>{"result":42}</code>. Both shapes are the reference's own FastMCP-free code:
-<code>http_server.py:945-958</code> hand-writes the camelCase three on <code>/mcp</code>, and
+<code>{"result":42}</code>. Both shapes are the reference's own FastMCP-free code.
+<code>http_server.py:945-958</code> hand-writes the camelCase three on <code>/mcp</code>. And
 <code>mcp_types.py:179-195</code> — <code>extra="forbid"</code>, exactly <code>name</code>/<code>description</code>/
 <code>input_schema</code> — is the snake_case three the step door serialises.</p>
 <p><strong>Why the spelling changes with the door, and why that is correctness rather
@@ -186,8 +191,8 @@ answers:</p>
 <p>An agent pointed at the wrong spelling is not slightly wrong — it is told the
 tool takes no arguments. Meanwhile the only tool-table client that ships,
 <code>MCPToolClient</code>, reads <code>payload.get("input_schema", payload.get("inputSchema", {}))</code> (<code>mcp_client.py:80</code>) and accepts either. One door has a reader that
-demands camel; the other has a model that declares snake; nothing anywhere reads
-both spellings on one door. That is the whole argument.</p>
+demands camel. The other has a model that declares snake. Nothing anywhere
+reads both spellings on one door. That is the whole argument.</p>
 <p><strong>And the two doors disagree about what a step is.</strong> One socket, one environment
 instance, eleven frames — the reference on the left, this implementation on the
 right, same script:</p>
@@ -203,25 +208,26 @@ mcp envelope tools/list     {"type":"mcp","data":{…}}        {"type":"mcp","da
 state after mcp list        step_count 2   &lt;- unchanged     step_count 1   &lt;- unchanged
 reset                       observation                     observation
 state after reset           step_count 0, NEW episode_id    step_count 0</code></pre>
-<p>The trainer door counts and can carry <code>reward</code> and <code>done</code>; the agent door runs
+<p>The trainer door counts and can carry <code>reward</code> and <code>done</code>. The agent door runs
 the same tool against the same environment instance and can do neither. On the
-reference the first nine frames all report one <code>episode_id</code> and a new one
-appears only after <code>reset</code> — which is what makes this a proof rather than a
+reference, the first nine frames all report one <code>episode_id</code>, and a new one
+appears only after <code>reset</code>. That is what makes this a proof rather than a
 coincidence: the agent-door calls really did run against the instance the
-trainer door was stepping. Ours reports a fixed id — <code>rand</code> is banned outright here — so the C
-half of the claim is pinned by <code>tests/t_replay.c</code> instead, frame by frame,
-including the <code>stepwise</code> bool an author reads inside the handler.</p>
-<p><strong>What a tool is NOT</strong> is the same lesson this page makes about the envelope: no
-capability negotiation, no <code>initialize</code>, no session, no cursor, no
-<code>outputSchema</code>, no <code>annotations</code>, no <code>title</code>, no icons, no pagination. A name, a
-sentence, an argument schema and a function. And the published schema is
-advertisement — nothing validates <code>arguments</code> against it, because the branch we
-emit does not (<code>GAP-21</code>, measured: a declared <code>integer</code> accepted <code>"seven"</code> and
-the tool ran).</p>
+trainer door was stepping. Ours reports a fixed id, because <code>rand</code> is banned
+outright here. So the C half of the claim is pinned by <code>tests/t_replay.c</code>
+instead — frame by frame, including the <code>stepwise</code> bool an author reads inside
+the handler.</p>
+<p><strong>What a tool is NOT</strong> is the same lesson this page makes about the envelope
+(the four-key object every observation travels in). No capability negotiation,
+no <code>initialize</code>, no session, no cursor, no <code>outputSchema</code>, no <code>annotations</code>,
+no <code>title</code>, no icons, no pagination. A name, a sentence, an argument schema
+and a function. And the published schema is advertisement — nothing validates
+<code>arguments</code> against it, because the branch we emit does not (<code>GAP-21</code>,
+measured: a declared <code>integer</code> accepted <code>"seven"</code> and the tool ran).</p>
 <hr>
 <div class="kicker"><span class="k">§ 3 · [out of scope] — on somebody's wire, and refused</span><i></i></div>
 <h2 id="out-of-scope--on-somebodys-wire-and-refused">[out of scope] — on somebody's wire, and refused</h2>
-<p>The three refusals below are what is left of the old one, and they are the same
+<p>The three refusals below are what is left of the old one. They are the same
 argument at a tenth of the width: we decline bytes whose provenance is a Python
 library rather than an OpenEnv decision.</p>
 <h3 id="fastmcps-nine-key-tool-dump">FastMCP's nine-key <code>Tool</code> dump</h3>
@@ -235,8 +241,8 @@ answers on the reference's <code>/mcp</code> today (corpus case <a href="../corp
 "annotations":null,"meta":{"fastmcp":{"tags":[]}},"execution":null}]}}</code></pre>
 <p>Those nine keys are <code>list(mcp.types.Tool.model_fields)</code> in declaration order —
 the MCP <strong>specification's</strong> model, dumped by <code>t.model_dump()</code> at
-<code>http_server.py:936</code>. Three of them carry the tool; four are <code>null</code> on every
-tool the reference ships; the last two carry fastmcp's own bookkeeping. And one
+<code>http_server.py:936</code>. Three of them carry the tool. Four are <code>null</code> on every
+tool the reference ships. The last two carry fastmcp's own bookkeeping. And one
 key is wrong, by a single missing keyword argument:</p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> python -c "import mcp.types as T; f=T.Tool.model_fields['meta']; print(f.alias)"</span>
 _meta
@@ -247,7 +253,7 @@ that call omits <code>by_alias=True</code>.</strong> So the nine-key shape is ne
 MCP's. <code>x-fastmcp-wrap-result</code> is a fastmcp 3.4.4 keyword inside a published
 JSON Schema, and <code>meta.fastmcp</code> is that library signing its own output. A C
 implementation that copied them would have stamped one Python library's
-version-specific serialisation bugs "OpenEnv" — which is exactly the invention
+version-specific serialisation bugs "OpenEnv". That is exactly the invention
 the original refusal was right to fear, and exactly one branch away from where
 it aimed.</p>
 <p>We emit <code>http_server.py:945-958</code> instead: the same server's own hand-written
@@ -268,9 +274,9 @@ answer. It is not. It is two named lines serialising two Python types:</p>
 ['meta', 'content', 'structuredContent', 'isError']
 <span class="cmd"><span class="sig">$</span> python -c "…dataclasses.fields(fastmcp.client.client.CallToolResult)…"</span>
 ['content', 'structured_content', 'meta', 'data', 'is_error']</code></pre>
-<p>MCP's own result type is camelCase; fastmcp's client-side one is a
+<p>MCP's own result type is camelCase. fastmcp's client-side one is a
 <code>@dataclass</code>, and <code>_make_json_serializable</code> reaches it through its <code>__dict__</code>
-(<code>http_server.py:95-123</code>), so the field names go on the wire as Python spells
+(<code>http_server.py:95-123</code>). So the field names go on the wire as Python spells
 them. <strong>Keep the bytes, reverse the inference:</strong> "nobody knows the shape" is a
 shrug, and "these two lines are bugs, here is the one-command proof" is a
 finding.</p>
@@ -280,9 +286,9 @@ finding.</p>
 result is a dict with a <code>data</code> key and otherwise the whole result. <code>content</code>,
 <code>structured_content</code> and <code>is_error</code> appear nowhere in that file.</li>
 <li><strong>It is unsound.</strong> A result carrying <code>{"data":"BOOM","is_error":true}</code> reaches
-the caller as the ordinary success value <code>'BOOM'</code> with no exception, so
-reproducing the envelope would mean publishing a failure channel that does not
-work. Failure travels as a JSON-RPC <code>error</code> on the agent door and as
+the caller as the ordinary success value <code>'BOOM'</code>, with no exception.
+Reproducing the envelope would mean publishing a failure channel that does
+not work. Failure travels as a JSON-RPC <code>error</code> on the agent door and as
 <code>observation.error</code> on the trainer door, which is what we emit.</li>
 <li><strong>It is versioned exhaust.</strong> <code>meta.fastmcp</code> and <code>x-fastmcp-wrap-result</code> belong
 to fastmcp 3.4.4, not to OpenEnv.</li>
@@ -293,8 +299,8 @@ SSE, no <code>Mcp-Session-Id</code>, no <code>resources/*</code>, <code>prompts/
 <code>logging/*</code>, <code>roots/*</code> or <code>sampling/*</code>, no pagination cursor, no
 <code>MCP-Protocol-Version</code> handling. Of the specification's methods OpenEnv
 implements exactly two — <code>tools/list</code> and <code>tools/call</code> — beside two
-<code>openenv/…</code> extensions the specification does not have, and we implement the
-same two and decline both extensions.</p>
+<code>openenv/…</code> extensions the specification does not have. We implement the same
+two and decline both extensions.</p>
 <p>The argument is not that the specification is large. It is that <strong>the reference
 fails a genuine MCP client and so do we, identically</strong>:</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> curl -s -X POST :8902/mcp -d '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{…}}'</span>
@@ -302,25 +308,27 @@ fails a genuine MCP client and so do we, identically</strong>:</p>
 <span class="cmd"><span class="sig">$</span> curl -s -X POST :8931/mcp -d '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{…}}'</span>
 {"jsonrpc":"2.0","id":0,"error":{"code":-32601,"message":"Method not found: initialize","data":null}}</code></pre>
 <p><code>ping</code>, <code>resources/list</code>, <code>prompts/list</code> and <code>notifications/initialized</code> are
-<code>-32601</code> on both, and a bare <code>GET /mcp</code> is <code>405</code> on both. Three real clients were
-pointed at the reference — the official <code>mcp</code> SDK over <code>streamablehttp_client</code>,
-the same SDK's <code>sse_client</code>, and <strong>fastmcp's own <code>Client</code></strong> — and none of them
-reached a tool call: two died on <code>initialize</code>, and the SSE transport died on
-that <code>405</code> before sending anything. The single most quotable consequence:
+<code>-32601</code> on both, and a bare <code>GET /mcp</code> is <code>405</code> on both. Three real clients
+were pointed at the reference: the official <code>mcp</code> SDK over
+<code>streamablehttp_client</code>, the same SDK's <code>sse_client</code>, and <strong>fastmcp's own
+<code>Client</code></strong>. None of them reached a tool call — two died on <code>initialize</code>, and
+the SSE transport died on that <code>405</code> before sending anything. The single most
+quotable consequence:
 <em>fastmcp 3.4.4's own client cannot connect to a server built on fastmcp 3.4.4.</em></p>
-<p><code>interop/interop_specmcp.py</code> is that as a test — oracle 4 — and it is the only
-oracle here where passing means a peer failed. RFC 003:74-77 agrees, calling
-<code>/mcp</code> a deliberately non-conformant custom transport. What the reference
-documents and the experiment falsifies is
+<p><code>interop/interop_specmcp.py</code> is that as a test: oracle 4. An <em>oracle</em> here is
+an independent judge, usually upstream's own code, that grades this
+implementation — and this is the only one where passing means a peer failed.
+RFC 003:74-77 agrees, calling <code>/mcp</code> a deliberately non-conformant custom
+transport. What the reference documents and the experiment falsifies is
 <code>docs/source/tutorials/mcp-environment.md:13</code>, which says an MCP client such as
 Claude Desktop can plug into it. Naming that is the honest version of "we do not
 implement spec-MCP".</p>
 <h3 id="openenvsessioncreate"><code>openenv/session/create</code></h3>
-<p><code>openenv/session/create</code> returns a UUID, and in the reference that UUID names an
+<p><code>openenv/session/create</code> returns a UUID. In the reference, that UUID names an
 environment instance stored in <strong>the same table the <code>WS /ws</code> capacity check
-reads</strong> — with no timeout by default, no socket to hang up, and a reaper that
-returns immediately when the timeout is <code>None</code>. Ten unauthenticated POSTs
-against a freshly started reference:</p>
+reads</strong>. The entry has no timeout by default and no socket to hang up, and the
+reaper returns immediately when the timeout is <code>None</code>. Ten unauthenticated
+POSTs against a freshly started reference:</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> for i in $(seq 1 10); do curl -sX POST :8912/mcp \</span>
       -d "{\"jsonrpc\":\"2.0\",\"method\":\"openenv/session/create\",\"id\":$i}"; done
  1  {"jsonrpc":"2.0","id":1,"result":{"session_id":"fb930438-…"}}
@@ -335,58 +343,61 @@ against a freshly started reference:</p>
 
 <span class="cmd"><span class="sig">$</span> curl -sX POST :8912/reset -d '{}'                # and yet</span>
 {"observation":{"metadata":{"status":"ready","message":"Echo environment ready!"}},"reward":0.0,…}</code></pre>
-<p>Eight succeed and the ninth does not; the WebSocket transport is then dead for
-the life of the process while <code>POST /reset</code> keeps answering 200. <strong>An
-unauthenticated HTTP route that permanently disables the WebSocket transport and
-leaves the stateless mirror working</strong> is a more interesting sentence than "a
-DoS", and the asymmetry is the teaching point. RFC 003 — the RFC that authorised
-<code>/mcp</code> — lists "no session management" among its own limitations, so the
+<p>Eight succeed and the ninth does not. The WebSocket transport is then dead for
+the life of the process, while <code>POST /reset</code> keeps answering 200. <strong>An
+unauthenticated HTTP route that permanently disables the WebSocket transport
+and leaves the stateless mirror working</strong> is a more interesting sentence than
+"a DoS". The asymmetry is the teaching point. RFC 003 — the RFC that authorised
+<code>/mcp</code> — lists "no session management" among its own limitations. So the
 extension contradicts the document that permitted the endpoint.</p>
 <p><code>WART-17</code> names the hazard at the line in <code>src/proto/jsonrpc.c</code> that would hand
-a session id to a table, and <code>GAP-19</code> in <code>src/server/mcp.c</code> is our host
-declining: we answer <code>-32000 "Session creation is not supported on this transport"</code> with <code>data:null</code>, because this seam owns no table, no random source
-and no clock. That is a divergence in the whole sentence rather than in one
-field — there is no server state in which the reference emits our message, and
-none in which we emit theirs — which is why corpus case <a href="../corpus.html#case-42">42</a> is listed as
-divergent rather than matched.</p>
+a session id to a table. <code>GAP-19</code> in <code>src/server/mcp.c</code> is our host declining:
+we answer <code>-32000 "Session creation is not supported on this transport"</code> with
+<code>data:null</code>, because this seam owns no table, no random source and no clock.
+That is a divergence in the whole sentence rather than in one field. There is
+no server state in which the reference emits our message, and none in which we
+emit theirs — which is why corpus case <a href="../corpus.html#case-42">42</a> is listed as divergent rather than
+matched.</p>
 <p><strong>What the refusal costs, and it is small:</strong> an <code>MCPToolClient</code> with
 <code>use_production_mode = True</code> cannot drive our <code>/mcp</code> door, because
 <code>_ensure_production_session</code> creates a session and then passes its id to
 <code>tools/list</code> (<code>mcp_client.py:201-213</code>, <code>:245-249</code>). That flag is set by no
 constructor and by exactly three lines in the whole reference tree — one example
 file and two tests. The client's <em>default</em> door is <code>WS /ws</code>, which drives us
-fine; so does any raw JSON-RPC client, because <code>session_id</code> is optional
+fine. So does any raw JSON-RPC client, because <code>session_id</code> is optional
 everywhere else. <code>tools/interop.sh</code> oracle 2e is the genuine client completing
 both <code>list_tools</code> and <code>call_tool</code> against <code>envs/echo_tools.c</code> with the session
 extension refused throughout.</p>
 <h3 id="production-mode--served-and-off-by-default">Production mode — served, and off by default</h3>
-<p>This section used to argue a refusal; it no longer can, and that is the point of
-the conformance arc's last step. The route table's <code>simulation_only</code> column is
-now <strong>read at runtime</strong>: <code>oe_serve_opts.production</code>, and the <code>production</code>
+<p>This section used to argue a refusal. It no longer can, and that is the point
+of the conformance arc's last step. The route table's <code>simulation_only</code> column
+is now <strong>read at runtime</strong>: <code>oe_serve_opts.production</code>, and the <code>production</code>
 parameter of <code>oe_http_handle</code>, select the reference's <code>ServerMode.PRODUCTION</code>
-(<code>register_routes(app, mode=...)</code>; the route set was mapped empirically in
-<code>reference/notes/WIRE-CAPTURE.md</code> §"Simulation vs production mode"). In that mode
-the three rows <code>/reset</code>, <code>/step</code> and <code>/state</code> cease to exist — a request to one
-is the generic <code>{"detail":"Not Found"}</code> <strong>404</strong>, answered before the method is
-checked, so <code>POST /reset</code> with the correct verb is a 404 and not a 405 — and
-<code>GET /openapi.json</code> omits them from <code>paths</code>. <code>WS /ws</code> is untouched, so the
-transport episodes actually run on survives while the stateless HTTP mirror does
-not. Corpus cases <a href="../corpus.html#case-43">43</a>, <a href="../corpus.html#case-44">44</a> and <a href="../corpus.html#case-45">45</a> (port 8903) were captured against this mode and
-now <strong>replay byte for byte</strong>; the production <code>/openapi.json</code> (case 47) is one of
-the fifteen exchanges the replay still reports as <code>EXPECTED-DIVERGENT</code>, and it is
-there for the minimal-document reason case 4 is, not because of the mode.
-<code>docs/PROTOCOL.md</code> states the same behaviour in the route table there.</p>
-<p>What remains true, and is the only reason this is still worth a heading: the mode
-is <strong>unreachable from any shipped reference entry point</strong>.
+(<code>register_routes(app, mode=...)</code>). The route set was mapped empirically in
+<code>reference/notes/WIRE-CAPTURE.md</code> §"Simulation vs production mode". In that
+mode the three rows <code>/reset</code>, <code>/step</code> and <code>/state</code> cease to exist, and
+<code>GET /openapi.json</code> omits them from <code>paths</code>. A request to one is the generic
+<code>{"detail":"Not Found"}</code> <strong>404</strong>, answered before the method is checked — so
+<code>POST /reset</code> with the correct verb is a 404 and not a 405. <code>WS /ws</code> is
+untouched, so the transport episodes actually run on survives while the
+stateless HTTP mirror does not. Corpus cases <a href="../corpus.html#case-43">43</a>, <a href="../corpus.html#case-44">44</a> and <a href="../corpus.html#case-45">45</a> (port 8903) were
+captured against this mode and now <strong>replay byte for byte</strong>. The production
+<code>/openapi.json</code> (case 47) is one of the fifteen exchanges the replay still
+reports as <code>EXPECTED-DIVERGENT</code> — and it is there for the minimal-document
+reason case 4 is, not because of the mode. <code>docs/PROTOCOL.md</code> states the same
+behaviour in the route table there.</p>
+<p>What remains true, and is the only reason this is still worth a heading: the
+mode is <strong>unreachable from any shipped reference entry point</strong>.
 <code>grep -rn "ServerMode.PRODUCTION"</code> over the reference's <code>src/</code> and <code>envs/</code>
-returns nothing, and its two public factories — <code>create_app()</code> and
-<code>create_fastapi_app()</code> — accept no <code>mode</code> argument and both register the default.
+returns nothing. Its two public factories — <code>create_app()</code> and
+<code>create_fastapi_app()</code> — accept no <code>mode</code> argument, and both register the
+default.
 So it is a real, observable protocol mode that no environment the reference ships
-can actually be in; the corpus captured it against a purpose-built server
+can actually be in. The corpus captured it against a purpose-built server
 (<code>interop/prod_env.py</code>, which re-registers the counter through
 <code>register_routes(..., ServerMode.PRODUCTION)</code>). This project serves it because
-the column is a protocol fact, and a fact the build can enforce should not sit in
-a comment — but simulation is the default, which is what every shipped
+the column is a protocol fact, and a fact the build can enforce should not sit
+in a comment. But simulation is the default, which is what every shipped
 environment on either side runs.</p>
 <h3 id="the-date-and-server-headers">The <code>date</code> and <code>server</code> headers</h3>
 <p>We emit neither. <code>date</code> needs a clock, and <code>src/proto/</code> may not read one —
@@ -412,7 +423,7 @@ reproduced serves. The RFC is on our side and we keep the refusal.
 content-type: text/plain; charset=utf-8
 
 Failed to open a WebSocket connection: invalid Sec-WebSocket-Version header: 7.</code></pre>
-<p>We answer <code>426 Upgrade Required</code> carrying <code>Sec-WebSocket-Version: 13</code>, which is
+<p>We answer <code>426 Upgrade Required</code> carrying <code>Sec-WebSocket-Version: 13</code>. That is
 the entire point of 426 (RFC 6455 §4.4): it tells a client with a different
 version what to retry with. The bytes are ours and not a reproduction, and
 <code>src/wire/ws.h</code> says so at the declaration.</p>
@@ -423,41 +434,43 @@ on a single-threaded process.</p>
 <p><strong>It costs something and the cost is measured.</strong> The genuine upstream client
 does not fragment, so a single action over the cap loses the message <em>and</em> the
 connection with close 1009. Observed against both servers: a 100 KB <code>note</code> is
-accepted by ours and by the reference; a 300 KB one is accepted by the reference
-and closes ours. <code>tools/interop.sh</code> oracle 2c pins exactly that against a live
-upstream client, so the day somebody raises the number the test says what
-changed.</p>
+accepted by ours and by the reference. A 300 KB one is accepted by the
+reference and closes ours. <code>tools/interop.sh</code> oracle 2c pins exactly that
+against a live upstream client, so the day somebody raises the number the test
+says what changed.</p>
 <p>A <strong>client</strong> gets 512 KiB (<code>OE_WS_MAX_FRAME_CLIENT</code>) — twice the server's, and
-no more than twice. A client does not choose what it is sent, and one shipped
+no more than twice. A client does not choose what it is sent. One shipped
 upstream environment ships 100,800 integers in a single unfragmented message
 (403,316 bytes, measured), so the server's number would break it on the first
-frame. But it kept 16 MiB until this was measured, and 16 MiB was a promise
-about <strong>residency</strong> where a caller needs one about <strong>parsing</strong>: a parse tree
-costs up to <strong>128.23 bytes of arena per byte of source</strong> — an array of <code>[</code> chains
-at depth 62, the worst of the shape families swept — so the document a caller
+frame. But the client kept 16 MiB until this was measured, and 16 MiB was a
+promise about <strong>residency</strong> where a caller needs one about <strong>parsing</strong>. A
+parse tree costs up to <strong>128.23 bytes of arena per byte of source</strong> — an array
+of <code>[</code> chains at depth 62, the worst of the shape families swept
+(<a href="MEMORY.html"><code>MEMORY.md</code></a> is the arena model). So the document a caller
 actually got ran from 1.05 MB to 4.19 MB depending on its shape, and the error
 named a constant the caller had never been shown. The cap is now that arena
 divided by the measured multiplier: <code>128 MiB / 256</code>.</p>
-<p>That multiplier was 128 first, from a sweep that varied one family's inner length
-and never its depth, and 128 is <em>below</em> 128.23 — so for a while the division was
-exact, the static assertion passed, and the deep shape was still refused with
-<code>OE_ENOMEM</code> at 523,775 bytes over a real socket. Re-bisected over the same socket
-at the corrected pair, all five families tried — long string, dense 1-digit,
-dense 3-digit, <code>[[1],…]</code> and depth-59 chains — stop at 524,288 bytes and answer
-the advertised <code>OE_ETOOBIG</code>. <strong>What it costs:</strong> a string-shaped payload of up to
-4 MB used to be delivered and is now refused, and the per-handle arena ceiling
-doubled to 128 MiB — the price of a number that holds for every shape that has
-been tried rather than only the cheap ones.</p>
+<p>That multiplier was 128 first, from a sweep that varied one family's inner
+length and never its depth — and 128 is <em>below</em> 128.23. So for a while the
+division was exact, the static assertion passed, and the deep shape was still
+refused with <code>OE_ENOMEM</code> at 523,775 bytes over a real socket. Re-bisected over
+the same socket at the corrected pair, all five families tried — long string,
+dense 1-digit, dense 3-digit, <code>[[1],…]</code> and depth-59 chains — stop at 524,288
+bytes and answer the advertised <code>OE_ETOOBIG</code>. <strong>What it costs:</strong> a
+string-shaped payload of up to 4 MB used to be delivered and is now refused,
+and the per-handle arena ceiling doubled to 128 MiB. That is the price of a
+number that holds for every shape that has been tried, rather than only the
+cheap ones.</p>
 <h3 id="4-oe_ws_max_message_server--1-mib-against-the-references-16-mib">4. <code>OE_WS_MAX_MESSAGE_SERVER</code> — 1 MiB against the reference's 16 MiB</h3>
-<p>The <strong>reassembled</strong> total, at a server only, and the value is
-<code>OE_HTTP_MAX_BODY</code> deliberately: the same action document meets the same ceiling
-whichever transport carries it. Before this constant existed, a server read the
-CLIENT's number, and one silent socket could park it — 16 MiB at the time —
-indefinitely by opening a fragmented message and never sending FIN; measured on
-<code>envs/echo</code>, 40 sockets holding 8 MB each held 620 MB, with no bound but the
-sockets' lifetime. The client's number is 512 KiB today (divergence 3), which
-would have made that attack smaller and not absent: the defect was reading the
-wrong side's budget, not the size of it.</p>
+<p>The <strong>reassembled</strong> total, at a server only. The value is <code>OE_HTTP_MAX_BODY</code>
+deliberately: the same action document meets the same ceiling whichever
+transport carries it. Before this constant existed, a server read the CLIENT's
+number — 16 MiB at the time — and one silent socket could park that much
+indefinitely by opening a fragmented message and never sending FIN. Measured
+on <code>envs/echo</code>: 40 sockets holding 8 MB each held 620 MB, with no bound but
+the sockets' lifetime. The client's number is 512 KiB today (divergence 3),
+which would have made that attack smaller and not absent. The defect was
+reading the wrong side's budget, not the size of it.</p>
 <h3 id="5-close-code-1002-where-the-reference-sends-1009">5. Close code 1002 where the reference sends 1009</h3>
 <p>A 64-bit frame length with the sign bit set is answered <code>1002</code> here and <code>1009</code>
 <code>frame with N bytes exceeds limit of M bytes</code> by the reference. We keep 1002
@@ -473,16 +486,16 @@ peer to retry with a smaller number implies the number could have been legal.
 <tr><td>wider than <code>int64</code>, up to 4300 decimal digits</td><td><strong>accepts</strong> — <code>{"amount":"9"×25}</code> is a 200 carrying <code>9999999999999999999999999</code></td><td>422 <code>int_parsing</code></td></tr>
 <tr><td>over 4300 digits</td><td>422 <code>int_parsing_size</code> — CPython refuses to <em>parse</em> the literal</td><td>byte-identical</td></tr>
 </tbody></table></div>
-<p>The middle band is the whole divergence and it is a language boundary rather
-than a choice: an <code>int64_t</code> cannot carry the value, and carrying a bignum for a
+<p>The middle band is the whole divergence, and it is a language boundary rather
+than a choice. An <code>int64_t</code> cannot carry the value, and carrying a bignum for a
 number no environment declares a field for is a worse trade than naming the gap.
 <code>src/proto/validate.c</code> carries the table at the conversion.</p>
 <h3 id="7-discovery-does-not-advance-step_count">7. Discovery does not advance <code>step_count</code></h3>
 <p>On the reference, a <code>list_tools</code> <strong>is</strong> a step: it is routed through <code>step()</code>
 like any other action, so asking what tools exist moves the counter. Ours is a
 pure function of a const table and calls no environment code at all, so nothing
-advances — and by the same rule a <code>call_tool</code> naming a tool that does not exist
-is answered by the framework and never reaches a handler, so it does not count
+advances. By the same rule, a <code>call_tool</code> naming a tool that does not exist is
+answered by the framework and never reaches a handler — so it does not count
 either.</p>
 <p><strong>Measured, one script, the genuine <code>MCPToolClient</code> driving both servers</strong> — one
 <code>list_tools</code>, two good calls, one bad one:</p>
@@ -496,7 +509,7 @@ either.</p>
 costs:</strong> a trainer that counts steps sees a different number after a discovery
 call — one per <code>list_tools</code>, one per unknown tool. The reference's own
 <code>mcp_types.py:10-13</code> says discovery "does NOT require reset() first", so
-counting it is arguably the reference contradicting itself; that is an
+counting it is arguably the reference contradicting itself. That is an
 explanation and not a defence.</p>
 <p><strong>The alternative, and why it was not taken:</strong> route discovery through
 <code>env-&gt;step</code>, which would require every environment to recognise <code>list_tools</code> and
@@ -507,9 +520,9 @@ have. <code>src/proto/encode.c</code> carries this at the encoder that writes th
 <p>Our <code>GET /schema</code> now publishes the reference's tool action model (see below),
 but the step door does not yet enforce it. The tool sniff
 (<code>src/proto/decode.c</code>, <code>oe__decode_tool_action</code>) runs <em>before</em> the field
-validator, so for any environment with a tool table the two tool shapes bypass
-the action schema entirely — including its <code>additionalProperties:false</code> and its
-required <code>tool_name</code>.</p>
+validator. So for any environment with a tool table, the two tool shapes
+bypass the action schema entirely — including its <code>additionalProperties:false</code>
+and its required <code>tool_name</code>.</p>
 <p><strong>Measured, <code>build/rel/bin/echo_tools</code> on one socket:</strong></p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> curl -s :8961/schema | wc -c</span>
 3061
@@ -524,21 +537,21 @@ tool-bearing environments</strong>, which is the surprising direction.</p>
 <code>:8902/schema</code> is 3061 bytes and its action model is the framework's
 <code>CallToolAction</code>, carrying <code>type</code>, <code>tool_name</code> and <code>arguments</code>. Corpus case <a href="../corpus.html#case-88">88</a>
 captured that document, so <code>envs/echo_tools.c</code> hands it over whole through the
-<code>action_schema_json</code> escape hatch and our <code>/schema</code> now reproduces it byte for
+<code>action_schema_json</code> escape hatch. Our <code>/schema</code> now reproduces it byte for
 byte. The earlier claim here — that closing the gap meant synthesising JSON
-Schema we never captured — was wrong: the bytes were in the corpus the whole
+Schema we never captured — was wrong. The bytes were in the corpus the whole
 time. A client reading our <code>/schema</code> now learns exactly what the step door
-takes, and a real trainer's tool-discovery predicate, which keys on
-<code>action.title</code>, fires on <code>CallToolAction</code> where the generator's <code>EchoAction</code>
+takes. And a real trainer's tool-discovery predicate, which keys on
+<code>action.title</code>, fires on <code>CallToolAction</code> — where the generator's <code>EchoAction</code>
 silently turned it off (<code>interop/interop_verifiers_schema.py</code>, oracle 6).</p>
 <p><strong>What is left, and whose it is.</strong> The <em>behaviour</em>: the step door still accepts
 the <code>extra</code> key and the missing <code>tool_name</code> that the model we now publish
-forbids, so a consumer that <em>validates</em> a request against <code>GET /schema</code> will
+forbids. So a consumer that <em>validates</em> a request against <code>GET /schema</code> will
 reject one we accept. That row is held as reference bytes, classified
-<code>EXPECTED-DIVERGENT</code>, and closing it is item 8. <code>GAP-22</code> at the sniff is the long
-form, and it separates this environment — which quotes the captured schema — from
-one that leans on the generator, which still cannot describe the tool actions it
-accepts.</p>
+<code>EXPECTED-DIVERGENT</code>, and closing it is item 8. <code>GAP-22</code> at the sniff is the
+long form. It separates this environment, which quotes the captured schema,
+from one that leans on the generator — which still cannot describe the tool
+actions it accepts.</p>
 <hr>
 <div class="kicker"><span class="k">§ 5 · Also ours rather than the protocol's</span><i></i></div>
 <h2 id="also-ours-rather-than-the-protocols">Also ours rather than the protocol's</h2>
@@ -546,9 +559,9 @@ accepts.</p>
 <ul>
 <li><strong>Our close-frame reason strings are not the reference's, except one.</strong> The
 ten-row table above <code>validate_frame</code> in <code>src/wire/ws.c</code> prints both columns
-side by side, measured against the live server; only <code>incorrect masking</code>
-matches. A close <em>reason</em> is prose and RFC 6455 attaches no meaning to it —
-the close <em>code</em> is the diagnosis, and the codes match everywhere except
+side by side, measured against the live server. Only <code>incorrect masking</code>
+matches. A close <em>reason</em> is prose, and RFC 6455 attaches no meaning to it.
+The close <em>code</em> is the diagnosis, and the codes match everywhere except
 divergence 5 above.</li>
 <li><strong>The message of a session-fatal <code>SESSION_ERROR</code></strong> is ours (<code>GAP-10</code>), because
 the reference's is a Python <code>AttributeError</code> string. Clients branch on <code>code</code>,

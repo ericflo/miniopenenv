@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -58,31 +58,32 @@ enough to read in an afternoon, faithful enough that Hugging Face's own client
 <a href="#does-it-actually-interoperate">cannot tell it from the reference</a>.</strong></p>
 <p><em>C99 · zero dependencies · Apache-2.0 · <a href="https://ericflo.github.io/miniopenenv/">ericflo.github.io/miniopenenv ↗</a></em></p>
 <p>New to OpenEnv? It is Hugging Face's standard for running reinforcement-learning
-environments as services: the classic Gym loop — <code>reset()</code>, <code>step(action)</code>,
-observation, reward — spoken over HTTP and WebSocket to an environment in a container,
-so a trainer in one process can drive a game, a browser, a codebase or a robot sim in
-another. The reference implementation,
+environments as services. The environment runs in a container and speaks HTTP and
+WebSocket. The loop it speaks is the classic Gym one: <code>reset()</code>, <code>step(action)</code>,
+observation, reward. So a trainer in one process can drive a game, a browser, a
+codebase or a robot sim in another. One run of the loop — a reset, then steps,
+until <code>done</code> — is an <em>episode</em>. The reference implementation,
 <a href="https://github.com/huggingface/OpenEnv">huggingface/OpenEnv ↗</a>, is 752 Python files
 and 164,342 lines at the revision this repository captured (<code>60ecc7b7</code>).</p>
 <p>The protocol buried inside those lines is a JSON envelope with four keys, seven
 WebSocket message types, and sixteen routes. <strong>This repository is that protocol,
-alone</strong>: separated from the framework around it, reimplemented from captured wire
-traffic, with the separation <em>enforced</em> rather than described — <code>src/wire/</code> may not
-contain a single OpenEnv word, <code>src/proto/</code> may not contain a single system call, and
-<code>make check</code> fails the build if either stops being true.</p>
+alone.</strong> It was reimplemented from captured wire traffic, separated from the
+framework around it — and the separation is <em>enforced</em>, not described. <code>src/wire/</code>
+may not contain a single OpenEnv word. <code>src/proto/</code> may not contain a single system
+call. <code>make check</code> fails the build if either stops being true.</p>
 <p>It is written in C not because C is a good language for RL infrastructure, but because
 you cannot accidentally paraphrase Python in it. Every line had to be re-derived from
 bytes observed on a socket.</p>
 <p><strong>Pick a door:</strong></p>
 <ul>
 <li><strong>You want to understand OpenEnv</strong> — read <a href="#the-protocol-entire">What the protocol is</a>,
-then take <a href="docs/TOUR.html">the tour</a>: sixteen steps, about an hour, and at the end you
+then take <a href="docs/TOUR.html">the tour</a>: sixteen steps, about an hour. At the end you
 will know the protocol rather than a codebase.</li>
-<li><strong>You are implementing OpenEnv in another language</strong> — <a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a>
-(the numbered requirements), <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code> ↗</a>
-(103 byte-exact captured cases to test against), and <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a>
-(where the protocol is underspecified and you will have to choose) are the spec that
-does not exist upstream.</li>
+<li><strong>You are implementing OpenEnv in another language</strong> — three files are the spec
+that does not exist upstream. <a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a> is the
+numbered requirements. <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code> ↗</a>
+is 103 byte-exact captured cases to test against. <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a>
+lists the places where the protocol is underspecified and you will have to choose.</li>
 <li><strong>You are debugging any OpenEnv setup, even a pure-Python one</strong> —
 <a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>examples/oe_probe.c</code> ↗</a> connects to <em>any</em> OpenEnv server and
 annotates every byte in both directions: the handshake, the frame headers, the rule
@@ -92,7 +93,7 @@ environment is <a href="#write-an-environment-45-statements">45 statements of C<
 as a <a href="#the-container-contract-is-two-sentences">211 kB container</a>. The Python base
 image is 467 MB.</li>
 <li><strong>You found a byte we got wrong</strong> — file it. A byte-level counterexample is the
-most valuable issue this project can receive, and <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> is
+most valuable issue this project can receive. <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> is
 the roadmap of decisions most worth arguing with.</li>
 </ul>
 <p><strong>Contents:</strong>
@@ -154,10 +155,10 @@ machine had 8000 taken.)</p>
 │                                                                │
 │  make check fails the build if either boundary breaks          │
 └────────────────────────────────────────────────────────────────┘</code></pre>
-<p>That middle layer is the entire answer to "what is OpenEnv, exactly?" And because
-it is four pure functions, you can
-<a href="#embedding-it-and-shipping-it">embed it with no sockets at all</a>, and the test suite
-can replay recorded reference traffic through it byte-for-byte in about a millisecond.</p>
+<p>That middle layer is the entire answer to "what is OpenEnv, exactly?" It is four
+pure functions, so you can
+<a href="#embedding-it-and-shipping-it">embed it with no sockets at all</a>. And the test suite
+can replay recorded reference traffic through it byte-for-byte, in about a millisecond.</p>
 <hr>
 <div class="kicker"><span class="k">§ 2 · The protocol, entire</span><i></i></div>
 <h2 id="the-protocol-entire">The protocol, entire</h2>
@@ -246,8 +247,8 @@ step: the counter moves and the answer is an observation with somewhere to put
 result with nowhere to put either. A handler reads one bool, <code>out-&gt;stepwise</code>, to know
 which door it arrived at, and <code>tests/t_replay.c</code> asserts both halves — the counter
 that moved exactly once, and the bool that flipped. Drive the full eleven-frame
-version against the reference's <code>echo_env</code> and its five <code>state</code> readings are
-0, 1, 2, 2, 2 where ours are 0, 0, 1, 1, 1: there, asking <em>what tools exist</em> is
+version against the reference's <code>echo_env</code>. Its five <code>state</code> readings are
+0, 1, 2, 2, 2; ours are 0, 0, 1, 1, 1. There, asking <em>what tools exist</em> is
 itself a step
 (<a href="docs/NOT-THE-PROTOCOL.html#7-discovery-does-not-advance-step_count">divergence 7</a>)
 — the one place the tool vocabulary makes a trainer's number differ.</p>
@@ -283,11 +284,12 @@ the closing handshake.</p>
 <hr>
 <div class="kicker"><span class="k">§ 4 · Does it actually interoperate?</span><i></i></div>
 <h2 id="does-it-actually-interoperate">Does it actually interoperate?</h2>
-<p>Fifteen oracles grade this implementation: one recorded corpus and fourteen live checks,
-and <strong>the judge in every live one is somebody else's code.</strong></p>
-<p><strong>Oracle zero is the corpus</strong>: 103 cases — 118 exchanges — recorded off six real
-reference servers, checked in, and replayed through the four pure functions with no
-socket, no clock and no Python:</p>
+<p>An <em>oracle</em>, here, is an independent judge — usually upstream's own code.
+Fifteen oracles grade this implementation: one recorded corpus and fourteen live
+checks. <strong>The judge in every live one is somebody else's code.</strong></p>
+<p><strong>Oracle zero is the corpus</strong>: 103 cases (118 exchanges) recorded off six real
+reference servers and checked in. The replay drives them through the four pure
+functions with no socket, no clock and no Python:</p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/tests/t_replay</span>
   REPLAYED             103 exchanges, byte for byte
   EXPECTED-DIVERGENT   15 exchanges
@@ -297,24 +299,30 @@ socket, no clock and no Python:</p>
   OUT-OF-SCOPE          0 exchanges
   103 cases -&gt; 118 exchanges: 88 replay whole, 14 do not, 1 split
 <span class="ok">ok</span>   t_replay: 437 checks, 0 failed</code></pre>
-<p>Every non-replayed exchange is printed by name with its reason, and the test asserts
-all the counts, so an exchange the classifier ever quietly dropped is a failure rather
-than a shrinking number nobody watches. The verdict is per EXCHANGE and not per case,
-which is why one case is <em>split</em>: three of corpus case <a href="corpus.html#case-74">74</a>'s four WebSocket frames
-replay byte for byte and the fourth prints the name of the Python dataclass it
-declines to be. (The nine: two <code>/openapi.json</code> documents we deliberately answer
-minimally — one of them the production-mode document, ten paths not thirteen —
-six MCP rows where the reference's answer is a library's serialisation rather
-than OpenEnv's, and one tool-door row — the undeclared keyword argument CPython
-refuses for a tool, which our agent door now refuses too but cannot spell in the
-interpreter's own words — each naming the exact field. The step door's extra key,
-the tool action model our <code>GET /schema</code> publishes, and the three production-mode
-404s all REPLAY now, as items 7, 8 and 9 landed.) Each also lands in one of three
-verdicts — refused on evidence, unreproducible without being a Python library, or
-not yet built — the three subtotals under the banner above. <strong>The not-yet count
-is now zero, and asserted so</strong>: the conformance arc that closed it means every
-divergence that remains is a decision on evidence or a Python library's own
-bytes, not a to-do parked where nobody watches it.</p>
+<p>Every non-replayed exchange is printed by name with its reason, and each reason
+names the exact field. The test asserts all the counts, so an exchange the
+classifier ever quietly dropped is a failure rather than a shrinking number
+nobody watches. The verdict is per EXCHANGE and not per case, which is why one
+case is <em>split</em>: three of corpus case <a href="corpus.html#case-74">74</a>'s four WebSocket frames replay byte for
+byte and the fourth prints the name of the Python dataclass it declines to be.</p>
+<p>The fifteen exchanges above — the 14 REFUSED plus the 1 UNREPRODUCIBLE — fall
+into four groups. Two are <code>/openapi.json</code> documents we deliberately answer
+minimally, one of them the production-mode document with ten paths, not
+thirteen. Six are MCP rows where the reference's answer is a Python library's
+serialisation rather than OpenEnv's. One is a tool-door row: the undeclared
+keyword argument CPython refuses for a tool, which our agent door now refuses
+too but cannot spell in the interpreter's own words. And six are task-API rows
+where the reference env declares a task provider and we answer <code>501</code>, the
+conforming answer for an env without one — declined on evidence, because no
+upstream client consumes those routes (<code>GAP-24</code>). Three earlier entries — the
+step door's extra key, the tool action model our <code>GET /schema</code> publishes, and
+the three production-mode 404s — all REPLAY now, as items 7, 8 and 9 landed.
+Each divergence also lands in one of three verdicts — refused on evidence,
+unreproducible without being a Python library, or not yet built — the three
+subtotals under the banner above. <strong>The not-yet count is now zero, and asserted
+so</strong>: the conformance arc that closed it means every divergence that remains is
+a decision on evidence or a Python library's own bytes, not a to-do parked
+where nobody watches it.</p>
 <p>But a corpus can only answer the questions it was asked at capture time. So we also
 ask live — <code>sh interop/setup.sh</code> once to build the reference peer, then:</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> make interop</span>
@@ -337,15 +345,15 @@ interop.sh: every oracle passed</code></pre>
 <p>Oracle 1 is <code>openenv validate --url</code>, the reference project's own conformance suite:
 the only judge here we did not write a line of. Oracle 2 is the genuine
 <code>openenv.core.env_client.EnvClient</code>, with its own WebSocket library and its own
-pydantic models, driving our C server to <code>done</code> — and 2e is a <em>different</em> upstream
-client, <code>MCPToolClient</code>, reading a tool table out of a C environment into a pydantic
+pydantic models, driving our C server to <code>done</code>. Oracle 2e is a <em>different</em> upstream
+client, <code>MCPToolClient</code>: it reads a tool table out of a C environment into a pydantic
 model that forbids a fourth key. Oracle 4 is the only one here where passing means a
-peer FAILED: the official Model Context Protocol SDK cannot handshake with the
-reference implementation either, and the two refuse it with the same sentence. And
-oracle 3 is the direction that matters most: <strong>our client in front of a server we did
-not write</strong>, because a client tested only against its own server is a mirror, not a
+peer FAILED. The official Model Context Protocol SDK cannot handshake with the
+reference implementation either, and the two servers refuse it with the same sentence.</p>
+<p>Oracle 3 is the direction that matters most: <strong>our client in front of a server we did
+not write</strong>. A client tested only against its own server is a mirror, not a
 measurement. Its strongest form
-points the same C client at the Python server and at ours and diffs every payload:</p>
+points the same C client at the Python server and at ours, and diffs every payload:</p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> diff wire-python.txt wire-c.txt</span>
 <span class="cmd"><span class="sig">$</span> echo $?</span>
 0</code></pre>
@@ -393,15 +401,15 @@ tour                            815    1407
 examples                       1651    2274
 tests                         16143   25273
 include (public API)            271    1219</code></pre>
-<p><strong>OpenEnv's own test suite contains the proof that OpenEnv is small.</strong> It is just
-hard to notice from inside 164,342 lines. The proof is the <code>tour</code> block above:
+<p><strong>OpenEnv's own test suite contains the proof that OpenEnv is small.</strong> It is only
+hard to notice from inside 164,342 lines. The proof is the <code>tour</code> block above.
 <a href="https://github.com/ericflo/miniopenenv/blob/main/tour/01_minimal.c"><code>tour/01_minimal.c</code> ↗</a> serves a real episode to the genuine Python
-client with the JSON written as <strong>string literals</strong>, no protocol library at all, and
-the file is fenced into a protocol half and a socket half so the target can count
+client, with the JSON written as <strong>string literals</strong> and no protocol library at all.
+The file is fenced into a protocol half and a socket half, so the target can count
 them. <strong>64 statements of protocol, 177 of socket.</strong> The 78 beside it is the
 reference's own minimal server, 109 lines of Python whose docstring says it
 "implements exactly what <code>GenericEnvClient</code> (simulation mode) needs". Counted
-symmetrically the two sides are nearly a dead heat, and the claim that survives:
+symmetrically, the two sides are nearly a dead heat. The claim that survives:
 <em>the protocol is tiny in both languages, and everything else is plumbing somebody
 wrote once.</em> The 4,771 lines of <code>wire/</code> are that plumbing (RFC 6455, RFC 8259,
 HTTP/1.1, UTF-8): work that <code>import fastapi</code> hides, and none of it OpenEnv.</p>

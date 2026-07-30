@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -57,19 +57,20 @@
 make check                                                # rule 10 enforces it
 wc -l envs/*.c                        # 180, 113, 368, 175 (counter, echo, echo_tools, rewards)</code></pre>
 <p>The first command prints <code>0</code> twice, and the second is why it will keep printing
-<code>0</code>. The second file is the interesting one: it declares a <strong>tool table</strong>, builds
-a JSON object as a tool result and reads an agent's arguments — the three places
-an allocator normally turns up in author code — and still names none.</p>
+<code>0</code>. The second file is the interesting one. It declares a <strong>tool table</strong>,
+builds a JSON object as a tool result, and reads an agent's arguments. Those
+are the three places an allocator normally turns up in author code — and it
+still names none.</p>
 <p><strong>An environment is a const table and three callbacks.</strong> No allocator, no
 ownership question, no error branch, no null check, no socket, no HTTP, no JSON,
 no framing, no schema code and no validator. If writing one requires more than
-that, the library has failed, and <code>tools/check.sh</code> rule 10 is the version of
-that sentence a machine can decide: it greps <code>echo.c</code> <strong>and <code>echo_tools.c</code></strong> for
-four spellings — the arena type, the two C allocator functions, and the
-error-name helper — and fails the build if any of them appears in either. Both
+that, the library has failed. <code>tools/check.sh</code> rule 10 is the version of
+that sentence a machine can decide. It greps <code>echo.c</code> <strong>and <code>echo_tools.c</code></strong> for
+four spellings: the arena type, the two C allocator functions, and the
+error-name helper. If any of them appears in either file, the build fails. Both
 names print on a clean run.</p>
 <p>That is a deliberately hostile rule to live under, and <code>echo_tools.c</code> is the
-harder file to live under it in: a tool result is a value the library has to
+harder file to live under it in. A tool result is a value the library has to
 allocate somewhere, and the whole design of <code>oe_tool_out</code> is that the somewhere
 is never the author's problem. It is also the only kind of claim about
 ergonomics that is worth making.</p>
@@ -121,11 +122,11 @@ A tool is a name, a sentence, an argument schema and a function. There is no
 capability negotiation, no <code>initialize</code>, no session, no cursor, no
 <code>outputSchema</code> and no annotations, and that absence is the lesson.</p>
 <p>It is a <strong>literal port</strong> of the reference's <code>envs/echo_env</code>, so the same rule
-<code>counter.c</code> lives under applies here: corpus case <a href="../corpus.html#case-74">74</a>'s four frames were captured
+<code>counter.c</code> lives under applies here. Corpus case <a href="../corpus.html#case-74">74</a>'s four frames were captured
 from that server, and changing this file changes what they mean. Both tools
 publish their argument schema as a literal, because the captured schema is
-FastMCP's <em>pruned</em> one — property keys ordered <code>type, description</code>, no <code>title</code> —
-and the generator in <code>src/proto/schema.c</code> reproduces pydantic's ASCII order
+FastMCP's <em>pruned</em> one: property keys ordered <code>type, description</code>, no <code>title</code>.
+The generator in <code>src/proto/schema.c</code> reproduces pydantic's ASCII order
 instead. That is exactly what the per-tool escape hatch is for, and using it here
 is what keeps the fixture honest about whose bytes those are.</p>
 <p>The three lines worth reading are <code>count_step</code>, because they are the <strong>dual API
@@ -163,7 +164,7 @@ that frame unreachable and a whole branch of the protocol untestable.</p>
 <strong>entire</strong> substitute for Pydantic. It has exactly three consumers:
 <code>GET /schema</code>, <code>GET /openapi.json</code>, and the request validator.</p>
 <p><strong>The table is not on the wire and three of its four members are.</strong> Rename the
-type or reorder the struct and no Python client can tell; rename a <em>field</em> and
+type or reorder the struct and no Python client can tell. Rename a <em>field</em> and
 you have silently changed a published schema, because <code>name</code>, <code>json_default</code> and
 <code>description</code> are copied out verbatim. That is why <code>oe_field</code> carries a tag per
 member rather than one on the struct — the boundary runs <em>through</em> the type.

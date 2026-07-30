@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,8 +53,9 @@
 <main>
 <h1 id="packaging-embedding-and-the-container">Packaging, embedding, and the container</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#1-make-install">1. <code>make install</code></a> · <a href="#prefix-versus-destdir-which-is-the-whole-of-correct-staging" class="sub"><code>PREFIX</code> versus <code>DESTDIR</code>, which is the whole of correct staging</a> · <a href="#the-version-is-in-two-places-and-cannot-drift" class="sub">The version is in two places and cannot drift</a> · <a href="#2-the-four-routes-in">2. The four routes in</a> · <a href="#3-make-check-embed--three-consumers-three-routes">3. <code>make check-embed</code> — three consumers, three routes</a> · <a href="#4-the-container">4. The container</a> · <a href="#the-contract-is-two-sentences" class="sub">The contract is two sentences</a> · <a href="#healthcheck-without-curl" class="sub"><code>HEALTHCHECK</code> without curl</a> · <a href="#make-docker--build-then-prove-it" class="sub"><code>make docker</code> — build, then prove it</a> · <a href="#the-size-and-what-it-is-fair-to-compare" class="sub">The size, and what it is fair to compare</a> · <a href="#why-from-scratch-and-not-alpine" class="sub">Why <code>FROM scratch</code> and not alpine</a> · <a href="#the-build-end-to-end" class="sub">The build, end to end</a> · <a href="#dockerignore-and-one-trap-worth-naming" class="sub"><code>.dockerignore</code>, and one trap worth naming</a> · <a href="#5-no-tls-and-the-proxy-that-is-the-answer">5. No TLS, and the proxy that is the answer</a> · <a href="#the-refusal-and-why-it-has-a-name-of-its-own" class="sub">The refusal, and why it has a name of its own</a> · <a href="#the-reference-does-exactly-this" class="sub">The reference does exactly this</a> · <a href="#the-two-directions-as-one-liners" class="sub">The two directions, as one-liners</a> · <a href="#the-transcript" class="sub">The transcript</a> · <a href="#proved-in-the-suite-not-only-in-this-document" class="sub">Proved in the suite, not only in this document</a> · <a href="#6-what-is-deliberately-not-here">6. What is deliberately not here</a></nav>
-<p>Four ways to consume this library and one way to ship it, all of them tested by
-something that runs:</p>
+<p>This page is packaging: how to get this library into your build, and how to
+ship it as a container. Four ways to consume it and one way to ship it, all of
+them tested by something that runs:</p>
 <pre class="lang-sh plate"><code>make install PREFIX=/usr/local   # and uninstall, both honouring DESTDIR
 make check-embed                 # three third-party consumers, each really built and run
 make docker                      # FROM scratch, then prove the container contract</code></pre>
@@ -86,9 +87,9 @@ install: openenv 0.1.0 -&gt; $TMP/opt</code></pre>
 program called <code>echo</code>. Copying that to <code>/usr/local/bin/echo</code> is how you find out
 which of <code>/usr/local/bin</code> and <code>/bin</code> comes first in your <code>PATH</code> — at two in the
 morning, from a shell script that has stopped working. Everything installed is
-<code>openenv-*</code>; the examples' leading <code>oe_</code> is dropped so the prefix is not spelled
-twice; and the rename happens in the install recipe rather than in the build, so
-the names inside the tree stay the names the documentation uses.</p>
+<code>openenv-*</code>, and the examples' leading <code>oe_</code> is dropped so the prefix is not
+spelled twice. The rename happens in the install recipe rather than in the
+build, so the names inside the tree stay the names the documentation uses.</p>
 <p><strong>Nothing from <code>tour/</code> is installed.</strong> <code>tour/01_minimal.c</code> opens with a banner
 saying it has no length caps, no timeouts and no depth limit and must not be
 exposed. Putting it on <code>PATH</code> would be this repository contradicting its own
@@ -112,8 +113,8 @@ uninstall: openenv removed from $TMP/opt
 <blockquote><p><strong><code>PREFIX</code> is where the files will BE. <code>DESTDIR</code> is where they are being PUT.</strong></p></blockquote>
 <p>Every path the install recipe writes <em>to</em> is <code>$(DESTDIR)$(SOMEDIR)</code>. Every path
 it writes <em>into a file</em> is <code>$(SOMEDIR)</code> alone. That single asymmetry is the
-entire discipline, and <code>make install DESTDIR=/tmp/stage PREFIX=/usr/local</code>
-produces (the file's forty-four-line comment header is elided here; the
+entire discipline. <code>make install DESTDIR=/tmp/stage PREFIX=/usr/local</code>
+produces this (the file's forty-four-line comment header is elided here; the
 substance is the eleven lines below it, unaltered):</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> cat /tmp/stage/usr/local/lib/pkgconfig/openenv.pc</span>
 ...
@@ -128,19 +129,19 @@ URL: https://github.com/ericflo/miniopenenv
 Version: 0.1.0
 Cflags: -I${includedir}
 Libs: -L${libdir} -lopenenv</code></pre>
-<p><code>prefix=/usr/local</code>, not <code>/tmp/stage/usr/local</code> — because the tarball that
-staging directory becomes will be unpacked at <code>/</code>, and a <code>.pc</code> that recorded the
-staging path would send every consumer of the package to a directory that
-existed on the build machine for four seconds. <code>tools/embed.sh</code> greps the
-installed file for the <code>DESTDIR</code> it just used and fails if it finds it.</p>
+<p><code>prefix=/usr/local</code>, not <code>/tmp/stage/usr/local</code>. The tarball that staging
+directory becomes will be unpacked at <code>/</code>. A <code>.pc</code> that recorded the staging
+path would send every consumer of the package to a directory that existed on
+the build machine for four seconds. <code>tools/embed.sh</code> greps the installed file
+for the <code>DESTDIR</code> it just used and fails if it finds it.</p>
 <p><strong><code>libdir=${prefix}/lib</code> is unexpanded on purpose.</strong> It is what lets somebody
 point pkg-config at a staging tree from outside, with no edit — which is also
 what a cross-compile does with a sysroot:</p>
 <pre class="lang-sh"><code>PKG_CONFIG_PATH=&lt;stage&gt;/usr/local/lib/pkgconfig \
 pkg-config --define-variable=prefix=&lt;stage&gt;/usr/local --cflags openenv</code></pre>
 <p>The Makefile rewrites <code>$(LIBDIR)</code> back into terms of <code>${prefix}</code> on its way into
-the file, and only when it genuinely starts with the prefix — somebody who says
-<code>LIBDIR=/usr/lib64 PREFIX=/usr</code> has stated a path outside the prefix and the
+the file, and only when it genuinely starts with the prefix. Somebody who says
+<code>LIBDIR=/usr/lib64 PREFIX=/usr</code> has stated a path outside the prefix, and the
 <code>patsubst</code> leaves it alone rather than mangling it.</p>
 <h3 id="the-version-is-in-two-places-and-cannot-drift">The version is in two places and cannot drift</h3>
 <p><code>VERSION</code> in the Makefile fills in <code>openenv.pc</code>; <code>oe_version()</code> in
@@ -158,14 +159,14 @@ another to its own callers is worse than a library with no version at all.</p>
 <tr><td><strong>vendoring</strong></td><td><code>include third_party/miniopenenv/openenv.mk</code>, then <code>$(OPENENV_SRC)</code> and <code>$(OPENENV_CFLAGS)</code></td><td>a submodule</td></tr>
 <tr><td><strong>embedding</strong></td><td><code>&lt;openenv/embed.h&gt;</code> and nothing else</td><td>either of the above</td></tr>
 </tbody></table></div>
-<p><code>openenv.mk</code> is eight variables — four of them optional per-layer subsets — and
-it defines no rule, no target and no flag, so there is nothing in it that can
+<p><code>openenv.mk</code> is eight variables, four of them optional per-layer subsets. It
+defines no rule, no target and no flag, so there is nothing in it that can
 fight your Makefile:</p>
 <pre class="lang-make"><code>include third_party/miniopenenv/openenv.mk
 
 myapp: myapp.c $(OPENENV_SRC)
 	$(CC) $(MY_FLAGS) $(OPENENV_CFLAGS) $^ -o $@ $(OPENENV_LIBS)</code></pre>
-<p>There is no <code>OPENENV_DIR</code> to set: <code>$(lastword $(MAKEFILE_LIST))</code> is the path
+<p>There is no <code>OPENENV_DIR</code> to set. <code>$(lastword $(MAKEFILE_LIST))</code> is the path
 make used to reach the fragment, so the directory is derived from the <code>include</code>
 line you already wrote and cannot disagree with it.</p>
 <p><code>OPENENV_CFLAGS</code> carries <strong>two</strong> include paths, and the second is our <code>src/</code>,
@@ -246,21 +247,21 @@ tree sits at the top of a source file, above its first <code>#include</code>, an
 vendors you, at which point their flags apply instead and <code>&lt;netdb.h&gt;</code> quietly
 stops declaring <code>getaddrinfo</code>. Case (b) compiles 33 of our source files with a
 flag set that has nothing in common with ours — no <code>-std=c99</code>, <code>-D_GNU_SOURCE</code>,
-<code>-funsigned-char</code>, <code>-DNDEBUG</code>, <code>-Werror</code> — and then <strong>runs</strong> the result and
+<code>-funsigned-char</code>, <code>-DNDEBUG</code>, <code>-Werror</code>. Then it <strong>runs</strong> the result and
 diffs protocol bytes, because <code>-funsigned-char</code> changing a UTF-8 decision is a
 behaviour bug and not a compile error.</p>
 <p>The honest limitation is in
 <a href="../tests/embed/index.html"><code>tests/embed/README.md</code></a>: a consumer who pins
 <code>_POSIX_C_SOURCE</code> to an <em>old</em> value on the command line breaks the vendored
-build of <code>src/wire/net.c</code>, with real output pasted there, because an <code>#ifndef</code>
+build of <code>src/wire/net.c</code>. The real output is pasted there; an <code>#ifndef</code>
 guard can raise nothing. Raise the value or take the pkg-config route.</p>
 <p><strong>Case (c) is the strongest claim in this repository.</strong> <code>pure.c</code> includes
 <code>&lt;openenv/embed.h&gt;</code> and nothing else of ours, and it links the <em>whole</em>
 <code>libopenenv.a</code> — the archive that contains the accept loop, the client and
-<code>src/wire/net.c</code>. A static archive is a bag of translation units and the linker
-takes only what is referenced, so the fifteen libc functions above are the
-<strong>entire operating-system dependency of the OpenEnv protocol</strong>. Where each one
-comes from, since the list is short enough to account for completely:</p>
+<code>src/wire/net.c</code>. A static archive is a bag of translation units, and the
+linker takes only what is referenced. So the fifteen libc functions above are
+the <strong>entire operating-system dependency of the OpenEnv protocol</strong>. Where each
+one comes from, since the list is short enough to account for completely:</p>
 <div class="scroll plate"><table>
 <thead><tr><th>Symbols</th><th>Where they come from</th></tr></thead>
 <tbody>
@@ -326,16 +327,17 @@ docker: the container contract holds</code></pre>
 server that bound the loopback would be unreachable through <code>-p</code>, because the
 published port arrives on the bridge interface and not on <code>lo</code>. The host
 probe is our own binary's <code>healthcheck</code> subcommand rather than curl, so the
-assertion does not depend on a tool another machine might not have; curl is
-used only to print the bytes, because a transcript is worth more than an exit
+assertion does not depend on a tool another machine might not have. curl
+only prints the bytes, because a transcript is worth more than an exit
 code.</li>
 <li><strong>The daemon's own <code>HEALTHCHECK</code> turns the container <code>healthy</code>.</strong> That can
 only happen if <code>/openenv healthcheck</code> ran successfully <em>inside</em> an image with
 no shell, no curl and no libc on disk.</li>
 <li><strong><code>docker stop</code> returns in about a second.</strong> The grace period is ten. A
-server that ignored <code>SIGTERM</code> would still pass a health check and would cost
-ten seconds on every deploy, restart and scale-down; <code>OE_SHUTDOWN_MS</code> is
-2000 and this is the single assertion that catches every way of breaking it.</li>
+server that ignored <code>SIGTERM</code> would still pass a health check, and it would
+cost ten seconds on every deploy, restart and scale-down. <code>OE_SHUTDOWN_MS</code>
+is 2000, and this is the single assertion that catches every way of
+breaking it.</li>
 <li><strong>The size, measured.</strong></li>
 </ol>
 <h3 id="the-size-and-what-it-is-fair-to-compare">The size, and what it is fair to compare</h3>
@@ -360,24 +362,24 @@ ca73ab97d739   ENTRYPOINT ["/openenv"]                         0B
 <p>210,632 bytes is also, exactly, the size of the stripped static binary inside
 it — the image has no second file to account for.</p>
 <p><strong>What that ratio is not.</strong> <code>openenv-base</code> is a <em>base</em> image: it carries CPython,
-pip, and the dependency set every OpenEnv environment inherits, and an
-environment built on it adds its own layers on top. Ours is a finished server
-with one environment compiled in. So this compares a Python runtime with
-batteries to a static C binary — which is a real and useful thing to know when
-you are paying to pull it onto a hundred nodes, and is not a claim that anyone
-did anything wrong. The comparable statement is the narrow one: <strong>the smallest
-image that can answer <code>GET /health</code> and run an episode is 211 kB, and 468 MB is
-what you start from if the answer is written in Python.</strong></p>
+pip, and the dependency set every OpenEnv environment inherits. An environment
+built on it adds its own layers on top. Ours is a finished server with one
+environment compiled in. So this compares a Python runtime with batteries to a
+static C binary. That is a real and useful thing to know when you are paying to
+pull it onto a hundred nodes, and it is not a claim that anyone did anything
+wrong. The comparable statement is the narrow one: <strong>the smallest image that
+can answer <code>GET /health</code> and run an episode is 211 kB, and 468 MB is what you
+start from if the answer is written in Python.</strong></p>
 <p>Both numbers were measured here. If <code>ghcr.io/huggingface/openenv-base</code> is not on
 your machine, <code>tools/docker.sh</code> prints <code>not on this machine</code> and the words
-<code>UNMEASURED HERE</code> rather than quoting this page's number back at you — a test
+<code>UNMEASURED HERE</code> rather than quoting this page's number back at you. A test
 that needs a registry is a test that fails on an aeroplane.</p>
 <h3 id="why-from-scratch-and-not-alpine">Why <code>FROM scratch</code> and not alpine</h3>
 <p>Alpine is a fine base and it is about 8 MB before you add anything. Every one of
 those megabytes is a package a scanner will find CVEs in and an attacker who
 reaches RCE will find tools in. A server that opens no file, spawns no process
-and reads no configuration has no use for a filesystem — and this one does not:
-that is what the <code>nm -u</code> list in case (c) above is evidence of. <code>USER 65532:65532</code> works with no <code>/etc/passwd</code>, which is fortunate, because there is
+and reads no configuration has no use for a filesystem — and this one does not.
+That is what the <code>nm -u</code> list in case (c) above is evidence of. <code>USER 65532:65532</code> works with no <code>/etc/passwd</code>, which is fortunate, because there is
 no <code>/etc</code> either.</p>
 <p>If you want a shell in your image for debugging, change the last <code>FROM</code>. That is
 a policy choice, not a protocol one.</p>
@@ -390,28 +392,28 @@ a policy choice, not a protocol one.</p>
 real    0m14.703s</code></pre>
 <p>(Three of eleven <code>#n</code> steps, the rest being sub-second loads and metadata.)
 Fifteen seconds from nothing, and nine of them are <code>apk</code>. The builder stage
-runs <code>make check-portability</code> first — every translation unit under exactly
-<code>-std=c99 -pedantic-errors -Wall -Wextra</code> and no <code>-D</code> of ours — because an
-artefact nobody will recompile is the right place to spend two seconds
-confirming the C99 claim on a second libc:</p>
+runs <code>make check-portability</code> first: every translation unit under exactly
+<code>-std=c99 -pedantic-errors -Wall -Wextra</code> and no <code>-D</code> of ours. An artefact
+nobody will recompile is the right place to spend two seconds confirming the
+C99 claim on a second libc:</p>
 <pre class="plate"><code>check-portability: 73 sources, 35 headers, flags: -std=c99 -pedantic-errors -Wall -Wextra</code></pre>
 <p><code>LDFLAGS=-static</code> is the <em>only</em> flag passed in. The Makefile defines no <code>-D</code> and
 needs no configuration, so there is nothing else to say.</p>
 <p><code>OE_ENV</code> selects the environment: <code>make docker OE_ENV=echo</code> builds an image from
 <code>envs/echo.c</code> instead. <code>counter</code> is the default because it is the literal port of
-the Python environment the captured corpus was recorded against, so an image
-built from it answers the reference's own conformance suite.</p>
+the Python environment the captured corpus was recorded against. An image built
+from it therefore answers the reference's own conformance suite.</p>
 <h3 id="dockerignore-and-one-trap-worth-naming"><code>.dockerignore</code>, and one trap worth naming</h3>
 <p><code>build/</code> is excluded and the reason is not size. <code>COPY</code> preserves modification
 times, so a host build directory copied into the image would arrive with object
-files <em>newer</em> than the sources beside them — and make would then skip the
-compile and try to link x86-64 glibc objects with musl. The failure reads like a
+files <em>newer</em> than the sources beside them. make would then skip the compile
+and try to link x86-64 glibc objects with musl. The failure reads like a
 toolchain bug and is a stale cache.</p>
 <hr>
 <div class="kicker"><span class="k">§ 5 · No TLS, and the proxy that is the answer</span><i></i></div>
 <h2 id="5-no-tls-and-the-proxy-that-is-the-answer">5. No TLS, and the proxy that is the answer</h2>
 <p>Neither half of this project speaks TLS. The server listens in plaintext and the
-client dials in plaintext, <code>https://</code> is <strong>refused by name</strong> rather than
+client dials in plaintext. <code>https://</code> is <strong>refused by name</strong> rather than
 downgraded, and there is no build flag, no <code>--insecure</code> and no vendored crypto
 anywhere in the tree. <code>openenv.pc</code> has no <code>Libs.private:</code> because there is
 nothing private to link — not <code>-lm</code>, not <code>-lpthread</code>, and not <code>-lssl</code>.</p>
@@ -429,9 +431,9 @@ oe_agent: no TLS. This program speaks plaintext only;
 <span class="cmd"><span class="sig">$</span> echo $?</span>
 2</code></pre>
 <p>The library underneath has to answer the same question without printing
-anything, and for a while it could not: <code>oe_client_open</code> and
+anything, and for a while it could not. <code>oe_client_open</code> and
 <code>oe_client_wait_healthy</code> returned a bare <code>OE_EUSAGE</code> for <code>https://</code>, which is
-the same value they return for a typo — so <code>oe_agent</code> reported <em>"never became
+the same value they return for a typo. So <code>oe_agent</code> reported <em>"never became
 healthy"</em> about a host it had never opened a socket to. <code>oe_client_url_verdict</code>
 in <a href="https://github.com/ericflo/miniopenenv/blob/main/include/openenv/openenv.h"><code>../include/openenv/openenv.h</code> ↗</a> is that
 distinction, and it is the whole of the fix:</p>
@@ -481,18 +483,18 @@ accept  = 0.0.0.0:8443            client  = yes
 connect = 127.0.0.1:8000          accept  = 127.0.0.1:8000
 cert    = /etc/stunnel/oe.pem     connect = env.example.com:443</code></pre>
 <p><strong>Neither <code>socat</code> nor <code>stunnel</code> was on the machine this section was measured on</strong>,
-so neither block above is a transcript — they are the two recipes, written out,
-and they are unrun here. What follows <em>is</em> a transcript, and the terminator in it
-is the twenty-nine lines below, doing the one thing both recipes do: copy bytes,
+so neither block above is a transcript. They are the two recipes, written out,
+and they are unrun here. What follows <em>is</em> a transcript. The terminator in it is
+the twenty-nine lines below, doing the one thing both recipes do: copy bytes,
 with TLS on one side. It lives in this document rather than in the tree on
-purpose: the thing to actually use is <code>socat</code>, and a project that shipped its own
+purpose. The thing to actually use is <code>socat</code>, and a project that shipped its own
 proxy would be answering the question it just said it was not answering.</p>
 <p><strong>Use a byte forwarder, not an HTTP-aware proxy, unless you know what you are
 doing.</strong> <code>socat</code> and <code>stunnel</code> operate below HTTP, so the RFC 6455 upgrade
 crosses them without their having an opinion about it. An HTTP-aware reverse
-proxy has to be <em>told</em> to pass <code>Upgrade</code> and <code>Connection</code> through, and the
-failure when it is not told is a <code>/health</code> that works and a <code>WS /ws</code> that
-returns 400 — which looks like our bug and is not.</p>
+proxy has to be <em>told</em> to pass <code>Upgrade</code> and <code>Connection</code> through. The failure
+when it is not told is a <code>/health</code> that works and a <code>WS /ws</code> that returns 400 —
+which looks like our bug and is not.</p>
 <h3 id="the-transcript">The transcript</h3>
 <p>One environment, one TLS terminator in front of it, and one plaintext front for
 the client — so both directions above are exercised in a single chain. The
@@ -563,8 +565,8 @@ oe_agent — a random agent that has never heard of this environment.
   step 1   {"amount":5,"note":""}
            -&gt; reward 5      (float) done=true</code></pre>
 <p><code>GET /schema</code>, the RFC 6455 upgrade, the masking keys, the <code>Sec-WebSocket-Accept</code>
-token and every frame of the episode crossed a TLS connection, and <strong>no line of
-this repository changed to make that work</strong>. The base URL is an <code>http://</code> one,
+token and every frame of the episode crossed a TLS connection. <strong>No line of
+this repository changed to make that work.</strong> The base URL is an <code>http://</code> one,
 which is the entire configuration.</p>
 <p>(Measured here: OpenSSL 3.6.3, Python 3.14.6, curl 8.21.0, Linux 7.1.4. Port
 8000 was occupied on this machine, hence 8010.)</p>
@@ -574,13 +576,13 @@ which is the entire configuration.</p>
 front of the test server and drives a whole episode through it, on every
 <code>make test</code>, under ASan and UBSan.</p>
 <p>It is plaintext on both sides on purpose. What the case establishes is the only
-property the workaround actually rests on — <em>this client's requirement on its
-peer is a plaintext TCP endpoint and nothing else</em> — and it establishes it with
-a forwarder that parses nothing, so it cannot accidentally be the thing that
-makes the exchange work. A TLS terminator would add a certificate and a
-handshake on the side of the seam the client cannot see. Testing our own
+property the workaround actually rests on: <em>this client's requirement on its
+peer is a plaintext TCP endpoint and nothing else</em>. It establishes it with a
+forwarder that parses nothing, so the forwarder cannot accidentally be the
+thing that makes the exchange work. A TLS terminator would add a certificate
+and a handshake on the side of the seam the client cannot see. Testing our own
 forwarder's TLS would be testing OpenSSL, and an API this repository cannot
-exercise with real TLS is a claim it cannot check — which is also why there is
+exercise with real TLS is a claim it cannot check. That is also why there is
 no pluggable transport in <code>oe_client</code>: a seam with no second implementation is
 an interface pretending to be evidence.</p>
 <hr>
@@ -589,13 +591,14 @@ an interface pretending to be evidence.</p>
 <ul>
 <li><strong>No amalgamation, no <code>dist/</code>.</strong> A checked-in second copy of the codebase
 that rots. <code>make install</code> and <code>openenv.mk</code> cover adoption.</li>
-<li><strong>No shared library.</strong> <code>libopenenv.a</code> is 33 objects with no dependencies; a
+<li><strong>No shared library.</strong> <code>libopenenv.a</code> is 33 objects with no dependencies. A
 <code>.so</code> would buy a soname policy, a symbol-version script and an ABI promise,
 in exchange for saving a few hundred kilobytes on a machine that has one
-consumer. The symbol namespace is checked either way (<code>tools/check.sh</code> rule 8:
-<code>nm -g</code> on the archive must show only <code>oe_</code>-prefixed definitions), which is
-what makes it safe to link us next to a project that already has its own SHA-1
-or base64 — and <code>tests/embed/consumer.c</code> defines five such names on purpose.</li>
+consumer. The symbol namespace is checked either way: <code>tools/check.sh</code> rule 8
+says <code>nm -g</code> on the archive must show only <code>oe_</code>-prefixed definitions. That
+is what makes it safe to link us next to a project that already has its own
+SHA-1 or base64 — and <code>tests/embed/consumer.c</code> defines five such names on
+purpose.</li>
 <li><strong>No CMake, no autotools, no configure.</strong> There is nothing to configure.</li>
 <li><strong>No <code>Requires:</code> and no <code>Libs.private:</code> in the <code>.pc</code>.</strong> There is nothing to
 require: this library links against the C runtime and nothing else — not

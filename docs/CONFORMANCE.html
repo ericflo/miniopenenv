@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,26 +53,30 @@
 <main>
 <h1 id="the-conformance-ledger">The conformance ledger</h1>
 <p><code>build/conformance/expectations.json</code> is the machine-readable verdict for every
-exchange in the captured reference corpus — one entry per HTTP message and per
-WebSocket frame, each carrying the verdict <code>tests/t_replay.c</code> reached
-(<code>REPLAYED</code>, <code>REFUSED</code>, <code>UNREPRODUCIBLE</code>, or <code>NOT-YET</code>), the sentence explaining
-any divergence, and the normalisation to apply before comparing — closed by a
-<code>totals</code> block of the same subtotals the test asserts.</p>
-<p>Regenerate it from the repository root with <code>make conformance</code>, which sets
-<code>OE_CONFORMANCE_LEDGER=build/conformance/expectations.json</code> and replays the
-corpus through the pure functions; that variable gates the write, so an ordinary
-<code>make test</code> produces no ledger, while <code>make check</code> regenerates it and fails if
-its entry count ever drifts from the total the test asserts.</p>
-<p>A second-language implementer — writing the server in Go, Rust, or anything else
-— grades themselves from this file alone, never reading a line of C: replay each
-corpus request through their own code, apply the entry's named normalisation,
-and require the bytes to match the corpus response for every <code>REPLAYED</code> entry,
-while each <code>REFUSED</code>, <code>UNREPRODUCIBLE</code>, or <code>NOT-YET</code> entry marks a response they
-are free — or, for <code>UNREPRODUCIBLE</code>, unable — to answer differently, with the
-reason given in full.</p>
-<p>Their conformance score is then the fraction of <code>REPLAYED</code> entries their
-implementation reproduces byte for byte, read straight off the ledger with no
-interpreter, no corpus archaeology, and no C.</p>
+exchange in the captured reference corpus — the corpus being
+<code>tests/fixtures/reference-corpus.json</code>, the exchanges recorded byte for byte
+from real reference servers. This page is what the ledger contains, how to
+regenerate it, and how a second implementation grades itself with it.</p>
+<p>The ledger holds one entry per HTTP message and per WebSocket frame. Each entry
+carries three things: the verdict <code>tests/t_replay.c</code> reached (<code>REPLAYED</code>,
+<code>REFUSED</code>, <code>UNREPRODUCIBLE</code>, or <code>NOT-YET</code>), the sentence explaining any
+divergence, and the normalisation to apply before comparing. A <code>totals</code> block
+closes the file, with the same subtotals the test asserts.</p>
+<p>Regenerate it from the repository root with <code>make conformance</code>. That target
+sets <code>OE_CONFORMANCE_LEDGER=build/conformance/expectations.json</code> and replays
+the corpus through the pure functions; the variable gates the write. An
+ordinary <code>make test</code> produces no ledger. <code>make check</code> regenerates it, and
+fails if its entry count ever drifts from the total the test asserts.</p>
+<p>The file exists for a second-language implementer — somebody writing the
+server in Go, Rust, or anything else. You grade yourself from this file alone,
+never reading a line of C. Replay each corpus request through your own code,
+apply the entry's named normalisation, and require the bytes to match the
+corpus response for every <code>REPLAYED</code> entry. Each <code>REFUSED</code>, <code>UNREPRODUCIBLE</code>,
+or <code>NOT-YET</code> entry marks a response you are free — or, for <code>UNREPRODUCIBLE</code>,
+unable — to answer differently, with the reason given in full.</p>
+<p>Your conformance score is then the fraction of <code>REPLAYED</code> entries your
+implementation reproduces byte for byte. It reads straight off the ledger:
+no interpreter, no corpus archaeology, and no C.</p>
 <nav class="rail"><p class="back"><a href="index.html">every document, described one line each</a></p></nav>
 </main>
 

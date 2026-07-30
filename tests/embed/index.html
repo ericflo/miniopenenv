@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -77,7 +77,7 @@ rescue a broken install.</p>
 <blockquote><p><strong><code>PREFIX</code> is where the files will BE. <code>DESTDIR</code> is where they are being PUT.</strong></p></blockquote>
 <p>Only the first belongs inside <code>openenv.pc</code>. A <code>.pc</code> that recorded the staging
 directory would send every consumer of the resulting package to a path that
-existed on the build machine for four seconds — and that is the single most
+existed on the build machine for four seconds. That is the single most
 common packaging defect there is. So the test greps the staged file and fails if
 <code>DESTDIR</code> appears in it.</p>
 <p>Pointing pkg-config at a staging tree anyway is then solved from <em>outside</em> the
@@ -122,11 +122,11 @@ covers essentially every project that is not deliberately pinning to POSIX.1-199
 through a reset, a step and an error frame.</p>
 <p>It links the <strong>whole</strong> <code>libopenenv.a</code> — the archive that contains the accept
 loop, the client, and <code>src/wire/net.c</code>, the one file in the project with an
-<code>#ifdef</code> in it. A static archive is a bag of translation units and the linker
-takes only what something references, so if the protocol layer needed a socket,
+<code>#ifdef</code> in it. A static archive is a bag of translation units, and the linker
+takes only what something references. So if the protocol layer needed a socket,
 <code>socket</code> would appear in the finished program's undefined-symbol list.</p>
-<p>The test asserts a positive control first (<code>nm</code> finds <code>socket</code> in the archive,
-so there is something to exclude), then checks the program's undefined symbols
+<p>The test asserts a positive control first: <code>nm</code> finds <code>socket</code> in the archive,
+so there is something to exclude. Then it checks the program's undefined symbols
 against thirty-one forbidden names — sockets, polling, signals, clocks, <code>fork</code>,
 <code>open</code> — and then prints what <em>is</em> there:</p>
 <pre><code>abort  calloc  fflush  fprintf  free  getenv  malloc  memcmp  memcpy

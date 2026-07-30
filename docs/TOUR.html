@@ -38,10 +38,10 @@
     <!-- the separator is glued to the item before it and a real space follows,
          so a narrow window breaks the nav between items and never inside one -->
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
-    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
-    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
-    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
     <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
     <a href="../README.html">README</a><span class="sep">·</span>
     <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
@@ -53,20 +53,19 @@
 <main>
 <h1 id="the-tour">The tour</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#before-you-read-anything">Before you read anything</a> · <a href="#two-more-instruments-when-you-want-them">Two more instruments, when you want them</a> · <a href="#the-directory-readmes">The directory READMEs</a> · <a href="#the-rest-of-the-documentation">The rest of the documentation</a> · <a href="#start-here-if-you-are-not-reading-code-yet" class="sub">Start here if you are not reading code yet</a> · <a href="#the-three-generated-documents" class="sub">The three generated documents</a> · <a href="#the-models-once-each" class="sub">The models, once each</a> · <a href="#what-the-instruments-found" class="sub">What the instruments found</a></nav>
-<p><strong>The dependency graph is the compiler's order. This document is yours.</strong></p>
+<p>This page is the guided reading order for the repository: which files to read,
+in what order, and what question each one answers. <strong>The dependency graph is
+the compiler's order. This document is yours.</strong></p>
 <p>Sixteen numbered steps — twenty-two stops, counting 6b, 7b, 7c, 8b, 8c and 13b — about an
 hour. Steps 1–7 are the complete answer to
 "what <em>is</em> OpenEnv"; everything after them is how a server that has to survive
 strangers is built underneath it.</p>
-<p>Every step below now exists. This paragraph used to say that some of them did
-not, and listed them anyway, because a reading path with holes in it is still a
-map and a map with the destinations removed is not. The last hole — step 8 —
-closed with <code>tour/02_conformant.c</code>.</p>
+<p>Every step below exists in the tree today.</p>
 <p><strong>The path is also IN the tree, not only in this file.</strong> Every source file below
 carries its step in its opening line, so an editor is enough:</p>
 <pre class="lang-sh"><code>grep -rn 'READ:' src include envs tour examples | sort -t: -k3</code></pre>
 <p><code>tools/check.sh</code> requires the set of <code>READ:n</code> markers in the source and the set
-of numbered rows in the table below to be equal, so neither can be edited
+of numbered rows in the table below to be equal. So neither can be edited
 without the other. Step 1 is this repository's README and is the one row with
 no file to mark.</p>
 <div class="scroll plate"><table>
@@ -95,8 +94,8 @@ no file to mark.</p>
 <tr><td class="nowrap">15</td><td><code>src/server/conn.h</code></td><td>Five states, one fixed-capacity buffer, and why a parser never sees a partial message</td></tr>
 <tr><td class="nowrap">16</td><td><code>src/server/serve.c</code></td><td>One <code>poll()</code> loop, and the wire-level reason it is not four processes</td></tr>
 </tbody></table></div>
-<p><code>examples/oe_agent.c</code> is the other end of the same thing and needs no step: it
-is what a consumer writes after <code>make install</code>, it includes nothing but
+<p><code>examples/oe_agent.c</code> is the other end of the same thing and needs no step. It
+is what a consumer writes after <code>make install</code>: it includes nothing but
 <code>&lt;openenv/openenv.h&gt;</code> and <code>&lt;openenv/embed.h&gt;</code>, and it drives an environment it
 has never heard of using <code>GET /schema</code> alone. Run it against all three of
 <code>envs/</code> and watch it not care. <a href="../examples/index.html"><code>examples/README.md</code></a> is
@@ -124,13 +123,14 @@ case names per pass, and it is the cheapest orientation available.</p>
 <p>which prints the claim step 2 exists to make, as a measurement rather than a
 paragraph. And:</p>
 <pre class="lang-sh"><code>./build/rel/tests/t_replay</code></pre>
-<p>which pushes all one hundred and three captured reference cases through the four
-pure functions in <code>include/openenv/embed.h</code> — no socket, no port, no Python,
-under a millisecond — and prints, by name and with its reason, every case it did
-<strong>not</strong> replay. Eighty-eight replay whole and one is split; the
+<p>which pushes all one hundred and three captured reference cases — the corpus,
+<code>tests/fixtures/reference-corpus.json</code> — through the four pure functions in
+<code>include/openenv/embed.h</code>. No socket, no port, no Python, under a millisecond.
+It prints, by name and with its reason, every case it did <strong>not</strong> replay.
+Eighty-eight replay whole and one is split; the
 other fourteen are deliberate divergences, each named on stdout with the field
-that diverges and the Python type that produced it. Nothing is out of scope any more — that
-bucket prints zero, which is a claim rather than an absence.</p>
+that diverges and the Python type that produced it. Nothing is out of scope
+any more — that bucket prints zero, which is a claim rather than an absence.</p>
 <div class="kicker"><span class="k">§ 2 · Two more instruments, when you want them</span><i></i></div>
 <h2 id="two-more-instruments-when-you-want-them">Two more instruments, when you want them</h2>
 <pre class="lang-sh plate"><code>make fuzz-run              # replay the fuzz corpus under ASan + UBSan, ~1 s
@@ -138,14 +138,15 @@ make autobahn              # 517 RFC 6455 conformance cases, in docker, ~12 s
 make check-embed           # three third-party consumers, each really built and run
 make docker                # FROM scratch, then prove the container contract</code></pre>
 <p>The first pushes 631 seed inputs — 523 derived from the captured corpus plus
-108 committed regression inputs — through six targets — the entry points of
-<code>include/openenv/embed.h</code> and the two layers below them, plus the client codec,
-which is the only one that reads bytes a remote SERVER chose, plus the tool
-vocabulary, which is the only one whose input reaches an environment author's
-own code — checking not for crashes but for invariants — that no cut of a byte stream changes what the
-WebSocket reader answers, that writing a parsed document twice produces the same
-bytes, that an <code>oe_json_dup</code> copy survives its source arena being released. The
-second is the specification's own test suite, run against
+108 committed regression inputs — through six targets. The six are the entry
+points of <code>include/openenv/embed.h</code> and the two layers below them, plus the
+client codec and the tool vocabulary. The client codec is the only target that
+reads bytes a remote SERVER chose; the tool vocabulary is the only one whose
+input reaches an environment author's own code. And the targets check not for
+crashes but for invariants: that no cut of a byte stream changes what the
+WebSocket reader answers, that writing a parsed document twice produces the
+same bytes, that an <code>oe_json_dup</code> copy survives its source arena being
+released. The second is the specification's own test suite, run against
 <code>tests/autobahn/echo.c</code>, which is <code>src/wire/ws.c</code> with a socket and nothing in
 between.</p>
 <p><code>docs/FUZZING.md</code> is what both of them found. Two library bugs, both fixed and
@@ -153,11 +154,11 @@ both now carrying a unit test: an <code>(int64_t)</code> conversion of an out-of
 <code>double</code>, which is undefined behaviour one <code>POST /step</code> away; and <code>oe_json_dup</code>
 refusing, by one level, a document <code>oe_json_parse</code> accepts.</p>
 <p>The other two are about leaving the tree. <code>make check-embed</code> builds three
-strangers against this library — pkg-config after a staged <code>make install</code>, the
+strangers against this library: pkg-config after a staged <code>make install</code>, the
 sources vendored and compiled with a flag set chosen to be hostile to us, and
-<code>&lt;openenv/embed.h&gt;</code> alone — and the third one's <code>nm -u</code> output is the whole
-operating-system dependency of the OpenEnv protocol, fifteen libc functions and
-not one system call. <code>make docker</code> builds the <code>FROM scratch</code> image and then
+<code>&lt;openenv/embed.h&gt;</code> alone. The third one's <code>nm -u</code> output is the whole
+operating-system dependency of the OpenEnv protocol — fifteen libc functions
+and not one system call. <code>make docker</code> builds the <code>FROM scratch</code> image and then
 asserts the container contract on a running container. <code>docs/PACKAGING.md</code> is
 both, with the transcripts.</p>
 <div class="kicker"><span class="k">§ 3 · The directory READMEs</span><i></i></div>
@@ -180,8 +181,8 @@ code, because it is derived from it.</p>
 <h3 id="the-three-generated-documents">The three generated documents</h3>
 <p><code>tools/gendocs.sh</code> writes three files, not the five an earlier design named. The
 <code>CONF-</code> index folded into <code>WARTS.md</code> and the <code>SAFETY:</code> index into
-<code>BOUNDARY.md</code>, because a fourth marker taxonomy did not need a fourth file and
-an index nobody opens is worse than a section somebody scrolls past. Both merges
+<code>BOUNDARY.md</code>. A fourth marker taxonomy did not need a fourth file, and an
+index nobody opens is worse than a section somebody scrolls past. Both merges
 are recorded in the generator's own banner.</p>
 <div class="scroll plate"><table>
 <tbody>
