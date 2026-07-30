@@ -124,7 +124,7 @@ printed by `examples/oe_probe.c`, so the page cannot put a word in the probe's
 mouth. What is left for the page to write is the prose between the plates and
 the captions under them — which is what a plate caption always was.
 
-**wire.html, in order:** h1 `The wire`; the standfirst; the mono byline naming
+**wire.html, in order:** h1 `One episode, annotated`; the standfirst; the mono byline naming
 the environment, the routes and the capture date; three sentences on what this
 is and that `examples/oe_probe.c` produces it against *any* OpenEnv server; the
 `>>`/`<<`/`~` legend; then nine plates in session order — the two commands, the
@@ -247,7 +247,8 @@ Serif italic 0.9375rem `--ink-2`, set to the plate's width. Lead-in roman:
 
 - Masthead, one line, 1px solid `--rule` below, not sticky: left,
   `miniopenenv` in serif 1rem bold linking home (relative); right, mono
-  0.8125rem: `tour · the wire · protocol · gaps · warts · all docs · README ·
+  0.8125rem: `tour · annotated episode · protocol · spec gaps · reference
+  warts · all docs · README ·
   GitHub ↗` (→ `docs/TOUR.html`, `wire.html`, `docs/PROTOCOL.html`,
   `docs/GAPS.html`, `docs/WARTS.html`, `docs/index.html`, `README.html`, the
   repo). Separators literal `·` in

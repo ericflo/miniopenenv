@@ -1,16 +1,15 @@
 # The tour
 
-**The dependency graph is the compiler's order. This document is yours.**
+This page is the guided reading order for the repository: which files to read,
+in what order, and what question each one answers. **The dependency graph is
+the compiler's order. This document is yours.**
 
 Sixteen numbered steps — twenty-two stops, counting 6b, 7b, 7c, 8b, 8c and 13b — about an
 hour. Steps 1–7 are the complete answer to
 "what *is* OpenEnv"; everything after them is how a server that has to survive
 strangers is built underneath it.
 
-Every step below now exists. This paragraph used to say that some of them did
-not, and listed them anyway, because a reading path with holes in it is still a
-map and a map with the destinations removed is not. The last hole — step 8 —
-closed with `tour/02_conformant.c`.
+Every step below exists in the tree today.
 
 **The path is also IN the tree, not only in this file.** Every source file below
 carries its step in its opening line, so an editor is enough:
@@ -20,7 +19,7 @@ grep -rn 'READ:' src include envs tour examples | sort -t: -k3
 ```
 
 `tools/check.sh` requires the set of `READ:n` markers in the source and the set
-of numbered rows in the table below to be equal, so neither can be edited
+of numbered rows in the table below to be equal. So neither can be edited
 without the other. Step 1 is this repository's README and is the one row with
 no file to mark.
 
@@ -49,8 +48,8 @@ no file to mark.
 | 15 | `src/server/conn.h` | Five states, one fixed-capacity buffer, and why a parser never sees a partial message |
 | 16 | `src/server/serve.c` | One `poll()` loop, and the wire-level reason it is not four processes |
 
-`examples/oe_agent.c` is the other end of the same thing and needs no step: it
-is what a consumer writes after `make install`, it includes nothing but
+`examples/oe_agent.c` is the other end of the same thing and needs no step. It
+is what a consumer writes after `make install`: it includes nothing but
 `<openenv/openenv.h>` and `<openenv/embed.h>`, and it drives an environment it
 has never heard of using `GET /schema` alone. Run it against all three of
 `envs/` and watch it not care. [`examples/README.md`](../examples/README.md) is
@@ -93,13 +92,14 @@ paragraph. And:
 ./build/rel/tests/t_replay
 ```
 
-which pushes all one hundred and three captured reference cases through the four
-pure functions in `include/openenv/embed.h` — no socket, no port, no Python,
-under a millisecond — and prints, by name and with its reason, every case it did
-**not** replay. Eighty-eight replay whole and one is split; the
+which pushes all one hundred and three captured reference cases — the corpus,
+`tests/fixtures/reference-corpus.json` — through the four pure functions in
+`include/openenv/embed.h`. No socket, no port, no Python, under a millisecond.
+It prints, by name and with its reason, every case it did **not** replay.
+Eighty-eight replay whole and one is split; the
 other fourteen are deliberate divergences, each named on stdout with the field
-that diverges and the Python type that produced it. Nothing is out of scope any more — that
-bucket prints zero, which is a claim rather than an absence.
+that diverges and the Python type that produced it. Nothing is out of scope
+any more — that bucket prints zero, which is a claim rather than an absence.
 
 ## Two more instruments, when you want them
 
@@ -111,14 +111,15 @@ make docker                # FROM scratch, then prove the container contract
 ```
 
 The first pushes 631 seed inputs — 523 derived from the captured corpus plus
-108 committed regression inputs — through six targets — the entry points of
-`include/openenv/embed.h` and the two layers below them, plus the client codec,
-which is the only one that reads bytes a remote SERVER chose, plus the tool
-vocabulary, which is the only one whose input reaches an environment author's
-own code — checking not for crashes but for invariants — that no cut of a byte stream changes what the
-WebSocket reader answers, that writing a parsed document twice produces the same
-bytes, that an `oe_json_dup` copy survives its source arena being released. The
-second is the specification's own test suite, run against
+108 committed regression inputs — through six targets. The six are the entry
+points of `include/openenv/embed.h` and the two layers below them, plus the
+client codec and the tool vocabulary. The client codec is the only target that
+reads bytes a remote SERVER chose; the tool vocabulary is the only one whose
+input reaches an environment author's own code. And the targets check not for
+crashes but for invariants: that no cut of a byte stream changes what the
+WebSocket reader answers, that writing a parsed document twice produces the
+same bytes, that an `oe_json_dup` copy survives its source arena being
+released. The second is the specification's own test suite, run against
 `tests/autobahn/echo.c`, which is `src/wire/ws.c` with a socket and nothing in
 between.
 
@@ -128,11 +129,11 @@ both now carrying a unit test: an `(int64_t)` conversion of an out-of-range
 refusing, by one level, a document `oe_json_parse` accepts.
 
 The other two are about leaving the tree. `make check-embed` builds three
-strangers against this library — pkg-config after a staged `make install`, the
+strangers against this library: pkg-config after a staged `make install`, the
 sources vendored and compiled with a flag set chosen to be hostile to us, and
-`<openenv/embed.h>` alone — and the third one's `nm -u` output is the whole
-operating-system dependency of the OpenEnv protocol, fifteen libc functions and
-not one system call. `make docker` builds the `FROM scratch` image and then
+`<openenv/embed.h>` alone. The third one's `nm -u` output is the whole
+operating-system dependency of the OpenEnv protocol — fifteen libc functions
+and not one system call. `make docker` builds the `FROM scratch` image and then
 asserts the container contract on a running container. `docs/PACKAGING.md` is
 both, with the transcripts.
 
@@ -164,8 +165,8 @@ code, because it is derived from it.
 
 `tools/gendocs.sh` writes three files, not the five an earlier design named. The
 `CONF-` index folded into `WARTS.md` and the `SAFETY:` index into
-`BOUNDARY.md`, because a fourth marker taxonomy did not need a fourth file and
-an index nobody opens is worse than a section somebody scrolls past. Both merges
+`BOUNDARY.md`. A fourth marker taxonomy did not need a fourth file, and an
+index nobody opens is worse than a section somebody scrolls past. Both merges
 are recorded in the generator's own banner.
 
 | | |

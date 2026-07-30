@@ -61,10 +61,10 @@ admission of how small the protocol is.** It is just hard to notice from inside
 164,000 lines.
 
 `01_minimal.c` is two programs with a fence between them, and `make lines`
-measures both halves. Read the count before you read the code: comparing the
+measures both halves. Read the count before you read the code. Comparing the
 file's 466 lines of C against 109 lines of Python and concluding that C is
-verbose is the exact mistake the fence exists to prevent — most of those are
-the teaching comment, and 254 of them are statements.
+verbose is the exact mistake the fence exists to prevent. Most of those lines
+are the teaching comment, and 254 of them are statements.
 
 **It uses `src/wire/` and nothing from `src/proto/`.** So when the genuine
 Python `EnvClient` completes an episode against it, what is proved is that *the
@@ -118,8 +118,8 @@ shapes, the three callbacks, the arithmetic — and not one of them is transport
 
 **That is why the README prints `01_minimal.c` beside the Python and not
 `envs/echo.c`.** Printing the 45-statement `echo.c` against the 78-line Python
-file would be a category error: the Python file *contains* the protocol,
-`echo.c` *delegates* it to 3,900 lines of ours, and the comparison silently
+file would be a category error. The Python file *contains* the protocol;
+`echo.c` *delegates* it to 3,900 lines of ours. The comparison silently
 swaps "the protocol is small" for "our API is small" — the exact conflation this
 project exists to end.
 
@@ -128,7 +128,7 @@ project exists to end.
 ## `03_client.c` — the other chair, and the twenty client MUSTs made small
 
 `01_minimal.c` measures the protocol from the SERVER chair. `03_client.c`
-measures it from the CLIENT chair: it is the client half of the protocol —
+measures it from the CLIENT chair. It is the client half of the protocol —
 `docs/PROTOCOL.md`'s twenty `8.B` MUSTs — hand-written with `src/wire/` and
 **nothing** from `src/proto/` or `src/client/`, fenced the same way so the count
 is a measurement. **73 statements of client protocol**, against `01_minimal.c`'s
@@ -137,8 +137,8 @@ chair.
 
 Its socket half — **391 statements of socket** — is *larger* than
 `01_minimal.c`'s 177, and that is a fact about the two roles, not about the code.
-A client **initiates** — it parses a URL, polls `GET /health` over HTTP, and
-drives the RFC 6455 handshake — where a server binds a port and answers. The
+A client **initiates**: it parses a URL, polls `GET /health` over HTTP, and
+drives the RFC 6455 handshake. A server binds a port and answers. The
 transport a client pays for is the price of no `websockets` library, exactly as
 `01_minimal.c`'s 177 is the price of no uvicorn.
 

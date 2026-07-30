@@ -4,18 +4,18 @@
 
 That is the first thing to establish, because it is the thing that makes
 everything else here worth reading. The protocol was re-derived by running the
-reference implementation and recording what came out of the socket, and this
-file is the record of how.
+reference — huggingface/OpenEnv, the Python original — and recording what came
+out of the socket. This file is the record of how.
 
 **And the claim is stated as an audit rather than a slogan, because the slogan
 version was not quite true.** `git ls-files '*.py'` returns **eighteen** `.py`
-files — sixteen under `interop/`, plus `tools/site.py` and `tools/mutate.py` —
-of which **ten import the reference** (`import openenv`), one imports the
-official `mcp` SDK and nothing of the reference's, and seven import nothing but
-the standard library. That is the whole population: 10 + 1 + 7 = 18. The string
-`BSD-3-Clause` appears in exactly one file that is not prose about it. All
-eighteen are named below — an audit that summarised a directory would be the
-slogan again:
+files: sixteen under `interop/`, plus `tools/site.py` and `tools/mutate.py`.
+Of the eighteen, **ten import the reference** (`import openenv`), one imports
+the official `mcp` SDK and nothing of the reference's, and seven import nothing
+but the standard library. That is the whole population: 10 + 1 + 7 = 18. The
+string `BSD-3-Clause` appears in exactly one file that is not prose about it.
+All eighteen are named below — an audit that summarised a directory would be
+the slogan again:
 
 | What `git ls-files '*.py'` finds | What it is |
 |---|---|
@@ -35,9 +35,9 @@ slogan again:
 | `BSD-3-Clause` in `reference-corpus.json` | not source. It is inside the captured body of `GET /openapi.json` — recorded evidence, byte for byte, the same as every other case |
 
 The qualifier "that is not prose about it" is doing real work, and the reason is
-the same lesson as everything else here: an earlier draft said the string appears
+the same lesson as everything else here. An earlier draft said the string appears
 **once in the tree**, which is a checkable claim, and
-`git ls-files -z | xargs -0 grep -o BSD-3-Clause | wc -l` refutes it — this
+`git ls-files -z | xargs -0 grep -o BSD-3-Clause | wc -l` refutes it. This
 paragraph and the README's licence section each add hits of their own, and so
 does any future paragraph about the audit. Writing a raw count down is what broke
 it. Scoped to source and fixtures, the claim survives being written down, which
@@ -47,7 +47,7 @@ No file in this tree was copied from, or derived from, an upstream file.
 
 **The two licences, since a careful reader asks.** Upstream is BSD-3-Clause;
 this project is Apache-2.0 (see [`../LICENSE`](../LICENSE)). Nothing transfers,
-because nothing was taken: the audit above is the evidence, and a protocol —
+because nothing was taken. The audit above is the evidence, and a protocol —
 route names, key order, status codes — is not copyrightable subject matter in
 the first place. Apache-2.0 was chosen over BSD-3-Clause for its explicit patent
 grant and its explicit statement about contributions, both of which matter more
@@ -77,17 +77,17 @@ the question, [`GAPS.md`](GAPS.md) says so at the line that had to choose anyway
 | `websockets` | 16.1.1 — *the one row `captured_with` does not record* |
 
 The revision, the Python version and every row above except `websockets` are
-recorded inside the corpus itself, under `captured_with`, so a fixture file can
-never drift from the claim about where it came from — and `make interop` refuses
+recorded inside the corpus itself, under `captured_with`. So a fixture file can
+never drift from the claim about where it came from, and `make interop` refuses
 a venv, or an `interop/requirements.txt`, that does not match them. `websockets`
-produced RFC 6455 framing through uvicorn during the capture and
-`interop/recapture.py` did not write it into the manifest, so that one row rests
+produced RFC 6455 framing through uvicorn during the capture, and
+`interop/recapture.py` did not write it into the manifest. So that one row rests
 on this table alone; recording it belongs to the next capture.
 
-The library versions matter more than they look: `pydantic` owns the exact
-wording of eighteen validation messages this project reproduces, and `fastmcp`
+The library versions matter more than they look. `pydantic` owns the exact
+wording of eighteen validation messages this project reproduces. `fastmcp`
 owns the shape of a `tools/list` reply that this project refuses to reproduce
-(see [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md)) — the six MCP rows below are
+(see [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md)); the six MCP rows below are
 its serialisations, which is why it is pinned.
 
 The reference tree is **not** part of this repository — `.gitignore` has
@@ -105,24 +105,25 @@ a running reference server, byte for byte. HTTP entries carry the status line
 and every header. WebSocket entries carry the RFC 6455 handshake, the expected
 `Sec-WebSocket-Accept` token, and every frame in both directions.
 
-[`interop/recapture.py`](../interop/recapture.py) is what produced it, and
-re-capturing is a deliberate act with a version bump attached rather than
-something that happens by accident on somebody's laptop — which is why the file
-is checked in rather than produced by the test.
+[`interop/recapture.py`](../interop/recapture.py) is what produced it.
+Re-capturing is a deliberate act with a version bump attached, not something
+that happens by accident on somebody's laptop. That is why the file is checked
+in rather than produced by the test.
 
 **It is not a one-command regeneration, and the script's own docstring says so
 rather than leaving it to be discovered.** Six servers must already be
-listening: `interop/probe_env.py` on 8901, `interop/prod_env.py` on 8903,
-`interop/reward_env.py` on 8905, `interop/mcp_srvonly_env.py` on 8906 and
-`interop/task_env.py` on 8907 — all five ours, all five with their exact `uvicorn` command written down — plus the
-reference's own `echo_env` on 8902, for which this repository ships no launcher
-because it is the reference's environment and not ours. That last one holds
-nine of the one hundred and three cases, six of the fifteen exchanges `tests/t_replay.c`
-prints as divergent, and every byte of FastMCP's serialisation in the corpus.
+listening. Five are ours: `interop/probe_env.py` on 8901, `interop/prod_env.py`
+on 8903, `interop/reward_env.py` on 8905, `interop/mcp_srvonly_env.py` on 8906
+and `interop/task_env.py` on 8907, each with its exact `uvicorn` command
+written down. The sixth is the reference's own `echo_env` on 8902, for which
+this repository ships no launcher, because it is the reference's environment
+and not ours. That last one holds nine of the one hundred and three cases, six
+of the fifteen exchanges `tests/t_replay.c` prints as divergent, and every byte
+of FastMCP's serialisation in the corpus.
 
-**How the corpus is used**, and this is the part that makes it more than a
-directory of `.json` files: `tests/t_replay.c` pushes every case through the four
-pure functions in [`../include/openenv/embed.h`](../include/openenv/embed.h) —
+**How the corpus is used** is the part that makes it more than a directory of
+`.json` files. `tests/t_replay.c` pushes every case through the four pure
+functions in [`../include/openenv/embed.h`](../include/openenv/embed.h) —
 no socket, no port, no Python, no clock — and diffs the bytes.
 
 ```console
@@ -140,39 +141,56 @@ $ ./build/rel/tests/t_replay
 ```
 
 The fifteen that do not replay are **printed by name with the reason**, and the
-test asserts every count — so an exchange the classifier ever quietly dropped is
-a test failure and not a shrinking number nobody watches.
+test asserts every count. So an exchange the classifier ever quietly dropped is
+a test failure, not a shrinking number nobody watches.
 
 **The verdict is per EXCHANGE and not per case**, which is the difference
 between this table and the one it replaced. A WebSocket case is a CONNECTION of
 up to eight frames, and while a case stood or fell whole, one frame could take
-three others out of the corpus with it — corpus case 74 sat entirely outside the
+three others out of the corpus with it. Corpus case 74 sat entirely outside the
 replay while three of its four frames were OpenEnv's own shapes carrying
 OpenEnv's own values. Hence the *split* row: exactly one case is partly
 reproduced and partly diverged, and rounding it to either whole verdict would be
 the arithmetic that hid it.
 
-Of the nine: two `/openapi.json` documents this project answers minimally — one
-of them the production-mode document, ten paths not thirteen — six MCP rows where
-the reference's answer is a Python library's serialisation rather than OpenEnv's
-— `mcp.types.Tool.model_dump()`'s nine keys on each of the two agent doors,
-`fastmcp.client.client.CallToolResult` in two `result` values, the session
-extension, and one error code where the reference's own two branches disagree
-with each other — and one tool-door row: the undeclared keyword argument CPython
-refuses for a tool, which our agent door now refuses too but cannot spell in the
-interpreter's own words. (The other three that used to be here — the step door's
-extra key, `GET /schema` itself, and the three production-mode 404s — became
-replays as items 7, 8 and 9 landed.) Each names the field and the type in the
-classifier's own words, on every run. Each also carries one of three verdicts,
-subtotalled under the banner and asserted like every other count: **refused** on
-evidence where we could emit the bytes and decline to (the FastMCP shapes, the
-session extension, the minimal OpenAPI document), **unreproducible** for the row
-whose sentence is CPython's own, and **not-yet** — now **zero**, the conformance
-arc having closed it. That last subtotal is the one watched to zero, and it has
-arrived: a not-yet that comes back — a future capture we could match but have not
-— fails a line in `t_replay.c`. **`OUT-OF-SCOPE` is zero too**, and both empty
-buckets are printed rather than deleted so that setting a future capture aside,
-or parking a new to-do, still costs somebody a line.
+The fifteen fall into four groups:
+
+- **two `/openapi.json` documents** this project answers minimally — one of
+  them the production-mode document, ten paths not thirteen;
+- **six MCP rows** where the reference's answer is a Python library's
+  serialisation rather than OpenEnv's: `mcp.types.Tool.model_dump()`'s nine
+  keys on each of the two agent doors, `fastmcp.client.client.CallToolResult`
+  in two `result` values, the session extension, and one error code where the
+  reference's own two branches disagree with each other;
+- **one tool-door row**: the undeclared keyword argument CPython refuses
+  for a tool, which our agent door now refuses too but cannot spell in the
+  interpreter's own words;
+- **and six task-API rows**, corpus cases 97–102: `interop/task_env.py`
+  declares a task provider, so the reference answers real dataset rows where
+  we answer `501` — a conforming answer for a provider-less env, and a refusal
+  on evidence, because no upstream client consumes these routes
+  ([`GAP-24`](GAPS.md#gap-24) is the ledger entry, with the named re-open
+  condition).
+
+(Three that used to be on this list — the step door's extra key,
+`GET /schema` itself, and the three production-mode 404s — became replays as
+items 7, 8 and 9 landed.) Each names the field and the type in the
+classifier's own words, on every run.
+
+Each also carries one of three verdicts, subtotalled under the banner and
+asserted like every other count:
+
+- **refused** — on evidence, where we could emit the bytes and decline to: the
+  FastMCP shapes, the session extension, the minimal OpenAPI document, the
+  task-API `501`s;
+- **unreproducible** — the one row whose sentence is CPython's own;
+- **not-yet** — now **zero**, the conformance arc having closed it.
+
+That last subtotal is the one watched to zero, and it has arrived.
+A not-yet that comes back — a future capture we could match but have not —
+fails a line in `t_replay.c`. **`OUT-OF-SCOPE` is zero too.** Both empty
+buckets are printed rather than deleted, so that setting a future capture
+aside, or parking a new to-do, still costs somebody a line.
 
 ---
 
@@ -199,17 +217,17 @@ client boundary from both chairs:
 | 7 | a socket-level probe timing **time-to-EOF** and attempting **connection reuse** at both servers | the connection lifetime the corpus cannot see: its capture forced `Connection: close` on every exchange. Ours answers in sub-millisecond and closes (one exchange per connection, the GAP-23 posture); the reference keeps the socket alive — a real divergence, asserted rather than hidden |
 
 They are `make interop` rather than part of `make check`, because each needs a
-second implementation running. **`sh interop/setup.sh` is what builds that second
-implementation** — it clones the reference at the pinned revision, makes the
-venv, installs the reference package's own dependency set, and then installs
-`interop/requirements.txt` over the top so the seven pinned versions win — and
-without it every oracle prints SKIP, which is honest and is not evidence.
+second implementation running. **`sh interop/setup.sh` is what builds that
+second implementation.** It clones the reference at the pinned revision, makes
+the venv, installs the reference package's own dependency set, and then
+installs `interop/requirements.txt` over the top so the seven pinned versions
+win. Without it every oracle prints SKIP, which is honest and is not evidence.
 
 **The pin is read from the corpus, and the whole of it is checked.**
 `tools/interop.sh` reads `captured_with.packages` out of
 [`../tests/fixtures/reference-corpus.json`](../tests/fixtures/reference-corpus.json)
 — the six versions in the table above, written there by `interop/recapture.py`
-at capture time — and refuses a venv that differs from any of them rather than
+at capture time. It refuses a venv that differs from any of them rather than
 grading against it, because a byte diff produced by a different library is
 upstream's change reported as our regression. It refuses `interop/requirements.txt`
 on the same comparison, so the pins file is a checked copy of the fossil and not
@@ -244,18 +262,18 @@ interop.sh: every oracle passed
 ```
 
 **Oracle 2d is the guard on milestone 1**, and it did not exist until Phase 4.
-`tour/01_minimal.c` is sixty-four statements of C with the JSON written as string
-literals and no protocol library; the claim that the genuine upstream client
-drives it to `done` is the sharpest pedagogical claim in this repository, and for
-three milestones nothing checked it. Every other oracle drives `envs/counter.c`,
+`tour/01_minimal.c` is sixty-four statements of C with the JSON written as
+string literals and no protocol library. The claim that the genuine upstream
+client drives it to `done` is the sharpest pedagogical claim in this
+repository, and for three milestones nothing checked it. Every other oracle drives `envs/counter.c`,
 which is the whole four-thousand-line library, so a regression in the
 hand-written literal path would have survived all of them.
 
 Two of those rows are worth a sentence each.
 
 **Oracle 2c measures a cost rather than a success.** `OE_WS_MAX_FRAME` is
-256 KiB where the reference accepts 16 MiB, and the genuine upstream client does
-not fragment — so a single action over our cap loses the message *and* the
+256 KiB where the reference accepts 16 MiB, and the genuine upstream client
+does not fragment. So a single action over our cap loses the message *and* the
 connection. That oracle sends a 300 KB action to both servers and asserts the
 reference takes it and we refuse it. A limit that nothing measures is a limit
 nobody can argue with; [`SECURITY.md`](SECURITY.md) is where the argument is.
@@ -266,12 +284,12 @@ does not involve the word "corpus".
 
 **Oracle 4 is the only one here where PASSING means a peer failed**, and that
 inversion is the point. `initialize` is the single measured blocker — not the
-`_meta` explanation this project's own notes once carried, which is wrong:
-`mcp.types.JSONRPCRequest.model_fields` is `['method','params','jsonrpc','id']`
+`_meta` explanation this project's own notes once carried, which is wrong.
+`mcp.types.JSONRPCRequest.model_fields` is `['method','params','jsonrpc','id']`,
 and `_meta` travels inside `params`, which OpenEnv accepts and ignores. The
-script unwraps the SDK's two nested `ExceptionGroup`s before comparing, because
-a comparison of the outermost message would have matched "unhandled errors in a
-TaskGroup" against itself and passed whatever either server said.
+script unwraps the SDK's two nested `ExceptionGroup`s before comparing. A
+comparison of the outermost message would have matched "unhandled errors in a
+TaskGroup" against itself, and passed whatever either server said.
 
 ---
 
@@ -287,15 +305,15 @@ you which:
 | **read** | a `file.py:line` citation | read that line in the reference tree |
 | **ours** | a `GAP-nn` marker | nothing upstream answers it; the marker says what we chose and what somebody else might |
 
-The distinction is not pedantry. A wart backed by captured bytes is a fact about
-the protocol; a wart backed by a reading of Python is a fact about one
-implementation of it; and the two deserve different confidence from anybody
+The distinction is not pedantry. A wart backed by captured bytes is a fact
+about the protocol. A wart backed by a reading of Python is a fact about one
+implementation of it. The two deserve different confidence from anybody
 writing a third implementation. [`WARTS.md`](WARTS.md) prints the `observed:`
 line of every marker verbatim so the reader can tell which they are looking at.
 
 There is one row in the divergence table in `src/proto/encode.c` — how a float
 is spelled — that says outright: **NOTHING pins this.** Every captured reward is
-in the range where the HTTP and WebSocket float formatters agree, so that row
+in the range where the HTTP and WebSocket float formatters agree. So that row
 rests on unit tests rather than on captured traffic, and saying so is more useful
 than a citation that does not hold.
 
@@ -307,7 +325,7 @@ The reference's `/step` validator accepts the JSON string `"42"` as an integer,
 because pydantic's default mode is lax. `PROTOCOL.md`'s first draft suggested
 skipping that — strict validation is simpler and more defensible.
 
-It is also unimplementable, because two of the captured cases carry the error slug
+It is also unimplementable. Two of the captured cases carry the error slug
 `int_parsing` — case 20 (`POST /step bad type`) and case 66
 (`ws err: VALIDATION_ERROR int_parsing`) — and `int_parsing` is the report of a
 conversion that was **attempted**. A strict validator cannot emit it, because it

@@ -88,9 +88,8 @@ INDEX = [
          "our statement of the protocol. The sixteen routes, the five and four "
          "message types, the envelope, the seven error strings"),
         ("docs/NOT-THE-PROTOCOL.md",
-         "This project exists to make visible where the OpenEnv protocol ends, "
-         "and the sharpest way to do that is to say what a conforming "
-         "implementation does *not* have to do"),
+         "what a conforming OpenEnv implementation does *not* have to do, "
+         "with the reference's own captured bytes beside each claim"),
         ("docs/WARTS.md",
          "every `WART-nn` with its four lines verbatim, plus the `CONF-nn` "
          "citations — twenty-five of them, covering the twenty-three numbered "
@@ -215,8 +214,9 @@ HAND_WRITTEN = [
      "C99 — small enough to read in an afternoon, faithful enough that Hugging "
      "Face's own client cannot tell it from the reference."),
     ("site/wire.html", "wire.html", "site/wire.txt", False,
-     "One OpenEnv episode, whole: the opening handshake, five frames out with "
-     "every frame header decoded, and the closing handshake at the end."),
+     "One recorded session with an OpenEnv server, explained line by line. "
+     "First the handshake that opens the connection, then one complete "
+     "episode frame by frame, then the close."),
 ]
 
 

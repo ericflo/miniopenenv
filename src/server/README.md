@@ -15,20 +15,20 @@ keeping apart in your head:
 - **The seam** — `session.c`, `mcp.c`, `http_handle.c`, `http_stateless.c`,
   `http_const.c`. These hold state that outlives a message (a WebSocket session
   is an environment instance) and they route, which is why they are not in
-  `src/proto/`. They still touch no socket, no clock and no allocator: they are
+  `src/proto/`. They still touch no socket, no clock and no allocator. They are
   the four functions `include/openenv/embed.h` exports, and
   `tests/t_replay.c` replays the entire captured reference corpus through them
   with no network, no port and no Python.
-- **The loop** — `conn.c`, `serve.c`, `main.c`. That is where the syscalls are,
-  and it is where every question the seam refuses to answer gets answered: when
+- **The loop** — `conn.c`, `serve.c`, `main.c`. That is where the syscalls are.
+  It is where every question the seam refuses to answer gets answered: when
   a byte moves, which descriptor it moves on, what happens when there are
   sixty-five peers and eight session slots, and what a termination signal means.
 
 The split is not decoration. Everything in the first layer can be embedded in
 somebody else's event loop, fuzzed without a socket, and diffed against captured
 bytes; nothing in the second can. And the second layer is split again along the
-same line — `oe__conn_advance` decides and makes no system call, while
-`oe__conn_recv` and `oe__conn_send` make system calls and decide nothing — which
+same line: `oe__conn_advance` decides and makes no system call, while
+`oe__conn_recv` and `oe__conn_send` make system calls and decide nothing. That
 is why `tests/t_conn.c` can drive all five connection states, the capacity
 refusal and the handshake deadline without opening a port.
 
@@ -49,7 +49,7 @@ refusal and the handshake deadline without opening a port.
 ## One thread, and what that costs
 
 There is no thread pool, no `fork` and no prefork, and the reason is on the wire
-rather than in a benchmark: `max_sessions` is a number the server **puts in a
+rather than in a benchmark. `max_sessions` is a number the server **puts in a
 frame**, so four workers holding two sessions each would tell a refused client
 `2/2` while eight sessions ran. That is the server lying about itself to a peer.
 OpenEnv's own answer to parallelism is one container per environment.
@@ -57,7 +57,7 @@ OpenEnv's own answer to parallelism is one container per environment.
 The cost, stated where it cannot be missed: an environment's `step()` runs
 inside the loop, so a slow step blocks every other session and `GET /health`
 with it. That matches the reference under a synchronous environment, where
-`timeout_s` is validated and then never enforced — but it makes this server the
+`timeout_s` is validated and then never enforced. But it makes this server the
 wrong host for an environment whose step makes a network call of its own.
 Everything else is non-blocking: reads, writes, and a parser that is only ever
 handed a complete, resident message.

@@ -1,15 +1,18 @@
 # The OpenEnv protocol, as this implementation understands it
 
-This is **our** statement of the protocol: what a conforming server puts on a
-wire, written from the bytes rather than from anybody's documentation. It is
-short because the protocol is short. Everything long about OpenEnv is a Python
-library that speaks it.
+This page is **our** statement of the OpenEnv protocol: what a conforming
+server puts on a wire, written from captured traffic rather than from
+anybody's documentation. It is short because the protocol is short.
+Everything long about OpenEnv is a Python library that speaks it.
 
-It is normative for this repository and nothing else. Where it differs from the
-reference implementation, the reference wins and [`WARTS.md`](WARTS.md) records
-the difference at the line that reproduces it. Where nothing decides,
-[`GAPS.md`](GAPS.md) says so. How all of it was derived is
-[`PROVENANCE.md`](PROVENANCE.md).
+It is normative for this repository and nothing else. Where it differs from
+the reference — huggingface/OpenEnv, the Python implementation this repository
+was captured from — the reference wins. [`WARTS.md`](WARTS.md) records each
+such difference at the line that reproduces it. Where nothing decides,
+[`GAPS.md`](GAPS.md) says so. A `WART-nn`, `GAP-nn` or `CONF-nn` below is a
+numbered entry in those ledgers: a reference accident we reproduce, a question
+the protocol does not answer, or a conformance requirement. How all of it was
+derived is [`PROVENANCE.md`](PROVENANCE.md).
 
 > **There is no protocol version anywhere in OpenEnv.** Not in a header, not in
 > a payload, not in the handshake. `GET /openapi.json`'s `info.version` is the
@@ -23,10 +26,11 @@ the difference at the line that reproduces it. Where nothing decides,
 A conforming server is an HTTP/1.1 server on TCP port 8000, bound `0.0.0.0`,
 that answers `GET /health` and accepts a WebSocket upgrade at `/ws`. Over that
 socket it speaks **text frames, one JSON object each, strictly lock-step**: one
-client message, exactly one server response, no pipelining, no correlation ids,
-no server-initiated frames. Everything else — the fourteen other routes, the
-schema, the MCP surface — is discoverable, optional in practice, and not where
-episodes happen.
+client message, exactly one server response. No pipelining, no correlation
+ids, no server-initiated frames. An *episode* — one run of the loop: a reset,
+then steps, until `done` — happens on that socket and nowhere else.
+Everything else the server exposes — the fourteen other routes, the schema,
+the `/mcp` tool surface — is discoverable and optional in practice.
 
 ---
 
@@ -55,21 +59,22 @@ form of this, and `tests/t_routes.c` asserts the count.
 | — | `WS /ws` | **the episode** | no |
 
 **Registration order is observable.** The five templated Task API rows are
-registered *before* the fixed one-segment paths, which is why `GET /nope/splits`
+registered *before* the fixed one-segment paths. That is why `GET /nope/splits`
 reaches a handler that knows the word "environment" and answers
-`{"detail":"unknown environment 'nope'"}` while `GET /nope` falls through to
+`{"detail":"unknown environment 'nope'"}`, while `GET /nope` falls through to
 `{"detail":"Not Found"}`. Two different 404 bodies on one server; `WART-15`.
 
 **Three rows are simulation-only.** Production mode removes `/reset`, `/step`
-and `/state` and answers **404** for them — never 405, because the row ceases to
-exist and the 404 is decided before the method is looked at — and leaves
-`WS /ws` untouched, so the stateful transport survives and the stateless mirror
-does not. This project serves both modes: `oe_serve_opts.production` (and the
+and `/state` and answers **404** for them. Never 405: the row ceases to exist,
+and the 404 is decided before the method is looked at. `WS /ws` is left
+untouched, so the stateful transport survives and the stateless mirror does
+not. This project serves both modes: `oe_serve_opts.production` (and the
 `production` parameter of `oe_http_handle`) selects the reference's
 `ServerMode.PRODUCTION`, with simulation the default. Nothing in the reference
-tree reaches production from a shipped entry point, so the corpus captured it
-against a purpose-built server on port 8903 (cases 43-45), which replay byte for
-byte with the flag set.
+tree reaches production from a shipped entry point. So the corpus — the
+captured reference traffic in `tests/fixtures/reference-corpus.json` — records
+it against a purpose-built server on port 8903 (cases 43-45), and those cases
+replay byte for byte with the flag set.
 
 ### The four defaults that come from the framework, not the application
 
@@ -86,13 +91,13 @@ They are on the wire, so they are part of what a compatible server produces
 ### The Task API — six routes, five of them provider-backed
 
 Six of the sixteen routes are a discovery surface for **dataset-backed**
-environments, and they are the one part of the protocol this implementation
+environments. They are the one part of the protocol this implementation
 **documents but declines to implement** (`GAP-24`). Every environment this
-project ships answers the five provider-backed routes with **501**, which is a
+project ships answers the five provider-backed routes with **501**. That is a
 conforming answer — the route is registered, the provider is absent (`CONF-20`,
-requirement 8.A.20) — and `GET /list_environments` needs no provider at all. The
-shapes below are what a reference environment WITH a provider does return; all
-were captured byte for byte from the live reference (`interop/task_env.py`):
+requirement 8.A.20) — and `GET /list_environments` needs no provider at all.
+The shapes below are what a reference environment WITH a provider does return.
+All were captured byte for byte from the live reference (`interop/task_env.py`):
 
 | Route | Success shape | Corpus |
 |---|---|---|
@@ -108,7 +113,7 @@ The four `POST` bodies are `{"split":<str>}` (`tasks`, `num_tasks`), plus
 `split` is a 422 the framework raises before the handler runs (case 30).
 
 **`_normalize_split` types an unknown split `"validation"`.** `list_splits` may
-return bare strings; the SERVER wraps each as `{"name","type"}`, and a name that
+return bare strings; the SERVER wraps each as `{"name","type"}`. A name that
 is not one of `train`/`validation`/`test` is silently given `type:"validation"`
 (READ from `http_server.py:1070-1080`). So an environment whose splits are
 `train`, `test` and `holdout` publishes the last as
@@ -116,23 +121,25 @@ is not one of `train`/`validation`/`test` is silently given `type:"validation"`
 
 **Two 404s, a 501, and an undocumented 400 — decided by order.** `env_name` is
 matched case-insensitively against the REGISTERED name, not the class name
-`GET /metadata` reports (`WART-15`); a mismatch is the second 404
-(`{"detail":"unknown environment '<name>'"}`, cases 26-28), and a match on a
-provider-less environment is a **501** naming the Python method
-(`{"detail":"list_splits is not supported for this environment"}`, cases 91-95).
+`GET /metadata` reports (`WART-15`). A mismatch is the second 404:
+`{"detail":"unknown environment '<name>'"}`, cases 26-28. A match on a
+provider-less environment is a **501** naming the Python method:
+`{"detail":"list_splits is not supported for this environment"}`, cases 91-95.
 An out-of-range index on a provider env is an **undocumented 400**,
-`{"detail":"Invalid task index"}` (case 102, READ from `http_server.py:1094-1098`)
-— a new row in [`ERRORS.md`](ERRORS.md), the only Task API status the reference's
-own OpenAPI document never mentions.
+`{"detail":"Invalid task index"}` (case 102, READ from `http_server.py:1094-1098`).
+That is a new row in [`ERRORS.md`](ERRORS.md), and the only Task API status the
+reference's own OpenAPI document never mentions.
 
 **Provenance: captured, and the divergence is REFUSED not out-of-scope.** Every
-shape above is in the corpus, from the live reference — the provider-less 501s
-and `list_environments` against `counter_env` on 8901, the real dataset rows and
-the 400 against `interop/task_env.py` on 8907. Where this implementation and a
-provider env part — the five success shapes and the 400 — `t_replay` buckets it
-REFUSED (cases 97-102): the bytes are OpenEnv's own and we could emit them, but no
-upstream client consumes these routes, so we decline until one does. That is the
-named re-open condition, and it lives in the GAP ledger at `GAP-24`.
+shape above is in the corpus, from the live reference. The provider-less 501s
+and `list_environments` were captured against `counter_env` on 8901; the real
+dataset rows and the 400 against `interop/task_env.py` on 8907. Where this
+implementation and a provider env part — the five success shapes and the 400 —
+`t_replay` buckets it REFUSED (cases 97-102; the replay verdicts are defined in
+[`CONFORMANCE.md`](CONFORMANCE.md)). The bytes are OpenEnv's own and we could
+emit them. But no upstream client consumes these routes, so we decline until
+one does. That re-open condition is named, and it lives in the GAP ledger at
+`GAP-24`.
 
 ---
 
@@ -177,12 +184,12 @@ Every observation is these four keys, in this order:
 - `metadata` appears **twice** — nested inside `observation` and hoisted to the
   top level — and the hoisted copy is emitted only when it has a member.
   `WART-02`, `WART-04`.
-- `reward` and `done` are **moved** out of `observation`, not copied:
-  `data.observation.done` is **not there at all** — the nested dump is taken
-  with `exclude={"reward","done"}` — so a client that looks reports whatever
-  default its own lookup carried, and never a value the server sent. `GET
-  /schema` still advertises both as observation properties, which is where that
-  client learned to look. Two shipped upstream environments read it from there.
+- `reward` and `done` are **moved** out of `observation`, not copied.
+  `data.observation.done` is **not there at all**: the nested dump is taken
+  with `exclude={"reward","done"}`. A client that looks there reports whatever
+  default its own lookup carried, never a value the server sent. `GET /schema`
+  still advertises both as observation properties, which is where that client
+  learned to look. Two shipped upstream environments read it from there.
 
 ### There is no episode state machine
 
@@ -204,7 +211,7 @@ A closed set. A client branches on `code`, never on `message`.
 | `FACTORY_ERROR` | `factory_name` | **closes** |
 | `SESSION_ERROR` | — | **closes** |
 
-Two of those have no client message to be a reply to: the reference **accepts**
+Two of those have no client message to be a reply to. The reference **accepts**
 the WebSocket upgrade and only then refuses, so `CAPACITY_REACHED` and
 `FACTORY_ERROR` arrive as an unsolicited first frame. `WART-10`, `CONF-17`.
 
@@ -228,9 +235,9 @@ Eighteen `type` slugs occur, with exact `msg` strings; the table is in
 [`../src/proto/validate.c`](../src/proto/validate.c).
 
 **Validation is lax, not strict.** The string `"42"` is a valid integer, and
-`"x"` yields the slug `int_parsing` — which is the report of a conversion that
-was *attempted*, so a strict validator cannot produce it at all. This is not an
-optional nicety: see [`PROVENANCE.md`](PROVENANCE.md#the-one-thing-the-corpus-made-us-do-that-a-specification-would-not).
+`"x"` yields the slug `int_parsing`. That slug is the report of a conversion
+that was *attempted*, so a strict validator cannot produce it at all. This is
+not an optional nicety: see [`PROVENANCE.md`](PROVENANCE.md#the-one-thing-the-corpus-made-us-do-that-a-specification-would-not).
 
 **Whether an item carries `url` is decided by the CODE PATH, not by the shape of
 `loc`.** This is the single most common thing to get wrong, and getting it from
@@ -241,10 +248,10 @@ optional nicety: see [`PROVENANCE.md`](PROVENANCE.md#the-one-thing-the-corpus-ma
 | HTTP request-body validation — missing `action`, no body, malformed JSON, wrong Content-Type, `seed:-1` | prefixed `"body"` | **absent** |
 | everything else: HTTP action validation, **all** WebSocket validation | not prefixed | **present** |
 
-FastAPI's request-body path is the only place in the stack that strips the URL,
-and it is the same place that adds the `"body"` prefix — which is why the two
-travel together and why exactly one call site in this implementation passes the
-first value. `WART-22`, `CONF-11`.
+FastAPI's request-body path is the only place in the stack that strips the
+URL. It is also the place that adds the `"body"` prefix. That is why the two
+travel together, and why exactly one call site in this implementation passes
+the first value. `WART-22`, `CONF-11`.
 
 ---
 
@@ -272,10 +279,10 @@ $ ./build/rel/bin/oe_probe http://127.0.0.1:8934 --episode --steps 2 --action '{
 << {"type":"state","data":{"episode_id":"ep-fixed","step_count":2,"total":4}}
 ```
 
-2, then 4. That is the ten-second proof that HTTP cannot hold an episode, and it
-is why the file that serves those three routes is called `http_stateless.c`.
+2, then 4. That is the ten-second proof that HTTP cannot hold an episode, and
+it is why the file that serves those three routes is called `http_stateless.c`.
 Note the last line too: `total` is there over the WebSocket and is not in
-`GET /state`'s answer, which is `WART-05` on one screen.
+`GET /state`'s answer. That is `WART-05` on one screen.
 
 Three more things this mirror does that the WebSocket does not:
 
@@ -286,10 +293,10 @@ Three more things this mirror does that the WebSocket does not:
   `step_count`, and every field your subclass declared is dropped. The
   WebSocket's `state` message returns the full dump. `WART-05`.
 
-The last one has a consequence for users rather than implementers, and it is the
-honest answer to *can a non-Python client drive an arbitrary environment?* —
-**yes for actions and observations, no for state**, because `GET /schema`'s
-`state` member is likewise hardcoded to the base model (`WART-06`).
+The last one matters to users rather than implementers. It is the honest
+answer to *can a non-Python client drive an arbitrary environment?* — **yes
+for actions and observations, no for state**. `GET /schema`'s `state` member
+is likewise hardcoded to the base model (`WART-06`).
 
 ### Content-Type is load-bearing
 
@@ -336,9 +343,9 @@ Four methods: `tools/list`, `tools/call`, `openenv/session/create`,
 `openenv/session/close`. Anything else is `-32601 "Method not found: <m>"`.
 
 **Every JSON-RPC error is HTTP 200.** The status line describes the HTTP
-exchange and the `error` member describes the RPC; `POST /mcp` with the body
-`{}` must answer 200 with a JSON-RPC payload, and that is one of the six
-criteria the official validator checks (`CONF-06`).
+exchange; the `error` member describes the RPC. `POST /mcp` with the body `{}`
+must answer 200 with a JSON-RPC payload. That is one of the six criteria the
+official validator checks (`CONF-06`).
 
 Four behaviours a reasonable implementer gets wrong:
 
@@ -353,8 +360,9 @@ Four behaviours a reasonable implementer gets wrong:
 
 An environment either has a tool table or it does not, and both answers are
 protocol. With none, `tools/list` and `tools/call` are
-`-32603 "Environment does not support MCP"` — the reference's own answer, and
-the whole answer for three of the four environments this project ships.
+`-32603 "Environment does not support MCP"`. That is the reference's own
+answer, and the whole answer for three of the four environments this project
+ships.
 
 With one, a tool is **three keys**: a `name`, a `description` and an argument
 schema. No `title`, no `outputSchema`, no `annotations`, no icons, no cursor, no
@@ -366,19 +374,20 @@ door, which is the one rule here that reads as arbitrary and is not:
 | **trainer** — `POST /step`, `{"type":"step"}` on `/ws` | `{"type":"list_tools"}` and `{"type":"call_tool","tool_name":…,"arguments":{…}}` as ordinary actions; the answer is an ordinary observation | `input_schema` |
 | **agent** — `POST /mcp`, `WS /mcp`, `{"type":"mcp"}` on `/ws` | `tools/list` and `tools/call`; the answer is a JSON-RPC result, and a call's result is the tool's **bare return value** | `inputSchema` |
 
-Both spellings are the reference's own: the trainer door serialises
+Both spellings are the reference's own. The trainer door serialises
 `mcp_types.Tool`, which is `extra="forbid"` over exactly
-`name`/`description`/`input_schema`, and the agent door's hand-written branch
-(`http_server.py:945-958`) writes `inputSchema`. It matters because OpenEnv's own
-LLM-facing converter reads `inputSchema` with **no** snake fallback
-(`llm_client.py:463`): fed the trainer door's payload it tells the model the tool
-takes no arguments. A client, unlike a server, must accept **both** — that is
-requirement 8.B.18.
+`name`/`description`/`input_schema`. The agent door's hand-written branch
+(`http_server.py:945-958`) writes `inputSchema`. It matters because OpenEnv's
+own LLM-facing converter reads `inputSchema` with **no** snake fallback
+(`llm_client.py:463`). Fed the trainer door's payload, it tells the model the
+tool takes no arguments. A client, unlike a server, must accept **both** —
+that is requirement 8.B.18.
 
-Two more facts a tool table does not change: a `tools/call` that carries no
-`name` is `-32602 "Missing 'name' in params"` **whether or not** the environment
-has tools, because the dispatcher answers about params first (`WART-27`); and a
-name that is not in the table is `-32602 "Tool not found: <name>"`.
+Two more facts a tool table does not change. A `tools/call` that carries no
+`name` is `-32602 "Missing 'name' in params"` **whether or not** the
+environment has tools, because the dispatcher answers about params first
+(`WART-27`). And a name that is not in the table is
+`-32602 "Tool not found: <name>"`.
 
 What we refuse here — one library's nine-key `Tool` dump, its `CallToolResult`
 envelope, and the MCP specification's own lifecycle — is
@@ -417,17 +426,17 @@ a binary frame kills the session.
 
 ## The twenty-three server requirements
 
-These are the numbered requirements `CONF-nn` cites. Requirement *n* is cited in
-the source at the line that satisfies it, and
+These are the numbered requirements `CONF-nn` cites. Requirement *n* is cited
+in the source at the line that satisfies it.
 [`WARTS.md`](WARTS.md#conf---this-line-satisfies-numbered-server-requirement-n)
-is the generated index of where each one landed. Six of them — 1 through 6 — are
-what `openenv validate --url` actually checks; the rest are observable and
+is the generated index of where each one landed. Six of them — 1 through 6 —
+are what `openenv validate --url` actually checks; the rest are observable and
 unchecked by any official tool.
 
 **One requirement, two spellings, and both are in the source.** `CONF-nn` marks
-the LINE that satisfies requirement *n*; `MUST 8.A.n` is how a comment refers to
-the requirement itself when it is arguing about what a peer may rely on. They
-are the same number — 8.A is this table and 8.B is the next one — and
+the LINE that satisfies requirement *n*. `MUST 8.A.n` is how a comment refers
+to the requirement itself when it is arguing about what a peer may rely on.
+They are the same number: 8.A is this table, 8.B is the next one.
 `tools/check.sh` fails on a citation whose number has no row here.
 
 | # | A minimal conforming OpenEnv **server** MUST |
@@ -462,25 +471,26 @@ are the same number — 8.A is this table and 8.B is the next one — and
 
 **Published here because they were not published anywhere.** Sixty comments in
 the `.c` and `.h` files of this tree cite `MUST 8.B.n` — in `src/client/`, in
-`src/proto/client_codec.c`, in `tests/t_client.c`, and in the INSTALLED header a
-stranger reads after `make install` — and until this section existed, a reader
-who followed one arrived nowhere. That is the client half of the protocol: the half a person
-writing an agent needs, and the half no conformance tool checks.
+`src/proto/client_codec.c`, in `tests/t_client.c`, and in the INSTALLED header
+a stranger reads after `make install`. Until this section existed, a reader
+who followed one arrived nowhere. This is the client half of the protocol: the
+half a person writing an agent needs, and the half no conformance tool checks.
 
-Nothing below is checked by `openenv validate --url`, which only ever talks to a
-server. What checks them here is `tests/t_client.c`, which has a case named after
-each of the ones this implementation can be wrong about — and the code they
-describe is [tour step 8b](TOUR.md), `src/proto/client_codec.c`, which is a pure
+Nothing below is checked by `openenv validate --url`, which only ever talks to
+a server. What checks them here is `tests/t_client.c`, which has a case named
+after each of the ones this implementation can be wrong about. The code they
+describe is [tour step 8b](TOUR.md), `src/proto/client_codec.c` — a pure
 function with no socket in it.
 
-And there is now a **counted artifact** standing behind these rows, the way
-[`tour/01_minimal.c`](../tour/01_minimal.c) stands behind the 8.A ones:
+And a **counted artifact** now stands behind these rows, the way
+[`tour/01_minimal.c`](../tour/01_minimal.c) stands behind the 8.A ones.
 [`tour/03_client.c`](../tour/03_client.c) ([tour step 8c](TOUR.md)) is the client
 half hand-written with `src/wire/` and nothing from `src/proto/`.
 It is **73 statements of client protocol**, fenced so `make lines-tour` measures
-them. It drives the genuine Python reference to `done` and sends byte-for-byte
-the same client frames the library client does (`interop.sh` oracles 3c and 3d),
-so these twenty MUSTs are *measured and checked*, not just asserted.
+them. It drives the genuine Python reference to `done`, and it sends
+byte-for-byte the same client frames the library client does (`interop.sh`
+oracles 3c and 3d). So these twenty MUSTs are *measured and checked*, not just
+asserted.
 
 | # | A minimal conforming OpenEnv **client** MUST |
 |---|---|
@@ -505,8 +515,8 @@ so these twenty MUSTs are *measured and checked*, not just asserted.
 | 8.B.19 | Do not assume a non-2xx HTTP response is JSON — a 500 is `text/plain` `Internal Server Error` |
 | 8.B.20 | Set `content-type: application/json` on every POST body, including `{}` |
 
-Three of these are where a *plausible* client is wrong rather than incomplete —
-8.B.12, 8.B.13 and 8.B.15 — and [`../src/client/README.md`](../src/client/README.md)
+Three of these are where a *plausible* client is wrong rather than incomplete:
+8.B.12, 8.B.13 and 8.B.15. [`../src/client/README.md`](../src/client/README.md)
 argues each one at the length it deserves.
 
 `tests/t_conform.c` re-implements criteria 1–6 exactly as
@@ -534,7 +544,7 @@ ok   t_conform: 151 checks, 0 failed
 ```
 
 **The official conformance suite never opens a WebSocket.** Every criterion it
-checks is HTTP, and the episode — the thing OpenEnv exists for — is unverified by
+checks is HTTP. The episode — the thing OpenEnv exists for — is unverified by
 it. That is the sharpest single fact about the state of this specification, and
 it is why the six checks above are followed by six more.
 

@@ -35,9 +35,9 @@ difference between "assertion failed" and knowing what to fix.
 
 ## What runs, and what it costs
 
-25 binaries, 11,200 checks, run twice — as built,
-then under ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`, which turns every arena
-allocation into a separately-poisoned `malloc` so a retained pointer is a
+25 binaries, 11,200 checks, run twice: as built,
+then under ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`. That switch turns every
+arena allocation into a separately-poisoned `malloc`, so a retained pointer is a
 diagnosed use-after-free rather than a value that happens to still be there.
 
 **Almost none of it opens a socket.** That is not thrift; it is the layering
@@ -58,15 +58,15 @@ makes no system call either.
 | `t_client` | parts 1–5 the codec; part 6 forks our own server and drives a real episode. `make demo-two-readers` runs it for the two-readers demonstration in part 4 | part 6 |
 | `t_net` | the one file with `#ifdef`s in it | yes |
 
-## `t_replay` — the corpus, the nine it diverges on, and the two normalisations
+## `t_replay` — the corpus, the fifteen it diverges on, and the two normalisations
 
 One hundred and three cases — a hundred and eighteen exchanges — recorded byte for byte from
 six real OpenEnv servers, fed back into the four functions of
 `<openenv/embed.h>` and diffed against what came out. No port, no clock, no
 Python, single-digit milliseconds.
 
-**Ninety-seven of the hundred and six replay.** The binary says so itself, in the
-lines it always prints:
+**One hundred and three of the one hundred and eighteen replay.** The binary
+says so itself, in the lines it always prints:
 
 ```text
 REPLAYED             103 exchanges, byte for byte
@@ -78,27 +78,29 @@ OUT-OF-SCOPE          0 exchanges
 103 cases -> 118 exchanges: 88 replay whole, 14 do not, 1 split
 ```
 
-The verdict is per EXCHANGE and not per case, and that is the whole difference:
-a WebSocket case is a connection of up to eight frames, and while a case stood
+The verdict is per EXCHANGE and not per case, and that is the whole difference.
+A WebSocket case is a connection of up to eight frames, and while a case stood
 or fell whole, one bad frame took three good ones out of the corpus with it.
 The fifteen are named individually with their reasons, below the counts, on
-every run — two OpenAPI documents this project deliberately writes shorter (one
-of them the production-mode document), six MCP rows where the reference's
-answer is a Python library's serialisation rather than OpenEnv's, and one
-tool-door row, each naming the exact field: the undeclared keyword argument
+every run, each naming the exact field. They are: two OpenAPI documents this
+project deliberately writes shorter (one of them the production-mode document);
+six MCP rows where the reference's answer is a Python library's serialisation
+rather than OpenEnv's; one tool-door row — the undeclared keyword argument
 CPython refuses for a tool, which our agent door now refuses too but cannot
-spell in the interpreter's own words. The two other tool-door rows and the three
-production-mode 404s became REPLAYs as items 7, 8 and 9 landed — `GET /schema`
-now publishes the framework's action model, the step door enforces it, and
+spell in the interpreter's own words; and six task-API rows where the reference
+env declares a task provider and we answer `501`, a refusal on evidence
+(`GAP-24`). The two other tool-door rows and the three
+production-mode 404s became REPLAYs as items 7, 8 and 9 landed. `GET /schema`
+now publishes the framework's action model; the step door enforces it; and
 `production` is a parameter that removes /reset, /step and /state. Each
 divergence also carries one of three verdicts — refused on evidence,
 unreproducible without being a Python library, or not yet built — and the three
 subtotals shown above are asserted. **The not-yet count is now zero**: the arc
-that closed it drove the bucket to empty, and it stays asserted so a future
-capture we could match but have not costs somebody a line rather than fossilising
-out of sight. The divergences are enumerated here for the same reason the two
-normalisations below are: a subtraction nobody states is a subtraction nobody can
-check.
+that closed it drove the bucket to empty. It stays asserted, so a future
+capture we could match but have not costs somebody a line rather than
+fossilising out of sight. The divergences are enumerated here for the same
+reason the two normalisations below are: a subtraction nobody states is a
+subtraction nobody can check.
 
 **Two normalisations, stated here because a silent one would be a lie:**
 
@@ -109,14 +111,14 @@ check.
    spelling, and the body — is compared exactly.
 2. A WebSocket close is compared as *silence*. The recorded response is the RFC
    6455 close frame's payload, which belongs to `src/wire/ws.c` and is tested in
-   `t_ws.c`; what this file asserts is the protocol fact — that the session
+   `t_ws.c`. What this file asserts is the protocol fact: that the session
    appends no text frame at all.
 
 And a third thing, which is **not** a normalisation: **fifteen of the
-one hundred and eighteen exchanges** do not replay — the phrasing matches t_replay's
+one hundred and eighteen exchanges** do not replay. The phrasing matches t_replay's
 own banner above, so the prose and the program output can be diffed by eye. Every
 one is **printed with its reason whether it passed or not**, and the test asserts
-all four counts, so a case the classifier ever quietly dropped is a failure and
+all four counts. So a case the classifier ever quietly dropped is a failure,
 not a shrinking number nobody watches.
 [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) is where they are accounted for.
 

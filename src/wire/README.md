@@ -5,13 +5,13 @@ grep -riE 'openenv|observations?|rewards?|episodes?|jsonrpc' src/wire --include=
 make check     # rule 5, "wire/ knows no application vocabulary"
 ```
 
-The first command prints nothing. (`--include` is not a technicality: this
+The first command prints nothing. (`--include` is not a technicality. This
 README has to spell the banned words in order to explain the ban, and
 `tools/check.sh` scans `.c` and `.h` files for exactly that reason.)
 
-**This is the load-bearing claim of the whole repository.** Not that the code is
-layered — everybody says that — but that the layering is decided by a program
-rather than by a reviewer's memory. It is checked in two tiers, because some
+**This is the load-bearing claim of the whole repository.** Everybody says
+their code is layered. The claim here is that the layering is decided by a
+program, not by a reviewer's memory. It is checked in two tiers, because some
 words are genuinely generic:
 
 - **Tier A** — words with no plumbing meaning at all (`observation`, `reward`,

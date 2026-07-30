@@ -1,5 +1,8 @@
 # Porting
 
+This page is how to move this project to another operating system, and what a
+port has to keep true. The short version: rewrite one file.
+
 ## The claim
 
 > **To move this project to another platform, rewrite one file:
@@ -87,14 +90,14 @@ rather than a scattering of `send()` calls:
 of those spellings fails that test.
 
 So the header defines its own `oe_pollfd` and its own three readiness flags, and
-`net.c` translates them. That buys a second thing worth knowing about: `poll`'s
-`events` field is a `short`, and `POLLIN | POLLOUT` promotes to `int`, so a
+`net.c` translates them. That buys a second thing worth knowing about. `poll`'s
+`events` field is a `short`, and `POLLIN | POLLOUT` promotes to `int`. So a
 `short` field would be a narrowing assignment that `-Wconversion` is right to
 complain about *at every call site*. Making the field an `int` moves that one
 narrowing into one line of `net.c`, where a reader can watch it happen.
 
 The same reasoning is why the public API says `oe_server_fds(int *, short *, int)`
-rather than taking a `struct pollfd *`: in a prototype, an undeclared struct
+rather than taking a `struct pollfd *`. In a prototype, an undeclared struct
 type declares a *new* incomplete type at prototype scope and breaks every
 caller.
 
@@ -135,7 +138,7 @@ check-portability: ok
 ```
 
 **One honest limitation.** A consumer who pins `_POSIX_C_SOURCE` to a *pre-2008*
-value on the command line cannot vendor `src/wire/net.c` — the `#ifndef` above
+value on the command line cannot vendor `src/wire/net.c`. The `#ifndef` above
 declines to raise it, and the declarations `net.c` needs are then not there. The
 error output is pasted in [`PACKAGING.md`](PACKAGING.md).
 
@@ -157,10 +160,10 @@ useful consequence of the layering:
 So the sequence for a new platform is: rewrite `net.c`, run `t_net`, then run
 everything else and expect it to have been passing already.
 
-The two supported targets today are **Linux and macOS**, and running `make check`
+The two supported targets today are **Linux and macOS**. Running `make check`
 on the second machine is also what keeps `tools/` honest: every script here is
 POSIX `sh` with no `grep -P`, no `sed -i`, no `readlink -f` and no GNU-only
-`find`/`xargs`. Nothing does that for you — this repository has no build service
+`find`/`xargs`. Nothing does that for you. This repository has no build service
 and asks for none, so a port is proved by somebody running these targets.
 
 ---

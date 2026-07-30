@@ -50,7 +50,7 @@ answer: which of this is the protocol, and which of it is somebody's decision
 about the protocol. `make docs` turns the tags and the four sparse markers into
 [`docs/BOUNDARY.md`](../docs/BOUNDARY.md), [`docs/WARTS.md`](../docs/WARTS.md)
 and [`docs/GAPS.md`](../docs/GAPS.md), and `make check` fails the build when any
-of the three goes stale — so the index cannot lie about the code, because it is
+of the three goes stale. So the index cannot lie about the code, because it is
 derived from it.
 
 ## Where to go from here

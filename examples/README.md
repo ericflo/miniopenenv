@@ -39,8 +39,8 @@ the wire, not our idea of the wire. That is why it includes from `src/wire/` and
 nothing from `src/proto/` or `src/client/`, and the second `grep` at the top of
 this file is that claim.
 
-Read `--episode` top to bottom and WebSocket stops being a black box: the
-handshake is four headers and one SHA-1, and a frame header is at most fourteen
+Read `--episode` top to bottom and WebSocket stops being a black box. The
+handshake is four headers and one SHA-1. A frame header is at most fourteen
 bytes, printed here in hexadecimal with the meaning of every bit beside it. It
 is [`../docs/TOUR.md`](../docs/TOUR.md) step 13b for exactly that reason — the
 gentler on-ramp to reading `src/wire/ws.c`.
@@ -50,7 +50,7 @@ minute**, which is the real reason it is in the repository. A claim about bytes
 that you cannot reproduce is a claim you have to take on trust.
 
 **Two things it refuses**, by name rather than by a confusing failure: TLS
-(`https://` and `wss://`), and any environment knowledge at all — the action it
+(`https://` and `wss://`), and any environment knowledge at all. The action it
 steps with is `{}` unless you pass `--action`, because an action shape is the
 environment's business and `GET /schema` is where it is published.
 
@@ -97,7 +97,7 @@ Run it against all three of `envs/` and watch it not care. That output is
 against `envs/echo`; nothing in the program mentions `message`.
 
 **There is no fallback action.** When `/schema` is not enough to build a valid
-action the agent says so, loudly, and stops — because an agent with a hardcoded
+action the agent says so, loudly, and stops. An agent with a hardcoded
 fallback proves nothing about the protocol and everything about the one
 environment it was tested against.
 
@@ -105,10 +105,10 @@ environment it was tested against.
 defaults to a constant, so two runs against the same server produce the same
 episode. That is a feature: a reinforcement-learning demonstration you cannot
 replay is a demonstration you cannot debug. The one place in this conversation
-where unpredictability is a *security* property — the WebSocket masking key — is
-inside the library and comes from the kernel, which is why C's `rand` is banned
-repository-wide (`make check` enforces it) and this file still gets to be
-random.
+where unpredictability is a *security* property — the WebSocket masking key —
+is inside the library and comes from the kernel. That is why C's `rand` is
+banned repository-wide (`make check` enforces it) and this file still gets to
+be random.
 
 `tools/interop.sh` oracle 3a points this program at the **genuine upstream
 Python server** and asserts it reaches `done`. That is the only test in the tree

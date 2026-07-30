@@ -1,24 +1,25 @@
 # Observed wire traffic
 
-The machine-readable capture is the one the tests actually assert against:
+This file holds the exchanges that are **probed** rather than captured:
+questions put to a running reference server that the corpus does not answer.
+The corpus is the machine-readable capture the tests actually assert against —
 **[`../../tests/fixtures/reference-corpus.json`](../../tests/fixtures/reference-corpus.json)**,
 103 byte-exact cases from the reference server. Test files cite it by case number
 (`corpus case 30`), and `tests/t_http.c`, `tests/t_ws.c` and
 `tests/t_json_write.c` each name the cases they pin.
 [`../PROVENANCE.md`](../PROVENANCE.md) is how it was made and how it is used.
 
-This file holds the exchanges that are **probed** rather than captured —
-questions put to a running reference server that the corpus does not answer.
 [`../PROVENANCE.md`](../PROVENANCE.md#where-each-kind-of-claim-comes-from)
-explains why the distinction matters: a wart backed by captured bytes is a fact
-about the protocol, a wart backed by a probe is a fact about one implementation
-of it, and a third implementer deserves to know which they are reading.
+explains why the probed/captured distinction matters. A wart
+([`../WARTS.md`](../WARTS.md)) backed by captured bytes is a fact about the
+protocol. A wart backed by a probe is a fact about one implementation of it.
+And a third implementer deserves to know which they are reading.
 
 **Provenance for everything below:** `openenv` at
 `60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542`, with `fastapi 0.140.0`,
-`pydantic 2.13.4`, `starlette 1.3.1`, `uvicorn 0.51.0`, CPython 3.13.7, running
-`interop/probe_env.py` — the Python environment `envs/counter.c` is a literal
-port of.
+`pydantic 2.13.4`, `starlette 1.3.1`, `uvicorn 0.51.0`, on CPython 3.13.7. The
+server probed was `interop/probe_env.py` — the Python environment
+`envs/counter.c` is a literal port of.
 
 ---
 

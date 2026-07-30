@@ -33,7 +33,7 @@ The assertion that is easy to miss is not "it compiled". It is this:
 
 Only the first belongs inside `openenv.pc`. A `.pc` that recorded the staging
 directory would send every consumer of the resulting package to a path that
-existed on the build machine for four seconds — and that is the single most
+existed on the build machine for four seconds. That is the single most
 common packaging defect there is. So the test greps the staged file and fails if
 `DESTDIR` appears in it.
 
@@ -96,12 +96,12 @@ through a reset, a step and an error frame.
 
 It links the **whole** `libopenenv.a` — the archive that contains the accept
 loop, the client, and `src/wire/net.c`, the one file in the project with an
-`#ifdef` in it. A static archive is a bag of translation units and the linker
-takes only what something references, so if the protocol layer needed a socket,
+`#ifdef` in it. A static archive is a bag of translation units, and the linker
+takes only what something references. So if the protocol layer needed a socket,
 `socket` would appear in the finished program's undefined-symbol list.
 
-The test asserts a positive control first (`nm` finds `socket` in the archive,
-so there is something to exclude), then checks the program's undefined symbols
+The test asserts a positive control first: `nm` finds `socket` in the archive,
+so there is something to exclude. Then it checks the program's undefined symbols
 against thirty-one forbidden names — sockets, polling, signals, clocks, `fork`,
 `open` — and then prints what *is* there:
 

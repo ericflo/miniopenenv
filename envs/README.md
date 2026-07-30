@@ -7,21 +7,22 @@ wc -l envs/*.c                        # 180, 113, 368, 175 (counter, echo, echo_
 ```
 
 The first command prints `0` twice, and the second is why it will keep printing
-`0`. The second file is the interesting one: it declares a **tool table**, builds
-a JSON object as a tool result and reads an agent's arguments — the three places
-an allocator normally turns up in author code — and still names none.
+`0`. The second file is the interesting one. It declares a **tool table**,
+builds a JSON object as a tool result, and reads an agent's arguments. Those
+are the three places an allocator normally turns up in author code — and it
+still names none.
 
 **An environment is a const table and three callbacks.** No allocator, no
 ownership question, no error branch, no null check, no socket, no HTTP, no JSON,
 no framing, no schema code and no validator. If writing one requires more than
-that, the library has failed, and `tools/check.sh` rule 10 is the version of
-that sentence a machine can decide: it greps `echo.c` **and `echo_tools.c`** for
-four spellings — the arena type, the two C allocator functions, and the
-error-name helper — and fails the build if any of them appears in either. Both
+that, the library has failed. `tools/check.sh` rule 10 is the version of
+that sentence a machine can decide. It greps `echo.c` **and `echo_tools.c`** for
+four spellings: the arena type, the two C allocator functions, and the
+error-name helper. If any of them appears in either file, the build fails. Both
 names print on a clean run.
 
 That is a deliberately hostile rule to live under, and `echo_tools.c` is the
-harder file to live under it in: a tool result is a value the library has to
+harder file to live under it in. A tool result is a value the library has to
 allocate somewhere, and the whole design of `oe_tool_out` is that the somewhere
 is never the author's problem. It is also the only kind of claim about
 ergonomics that is worth making.
@@ -81,11 +82,11 @@ capability negotiation, no `initialize`, no session, no cursor, no
 `outputSchema` and no annotations, and that absence is the lesson.
 
 It is a **literal port** of the reference's `envs/echo_env`, so the same rule
-`counter.c` lives under applies here: corpus case 74's four frames were captured
+`counter.c` lives under applies here. Corpus case 74's four frames were captured
 from that server, and changing this file changes what they mean. Both tools
 publish their argument schema as a literal, because the captured schema is
-FastMCP's *pruned* one — property keys ordered `type, description`, no `title` —
-and the generator in `src/proto/schema.c` reproduces pydantic's ASCII order
+FastMCP's *pruned* one: property keys ordered `type, description`, no `title`.
+The generator in `src/proto/schema.c` reproduces pydantic's ASCII order
 instead. That is exactly what the per-tool escape hatch is for, and using it here
 is what keeps the fixture honest about whose bytes those are.
 
@@ -136,7 +137,7 @@ C has no reflection, so the four-member `oe_field` table is this project's
 `GET /schema`, `GET /openapi.json`, and the request validator.
 
 **The table is not on the wire and three of its four members are.** Rename the
-type or reorder the struct and no Python client can tell; rename a *field* and
+type or reorder the struct and no Python client can tell. Rename a *field* and
 you have silently changed a published schema, because `name`, `json_default` and
 `description` are copied out verbatim. That is why `oe_field` carries a tag per
 member rather than one on the struct — the boundary runs *through* the type.

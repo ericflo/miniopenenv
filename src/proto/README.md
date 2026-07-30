@@ -18,12 +18,13 @@ halves, and each half is checked by a different rule:
   decide *when* any byte moves.
 
 What is left in the middle is a pure function from one JSON frame to one JSON
-frame. That is not a metaphor about the design; it is the reason
+frame. That is not a metaphor about the design. It is the reason
 `tests/t_replay.c` can push the entire captured reference corpus through this
-code in about a millisecond with no socket, no port, no Python and no
-network — measured, not estimated: a hundred consecutive replays of all
-one hundred and three cases take 0.12 s of wall clock — and therefore why it runs on every commit for every contributor
-instead of ceremonially, once, before a release.
+code in about a millisecond, with no socket, no port, no Python and no
+network. Measured, not estimated: a hundred consecutive replays of all
+one hundred and three cases take 0.12 s of wall clock. And it is why the
+replay runs on every commit for every contributor, instead of ceremonially,
+once, before a release.
 
 The purity rule is also what makes the protocol *embeddable*. A caller who
 already owns a main loop, an event framework, or a transport we have never heard
@@ -46,10 +47,10 @@ index rather than a haystack:
 An unmarked line in this directory is a line that reproduces the protocol
 because the protocol says so.
 
-`make docs` turns those markers into three documents and `make check` refuses to
-let them go stale: [`docs/WARTS.md`](../../docs/WARTS.md) prints every `WART-`
-body verbatim beside the twenty-three `CONF-` citations,
-[`docs/GAPS.md`](../../docs/GAPS.md) prints every `GAP-`, and
+`make docs` turns those markers into three documents, and `make check` refuses
+to let them go stale. [`docs/WARTS.md`](../../docs/WARTS.md) prints every
+`WART-` body verbatim beside the twenty-three `CONF-` citations;
+[`docs/GAPS.md`](../../docs/GAPS.md) prints every `GAP-`; and
 [`docs/BOUNDARY.md`](../../docs/BOUNDARY.md) prints the tags and then every
 `SAFETY:` line. **The index cannot lie about the code, because it is derived from
 it.**

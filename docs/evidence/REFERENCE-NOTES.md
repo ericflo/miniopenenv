@@ -1,25 +1,28 @@
 # Reference notes — the measurements the source cites by number
 
-This is the document the `EVIDENCE` line of every header in `src/proto/` and of
-both installed headers points at. When a comment says *"REFERENCE-NOTES.md
-section 3.3"*, this is section 3.3, and the number means what it means here.
+This file holds the measurements this implementation was derived from, one
+numbered section per subject. It is the document the `EVIDENCE` line of every
+header in `src/proto/` and of both installed headers points at. When a comment
+says *"REFERENCE-NOTES.md section 3.3"*, this is section 3.3, and the number
+means what it means here.
 
-**Why the numbering looks like somebody else's.** It is: these sections re-derive
-the internal protocol notes this implementation was written from, and they keep
-those notes' numbering so that a citation written during implementation still
-resolves. Those notes are not part of this repository — `/reference/` is
-gitignored, because it holds a checkout of somebody else's project and an
-analysis of it. What ships is this file: the same numbers, holding the
-**measurement** rather than the prose, so a reader can re-run it.
+**Why the numbering looks like somebody else's.** It is. These sections
+re-derive the internal protocol notes this implementation was written from,
+and they keep those notes' numbering so that a citation written during
+implementation still resolves. Those notes are not part of this repository —
+`/reference/` is gitignored, because it holds a checkout of somebody else's
+project and an analysis of it. What ships is this file: the same numbers,
+holding the **measurement** rather than the prose, so a reader can re-run it.
 
 **Every exchange below was re-measured for this document**, against
 `openenv` at `60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542` with `fastapi 0.140.0`,
 `pydantic 2.13.4`, `starlette 1.3.1`, `uvicorn 0.51.0`, CPython 3.13.7. The
 probe environments are in [`../../interop/`](../../interop/) and the setup that
 produces the venv is [`../../interop/setup.sh`](../../interop/setup.sh).
-Where a fact is pinned by the captured corpus instead of by a probe, the section
-says so and names the case: a wart backed by captured bytes is a fact about the
-protocol, a wart backed by a probe is a fact about one implementation of it, and
+Where a fact is pinned by the captured corpus instead of by a probe, the
+section says so and names the case. The distinction matters. A wart
+([`../WARTS.md`](../WARTS.md)) backed by captured bytes is a fact about the
+protocol; a wart backed by a probe is a fact about one implementation of it.
 [`../PROVENANCE.md`](../PROVENANCE.md#where-each-kind-of-claim-comes-from)
 explains why a third implementer deserves to know which they are reading.
 
@@ -31,10 +34,10 @@ the source keeps meaning what it meant.
 
 ## 2. The protocol line — what is protocol and what is one implementation
 
-The distinction this whole project is organised around, and it is not a matter
-of taste: `include/openenv/openenv.h` tags every public declaration `[WIRE]`,
-`[SDK]` or `[POLICY]`, [`../BOUNDARY.md`](../BOUNDARY.md) is the generated index
-of all of them, and `make check` fails if the index is stale.
+This is the distinction the whole project is organised around, and it is not a
+matter of taste. `include/openenv/openenv.h` tags every public declaration
+`[WIRE]`, `[SDK]` or `[POLICY]`. [`../BOUNDARY.md`](../BOUNDARY.md) is the
+generated index of all of them, and `make check` fails if the index is stale.
 
 The short form: **the protocol is sixteen routes, five client message types,
 four server response types, seven error strings and a four-key envelope.**
@@ -186,9 +189,9 @@ WebSocket. **Why:** the route is registered with `response_model=State`, so
 FastAPI re-serialises the returned object through the BASE model and a subclass
 field has nowhere to go.
 
-The corpus pins the one-field version of this — case 3 is
+The corpus pins the one-field version of this: case 3 is
 `{"episode_id":null,"step_count":0}` from an environment whose `total` is 0, and
-case 48 frame 4 is `{"episode_id":"ep-fixed","step_count":2,"total":6}` — so the
+case 48 frame 4 is `{"episode_id":"ep-fixed","step_count":2,"total":6}`. The
 general case above is the probe that shows it is not a coincidence of the value
 being zero. Honoured by `oe__encode_state_http` in `src/proto/encode.c`
 (`WART-06`), which is `write_base_state` and a closing brace.
@@ -267,14 +270,14 @@ as its second oracle and corpus case 2 as its first.
 ### 3.8 The Task API
 
 Six routes, all POST except `GET /list_environments` and `GET /{env_name}/splits`.
-`501 {"detail":"<method> is not supported for this environment"}` is a conforming
-answer, and it is the one this project gives — captured now against the REGISTERED
-name `counter_env` (cases 91-95), which closed the old GAP-20: every earlier case
-named the class `CounterEnvironment` and hit the name check first. An `env_name`
-that does not match, case-insensitively, is a SECOND 404 body —
-`{"detail":"unknown environment 'X'"}` — on a server that also answers
-`{"detail":"Not Found"}` for an unmatched path (`WART-15`). Honoured by
-`src/server/http_const.c`.
+`501 {"detail":"<method> is not supported for this environment"}` is a
+conforming answer, and it is the one this project gives. It is captured now
+against the REGISTERED name `counter_env` (cases 91-95), which closed the old
+GAP-20: every earlier case named the class `CounterEnvironment` and hit the
+name check first. An `env_name` that does not match, case-insensitively, gets
+a SECOND 404 body, `{"detail":"unknown environment 'X'"}` — on a server that
+also answers `{"detail":"Not Found"}` for an unmatched path (`WART-15`).
+Honoured by `src/server/http_const.c`.
 
 What a reference environment WITH a provider returns — captured from
 `interop/task_env.py` (cases 96-102), the shapes no shipped env can produce:
@@ -323,16 +326,16 @@ function.
 places in the reference tree with mutually incompatible result shapes
 (`core/mcp_client.py`, `core/env_server/mcp_types.py`,
 `envs/calendar_env/.../mcp_handler.py`), and no *single* OpenEnv-defined shape
-covers all of them. That observation is why a door rule is needed at all, and it
-is what this project implements: **one shape per door, each one the reference's
+covers all of them. That observation is why a door rule is needed at all. The
+rule this project implements: **one shape per door, each one the reference's
 own FastMCP-free spelling.** The trainer door gets `mcp_types.py:179-195` — a
 pydantic model with `extra="forbid"` and exactly `name`, `description`,
 `input_schema`; the agent door gets `http_server.py:945-958`, the same server's
 hand-written `inputSchema` camelCase three. The third shape,
-`mcp.types.Tool.model_dump()`'s nine keys, is the one we decline, because its
-provenance is a Python library's model rather than an OpenEnv decision — and
-because that call site omits `by_alias=True`, so its `_meta` key comes out
-spelled `meta` and it is not even the MCP specification's shape
+`mcp.types.Tool.model_dump()`'s nine keys, is the one we decline. Its
+provenance is a Python library's model rather than an OpenEnv decision. And
+that call site omits `by_alias=True`, so its `_meta` key comes out spelled
+`meta` — it is not even the MCP specification's shape
 ([`../NOT-THE-PROTOCOL.md` § *out of scope*](../NOT-THE-PROTOCOL.md#out-of-scope--on-somebodys-wire-and-refused)).
 
 An earlier revision of this paragraph said this project answers an empty tool
@@ -352,15 +355,16 @@ The four keys, in this order, and nothing else:
 `reward` and `done` are HOISTED to the top level of `data` and are **not** left
 behind: the nested dump is taken with `exclude={"reward","done"}`
 (`serialization.py:155-160`), so neither key appears inside `observation` on
-either transport — zero of the observation payloads in the captured corpus carry
+either transport. Zero of the observation payloads in the captured corpus carry
 one, on either transport, and
 [`../../tests/t_client.c`](../../tests/t_client.c) walks every one of them and
-asserts that zero. `GET /schema` nevertheless advertises both as
-properties of the observation, with defaults `false` and `null`, because it is
-generated from the model that declares them; that document is where a client
-learns to look in the wrong place, and what it reads there is its own lookup
-default rather than anything the server sent. Episodes that never end; two
-shipped upstream environments do exactly that.
+asserts that zero. `GET /schema` nevertheless advertises both as properties of
+the observation, with defaults `false` and `null`, because it is generated from
+the model that declares them. That document is where a client learns to look in
+the wrong place. What it reads there is its own lookup default rather than
+anything the server sent — `done` stays `false` forever, and the episode never
+ends. Two shipped upstream environments read the keys from exactly that wrong
+place.
 `MUST 8.B.12` in [`../PROTOCOL.md`](../PROTOCOL.md#the-twenty-client-requirements)
 is the client's half of it.
 
@@ -424,7 +428,7 @@ parameter and two are a comment about network egress.
 
 **This cannot be skipped.** `int_parsing` is what a conversion reports when it
 was ATTEMPTED and failed, so its presence in the corpus (case 20) is proof that
-the reference attempts one, and case 25 is the same conversion succeeding —
+the reference attempts one. Case 25 is the same conversion succeeding:
 `{"action":{"amount":"42"}}` returns 200 and drives the counter to 42. A
 validator that never attempts a conversion emits `int_type` there and fails the
 replay. Honoured by the six functions in part 3 of `src/proto/validate.c`, one
@@ -441,20 +445,19 @@ reference closes above it. `OE_WS_MAX_FRAME` is deliberately **lower** — see t
 DIVERGENCE note at that `#define` in `src/wire/limits.h`, and divergence 3 in
 [`../NOT-THE-PROTOCOL.md`](../NOT-THE-PROTOCOL.md).
 
-The asymmetry is deliberate on the client side too: the reference CLIENT raises
-its own inbound limit a hundredfold above its library's default
-(`max_message_size_mb: float = 100.0`, `core/env_client.py:284`), which is the
+The asymmetry is deliberate on the client side too. The reference CLIENT
+raises its own inbound limit a hundredfold above its library's default
+(`max_message_size_mb: float = 100.0`, `core/env_client.py:284`). That is the
 same reasoning that makes `OE_WS_MAX_FRAME_CLIENT` larger than the server's
-number. A server chooses what it will accept; a client must accept what the peer
-sends.
+number. A server chooses what it will accept; a client must accept what the
+peer sends.
 
 The reference can afford 100 MB there and this implementation cannot afford
-anything like it, which is a fact about the two memory models rather than about
+anything like it. That is a fact about the two memory models rather than about
 nerve. CPython's parser produces objects the allocator can free individually;
 ours produces an arena that is released in one piece, and that arena is the
-binding resource — so `OE_WS_MAX_FRAME_CLIENT` is 512 KiB, being the arena
-divided by the measured cost of parsing a byte. See the `#define` for the
-measurements.
+binding resource. So `OE_WS_MAX_FRAME_CLIENT` is 512 KiB: the arena divided by
+the measured cost of parsing a byte. See the `#define` for the measurements.
 
 ### 5.5 Close-frame reason strings — 1002, 1009, and the 1011 that never comes
 
@@ -482,13 +485,13 @@ number.
 
 **The 1011 class has no reference counterpart on this transport.** 1011 is *our*
 close for an internal failure — an exhausted per-message arena. The reference
-never reaches it through the OpenEnv handler: a non-object payload, the sharpest
+never reaches it through the OpenEnv handler. A non-object payload, the sharpest
 thing a well-framed peer can send, is answered with a `SESSION_ERROR` frame
 (`{"type":"error","data":{"message":"'int' object has no attribute 'get'",
-"code":"SESSION_ERROR"}}`) and then a NORMAL close — code 1000, empty reason —
-because the handler's blanket `except Exception` turns every application failure
-into a frame before the transport could 1011 it. CPython's heap is unbounded, so
-it never hits the budget that produces ours. Recorded so a reader who greps for
+"code":"SESSION_ERROR"}}`) and then a NORMAL close: code 1000, empty reason.
+The handler's blanket `except Exception` turns every application failure into
+a frame before the transport could 1011 it. CPython's heap is unbounded, so it
+never hits the budget that produces ours. Recorded so a reader who greps for
 our 1011 does not go hunting for the reference's.
 
 ## 8. The conformance checklist
@@ -512,10 +515,10 @@ fails on a citation whose number has no row there.
    a parser that widens everything to double cannot reproduce the WebSocket
    encoder at all. `src/wire/json_parse.c` keeps the distinction, and
    `oe_reward` is a tagged union with four arms rather than a `double`.
-3. **Messages that are genuinely large.** Observations can be megabytes:
+3. **Messages that are genuinely large.** Observations can be megabytes.
    `envs/atari_env` publishes its screen as a flattened `List[int]` of
-   `[210,160,3]` — **100,800 integers per frame** (`envs/atari_env/models.py:47`),
-   which is **403,316 bytes** on the wire when a uvicorn server sends that shape,
+   `[210,160,3]` — **100,800 integers per frame** (`envs/atari_env/models.py:47`).
+   When a uvicorn server sends that shape it is **403,316 bytes** on the wire,
    measured, and comfortably over 256 KiB. That number is why
    `OE_WS_MAX_FRAME_CLIENT` is not the server's cap, and the argument is beside
    both constants in `src/wire/limits.h`. It is also the number that sets the
@@ -525,8 +528,8 @@ fails on a citation whose number has no row there.
 **The advice that was wrong, recorded because getting it wrong is instructive.**
 The original note said to skip pydantic's lax coercion: *"a compatibility
 nicety, not a requirement, and getting it half-right is worse than not doing
-it."* Corpus cases 20 and 25 make both of those cases unpassable without it, and
-they are inside the project's primary acceptance test — so the coercion is
+it."* Corpus cases 20 and 25 make both of those cases unpassable without it,
+and they are inside the project's primary acceptance test. So the coercion is
 implemented and the advice is superseded. `src/proto/validate.c` records the
 supersession at the line that decides it.
 

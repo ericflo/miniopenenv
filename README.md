@@ -7,19 +7,20 @@ enough to read in an afternoon, faithful enough that Hugging Face's own client
 *C99 · zero dependencies · Apache-2.0 · [ericflo.github.io/miniopenenv](https://ericflo.github.io/miniopenenv/)*
 
 New to OpenEnv? It is Hugging Face's standard for running reinforcement-learning
-environments as services: the classic Gym loop — `reset()`, `step(action)`,
-observation, reward — spoken over HTTP and WebSocket to an environment in a container,
-so a trainer in one process can drive a game, a browser, a codebase or a robot sim in
-another. The reference implementation,
+environments as services. The environment runs in a container and speaks HTTP and
+WebSocket. The loop it speaks is the classic Gym one: `reset()`, `step(action)`,
+observation, reward. So a trainer in one process can drive a game, a browser, a
+codebase or a robot sim in another. One run of the loop — a reset, then steps,
+until `done` — is an *episode*. The reference implementation,
 [huggingface/OpenEnv](https://github.com/huggingface/OpenEnv), is 752 Python files
 and 164,342 lines at the revision this repository captured (`60ecc7b7`).
 
 The protocol buried inside those lines is a JSON envelope with four keys, seven
 WebSocket message types, and sixteen routes. **This repository is that protocol,
-alone**: separated from the framework around it, reimplemented from captured wire
-traffic, with the separation *enforced* rather than described — `src/wire/` may not
-contain a single OpenEnv word, `src/proto/` may not contain a single system call, and
-`make check` fails the build if either stops being true.
+alone.** It was reimplemented from captured wire traffic, separated from the
+framework around it — and the separation is *enforced*, not described. `src/wire/`
+may not contain a single OpenEnv word. `src/proto/` may not contain a single system
+call. `make check` fails the build if either stops being true.
 
 It is written in C not because C is a good language for RL infrastructure, but because
 you cannot accidentally paraphrase Python in it. Every line had to be re-derived from
@@ -28,13 +29,13 @@ bytes observed on a socket.
 **Pick a door:**
 
 - **You want to understand OpenEnv** — read [What the protocol is](#the-protocol-entire),
-  then take [the tour](docs/TOUR.md): sixteen steps, about an hour, and at the end you
+  then take [the tour](docs/TOUR.md): sixteen steps, about an hour. At the end you
   will know the protocol rather than a codebase.
-- **You are implementing OpenEnv in another language** — [`docs/PROTOCOL.md`](docs/PROTOCOL.md)
-  (the numbered requirements), [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json)
-  (103 byte-exact captured cases to test against), and [`docs/GAPS.md`](docs/GAPS.md)
-  (where the protocol is underspecified and you will have to choose) are the spec that
-  does not exist upstream.
+- **You are implementing OpenEnv in another language** — three files are the spec
+  that does not exist upstream. [`docs/PROTOCOL.md`](docs/PROTOCOL.md) is the
+  numbered requirements. [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json)
+  is 103 byte-exact captured cases to test against. [`docs/GAPS.md`](docs/GAPS.md)
+  lists the places where the protocol is underspecified and you will have to choose.
 - **You are debugging any OpenEnv setup, even a pure-Python one** —
   [`examples/oe_probe.c`](examples/oe_probe.c) connects to *any* OpenEnv server and
   annotates every byte in both directions: the handshake, the frame headers, the rule
@@ -44,7 +45,7 @@ bytes observed on a socket.
   as a [211 kB container](#the-container-contract-is-two-sentences). The Python base
   image is 467 MB.
 - **You found a byte we got wrong** — file it. A byte-level counterexample is the
-  most valuable issue this project can receive, and [`docs/GAPS.md`](docs/GAPS.md) is
+  most valuable issue this project can receive. [`docs/GAPS.md`](docs/GAPS.md) is
   the roadmap of decisions most worth arguing with.
 
 **Contents:**
@@ -117,10 +118,10 @@ The shape of what you just built:
 └────────────────────────────────────────────────────────────────┘
 ```
 
-That middle layer is the entire answer to "what is OpenEnv, exactly?" And because
-it is four pure functions, you can
-[embed it with no sockets at all](#embedding-it-and-shipping-it), and the test suite
-can replay recorded reference traffic through it byte-for-byte in about a millisecond.
+That middle layer is the entire answer to "what is OpenEnv, exactly?" It is four
+pure functions, so you can
+[embed it with no sockets at all](#embedding-it-and-shipping-it). And the test suite
+can replay recorded reference traffic through it byte-for-byte, in about a millisecond.
 
 ---
 
@@ -241,8 +242,8 @@ step: the counter moves and the answer is an observation with somewhere to put
 result with nowhere to put either. A handler reads one bool, `out->stepwise`, to know
 which door it arrived at, and `tests/t_replay.c` asserts both halves — the counter
 that moved exactly once, and the bool that flipped. Drive the full eleven-frame
-version against the reference's `echo_env` and its five `state` readings are
-0, 1, 2, 2, 2 where ours are 0, 0, 1, 1, 1: there, asking *what tools exist* is
+version against the reference's `echo_env`. Its five `state` readings are
+0, 1, 2, 2, 2; ours are 0, 0, 1, 1, 1. There, asking *what tools exist* is
 itself a step
 ([divergence 7](docs/NOT-THE-PROTOCOL.md#7-discovery-does-not-advance-step_count))
 — the one place the tool vocabulary makes a trainer's number differ.
@@ -287,12 +288,13 @@ the closing handshake.
 
 ## Does it actually interoperate?
 
-Fifteen oracles grade this implementation: one recorded corpus and fourteen live checks,
-and **the judge in every live one is somebody else's code.**
+An *oracle*, here, is an independent judge — usually upstream's own code.
+Fifteen oracles grade this implementation: one recorded corpus and fourteen live
+checks. **The judge in every live one is somebody else's code.**
 
-**Oracle zero is the corpus**: 103 cases — 118 exchanges — recorded off six real
-reference servers, checked in, and replayed through the four pure functions with no
-socket, no clock and no Python:
+**Oracle zero is the corpus**: 103 cases (118 exchanges) recorded off six real
+reference servers and checked in. The replay drives them through the four pure
+functions with no socket, no clock and no Python:
 
 ```console
 $ ./build/rel/tests/t_replay
@@ -306,24 +308,31 @@ $ ./build/rel/tests/t_replay
 ok   t_replay: 437 checks, 0 failed
 ```
 
-Every non-replayed exchange is printed by name with its reason, and the test asserts
-all the counts, so an exchange the classifier ever quietly dropped is a failure rather
-than a shrinking number nobody watches. The verdict is per EXCHANGE and not per case,
-which is why one case is *split*: three of corpus case 74's four WebSocket frames
-replay byte for byte and the fourth prints the name of the Python dataclass it
-declines to be. (The nine: two `/openapi.json` documents we deliberately answer
-minimally — one of them the production-mode document, ten paths not thirteen —
-six MCP rows where the reference's answer is a library's serialisation rather
-than OpenEnv's, and one tool-door row — the undeclared keyword argument CPython
-refuses for a tool, which our agent door now refuses too but cannot spell in the
-interpreter's own words — each naming the exact field. The step door's extra key,
-the tool action model our `GET /schema` publishes, and the three production-mode
-404s all REPLAY now, as items 7, 8 and 9 landed.) Each also lands in one of three
-verdicts — refused on evidence, unreproducible without being a Python library, or
-not yet built — the three subtotals under the banner above. **The not-yet count
-is now zero, and asserted so**: the conformance arc that closed it means every
-divergence that remains is a decision on evidence or a Python library's own
-bytes, not a to-do parked where nobody watches it.
+Every non-replayed exchange is printed by name with its reason, and each reason
+names the exact field. The test asserts all the counts, so an exchange the
+classifier ever quietly dropped is a failure rather than a shrinking number
+nobody watches. The verdict is per EXCHANGE and not per case, which is why one
+case is *split*: three of corpus case 74's four WebSocket frames replay byte for
+byte and the fourth prints the name of the Python dataclass it declines to be.
+
+The fifteen exchanges above — the 14 REFUSED plus the 1 UNREPRODUCIBLE — fall
+into four groups. Two are `/openapi.json` documents we deliberately answer
+minimally, one of them the production-mode document with ten paths, not
+thirteen. Six are MCP rows where the reference's answer is a Python library's
+serialisation rather than OpenEnv's. One is a tool-door row: the undeclared
+keyword argument CPython refuses for a tool, which our agent door now refuses
+too but cannot spell in the interpreter's own words. And six are task-API rows
+where the reference env declares a task provider and we answer `501`, the
+conforming answer for an env without one — declined on evidence, because no
+upstream client consumes those routes (`GAP-24`). Three earlier entries — the
+step door's extra key, the tool action model our `GET /schema` publishes, and
+the three production-mode 404s — all REPLAY now, as items 7, 8 and 9 landed.
+Each divergence also lands in one of three verdicts — refused on evidence,
+unreproducible without being a Python library, or not yet built — the three
+subtotals under the banner above. **The not-yet count is now zero, and asserted
+so**: the conformance arc that closed it means every divergence that remains is
+a decision on evidence or a Python library's own bytes, not a to-do parked
+where nobody watches it.
 
 But a corpus can only answer the questions it was asked at capture time. So we also
 ask live — `sh interop/setup.sh` once to build the reference peer, then:
@@ -351,15 +360,16 @@ interop.sh: every oracle passed
 Oracle 1 is `openenv validate --url`, the reference project's own conformance suite:
 the only judge here we did not write a line of. Oracle 2 is the genuine
 `openenv.core.env_client.EnvClient`, with its own WebSocket library and its own
-pydantic models, driving our C server to `done` — and 2e is a *different* upstream
-client, `MCPToolClient`, reading a tool table out of a C environment into a pydantic
+pydantic models, driving our C server to `done`. Oracle 2e is a *different* upstream
+client, `MCPToolClient`: it reads a tool table out of a C environment into a pydantic
 model that forbids a fourth key. Oracle 4 is the only one here where passing means a
-peer FAILED: the official Model Context Protocol SDK cannot handshake with the
-reference implementation either, and the two refuse it with the same sentence. And
-oracle 3 is the direction that matters most: **our client in front of a server we did
-not write**, because a client tested only against its own server is a mirror, not a
+peer FAILED. The official Model Context Protocol SDK cannot handshake with the
+reference implementation either, and the two servers refuse it with the same sentence.
+
+Oracle 3 is the direction that matters most: **our client in front of a server we did
+not write**. A client tested only against its own server is a mirror, not a
 measurement. Its strongest form
-points the same C client at the Python server and at ours and diffs every payload:
+points the same C client at the Python server and at ours, and diffs every payload:
 
 ```console
 $ diff wire-python.txt wire-c.txt
@@ -419,15 +429,15 @@ tests                         16143   25273
 include (public API)            271    1219
 ```
 
-**OpenEnv's own test suite contains the proof that OpenEnv is small.** It is just
-hard to notice from inside 164,342 lines. The proof is the `tour` block above:
+**OpenEnv's own test suite contains the proof that OpenEnv is small.** It is only
+hard to notice from inside 164,342 lines. The proof is the `tour` block above.
 [`tour/01_minimal.c`](tour/01_minimal.c) serves a real episode to the genuine Python
-client with the JSON written as **string literals**, no protocol library at all, and
-the file is fenced into a protocol half and a socket half so the target can count
+client, with the JSON written as **string literals** and no protocol library at all.
+The file is fenced into a protocol half and a socket half, so the target can count
 them. **64 statements of protocol, 177 of socket.** The 78 beside it is the
 reference's own minimal server, 109 lines of Python whose docstring says it
 "implements exactly what `GenericEnvClient` (simulation mode) needs". Counted
-symmetrically the two sides are nearly a dead heat, and the claim that survives:
+symmetrically, the two sides are nearly a dead heat. The claim that survives:
 *the protocol is tiny in both languages, and everything else is plumbing somebody
 wrote once.* The 4,771 lines of `wire/` are that plumbing (RFC 6455, RFC 8259,
 HTTP/1.1, UTF-8): work that `import fastapi` hides, and none of it OpenEnv.

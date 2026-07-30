@@ -1,5 +1,10 @@
 # Errors
 
+This page is the error model: how a failure travels from the byte that caused
+it to the peer that is owed an answer. Inside the program there is one flat
+enum; on the wire there is a separate, smaller vocabulary; and this page is
+about the gap between the two, which is deliberate.
+
 ## The rule
 
 > **Errors propagate by `return err;`. There is no `goto` in this codebase.**
@@ -32,9 +37,9 @@ comment per value. It is the second file on the reading order for `src/wire/`.
 HTTP status codes, and it lives in a separate enum one layer up.
 
 Keeping them apart is the point rather than tidiness. Merging them would teach
-that our implementation details are on the wire — precisely the confusion this
-project exists to end — and it would leak information: a peer that can
-distinguish `OE_EJSON` from `OE_EVALID` is a peer that has learned our
+that our implementation details are on the wire, which is precisely the
+confusion this project exists to end. It would also leak information: a peer
+that can distinguish `OE_EJSON` from `OE_EVALID` is a peer that has learned our
 internals. `oe_err_name()` exists for logs and test output and is documented
 "never for a peer".
 
@@ -57,9 +62,11 @@ Its shape follows the protocol rather than convenience:
 
 - `loc` is a **3-element path of KEY or IDX**, because `["body","action"]` and
   `["body",1]` are both real and a single string cannot express either
-- 32 item slots, because pydantic reports every failing field and a fixed
-  ceiling that silently dropped the 33rd would be a lie in the same shape as a
-  truncated string. Overflow sets a flag the caller can see
+- 32 item slots, because pydantic — the validation library the reference
+  (huggingface/OpenEnv, the Python implementation this project was captured
+  from) is built on — reports every failing field. A fixed ceiling that
+  silently dropped the 33rd would be a lie in the same shape as a truncated
+  string. Overflow sets a flag the caller can see
 - environment messages are **borrowed slices**, not truncated buffers
 
 ---
@@ -74,8 +81,8 @@ sentence:
 
 A builder tests `oe_arena_ok()` as its first statement and writes nothing when
 the arena has latched. So the arena is tested **once**, at the encode boundary,
-in the library — and a poisoned arena becomes one clean error frame instead of
-an error check on every one of the eighty lines that write a key.
+in the library. A poisoned arena becomes one clean error frame instead of an
+error check on every one of the eighty lines that write a key.
 
 This is why an environment author writes no error branches at all. It is not
 that failures are ignored; it is that the one place they can be observed is
@@ -111,14 +118,16 @@ content-type: application/json
 
 and returned `OE_OK`: a response that claims JSON and contains none, with no
 signal to anybody that something was missing. It was reachable from the network.
-`write_failure` in `src/server/http_handle.c` now degrades to WART-19's 500,
-which is a *complete* answer, turning a lie into a refusal.
+`write_failure` in `src/server/http_handle.c` now degrades to WART-19's 500
+instead. (A `WART-nn` is a reference accident this project reproduces on
+purpose; [`WARTS.md`](WARTS.md) is the list.) A 500 is a *complete* answer, and
+it turns a lie into a refusal.
 
 **A usage error is never a peer error.** `oe_http_parse` returns `OE_EUSAGE`
-from its own argument guard, *before* it has set `*out_status` — so treating it
-like the peer-caused statuses would emit `HTTP/1.1 0 Unknown` for a bug that is
-ours. Returning it means every remaining failure carries a status the parser
-chose.
+from its own argument guard, *before* it has set `*out_status`. Treating it
+like the peer-caused statuses would therefore emit `HTTP/1.1 0 Unknown` for a
+bug that is ours. Returning it means every remaining failure carries a status
+the parser chose.
 
 ---
 
@@ -140,8 +149,8 @@ unacceptable, never which of our internal conditions decided so.**
 | `OE_EPROTO` | 400 `{"detail":"Bad Request"}` | never reaches this table: RFC 6455 answers with a close code first |
 | `OE_EUTF8` | 400 `{"detail":"There was an error parsing the body"}` | likewise — close 1007 |
 
-The depth cap and the string cap are **ours**, and the reference has neither, so
-a peer that could tell them apart from a syntax error would be reading our
+The depth cap and the string cap are **ours**; the reference has neither. So a
+peer that could tell them apart from a syntax error would be reading our
 configuration off the wire. That is why `OE_EDEPTH` and `OE_ETOOBIG` are
 `INVALID_JSON` on the WebSocket rather than codes of their own.
 
@@ -167,9 +176,10 @@ implementer might do instead.
 ## The Task API's statuses, and the 400 this implementation cannot reach
 
 The six Task API routes ([`PROTOCOL.md`](PROTOCOL.md), section 2) answer with
-statuses that are absent from the table above, because three of the four are
-decided before any of our error vocabulary runs and the fourth is one we
-**decline to reach** (`GAP-24`):
+statuses that are absent from the table above. Three of the four are decided
+before any of our error vocabulary runs. The fourth is one we **decline to
+reach** — `GAP-24`, a `GAP-nn` being a question the protocol does not answer,
+listed in [`GAPS.md`](GAPS.md):
 
 | Status | Body | When | We emit it? |
 |---|---|---|---|
@@ -179,14 +189,17 @@ decided before any of our error vocabulary runs and the fourth is one we
 | `400 Bad Request` | `{"detail":"Invalid task index"}` | an out-of-range `index`, **only** when a provider is present | **no** — a provider env only, case 102 |
 
 **The 400 is the undocumented one.** It appears in no OpenAPI document the
-reference publishes — the five task handlers declare only their success models —
-and it is unreachable without a task provider, because a provider-less
+reference publishes; the five task handlers declare only their success models.
+It is also unreachable without a task provider, because a provider-less
 environment answers 501 first: `_call_task_method` raises `NotImplementedError`
 before the method it would call could raise `IndexError` (READ from
 `http_server.py:1082-1098`). This implementation ships no provider, so it never
-emits the 400; the corpus records it from `interop/task_env.py` (case 102) as the
-REFUSED divergence `GAP-24` names. The 501 and the second 404, by contrast, are
-ours to emit and are pinned byte for byte in `src/server/http_const.c`.
+emits the 400. The corpus — the captured exchanges in
+`tests/fixtures/reference-corpus.json` — records it from `interop/task_env.py`
+(case 102) as the REFUSED divergence `GAP-24` names, REFUSED being one of the
+four replay verdicts [`CONFORMANCE.md`](CONFORMANCE.md) defines. The 501 and
+the second 404, by contrast, are ours to emit and are pinned byte for byte in
+`src/server/http_const.c`.
 
 ---
 
@@ -194,13 +207,13 @@ ours to emit and are pinned byte for byte in `src/server/http_const.c`.
 
 `OE_MAX_CONNECTIONS` is 64 (`src/wire/limits.h:365`). When every slot is held by
 a peer that has completed a request, the 65th connection is **accepted and then
-immediately closed**: `oe_net_accept` takes it off the kernel's accept queue and
-`oe_net_close` hangs up on it in the same iteration of the accept loop
+immediately closed**. `oe_net_accept` takes it off the kernel's accept queue,
+and `oe_net_close` hangs up on it in the same iteration of the accept loop
 (`src/server/serve.c:723`). This is a chosen answer, and the two alternatives it
 was chosen over are both worse:
 
 - **Not calling `accept` at all** leaves the peer parked in the kernel's accept
-  queue: its `connect()` has already returned success, so it sends a request and
+  queue. Its `connect()` has already returned success, so it sends a request and
   then **hangs** until a timeout, learning nothing. The listening socket also
   stays readable with the table full, so the poll loop spins at the speed of the
   kernel's readiness reports — a busy-loop an attacker gets for free.
@@ -208,15 +221,15 @@ was chosen over are both worse:
   still leaves the peer waiting on an answer that never arrives.
 
 Accept-then-close gives the peer a **clean end-of-stream** instead: its
-`connect()` succeeds, its next `read` returns EOF, and it learns *at once* that
-this server is full rather than discovering it as a stall it must time out. It
+`connect()` succeeds, and its next `read` returns EOF. It learns *at once* that
+this server is full, rather than discovering it as a stall it must time out. It
 also drains the kernel backlog, which is what returns the poll loop to sleep.
 
 One subtlety, because the cap is enforced by eviction first: a connection that
-opened but has **never finished a request** is not defended — the oldest such
-silent socket is dropped to make room and the newcomer takes its slot. The
+opened but has **never finished a request** is not defended. The oldest such
+silent socket is dropped to make room, and the newcomer takes its slot. The
 65th is accepted-then-closed only once every slot holds a peer that has actually
-spoken; [`SECURITY.md`](SECURITY.md#concurrency-and-time) carries the slow-loris
+spoken. [`SECURITY.md`](SECURITY.md#concurrency-and-time) carries the slow-loris
 reasoning behind that ordering.
 
 ---

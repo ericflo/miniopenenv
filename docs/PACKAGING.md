@@ -1,7 +1,8 @@
 # Packaging, embedding, and the container
 
-Four ways to consume this library and one way to ship it, all of them tested by
-something that runs:
+This page is packaging: how to get this library into your build, and how to
+ship it as a container. Four ways to consume it and one way to ship it, all of
+them tested by something that runs:
 
 ```sh
 make install PREFIX=/usr/local   # and uninstall, both honouring DESTDIR
@@ -44,9 +45,9 @@ Nine files. One archive, two headers, one `.pc`, five programs.
 program called `echo`. Copying that to `/usr/local/bin/echo` is how you find out
 which of `/usr/local/bin` and `/bin` comes first in your `PATH` — at two in the
 morning, from a shell script that has stopped working. Everything installed is
-`openenv-*`; the examples' leading `oe_` is dropped so the prefix is not spelled
-twice; and the rename happens in the install recipe rather than in the build, so
-the names inside the tree stay the names the documentation uses.
+`openenv-*`, and the examples' leading `oe_` is dropped so the prefix is not
+spelled twice. The rename happens in the install recipe rather than in the
+build, so the names inside the tree stay the names the documentation uses.
 
 **Nothing from `tour/` is installed.** `tour/01_minimal.c` opens with a banner
 saying it has no length caps, no timeouts and no depth limit and must not be
@@ -79,8 +80,8 @@ Empty directories, no files. `tools/embed.sh` runs the same sequence against a
 
 Every path the install recipe writes *to* is `$(DESTDIR)$(SOMEDIR)`. Every path
 it writes *into a file* is `$(SOMEDIR)` alone. That single asymmetry is the
-entire discipline, and `make install DESTDIR=/tmp/stage PREFIX=/usr/local`
-produces (the file's forty-four-line comment header is elided here; the
+entire discipline. `make install DESTDIR=/tmp/stage PREFIX=/usr/local`
+produces this (the file's forty-four-line comment header is elided here; the
 substance is the eleven lines below it, unaltered):
 
 ```console
@@ -99,11 +100,11 @@ Cflags: -I${includedir}
 Libs: -L${libdir} -lopenenv
 ```
 
-`prefix=/usr/local`, not `/tmp/stage/usr/local` — because the tarball that
-staging directory becomes will be unpacked at `/`, and a `.pc` that recorded the
-staging path would send every consumer of the package to a directory that
-existed on the build machine for four seconds. `tools/embed.sh` greps the
-installed file for the `DESTDIR` it just used and fails if it finds it.
+`prefix=/usr/local`, not `/tmp/stage/usr/local`. The tarball that staging
+directory becomes will be unpacked at `/`. A `.pc` that recorded the staging
+path would send every consumer of the package to a directory that existed on
+the build machine for four seconds. `tools/embed.sh` greps the installed file
+for the `DESTDIR` it just used and fails if it finds it.
 
 **`libdir=${prefix}/lib` is unexpanded on purpose.** It is what lets somebody
 point pkg-config at a staging tree from outside, with no edit — which is also
@@ -115,8 +116,8 @@ pkg-config --define-variable=prefix=<stage>/usr/local --cflags openenv
 ```
 
 The Makefile rewrites `$(LIBDIR)` back into terms of `${prefix}` on its way into
-the file, and only when it genuinely starts with the prefix — somebody who says
-`LIBDIR=/usr/lib64 PREFIX=/usr` has stated a path outside the prefix and the
+the file, and only when it genuinely starts with the prefix. Somebody who says
+`LIBDIR=/usr/lib64 PREFIX=/usr` has stated a path outside the prefix, and the
 `patsubst` leaves it alone rather than mangling it.
 
 ### The version is in two places and cannot drift
@@ -137,8 +138,8 @@ another to its own callers is worse than a library with no version at all.
 | **vendoring** | `include third_party/miniopenenv/openenv.mk`, then `$(OPENENV_SRC)` and `$(OPENENV_CFLAGS)` | a submodule |
 | **embedding** | `<openenv/embed.h>` and nothing else | either of the above |
 
-`openenv.mk` is eight variables — four of them optional per-layer subsets — and
-it defines no rule, no target and no flag, so there is nothing in it that can
+`openenv.mk` is eight variables, four of them optional per-layer subsets. It
+defines no rule, no target and no flag, so there is nothing in it that can
 fight your Makefile:
 
 ```make
@@ -148,7 +149,7 @@ myapp: myapp.c $(OPENENV_SRC)
 	$(CC) $(MY_FLAGS) $(OPENENV_CFLAGS) $^ -o $@ $(OPENENV_LIBS)
 ```
 
-There is no `OPENENV_DIR` to set: `$(lastword $(MAKEFILE_LIST))` is the path
+There is no `OPENENV_DIR` to set. `$(lastword $(MAKEFILE_LIST))` is the path
 make used to reach the fragment, so the directory is derived from the `include`
 line you already wrote and cannot disagree with it.
 
@@ -238,23 +239,23 @@ tree sits at the top of a source file, above its first `#include`, and never in
 vendors you, at which point their flags apply instead and `<netdb.h>` quietly
 stops declaring `getaddrinfo`. Case (b) compiles 33 of our source files with a
 flag set that has nothing in common with ours — no `-std=c99`, `-D_GNU_SOURCE`,
-`-funsigned-char`, `-DNDEBUG`, `-Werror` — and then **runs** the result and
+`-funsigned-char`, `-DNDEBUG`, `-Werror`. Then it **runs** the result and
 diffs protocol bytes, because `-funsigned-char` changing a UTF-8 decision is a
 behaviour bug and not a compile error.
 
 The honest limitation is in
 [`tests/embed/README.md`](../tests/embed/README.md): a consumer who pins
 `_POSIX_C_SOURCE` to an *old* value on the command line breaks the vendored
-build of `src/wire/net.c`, with real output pasted there, because an `#ifndef`
+build of `src/wire/net.c`. The real output is pasted there; an `#ifndef`
 guard can raise nothing. Raise the value or take the pkg-config route.
 
 **Case (c) is the strongest claim in this repository.** `pure.c` includes
 `<openenv/embed.h>` and nothing else of ours, and it links the *whole*
 `libopenenv.a` — the archive that contains the accept loop, the client and
-`src/wire/net.c`. A static archive is a bag of translation units and the linker
-takes only what is referenced, so the fifteen libc functions above are the
-**entire operating-system dependency of the OpenEnv protocol**. Where each one
-comes from, since the list is short enough to account for completely:
+`src/wire/net.c`. A static archive is a bag of translation units, and the
+linker takes only what is referenced. So the fifteen libc functions above are
+the **entire operating-system dependency of the OpenEnv protocol**. Where each
+one comes from, since the list is short enough to account for completely:
 
 | Symbols | Where they come from |
 |---|---|
@@ -335,16 +336,17 @@ Four assertions, in the order a runtime provider discovers them:
    server that bound the loopback would be unreachable through `-p`, because the
    published port arrives on the bridge interface and not on `lo`. The host
    probe is our own binary's `healthcheck` subcommand rather than curl, so the
-   assertion does not depend on a tool another machine might not have; curl is
-   used only to print the bytes, because a transcript is worth more than an exit
+   assertion does not depend on a tool another machine might not have. curl
+   only prints the bytes, because a transcript is worth more than an exit
    code.
 2. **The daemon's own `HEALTHCHECK` turns the container `healthy`.** That can
    only happen if `/openenv healthcheck` ran successfully *inside* an image with
    no shell, no curl and no libc on disk.
 3. **`docker stop` returns in about a second.** The grace period is ten. A
-   server that ignored `SIGTERM` would still pass a health check and would cost
-   ten seconds on every deploy, restart and scale-down; `OE_SHUTDOWN_MS` is
-   2000 and this is the single assertion that catches every way of breaking it.
+   server that ignored `SIGTERM` would still pass a health check, and it would
+   cost ten seconds on every deploy, restart and scale-down. `OE_SHUTDOWN_MS`
+   is 2000, and this is the single assertion that catches every way of
+   breaking it.
 4. **The size, measured.**
 
 ### The size, and what it is fair to compare
@@ -379,18 +381,18 @@ ca73ab97d739   ENTRYPOINT ["/openenv"]                         0B
 it — the image has no second file to account for.
 
 **What that ratio is not.** `openenv-base` is a *base* image: it carries CPython,
-pip, and the dependency set every OpenEnv environment inherits, and an
-environment built on it adds its own layers on top. Ours is a finished server
-with one environment compiled in. So this compares a Python runtime with
-batteries to a static C binary — which is a real and useful thing to know when
-you are paying to pull it onto a hundred nodes, and is not a claim that anyone
-did anything wrong. The comparable statement is the narrow one: **the smallest
-image that can answer `GET /health` and run an episode is 211 kB, and 468 MB is
-what you start from if the answer is written in Python.**
+pip, and the dependency set every OpenEnv environment inherits. An environment
+built on it adds its own layers on top. Ours is a finished server with one
+environment compiled in. So this compares a Python runtime with batteries to a
+static C binary. That is a real and useful thing to know when you are paying to
+pull it onto a hundred nodes, and it is not a claim that anyone did anything
+wrong. The comparable statement is the narrow one: **the smallest image that
+can answer `GET /health` and run an episode is 211 kB, and 468 MB is what you
+start from if the answer is written in Python.**
 
 Both numbers were measured here. If `ghcr.io/huggingface/openenv-base` is not on
 your machine, `tools/docker.sh` prints `not on this machine` and the words
-`UNMEASURED HERE` rather than quoting this page's number back at you — a test
+`UNMEASURED HERE` rather than quoting this page's number back at you. A test
 that needs a registry is a test that fails on an aeroplane.
 
 ### Why `FROM scratch` and not alpine
@@ -398,8 +400,8 @@ that needs a registry is a test that fails on an aeroplane.
 Alpine is a fine base and it is about 8 MB before you add anything. Every one of
 those megabytes is a package a scanner will find CVEs in and an attacker who
 reaches RCE will find tools in. A server that opens no file, spawns no process
-and reads no configuration has no use for a filesystem — and this one does not:
-that is what the `nm -u` list in case (c) above is evidence of. `USER
+and reads no configuration has no use for a filesystem — and this one does not.
+That is what the `nm -u` list in case (c) above is evidence of. `USER
 65532:65532` works with no `/etc/passwd`, which is fortunate, because there is
 no `/etc` either.
 
@@ -419,10 +421,10 @@ real    0m14.703s
 
 (Three of eleven `#n` steps, the rest being sub-second loads and metadata.)
 Fifteen seconds from nothing, and nine of them are `apk`. The builder stage
-runs `make check-portability` first — every translation unit under exactly
-`-std=c99 -pedantic-errors -Wall -Wextra` and no `-D` of ours — because an
-artefact nobody will recompile is the right place to spend two seconds
-confirming the C99 claim on a second libc:
+runs `make check-portability` first: every translation unit under exactly
+`-std=c99 -pedantic-errors -Wall -Wextra` and no `-D` of ours. An artefact
+nobody will recompile is the right place to spend two seconds confirming the
+C99 claim on a second libc:
 
 ```
 check-portability: 73 sources, 35 headers, flags: -std=c99 -pedantic-errors -Wall -Wextra
@@ -433,15 +435,15 @@ needs no configuration, so there is nothing else to say.
 
 `OE_ENV` selects the environment: `make docker OE_ENV=echo` builds an image from
 `envs/echo.c` instead. `counter` is the default because it is the literal port of
-the Python environment the captured corpus was recorded against, so an image
-built from it answers the reference's own conformance suite.
+the Python environment the captured corpus was recorded against. An image built
+from it therefore answers the reference's own conformance suite.
 
 ### `.dockerignore`, and one trap worth naming
 
 `build/` is excluded and the reason is not size. `COPY` preserves modification
 times, so a host build directory copied into the image would arrive with object
-files *newer* than the sources beside them — and make would then skip the
-compile and try to link x86-64 glibc objects with musl. The failure reads like a
+files *newer* than the sources beside them. make would then skip the compile
+and try to link x86-64 glibc objects with musl. The failure reads like a
 toolchain bug and is a stale cache.
 
 ---
@@ -449,7 +451,7 @@ toolchain bug and is a stale cache.
 ## 5. No TLS, and the proxy that is the answer
 
 Neither half of this project speaks TLS. The server listens in plaintext and the
-client dials in plaintext, `https://` is **refused by name** rather than
+client dials in plaintext. `https://` is **refused by name** rather than
 downgraded, and there is no build flag, no `--insecure` and no vendored crypto
 anywhere in the tree. `openenv.pc` has no `Libs.private:` because there is
 nothing private to link — not `-lm`, not `-lpthread`, and not `-lssl`.
@@ -474,9 +476,9 @@ $ echo $?
 ```
 
 The library underneath has to answer the same question without printing
-anything, and for a while it could not: `oe_client_open` and
+anything, and for a while it could not. `oe_client_open` and
 `oe_client_wait_healthy` returned a bare `OE_EUSAGE` for `https://`, which is
-the same value they return for a typo — so `oe_agent` reported *"never became
+the same value they return for a typo. So `oe_agent` reported *"never became
 healthy"* about a host it had never opened a socket to. `oe_client_url_verdict`
 in [`../include/openenv/openenv.h`](../include/openenv/openenv.h) is that
 distinction, and it is the whole of the fix:
@@ -546,19 +548,19 @@ cert    = /etc/stunnel/oe.pem     connect = env.example.com:443
 ```
 
 **Neither `socat` nor `stunnel` was on the machine this section was measured on**,
-so neither block above is a transcript — they are the two recipes, written out,
-and they are unrun here. What follows *is* a transcript, and the terminator in it
-is the twenty-nine lines below, doing the one thing both recipes do: copy bytes,
+so neither block above is a transcript. They are the two recipes, written out,
+and they are unrun here. What follows *is* a transcript. The terminator in it is
+the twenty-nine lines below, doing the one thing both recipes do: copy bytes,
 with TLS on one side. It lives in this document rather than in the tree on
-purpose: the thing to actually use is `socat`, and a project that shipped its own
+purpose. The thing to actually use is `socat`, and a project that shipped its own
 proxy would be answering the question it just said it was not answering.
 
 **Use a byte forwarder, not an HTTP-aware proxy, unless you know what you are
 doing.** `socat` and `stunnel` operate below HTTP, so the RFC 6455 upgrade
 crosses them without their having an opinion about it. An HTTP-aware reverse
-proxy has to be *told* to pass `Upgrade` and `Connection` through, and the
-failure when it is not told is a `/health` that works and a `WS /ws` that
-returns 400 — which looks like our bug and is not.
+proxy has to be *told* to pass `Upgrade` and `Connection` through. The failure
+when it is not told is a `/health` that works and a `WS /ws` that returns 400 —
+which looks like our bug and is not.
 
 ### The transcript
 
@@ -647,8 +649,8 @@ oe_agent — a random agent that has never heard of this environment.
 ```
 
 `GET /schema`, the RFC 6455 upgrade, the masking keys, the `Sec-WebSocket-Accept`
-token and every frame of the episode crossed a TLS connection, and **no line of
-this repository changed to make that work**. The base URL is an `http://` one,
+token and every frame of the episode crossed a TLS connection. **No line of
+this repository changed to make that work.** The base URL is an `http://` one,
 which is the entire configuration.
 
 (Measured here: OpenSSL 3.6.3, Python 3.14.6, curl 8.21.0, Linux 7.1.4. Port
@@ -662,13 +664,13 @@ front of the test server and drives a whole episode through it, on every
 `make test`, under ASan and UBSan.
 
 It is plaintext on both sides on purpose. What the case establishes is the only
-property the workaround actually rests on — *this client's requirement on its
-peer is a plaintext TCP endpoint and nothing else* — and it establishes it with
-a forwarder that parses nothing, so it cannot accidentally be the thing that
-makes the exchange work. A TLS terminator would add a certificate and a
-handshake on the side of the seam the client cannot see. Testing our own
+property the workaround actually rests on: *this client's requirement on its
+peer is a plaintext TCP endpoint and nothing else*. It establishes it with a
+forwarder that parses nothing, so the forwarder cannot accidentally be the
+thing that makes the exchange work. A TLS terminator would add a certificate
+and a handshake on the side of the seam the client cannot see. Testing our own
 forwarder's TLS would be testing OpenSSL, and an API this repository cannot
-exercise with real TLS is a claim it cannot check — which is also why there is
+exercise with real TLS is a claim it cannot check. That is also why there is
 no pluggable transport in `oe_client`: a seam with no second implementation is
 an interface pretending to be evidence.
 
@@ -678,13 +680,14 @@ an interface pretending to be evidence.
 
 - **No amalgamation, no `dist/`.** A checked-in second copy of the codebase
   that rots. `make install` and `openenv.mk` cover adoption.
-- **No shared library.** `libopenenv.a` is 33 objects with no dependencies; a
+- **No shared library.** `libopenenv.a` is 33 objects with no dependencies. A
   `.so` would buy a soname policy, a symbol-version script and an ABI promise,
   in exchange for saving a few hundred kilobytes on a machine that has one
-  consumer. The symbol namespace is checked either way (`tools/check.sh` rule 8:
-  `nm -g` on the archive must show only `oe_`-prefixed definitions), which is
-  what makes it safe to link us next to a project that already has its own SHA-1
-  or base64 — and `tests/embed/consumer.c` defines five such names on purpose.
+  consumer. The symbol namespace is checked either way: `tools/check.sh` rule 8
+  says `nm -g` on the archive must show only `oe_`-prefixed definitions. That
+  is what makes it safe to link us next to a project that already has its own
+  SHA-1 or base64 — and `tests/embed/consumer.c` defines five such names on
+  purpose.
 - **No CMake, no autotools, no configure.** There is nothing to configure.
 - **No `Requires:` and no `Libs.private:` in the `.pc`.** There is nothing to
   require: this library links against the C runtime and nothing else — not

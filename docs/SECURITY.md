@@ -1,30 +1,34 @@
 # Security posture
 
+This page is the security posture: what this server defends against, every
+hard limit with the reason for its number, and the attacks that were measured
+rather than imagined. It also names the limits that were wrong, and what each
+one cost.
+
 ## The threat model, in one sentence
 
 **Every byte from the socket is hostile.**
 
-There is no authentication, no CORS and no TLS anywhere in OpenEnv — see
-[`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md#absent--there-is-nothing-there),
-where that absence is established from the captured header set rather than
-asserted. So anyone who can reach the port can reach the parser, with no
-credential and no warm-up. **Isolation is the container's job. Refusing to crash
-is ours.**
+There is no authentication, no CORS and no TLS anywhere in OpenEnv.
+[`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md#absent--there-is-nothing-there)
+establishes that absence from the captured header set rather than asserting it.
+So anyone who can reach the port can reach the parser, with no credential and
+no warm-up. **Isolation is the container's job. Refusing to crash is ours.**
 
 What is explicitly *not* in the model: confidentiality, integrity against a
 man-in-the-middle, and multi-tenancy. This server has no secrets to leak and no
 way to tell one peer from another. If those matter to you, they are somebody
-else's layer — a proxy, a mesh, a network policy — and pretending otherwise here
+else's layer: a proxy, a mesh, a network policy. Pretending otherwise here
 would be the most dangerous thing this document could do.
 
 **Two of those sentences acquired a condition when tools arrived**, and the
 condition is the environment author. "No secrets to leak" means none of *ours*:
 a tool handler's failure message is published to an unauthenticated peer
 verbatim, so what it says is that environment's choice. And "refusing to crash
-is ours" is still ours, but `oe_tool.call` is the first peer-reachable function
+is ours" is still ours. But `oe_tool.call` is the first peer-reachable function
 pointer in the program, and what runs behind it is not code this project wrote.
-[The tool surface, and whose job it is](#the-tool-surface-and-whose-job-it-is)
-is the long form.
+The long form is
+[the tool surface, and whose job it is](#the-tool-surface-and-whose-job-it-is).
 
 ## The one principle
 
@@ -32,9 +36,9 @@ is the long form.
 
 Every claimed length is checked against a constant in
 [`../src/wire/limits.h`](../src/wire/limits.h) **on the line after it is
-parsed**, by subtraction (`claimed > limit - have`) so the comparison cannot
-itself overflow. A wire-derived length is named `claimed_*` until it has been
-checked, and the prefix is dropped the moment it is:
+parsed**. The check is by subtraction (`claimed > limit - have`), so the
+comparison cannot itself overflow. A wire-derived length is named `claimed_*`
+until it has been checked, and the prefix is dropped the moment it is:
 
 ```sh
 grep -rn claimed_ src/     # every point at which attacker arithmetic enters
@@ -43,10 +47,11 @@ grep -rn claimed_ src/     # every point at which attacker arithmetic enters
 A `claimed_len` that survives to the bottom of a function is a review finding.
 All narrowing goes through one audited `oe_size_from_u64()`.
 
-The complete index of the checks that exist *because* the input is hostile — as
-opposed to because a format requires them — is the `SAFETY:` table at the end of
-[`BOUNDARY.md`](BOUNDARY.md#the-other-boundary--safety), generated from the
-source. Fifty-one of them, each with its own sentence — and the count is the number of rows in that table, not a number retyped here: `awk '/^## The other boundary/,0' docs/BOUNDARY.md | grep -c '^| `'`.
+Some checks exist *because* the input is hostile, as opposed to because a
+format requires them. The complete index of those is the `SAFETY:` table at the
+end of [`BOUNDARY.md`](BOUNDARY.md#the-other-boundary--safety), generated from
+the source. Fifty-one of them, each with its own sentence. The count is the
+number of rows in that table, not a number retyped here: `awk '/^## The other boundary/,0' docs/BOUNDARY.md | grep -c '^| `'`.
 
 ---
 
@@ -91,48 +96,50 @@ the index.
 | `OE_SHUTDOWN_MS` | 2000 | `docker stop` allows ten seconds before `SIGKILL`. Exiting in two is the difference between a clean stop and a container that is always killed |
 
 **The 65th connection is accepted, then closed — deliberately.** At the cap, a
-new connection that cannot be given a slot is taken off the kernel's accept queue
-and hung up on in the same iteration (`src/server/serve.c:723`), not left queued
-and not silently dropped. This is a security choice, not only a courtesy to the
-peer: **refusing to `accept` would leave the listening socket readable and the
-poll loop spinning** at the speed of the kernel's readiness reports — a
-self-inflicted busy-loop an attacker obtains for free by holding the table full.
-Accepting and closing **drains the backlog** so the loop goes back to sleep, and
-as a bonus the honest peer gets a clean EOF instead of a hang it must time out.
-The slot is unavailable only once all 64 are held by peers that have completed a
-request; a connection that opened and never spoke is evicted first (the
-slow-loris rule — an idle socket that has said nothing is the cheapest thing an
-attacker can hold, so it has no claim on a slot a talker wants). The behaviour a
-peer sees is written up in [`ERRORS.md`](ERRORS.md#the-65th-connection-sees-a-clean-close-not-a-hang).
+new connection that cannot be given a slot is taken off the kernel's accept
+queue and hung up on in the same iteration (`src/server/serve.c:723`). It is
+not left queued, and it is not silently dropped. This is a security choice, not
+only a courtesy to the peer: **refusing to `accept` would leave the listening
+socket readable and the poll loop spinning** at the speed of the kernel's
+readiness reports. That is a self-inflicted busy-loop an attacker obtains for
+free by holding the table full. Accepting and closing **drains the backlog**,
+so the loop goes back to sleep. As a bonus, the honest peer gets a clean EOF
+instead of a hang it must time out. The slot is unavailable only once all 64
+are held by peers that have completed a request. A connection that opened and
+never spoke is evicted first — the slow-loris rule, named for the attack that
+holds sockets open by sending almost nothing. An idle socket that has said
+nothing is the cheapest thing an attacker can hold, so it has no claim on a
+slot a talker wants. The behaviour a peer sees is written up in
+[`ERRORS.md`](ERRORS.md#the-65th-connection-sees-a-clean-close-not-a-hang).
 
 ### Memory
 
 Three arenas, strictly nested, **each with a mandatory hard byte budget supplied
 at construction**. That budget is the single choke point where an
 attacker-derived size is refused, which is why no individual call site needs a
-guard of its own. `OE_PERM_ARENA_MAX` and `OE_SESSION_ARENA_MAX` are 1 MiB each;
-the per-message budget is a flat ceiling, `OE_CONN_MSG_MAX` = `8 × (32 KiB +
-1 MiB) + 64 KiB` = 8.31 MiB, which is the largest request a server will accept
-times a factor, once. That is what bounds node amplification — a legal 1 MiB
+guard of its own. `OE_PERM_ARENA_MAX` and `OE_SESSION_ARENA_MAX` are 1 MiB each.
+The per-message budget is a flat ceiling: `OE_CONN_MSG_MAX` = `8 × (32 KiB +
+1 MiB) + 64 KiB` = 8.31 MiB, the largest request a server will accept times a
+factor, once. That ceiling is what bounds node amplification. A legal 1 MiB
 array of small integers is hundreds of thousands of JSON nodes, and without a
 ceiling one frame demands its whole value be resident. Deriving each message's
 budget from *that message's* length instead was built, measured and rejected;
 [`MEMORY.md`](MEMORY.md#what-was-open-and-how-it-closed) has the numbers, and
 [`MEMORY.md`](MEMORY.md) is the model.
 
-A **client** gets a different number for a different promise:
+A **client** gets a different number for a different promise.
 `OE_CLIENT_MSG_ARENA_MAX` is 128 MiB, and it is the numerator of the client's
-advertised cap rather than a figure chosen for itself — 128 MiB / 256 = 512 KiB.
+advertised cap rather than a figure chosen for itself: 128 MiB / 256 = 512 KiB.
 It doubled from 64 MiB when `OE_JSON_ARENA_PER_BYTE` was re-measured; see
-[below](#four-limits-that-were-wrong-and-what-they-cost). It is a ceiling and not
-a reservation — an ordinary exchange costs a few kilobytes — but an embedder
-budgeting worst case should use it.
+[below](#four-limits-that-were-wrong-and-what-they-cost). It is a ceiling and
+not a reservation, and an ordinary exchange costs a few kilobytes — but an
+embedder budgeting worst case should use it.
 
 ---
 
 ## Four limits that were wrong, and what they cost
 
-Both were found after the code was written and working, which is the honest
+All four were found after the code was written and working, which is the honest
 reason they are in this document rather than in the design.
 
 ### `OE_WS_IDLE_MS` — the deadline that used to be disarmed at the 101
@@ -145,28 +152,28 @@ no session and so was bounded by nothing at all.**
 Measured: **64 plain `GET /mcp` upgrades that then sent nothing held every
 connection slot permanently, and `GET /health` stopped answering for the life of
 the process.** Twenty seconds is `websockets`' own ping interval, which is where
-the reference's equivalent protection comes from. We do not send the ping — a
-server that heartbeats is a server with a timer per connection — so this is the
-whole mechanism rather than half of it.
+the reference's equivalent protection comes from. We do not send the ping,
+because a server that heartbeats is a server with a timer per connection. So
+this deadline is the whole mechanism rather than half of it.
 
 **And it was re-armed by every inbound frame, a Ping included, which was the
 second half of the same mistake.** A heartbeat is exactly what a peer holding a
-resource for nothing wants to send: eight `/ws` sockets pinging every fifteen
+resource for nothing wants to send. Eight `/ws` sockets pinging every fifteen
 seconds held all eight session slots indefinitely, and every honest client got
 `CAPACITY_REACHED`. Only a DATA frame re-arms it now. The cost is stated in the
 attack table above and again at the `#define`: a client must call something
-inside twenty seconds, and an agent whose think time is longer must raise the
+inside twenty seconds. An agent whose think time is longer must raise the
 constant.
 
 ### `OE_WS_MAX_MESSAGE_SERVER` — the per-frame cap that did not bound a server
 
 A peer that opens a fragmented message and never sends FIN keeps the reassembly
 buffer live for as long as the socket does. Before this constant existed, a
-server read the CLIENT's cap, and one silent socket could park it — 16 MiB at
-the time, doubled to ~32 MiB by the growth of the buffer it accumulates in —
-times `OE_MAX_CONNECTIONS`. (The client's cap is 512 KiB today, which would have
-made that attack smaller and not absent: the defect was reading the wrong side's
-budget.)
+server read the CLIENT's cap, and one silent socket could park it. That was
+16 MiB at the time (doubled to ~32 MiB by the growth of the buffer it
+accumulates in), times `OE_MAX_CONNECTIONS`. (The client's cap is 512 KiB
+today. That would have made the attack smaller, not absent: the defect was
+reading the wrong side's budget.)
 
 Measured on `envs/echo`: **40 sockets sending 8 MB of continuation frames each
 and then going quiet held 620 MB, indefinitely.** A cap bounds the *size* of a
@@ -181,20 +188,20 @@ and it was **128**: the maximum of a sweep over `[[1],[1],…]` at every inner
 length from 1 to 4097. The sweep was real and its conclusion was wrong, because
 it never varied **depth**. The same argument that makes `[[1],…]` more expensive
 than `[1,…]` — four source bytes buying two nodes and a slot in each of two
-vectors — applies again at every further level, so an array of `[` chains costs
+vectors — applies again at every further level. So an array of `[` chains costs
 93.25 bytes of arena per source byte at depth 1 and **128.23 at depth 62**.
 
-The failure was silent by construction. `OE_CLIENT_MSG_ARENA_MAX` was 64 MiB and
-64 MiB / 128 is *exactly* 524,288, so the static assertion that exists to keep
-the cap and the arena in step **passed with zero slack** while the cap itself was
-undeliverable. Measured over a real socket, one unfragmented frame per step: a
+The failure was silent by construction. `OE_CLIENT_MSG_ARENA_MAX` was 64 MiB,
+and 64 MiB / 128 is *exactly* 524,288. So the static assertion that exists to
+keep the cap and the arena in step **passed with zero slack** while the cap
+itself was undeliverable. Measured over a real socket, one unfragmented frame per step: a
 maximal observation of the deep shape was accepted to 523,774 bytes and refused
-at 523,775 with `OE_ENOMEM` — this program's own constant, named to a caller who
-had been shown a different one, which is precisely the defect the division was
-introduced to remove.
+at 523,775 with `OE_ENOMEM`. That is this program's own constant, named to a
+caller who had been shown a different one — precisely the defect the division
+was introduced to remove.
 
 Corrected to 256, with the arena raised to 128 MiB so the advertised 512 KiB
-survives; lowering the cap instead would have refused the motivating case
+survives. Lowering the cap instead would have refused the motivating case
 (`atari_env`'s 403,316 bytes). Re-bisected over the same socket, all five shape
 families — long string, dense 1-digit, dense 3-digit, `[[1],…]`, and depth-59
 chains — now stop at 524,288 bytes and answer `OE_ETOOBIG`. The cost is a real
@@ -212,18 +219,18 @@ the WebSocket)". That sentence was false for as long as it had been written.
 `src/proto/errors.c` holds ready for an exhausted arena, and the 1011 that
 `oe_ws_send_close` exists to write, were both composed into a buffer that was
 already refusing, and both came out as nothing. MEASURED against
-`build/rel/bin/counter` over a real socket, four bodies of legal JSON — 87,037,
-100,037 and 500,037 bytes of `[`-chains and 200,039 of dense integers — every
-one of them got **zero bytes back and a closed socket**. The log said
+`build/rel/bin/counter` over a real socket, with four bodies of legal JSON:
+87,037, 100,037 and 500,037 bytes of `[`-chains, and 200,039 of dense integers.
+Every one of them got **zero bytes back and a closed socket**. The log said
 `no response could be composed: OE_ENOMEM`; the peer was told nothing. The
-WebSocket half is measured in `tests/t_conn.c` rather than over a socket, which
-is the same code with the two system calls removed: revert `rearm_for_refusal`
+WebSocket half is measured in `tests/t_conn.c` rather than over a socket; that
+is the same code with the two system calls removed. Revert `rearm_for_refusal`
 and `a_message_over_the_parse_budget_is_refused_in_words_on_ws` fails on its
 first assertion, which is `oe_buf_len(&c->out) > 0`.
 
-The fix is one helper — `rearm_for_refusal` in `src/server/conn.c` — that resets
-the message arena and re-initialises the output buffer on it before composing a
-refusal made only of constants. The request bytes survive because `c->in` lives
+The fix is one helper, `rearm_for_refusal` in `src/server/conn.c`. It resets
+the message arena and re-initialises the output buffer on it, before composing
+a refusal made only of constants. The request bytes survive because `c->in` lives
 in the *connection* arena, which is what lets the HTTP refusal still see which
 method it is answering. Re-measured after: the same requests get
 `HTTP/1.1 500 Internal Server Error` and `CLOSE 1011 "internal error"`.
@@ -288,7 +295,7 @@ rather than a field it has to guess. Every one of them is bounded twice:
    string node handed to the writer**, which escapes it and refuses it if it is
    not UTF-8. `oe_diag` holds `oe_str`, never a pre-formatted `char *`, and
    there is no public raw-splice setter. **No function that writes to a wire
-   buffer takes a format string**: the only `printf`-family call anywhere under
+   buffer takes a format string.** The only `printf`-family call anywhere under
    `src/wire/` or `src/proto/` is one `snprintf(buf, sizeof buf, "%.*e", prec,
    d)` in the double formatter, whose arguments are an `int` and a `double`.
    Everything else in the `printf` family lives in `src/server/main.c` and
@@ -297,8 +304,8 @@ rather than a field it has to guess. Every one of them is bounded twice:
    refuses the whole response rather than sanitising a field.
 
 The one large reflection is `POST /reset`'s body echo, capped at
-`OE_REFLECT_ECHO_MAX` (1 KiB) on the **input** rather than the output, because
-escaping is an amplifier: a body of `0x01` bytes becomes six characters per
+`OE_REFLECT_ECHO_MAX` (1 KiB) on the **input** rather than the output.
+Escaping is an amplifier: a body of `0x01` bytes becomes six characters per
 byte, and a 900 KB request measured a 5.4 MB response before that cap existed.
 The reference echoes the whole body and is exactly as faithful and exactly as
 amplifiable; the `SAFETY:` note at `src/proto/decode.c` makes that trade
@@ -308,17 +315,17 @@ explicit.
 
 ## The tool surface, and whose job it is
 
-This is the newest surface in the program and the largest one this document has
-had to describe: an unauthenticated peer now reaches an **environment author's C
-function**, on five doors, with an arbitrary JSON `arguments` value. Three
-statements, each with its citation.
+This is the newest surface in the program, and the largest one this document
+has had to describe. An unauthenticated peer now reaches an **environment
+author's C function**, on five doors — five distinct wire entry points — with
+an arbitrary JSON `arguments` value. Three statements, each with its citation.
 
 **1. `arguments` is unvalidated by design, and the published `inputSchema` is
 advertisement.** Nothing between the socket and `oe_tool.call` compares the two.
 A tool declaring `{"amount":{"type":"integer"}}` is called with
 `{"amount":"seven"}` and runs. That is `GAP-21`, argued at `src/server/mcp.c`
 where the call is made, and it is the reference's own behaviour on the branch
-whose tool shape we emit — with one difference in *our* direction: the reference
+whose tool shape we emit. One difference runs in *our* direction: the reference
 reaches its handler through `f(**arguments)`, so CPython refuses a non-mapping
 `arguments` and any keyword the tool does not declare. C has no such convention,
 so **we accept four input classes a conforming server rejects**. The four rows
@@ -331,7 +338,7 @@ shape, so reading it is safe — but *believing* it is not.
 **2. An `oe_tool_fail` message is published to an unauthenticated peer,
 verbatim.** `oe__rpc_fail_tool_error` (`src/proto/jsonrpc.c`) writes the
 environment's own sentence with no cap and no filter, deliberately, because the
-reference does — that is how `_bump() got an unexpected keyword argument 'nope'`
+reference does. That is how `_bump() got an unexpected keyword argument 'nope'`
 reaches a peer there. So the failure message is **not** the place for a
 filesystem path, a query, a key, or anything else the peer should not have. It
 is the one string in the program an author can put on the wire without any part
@@ -352,9 +359,9 @@ assumes the state is private to this call is wrong on the fifth. The dual-door
 table in [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) has the shapes; this
 section is what they cost.
 
-**What the library still guarantees**, and it is the same guarantee as
-everywhere else on this page: a peer's tool name reaches a linear scan of a
-`const` table and, when it misses, one bounded sentence. The lookup is
+**What the library still guarantees** is the same guarantee as everywhere else
+on this page. A peer's tool name reaches a linear scan of a `const` table and,
+when it misses, one bounded sentence. The lookup is
 length-based, so `echo_message\0evil` is *not found* rather than truncated into
 a match. `tests/fuzz/fuzz_tool.c` points mutated bytes at all five doors,
 including the one that builds and destroys an environment per message.
@@ -385,10 +392,10 @@ Five, stated here rather than discovered.
 1. **A slow environment `step()` blocks every other session, including
    `/health`.** The environment runs inside the `poll()` loop. This matches the
    reference under a synchronous environment, and `timeout_s` is validated and
-   then never enforced (`GAP-06`), so there is no protocol obligation being
-   broken — but it makes this server the wrong host for an environment whose
-   step makes a network call of its own. OpenEnv's own answer to parallelism is
-   one container per environment.
+   then never enforced (`GAP-06`), so no protocol obligation is broken. But it
+   makes this server the wrong host for an environment whose step makes a
+   network call of its own. OpenEnv's own answer to parallelism is one
+   container per environment.
 2. **No TLS, in the server or the client.** `wss://` is refused at
    `oe_client_open` with a sentence naming the problem, rather than attempted
    and failed. The reference's own Spaces provider answers this by running a
@@ -406,14 +413,15 @@ Five, stated here rather than discovered.
    apart with. Isolation is the container's job; this is a case of the threat
    model's first sentence, not an oversight inside it.
 5. **The accept path is fuzzed by nothing.** A running server IS driven over
-   real sockets — `tests/t_conform.c` forks one and answers all six official
-   criteria through `oe_server_fds` + `oe_server_tick`, `tests/t_client.c` part
-   6 runs a whole episode against another through `oe_server_poll`, and
-   `make autobahn` puts 517 RFC 6455 cases through the framing — and
-   `tests/t_conn.c` drives the state machine byte for byte with no socket at
-   all. What none of those do is generate hostile *accept-time* conditions:
-   the livelocks fixed in this phase were found with a hand-written network
-   fuzzer and an `LD_PRELOAD` errno shim, neither of which is in this tree.
+   real sockets: `tests/t_conform.c` forks one and answers all six official
+   criteria through `oe_server_fds` + `oe_server_tick`; `tests/t_client.c` part
+   6 runs a whole episode — a reset, then steps, until `done` — against another
+   through `oe_server_poll`; and `make autobahn` puts 517 RFC 6455 cases
+   through the framing. `tests/t_conn.c` drives the state machine byte for
+   byte with no socket at all. What none of those do is generate hostile
+   *accept-time* conditions. The livelocks fixed in this phase were found with
+   a hand-written network fuzzer and an `LD_PRELOAD` errno shim, neither of
+   which is in this tree.
    [`FUZZING.md`](FUZZING.md#what-is-not-fuzzed-named-rather-than-left-to-be-discovered)
    carries the same gap from the other side.
 
