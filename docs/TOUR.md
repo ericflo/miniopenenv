@@ -2,7 +2,7 @@
 
 **The dependency graph is the compiler's order. This document is yours.**
 
-Sixteen numbered steps — twenty-one stops, counting 6b, 7b, 7c, 8b and 13b — about an
+Sixteen numbered steps — twenty-two stops, counting 6b, 7b, 7c, 8b, 8c and 13b — about an
 hour. Steps 1–7 are the complete answer to
 "what *is* OpenEnv"; everything after them is how a server that has to survive
 strangers is built underneath it.
@@ -38,6 +38,7 @@ no file to mark.
 | 7c | `src/proto/validate.c` | Lax coercion, and why a strict validator fails the replay |
 | 8 | `tour/02_conformant.c` | **The same environment, written with the library.** 77 statements against 01's 254, no socket half at all, sixteen routes instead of two — and the same five server frames byte for byte. Its banner carries the `diff` that proves it |
 | 8b | `src/proto/client_codec.c` | **The other end of the same five messages.** What a client may send, what it must read from the top level of `data` rather than from inside the observation, and the URL derivation — the code behind the twenty `MUST 8.B.n` requirements in [`PROTOCOL.md`](PROTOCOL.md#the-twenty-client-requirements). It is the client half in a pure function with no socket in it, which is why `tests/t_client.c` drives the whole client protocol without opening one. An RL trainer is a client, not a server, so this is the half that matters most if you are writing one |
+| 8c | `tour/03_client.c` | **The client protocol, hand-written and counted — the other chair.** 8b is the client codec with the library; this is the same nine messages written with `src/wire/` and **nothing** from `src/proto/`, the way `tour/01_minimal.c` (step 2) is the server. Fenced into a protocol half and a socket half so `make lines-tour` counts them: **73 statements of client protocol** stand behind the twenty `8.B` MUSTs, and the socket half is the cost of no `websockets` library. It drives the genuine Python reference to `done` (`interop.sh` oracle 3c) and sends byte-for-byte the same client frames as `examples/oe_agent` (oracle 3d) |
 | 9 | `include/openenv/embed.h` | Using the protocol without our main loop — and the seam the corpus replays through |
 | 10 | `src/server/session.c` | One episode, one arena, five message types |
 | 11 | `src/server/http_stateless.c` | The HTTP half, and why it validates differently |
@@ -92,7 +93,7 @@ paragraph. And:
 ./build/rel/tests/t_replay
 ```
 
-which pushes all ninety-one captured reference cases through the four
+which pushes all one hundred and three captured reference cases through the four
 pure functions in `include/openenv/embed.h` — no socket, no port, no Python,
 under a millisecond — and prints, by name and with its reason, every case it did
 **not** replay. Seventy-seven replay whole and one is split; the other thirteen
@@ -156,7 +157,7 @@ code, because it is derived from it.
 |---|---|
 | [`PROTOCOL.md`](PROTOCOL.md) | **our statement of the protocol.** The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements `CONF-nn` and `MUST 8.A.n` cite, and the twenty client requirements `MUST 8.B.n` cites |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and eight deliberate divergences with their costs |
-| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 91-case corpus, the twelve oracles, and the statement that no upstream code is vendored |
+| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 103-case corpus, the fourteen oracles, and the statement that no upstream code is vendored |
 
 ### The three generated documents
 

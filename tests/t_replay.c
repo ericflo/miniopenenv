@@ -1,8 +1,8 @@
 /* t_replay.c — the whole captured reference corpus, through pure functions,
  * with no socket. Not protocol; see docs/TOUR.md.
  *
- * WHAT THIS IS. Ninety-one cases — a hundred and six exchanges — recorded
- * byte for byte from five real OpenEnv servers, fed back into the four
+ * WHAT THIS IS. One hundred and three cases — a hundred and eighteen exchanges
+ * — recorded byte for byte from six real OpenEnv servers, fed back into the four
  * functions of <openenv/embed.h> (`oe_session_open`, `oe_session_frame`,
  * `oe_ws_mcp_frame`, `oe_http_handle`) and diffed against what came out. No
  * port is opened, no clock is read, no Python interpreter exists, and the whole
@@ -75,6 +75,7 @@
 #include "echo_tools_env.h"
 #include "reward_env.h"
 #include "srvonly_env.h"
+#include "task_env.h"
 #include "openenv/embed.h"
 #include "proto/routes.h"
 #include "proto/tool.h"
@@ -91,13 +92,14 @@
 
 #define CORPUS_PATH "tests/fixtures/reference-corpus.json"
 
-/* The reference was captured from five servers on five ports, and which port a
+/* The reference was captured from six servers on six ports, and which port a
  * case came from is the single most useful fact about it. */
 #define PORT_COUNTER    8901 /* interop/probe_env.py, simulation mode */
 #define PORT_ECHO_MCP   8902 /* an MCP-backed echo environment        */
 #define PORT_PRODUCTION 8903 /* the same counter, production mode     */
 #define PORT_REWARD     8905 /* interop/reward_env.py, reward typing   */
 #define PORT_SRVONLY    8906 /* interop/mcp_srvonly_env.py, branch 3   */
+#define PORT_TASK       8907 /* interop/task_env.py, a task provider   */
 
 /* Both session methods at once. The corpus holds `openenv/session/create`; the
  * `close` half is the same refusal for the same reason, and matching the prefix
@@ -110,16 +112,22 @@
  * reward_env exchange against the counter would answer `extra_forbidden` on
  * `kind` and look like a protocol bug when it is only the wrong environment.
  *
- * FIVE PORTS, FOUR ENVIRONMENTS — 8901 and 8903 are the same counter behind two
+ * SIX PORTS, FIVE ENVIRONMENTS — 8901 and 8903 are the same counter behind two
  * server MODES, which is a fact about `create_app` and not about the code below
- * this line. A switch and not an if-chain, so that a sixth port is a compile
- * error in a table rather than a silent fall-through to the counter. */
+ * this line. A switch and not an if-chain, so that a seventh port is a compile
+ * error in a table rather than a silent fall-through to the counter.
+ *
+ * OE_TASK_ENV IS THE ONE WITHOUT A PROVIDER ON PURPOSE. Its Python twin declares
+ * one and answers real dataset rows; ours declines the callback (NEXT item 24),
+ * so it answers 501 on every task route — which is what makes 8907's success
+ * bytes a REFUSED divergence rather than a REPLAY. See classify below. */
 static const oe_env *env_for_case(const oe_json *c)
 {
     switch ((int) oe_json_int(oe_json_get(c, OE_STR("port")), 0)) {
     case PORT_REWARD:   return &OE_REWARD_ENV;
     case PORT_ECHO_MCP: return &OE_ECHO_TOOLS_ENV;
     case PORT_SRVONLY:  return &OE_SRVONLY_ENV;
+    case PORT_TASK:     return &OE_TASK_ENV;
     default:            return &OE_COUNTER_ENV;
     }
 }
@@ -474,6 +482,45 @@ static verdict classify(const oe_json *c, oe_str request, oe_arena *a,
             *kind = D_UNREPRODUCIBLE;
             return V_DIVERGENT;
         }
+    }
+
+    /* THE TASK PROVIDER, AND IT IS A REFUSAL ON EVIDENCE. Port 8907 is
+     * interop/task_env.py, a reference environment that declares a TaskProvider
+     * (interfaces.py:80-112), so its five task routes carry REAL dataset rows
+     * and an out-of-range index is a 400. Every environment this project ships
+     * answers those routes with 501, which is a conforming answer — so the
+     * reference's SUCCESS bytes are a divergence, and it is a DECISION: we
+     * decline to implement task providers because no upstream client consumes
+     * these routes (grep of trl/, verifiers/, prime-rl/, torchforge/ found
+     * none). The named re-open condition is recorded in the GAP ledger; when a
+     * client appears, `oe_env` grows the callbacks and these flip to REPLAY.
+     *
+     * It is REFUSED and not UNREPRODUCIBLE because the bytes are OpenEnv's own
+     * — its Task API, not a third-party library's serialisation — so nothing
+     * stops us emitting them except the decision not to. And not NOT-YET,
+     * because NOT-YET means "we would match this and simply have not built it
+     * yet"; here the not-building is the point, argued and conditioned, not a
+     * gap waiting to close on its own.
+     *
+     * GET /list_environments is the exception: it needs no provider (it returns
+     * the env's own name), so our OE_TASK_ENV answers `["task_env"]` identically
+     * and it REPLAYS. That is the one task route a provider-less server answers
+     * with data rather than 501. */
+    if (port == PORT_TASK) {
+        if (target_is(target, "/list_environments")) {
+            *why = ""; /* needs no provider; REPLAYS as ["task_env"] */
+            return V_REPLAY;
+        }
+        *why = "the reference env declares a TaskProvider, so this route carries "
+               "real dataset rows (a 200, or a 400 for an out-of-range index); "
+               "we answer 501, a conforming answer for a provider-less env, and "
+               "decline to implement providers on evidence — no upstream client "
+               "consumes these routes (NEXT item 24, a named re-open condition "
+               "in the GAP ledger). The bytes are OpenEnv's own, so this is a "
+               "decision (REFUSED), not a library artefact (UNREPRODUCIBLE) and "
+               "not a to-do (NOT-YET)";
+        *kind = D_REFUSED;
+        return V_DIVERGENT;
     }
 
     /* PRODUCTION MODE IS NO LONGER A DIVERGENCE. Port 8903's /reset, /step and
@@ -1830,25 +1877,35 @@ static void replay_the_corpus(void)
  * be invisible — and that boundary is the whole subject of the project.
  *
  * THE NUMBERS ARE DERIVED FROM THE CORPUS AND THEN WRITTEN DOWN HERE, which is
- * the opposite of choosing them. 66 HTTP cases are 66 exchanges; 25 WebSocket
- * cases carry 40 frames between them; 66 + 40 = 106, and REPLAY + DIVERGENT +
+ * the opposite of choosing them. 78 HTTP cases are 78 exchanges; 25 WebSocket
+ * cases carry 40 frames between them; 78 + 40 = 118, and REPLAY + DIVERGENT +
  * OUT-OF-SCOPE has to be that. The bucket sizes are what the classifier's rules
  * produce, and the whole value of writing them down is that a rule which
  * silently starts matching one more exchange fails HERE rather than passing
  * quietly with a different corpus underneath it.
  *
- * THE NINE, BY VERDICT, so a future reader can check the arithmetic without
- * re-running anything — REFUSED 8, UNREPRODUCIBLE 1, NOT-YET 0:
+ * THE FIFTEEN, BY VERDICT, so a future reader can check the arithmetic without
+ * re-running anything — REFUSED 14, UNREPRODUCIBLE 1, NOT-YET 0:
  *
- *   REFUSED (8), bytes we could emit and decline to, on evidence: /openapi.json
+ *   REFUSED (14), bytes we could emit and decline to, on evidence: /openapi.json
  *   twice (cases 4 and 47), minimal where the reference is 17 KB of FastAPI; 40
  *   and 79's nine-key `Tool` dumps on the two agent doors; 41 and 74's third
  *   frame carrying FastMCP's `CallToolResult` in `result`; 42's session
- *   extension, refused whole; and 85's branch-2 error code, where the
- *   reference's own two branches disagree and we keep branch 3's throughout.
- *   Case 47's /openapi.json is the production-mode document — ten paths, not
- *   thirteen — and it diverges for the same minimal-vs-17-KB reason case 4 does,
- *   not because of the mode.
+ *   extension, refused whole; 85's branch-2 error code, where the reference's
+ *   own two branches disagree and we keep branch 3's throughout; and 97-102, the
+ *   Task API's six provider-backed answers on port 8907 — five success shapes
+ *   and the 400 "Invalid task index" — which we answer 501 for, declining task
+ *   providers on evidence (NEXT item 24, a named re-open condition). Case 47's
+ *   /openapi.json is the production-mode document — ten paths, not thirteen —
+ *   and it diverges for the same minimal-vs-17-KB reason case 4 does, not
+ *   because of the mode.
+ *
+ *   THE TASK API HAS BOTH SIDES OF THE PROVIDER BOUNDARY IN THE CORPUS NOW.
+ *   Cases 91-96 are an env WITHOUT a provider (the counter on 8901, and 8907's
+ *   list_environments): six 501s and a `["task_env"]`, all REPLAYED, so the
+ *   answer GAP-20 said was uncaptured is now pinned. Cases 97-102 are the same
+ *   routes on an env WITH a provider, REFUSED. The split between them is the
+ *   conformance question item 24 asks, in bytes.
  *
  *   UNREPRODUCIBLE (1): 90, GAP-21's `f(**arguments)` row. Item 8(b) made the
  *   agent door answer -32603 where it used to answer a result, so the DECISION
@@ -1878,9 +1935,9 @@ static void replay_the_corpus(void)
 static void every_case_is_accounted_for(void)
 {
     T_EQ_INT(n_replayed + n_divergent + n_out_of_scope, n_exchanges);
-    T_EQ_INT(n_exchanges, 106);
-    T_EQ_INT(n_replayed, 97);
-    T_EQ_INT(n_divergent, 9);
+    T_EQ_INT(n_exchanges, 118);
+    T_EQ_INT(n_replayed, 103);
+    T_EQ_INT(n_divergent, 15);
 
     /* AND THE NINE ARE THREE THINGS, asserted so the boundary cannot blur
      * unwatched: 8 + 1 + 0 = 9. The sum guards against a divergence that forgot
@@ -1889,7 +1946,7 @@ static void every_case_is_accounted_for(void)
      * 89, and item 9 flipped 43-45, this subtotal dropping five to four to three
      * to ZERO as each landed. */
     T_EQ_INT(n_refused + n_unreproducible + n_not_yet, n_divergent);
-    T_EQ_INT(n_refused, 8);
+    T_EQ_INT(n_refused, 14);
     T_EQ_INT(n_unreproducible, 1);
 
     /* NOT-YET IS ZERO, WHICH IS THE WHOLE CLAIM OF THE CONFORMANCE ARC. Items 7,
@@ -1910,12 +1967,14 @@ static void every_case_is_accounted_for(void)
     T_EQ_INT(n_out_of_scope, 0);
 
     /* The case-level view, derived in the loop and asserted here so that the
-     * one SPLIT case cannot quietly become two. 82 + 8 + 1 = 91 — cases 87 and
-     * 89 moved from unreplayed to replayed as items 7 and 8(a) landed, and the
-     * three production cases 43-45 as item 9 did. */
-    T_EQ_INT(n_cases, 91);
-    T_EQ_INT(n_cases_replayed, 82);
-    T_EQ_INT(n_cases_unreplayed, 8);
+     * one SPLIT case cannot quietly become two. 88 + 14 + 1 = 103 — cases 87 and
+     * 89 moved from unreplayed to replayed as items 7 and 8(a) landed, the three
+     * production cases 43-45 as item 9 did, and item 24 added twelve: six task
+     * 501s and a list_environments replayed (91-96), six provider answers
+     * refused (97-102). */
+    T_EQ_INT(n_cases, 103);
+    T_EQ_INT(n_cases_replayed, 88);
+    T_EQ_INT(n_cases_unreplayed, 14);
     T_EQ_INT(n_cases_split, 1);
     T_EQ_INT(n_cases_replayed + n_cases_unreplayed + n_cases_split, n_cases);
 }

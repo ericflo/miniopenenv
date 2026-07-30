@@ -179,6 +179,7 @@ retired() {
     cat <<'EOF'
 GAP-15|a `type` that is not a string is now named the way Python's `str()` names it — src/proto/pyrepr.c, src/proto/decode.c
 GAP-17|`id` is validated as the two-arm union it is declared as, and coerced the way pydantic coerces it — src/proto/jsonrpc.c
+GAP-20|the exact spelling of a 501 body is captured now — corpus cases 91-95, the five task 501s against the registered `counter_env`, confirm the chosen method names byte for byte — src/server/http_const.c
 EOF
 }
 

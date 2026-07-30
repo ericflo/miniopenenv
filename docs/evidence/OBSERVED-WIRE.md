@@ -2,7 +2,7 @@
 
 The machine-readable capture is the one the tests actually assert against:
 **[`../../tests/fixtures/reference-corpus.json`](../../tests/fixtures/reference-corpus.json)**,
-91 byte-exact cases from the reference server. Test files cite it by case number
+103 byte-exact cases from the reference server. Test files cite it by case number
 (`corpus case 30`), and `tests/t_http.c`, `tests/t_ws.c` and
 `tests/t_json_write.c` each name the cases they pin.
 [`../PROVENANCE.md`](../PROVENANCE.md) is how it was made and how it is used.
@@ -98,6 +98,6 @@ and each is argued at the line it decides:
 ## See also
 
 - [`REFERENCE-NOTES.md`](REFERENCE-NOTES.md) — where each measured constant came from
-- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the twelve oracles, and the four kinds of claim
+- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the fourteen oracles, and the four kinds of claim
 - [`../GAPS.md`](../GAPS.md) — `GAP-01` and `GAP-02` are the two this page is the evidence for
 - [`../NOT-THE-PROTOCOL.md`](../NOT-THE-PROTOCOL.md) — the eight deliberate divergences, several of which are rows in the table above

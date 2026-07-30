@@ -376,6 +376,42 @@ NEG ?=
 check-negative:
 	@CC="$(CC)" sh tools/check-negative.sh $(NEG)
 
+# --- Mutation testing --------------------------------------------------------
+# `make mutate` is the systematic version of the ad-hoc mutation testing that
+# already found two real blind spots here — the WebSocket reward encoder and the
+# pyrepr escape branches, both run by zero tests while every gate stayed green.
+# For one source file at a time it makes a single small edit — an operator
+# swapped, a boundary moved by one, a boolean flipped, a statement deleted —
+# rebuilds, and asks the suite whether any test noticed. A mutant nothing notices
+# is a SURVIVOR: a line the tests do not actually pin, which is either a missing
+# test or a mutation with no observable effect.
+#
+# THE GRADER IS THE SAN LEG, and that is not an implementation detail. Some edits
+# are only observable as undefined behaviour — validate.c's integral_real writes
+# its range test on the double side precisely because the out-of-range cast past
+# it is UB — so a plain build runs the broken mutant straight through (it
+# SURVIVES, a false all-clear) while ASan/UBSan aborts on it (it is KILLED). So
+# mutate builds SAN=1 and runs each test binary under OE_ARENA_DEBUG_MALLOC=1,
+# which is exactly the second leg of `make test`. tools/mutate.py says all of
+# this, loudly, in its header and its output.
+#
+# MANUAL, never part of `make check`, same standing as check-negative: it
+# rebuilds and reruns the suite once per mutant — minutes for a file, an hours
+# sweep across the tree — and a hermetic gate every contributor runs cannot host
+# that. The survivor ledger is a printed report COMPARED HERE, inside this
+# target, against the accept-list (tools/mutate.accept) — an unexpected survivor
+# or a stale accept fails the run — and it is deliberately NOT a rule in
+# check.sh. Defaults to the two files above; MUT selects others (a path or a
+# substring), MUTMAX caps the count for a quick smoke:
+#   make mutate                        the two default files
+#   make mutate MUT=src/proto/decode.c one file
+#   make mutate MUT=ws MUTMAX=20        20 mutants of the file(s) matching "ws"
+MUT ?=
+MUTMAX ?=
+.PHONY: mutate
+mutate:
+	@python3 tools/mutate.py $(if $(MUTMAX),--max $(MUTMAX),) $(MUT)
+
 # --- The conformance ledger --------------------------------------------------
 # t_replay writes build/conformance/expectations.json — one machine-readable
 # verdict per exchange in the captured corpus — when OE_CONFORMANCE_LEDGER names
@@ -395,12 +431,14 @@ conformance: build/rel/tests/t_replay
 
 # --- Interop -----------------------------------------------------------------
 # The half of correctness `make test` cannot reach: a second implementation.
-# Eleven oracles in six families, none of them ours — the reference project's own
-# validator (1), the upstream Python client against four servers of ours
-# (2a-2e), our client against the upstream Python server (3a, 3b), the official
-# Model Context Protocol SDK refusing both implementations the same way (4),
-# a stdlib-only Python server that bounds how small a tool surface can be (5),
-# and a real trainer's tool-discovery predicate reading our schema (6).
+# Fourteen oracles in seven families, none of them ours — the reference project's
+# own validator (1), the upstream Python client against four servers of ours
+# (2a-2e), our client — library and the hand-written wire/-only tour — against
+# the upstream Python server (3a-3d), the official Model Context Protocol SDK
+# refusing both implementations the same way (4), a stdlib-only Python server
+# that bounds how small a tool surface can be (5), a real trainer's tool-
+# discovery predicate reading our schema (6), and a live clock measuring the
+# connection lifetime the corpus forced Connection: close and never saw (7).
 # Deliberately NOT part of `check`: it needs a reference tree and a virtualenv
 # this project does not ship, and it skips cleanly without them.
 .PHONY: interop
@@ -499,11 +537,20 @@ lines:
 # sides, because a comparison of comment density is not the comparison being
 # made.
 #
-# THE SECOND STANZA IS THE SECOND STOP. tour/02_conformant.c is the same
+# THE CLIENT'S HALF IS FENCED THE SAME WAY. tour/03_client.c is the OTHER chair
+# — a client, wire/ only, driving the same episode — and it is fenced into a
+# protocol region and a socket region exactly as 01_minimal is, so the claim
+# that the CLIENT protocol is small (the twenty 8.B MUSTs) is a measurement and
+# not a paragraph. Its protocol half is the headline; its socket half is larger
+# than 01's, because a client INITIATES — it parses a URL, polls /health over
+# HTTP and drives the handshake — where a server binds a port and answers.
+#
+# THE LAST STANZA IS THE LIBRARY STOP. tour/02_conformant.c is the same
 # environment written with the library, and its whole-file count is printed
-# beside 01's two halves because that contrast is the lesson of the file: it is
-# smaller than 01's protocol region while serving fourteen more routes. It gets
-# no fences, because it has no socket half to fence off — that is the number.
+# beside the two hand-written halves because that contrast is the lesson of the
+# file: it is smaller than 01's protocol region while serving fourteen more
+# routes. It gets no fences, because it has no socket half to fence off — that
+# is the number.
 #
 # THREE ROWS, NOT TWO, AND THE THIRD IS THE ARITHMETIC CLOSING. The fences cut
 # the file into a protocol region and a socket region, and twelve `#include`
@@ -548,6 +595,21 @@ lines-tour:
 	    printf '%-28s %6s\n' '  the Python: PROTOCOL' '78*'; \
 	fi; \
 	printf '%-28s %6s\n' '  the Python: the socket' '0*'
+	@f=tour/03_client.c; \
+	if [ ! -f $$f ]; then exit 0; fi; \
+	a=`grep -n 'THE PROTOCOL BEGINS' $$f | head -1 | cut -d: -f1`; \
+	b=`grep -n 'END OF THE PROTOCOL' $$f | head -1 | cut -d: -f1`; \
+	n=`wc -l < $$f | tr -d ' '`; \
+	if [ -z "$$a" ] || [ -z "$$b" ]; then \
+	    printf '%-28s %6s\n' '  03_client (unfenced)' "$$n"; exit 0; \
+	fi; \
+	code() { sed -n "$$1,$$2 p" $$f \
+	         | grep -vE '^[[:space:]]*(/\*|\*|//|$$)' | wc -l | tr -d ' '; }; \
+	whole=`grep -vcE '^[[:space:]]*(/\*|\*|//|$$)' $$f`; \
+	proto=`code $$a $$b`; sock=`code $$b $$n`; \
+	printf '%-28s %6s\n' '  03_client: THE PROTOCOL' "$$proto"; \
+	printf '%-28s %6s\n' '  03_client: the socket'   "$$sock"; \
+	printf '%-28s %6s\n' '  03_client: neither half' "`expr $$whole - $$proto - $$sock`"
 	@g=tour/02_conformant.c; \
 	if [ ! -f $$g ]; then exit 0; fi; \
 	printf '%-28s %6s\n' '  02_conformant: WHOLE FILE' \
@@ -854,7 +916,7 @@ help:
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
 	@echo '  conformance         write build/conformance/expectations.json — one verdict'
 	@echo '                      per corpus exchange, the sheet a Go/Rust port grades by'
-	@echo '  interop             eleven oracles against the real Python implementation,'
+	@echo '  interop             fourteen oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
 	@echo '  interop-docker      from_docker_image — the launcher a trainer calls: reset,'
 	@echo '                      step, done through a real daemon; skips with none'
@@ -870,6 +932,9 @@ help:
 	@echo '  fuzz                build the six fuzz targets and derive the seed corpus'
 	@echo '  fuzz-run            replay the corpus through all six under ASan+UBSan;'
 	@echo '                      SECONDS=n then mutates for n seconds per target'
+	@echo '  mutate              mutation testing: one edit per rebuild, graded on the'
+	@echo '                      SAN leg; survivors are unpinned lines. Manual, minutes'
+	@echo '                      per file. MUT=<path|substr> MUTMAX=<n>'
 	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
 	@echo '                      skips cleanly without it. See docs/FUZZING.md'
 	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'

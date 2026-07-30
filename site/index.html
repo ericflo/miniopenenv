@@ -65,7 +65,7 @@ it.</blockquote>
     <dd><a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a> (the
     numbered requirements),
     <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code>&#8239;&#8599;</a>
-    (91 byte-exact captured cases to test against), and
+    (103 byte-exact captured cases to test against), and
     <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> (where the protocol
     is underspecified and you will have to choose) are the spec that does not
     exist upstream.</dd>
@@ -114,7 +114,7 @@ file.)</p>
 <pre class="console">
 $ git clone https://github.com/ericflo/miniopenenv && cd miniopenenv
 $ make
-built: rel  lib=build/rel/libopenenv.a  programs=31
+built: rel  lib=build/rel/libopenenv.a  programs=34
 
 $ ./build/rel/bin/echo --port 8010 &
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -185,7 +185,7 @@ port is 8000, the container contract; 8010 here only because this machine had
 <figcaption><span class="lead">The stack.</span> Two boundaries, both enforced
 rather than described: <code>src/proto/</code> may not contain a single system
 call, <code>src/wire/</code> may not contain a single OpenEnv word. The seams
-between the layers are two of <code>make check</code>'s forty-nine rules,
+between the layers are two of <code>make check</code>'s fifty rules,
 quoted by the names it prints for them; each layer name links to the note that
 directory keeps about itself, and each of those opens with a claim you can
 check. <span class="from">— make check</span></figcaption>
@@ -316,9 +316,9 @@ demo-stateless</span></figcaption>
 <div class="kicker"><span class="k">§ 5 · Proof</span><i></i></div>
 <h2 id="proof">Does it actually interoperate?</h2>
 
-<p>Thirteen oracles grade this implementation: one recorded corpus and twelve live
+<p>Fifteen oracles grade this implementation: one recorded corpus and fourteen live
 checks, and <strong>the judge in every live one is somebody else's
-code.</strong> Oracle zero is the corpus: 91 cases recorded off five real
+code.</strong> Oracle zero is the corpus: 103 cases recorded off six real
 reference servers, checked in, and replayed through the three pure functions
 with no socket, no clock and no Python. The other ten ask live:</p>
 
@@ -403,7 +403,7 @@ server (I/O)                   2777    5300
 client (I/O)                    944    1651
 -----------------------------------------------
 envs   (YOURS)                  294     756
-tour                            331     701
+tour                            815    1407
   of which: THE PROTOCOL         64
   of which: the socket          177
   of which: neither half         13

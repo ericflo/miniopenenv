@@ -24,12 +24,12 @@ Related: [`WARTS.md`](WARTS.md) is the opposite list — reference behaviour we
 
 Each row below was established by reading captured traffic, not by reading
 documentation. Start with the strongest available evidence: **seven distinct
-header names appear across all 66 captured HTTP responses, and that is the
+header names appear across all 78 captured HTTP responses, and that is the
 complete set.**
 
 ```console
 $ python3 -c '...print every header name in the corpus...'
-http cases: 66
+http cases: 78
 every header name seen: ['allow', 'connection', 'content-length',
                          'content-type', 'date', 'location', 'server']
 ```
@@ -404,7 +404,7 @@ checked, so `POST /reset` with the correct verb is a 404 and not a 405 — and
 transport episodes actually run on survives while the stateless HTTP mirror does
 not. Corpus cases 43, 44 and 45 (port 8903) were captured against this mode and
 now **replay byte for byte**; the production `/openapi.json` (case 47) is one of
-the nine exchanges the replay still reports as `EXPECTED-DIVERGENT`, and it is
+the fifteen exchanges the replay still reports as `EXPECTED-DIVERGENT`, and it is
 there for the minimal-document reason case 4 is, not because of the mode.
 `docs/PROTOCOL.md` states the same behaviour in the route table there.
 

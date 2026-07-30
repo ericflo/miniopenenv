@@ -1,17 +1,21 @@
-# tour/ — the same environment, written twice
+# tour/ — the protocol, hand-written, from both chairs
 
 ```sh
 make lines-tour
 ```
 
-Two programs. Same counter environment, same five server frames, byte for byte
-identical on the wire. One of them contains the protocol; the other delegates
-it. **That comparison is the sharpest thing this repository has, and these two
-files exist so that it is a measurement rather than a paragraph.**
+Three programs, one counter environment. Two are **servers** — `01_minimal.c`
+with the protocol hand-written as string literals, `02_conformant.c` with the
+library — and their five server frames are byte-for-byte identical on the wire.
+The third, `03_client.c`, is the **client** that drives the same environment to
+`done`, hand-written the same way. **Those comparisons are the sharpest thing
+this repository has, and these files exist so that they are a measurement rather
+than a paragraph.**
 
 | File | What it is | Statements |
 |---|---|---|
-| `01_minimal.c` | the protocol, hand-written, as string literals. Uses `src/wire/` and **nothing** from `src/proto/` | 64 of protocol + 177 of socket |
+| `01_minimal.c` | the SERVER protocol, hand-written as string literals. Uses `src/wire/` and **nothing** from `src/proto/` | 64 of protocol + 177 of socket |
+| `03_client.c` | the CLIENT protocol, hand-written the same way — the twenty `8.B` MUSTs, `src/wire/` only | 73 of protocol + 391 of socket |
 | `02_conformant.c` | the same environment, written with the library the way you would ship it | 77, whole file |
 
 ```console
@@ -21,6 +25,9 @@ $ make lines-tour
   of which: neither half         13
   the Python: PROTOCOL           78
   the Python: the socket         0*
+  03_client: THE PROTOCOL        73
+  03_client: the socket         391
+  03_client: neither half        20
   02_conformant: WHOLE FILE      77
 ```
 
@@ -118,16 +125,58 @@ project exists to end.
 
 ---
 
-## Where these two sit on the tour
+## `03_client.c` — the other chair, and the twenty client MUSTs made small
 
-Step **2** and step **8** of [`../docs/TOUR.md`](../docs/TOUR.md). Steps 1–7 are
-the complete answer to "what *is* OpenEnv"; step 8 is the first one that is
-about this library rather than about the protocol, and the ordering is
-deliberate.
+`01_minimal.c` measures the protocol from the SERVER chair. `03_client.c`
+measures it from the CLIENT chair: it is the client half of the protocol —
+`docs/PROTOCOL.md`'s twenty `8.B` MUSTs — hand-written with `src/wire/` and
+**nothing** from `src/proto/` or `src/client/`, fenced the same way so the count
+is a measurement. **73 statements of client protocol**, against `01_minimal.c`'s
+64 of server protocol: both small, both under a hundred, both the whole of one
+chair.
+
+Its socket half — **391 statements of socket** — is *larger* than
+`01_minimal.c`'s 177, and that is a fact about the two roles, not about the code.
+A client **initiates** — it parses a URL, polls `GET /health` over HTTP, and
+drives the RFC 6455 handshake — where a server binds a port and answers. The
+transport a client pays for is the price of no `websockets` library, exactly as
+`01_minimal.c`'s 177 is the price of no uvicorn.
+
+**Two proofs it is the real protocol and not a mirror**, both in
+`tools/interop.sh` and graded by a peer we did not write:
+
+```console
+$ ./build/rel/bin/03_client http://127.0.0.1:8000
+  reset   -> {"type":"reset","data":{}}
+  step 1   <- reward 1      (float) done=false
+  step 2   <- reward 2      (float) done=false
+  step 3   <- reward 3      (float) done=true
+  done after 3 steps.
+```
+
+- **Oracle 3c** drives it against the *genuine Python reference server* and it
+  reaches `done` — the client-side mirror of oracle 2d, which does the same for
+  the hand-written server.
+- **Oracle 3d** captures the frames it SENDS and the frames `examples/oe_agent`
+  sends through the library for the same episode, and they are **byte-for-byte
+  identical** — the client-side twin of `01_minimal` vs `02_conformant`. Masking
+  makes the raw frames differ every run, so the comparison is on the unmasked
+  payloads, which is the only one that means anything.
+
+---
+
+## Where these three sit on the tour
+
+Steps **2**, **8** and **8c** of [`../docs/TOUR.md`](../docs/TOUR.md).
+`01_minimal.c` is step 2 (the server, hand-written); `02_conformant.c` is step 8
+(the same server with the library); `03_client.c` is step 8c, beside
+`src/proto/client_codec.c` (step 8b, the client codec) — where a reader first
+meets the client. Steps 1–7 are the complete answer to "what *is* OpenEnv"; the
+8-series is where this library, and the client that drives it, come in.
 
 ## See also
 
 - [`../envs/README.md`](../envs/README.md) — `echo.c`, `counter.c`, `rewards.c`: the same job with the protocol entirely out of sight
-- [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md) — what `01_minimal.c` is a hand-written instance of
-- [`../src/wire/README.md`](../src/wire/README.md) — the layer `01_minimal.c` is built on, and none of which is OpenEnv
-- [`../examples/README.md`](../examples/README.md) — `oe_probe`, the program that produced the transcript above
+- [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md) — what `01_minimal.c` and `03_client.c` are hand-written instances of, server and client
+- [`../src/wire/README.md`](../src/wire/README.md) — the layer both hand-written files are built on, and none of which is OpenEnv
+- [`../examples/README.md`](../examples/README.md) — `oe_probe`, the program that produced the transcript above, and `oe_agent`, the library client `03_client.c` is byte-diffed against

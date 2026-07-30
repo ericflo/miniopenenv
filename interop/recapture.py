@@ -9,8 +9,8 @@ The corpus this writes is the acceptance oracle for the C implementation:
 functions and diffs the output against the recorded response.
 
 RE-CAPTURING IS NOT ONE COMMAND, AND THIS DOCSTRING IS WHERE THAT IS ADMITTED.
-FIVE servers have to be listening before this script is run, and this repository
-ships launchers for four of them. That is why the corpus is CHECKED IN rather
+SIX servers have to be listening before this script is run, and this repository
+ships launchers for five of them. That is why the corpus is CHECKED IN rather
 than produced by the test suite, and it is the honest reading of "this script
 regenerates it" wherever that sentence appears.
 
@@ -43,6 +43,13 @@ built the venv:
                                        own branch 3 (http_server.py:945-958),
                                        whose bytes contain nothing but OpenEnv's
                                        decisions. See the module docstring.
+  8907  task_env     task_env          Ours, and new with NEXT item 24. A
+                                       TaskProvider (interfaces.py:80-112): its
+                                       five task routes carry real dataset rows
+                                       instead of the 501 every shipped env
+                                       gives. The only server whose SUCCESS
+                                       bytes we decline to reproduce — a REFUSED
+                                       divergence, not out-of-scope.
   8902  echo_env     envs.echo_env.server.app
                                        The reference's OWN shipped MCP
                                        environment, out of
@@ -72,6 +79,7 @@ import sys
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "fixtures")
 SIM, MCP, PROD, RW = 8901, 8902, 8903, 8905
 SRV = 8906    # the mcp_server-only environment; see the docstring and §1.3
+TASK = 8907   # a task-provider environment; see interop/task_env.py and NEXT item 24
 
 cases = []
 
@@ -218,6 +226,71 @@ def ws_session(port, msgs, label, path="/ws", note=""):
         "expected_sec_websocket_accept": w.expected_accept,
         "frames": frames,
     })
+
+
+def capture_task24():
+    """NEXT item 24 — the Task API, from BOTH sides of the provider boundary.
+
+    APPENDED at the end like the MCP-STORY §6 batch above: case indices are
+    cited by number, so nothing here may move an existing case.
+
+    Two servers, and the split between them IS the conformance question. 8901 is
+    the counter env with NO task provider — every task route answers 501, which
+    is a conforming answer and the one every environment this project ships
+    gives. 8907 is interop/task_env.py, a TaskProvider (interfaces.py:80-112),
+    and its five routes carry real dataset rows. Our servers answer 8907's
+    routes with 501 too, so 8907's success bytes are a divergence we REFUSE on
+    evidence — no upstream client consumes these routes (grep found none), a
+    named re-open condition — while 8901's 501s REPLAY byte for byte. tests/
+    t_replay.c buckets them exactly that way.
+
+    The existing task cases (26-30) name `CounterEnvironment`, the CLASS name,
+    and are answered by the env-name check FIRST (the second 404, WART-15), so
+    the corpus had never held a genuine 501 — GAP-20 said so. These name the
+    registered `counter_env`, reach the getattr, and close it.
+    """
+    # --- the genuine 501: an env WITHOUT a provider (8901), correct env name --
+    http(SIM, "GET", "/counter_env/splits",
+         label="task api: splits 501 (no provider)",
+         note="The 501 GAP-20 said was uncaptured. `list_splits` names the "
+              "Environment method the getattr looked for; our chosen spelling "
+              "matches this byte for byte.")
+    http(SIM, "POST", "/counter_env/tasks", {"split": "train"},
+         label="task api: tasks 501 (no provider)")
+    http(SIM, "POST", "/counter_env/num_tasks", {"split": "train"},
+         label="task api: num_tasks 501 (no provider)")
+    http(SIM, "POST", "/counter_env/task", {"split": "train", "index": 0},
+         label="task api: task 501 (no provider)")
+    http(SIM, "POST", "/counter_env/task_range", {"split": "train"},
+         label="task api: task_range 501 (no provider)")
+    # --- the provider env (8907): real dataset rows we DECLINE to implement ---
+    http(TASK, "GET", "/list_environments",
+         label="task api(provider): list_environments",
+         note="REPLAYS: list_environments needs no provider, so our env answers "
+              "[\"task_env\"] identically. The one task route that is not a 501 "
+              "without a provider.")
+    http(TASK, "GET", "/task_env/splits",
+         label="task api(provider): splits - the _normalize_split wart",
+         note="The SERVER wraps each bare split string as {name,type}; a name "
+              "not in {train,validation,test} is silently typed validation, so "
+              "`holdout` comes back type:validation. http_server.py:1070-1080.")
+    http(TASK, "POST", "/task_env/tasks", {"split": "train"},
+         label="task api(provider): tasks",
+         note="{tasks:[...],env_name:...} — the only task route that echoes "
+              "env_name back beside its payload.")
+    http(TASK, "POST", "/task_env/num_tasks", {"split": "train"},
+         label="task api(provider): num_tasks", note="{num_tasks:N}")
+    http(TASK, "POST", "/task_env/task", {"split": "train", "index": 1},
+         label="task api(provider): task", note="{task:{...}}")
+    http(TASK, "POST", "/task_env/task_range",
+         {"split": "train", "start": 1, "stop": 3},
+         label="task api(provider): task_range",
+         note="{tasks:[...]} — Python slice semantics, no env_name.")
+    http(TASK, "POST", "/task_env/task", {"split": "train", "index": 99},
+         label="task api(provider): task out-of-range -> 400",
+         note="The undocumented 400. get_task raises IndexError, which "
+              "_call_task_method turns into {\"detail\":\"Invalid task index\"}. "
+              "Unreachable without a provider — the 501 wins first.")
 
 
 # ============================================================= the corpus
@@ -598,6 +671,9 @@ def main():
               "answer {\"result\":2}: nothing here inspects `arguments` at all. "
               "GAP-21's evidence")
 
+    # NEXT item 24 — the Task API, both sides of the provider boundary.
+    capture_task24()
+
     # ------------------------------------------------------------------ write
     rev = subprocess.run(
         ["git", "-C", os.path.join(OUT, "..", "..", "reference", "OpenEnv"), "rev-parse", "HEAD"],
@@ -630,6 +706,7 @@ def main():
                 str(PROD): "interop/prod_env.py          counter_env, production",
                 str(RW):   "interop/reward_env.py        reward typing",
                 str(SRV):  "interop/mcp_srvonly_env.py   mcp_server only, branch 3",
+                str(TASK): "interop/task_env.py          task provider, simulation",
             },
             "note": "Byte-exact capture. HTTP entries include the status line and "
                     "headers. WS entries include the RFC 6455 handshake.",

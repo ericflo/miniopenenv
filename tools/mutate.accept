@@ -1,0 +1,90 @@
+# =============================================================================
+# tools/mutate.accept -- the survivor ledger for `make mutate`.
+#
+# A mutation survivor is a single-point edit to the source that NO test killed
+# (see tools/mutate.py). Each one below has been read by a human and filed under
+# one of three verdicts, because a survivor is not automatically a bug:
+#
+#   equivalent  the edit cannot change any observable behaviour, so no test COULD
+#               kill it: a loop widened by one where a bounds check turns the
+#               extra pass into a no-op; a redundant assignment of a value that is
+#               already the zero-initialised default; dead code the enum can never
+#               reach. Nothing to fix.
+#
+#   defensive   the edit CHANGES behaviour and a test could kill it, but only with
+#               an input outside the tested set -- a partial-NULL usage guard, the
+#               byte one past a scan, an exotic numeric edge (a trailing '1_', a
+#               '+'-prefixed string). Killable in principle, low value; recorded
+#               as the current frontier, not urgent.
+#
+#   gap         the edit changes behaviour on a reachable path a reasonable test
+#               SHOULD cover, and none does. This is the tool's real product: a
+#               line the suite does not pin. The fix is a test; the run that first
+#               found each `gap` entry also names it in its concerns.
+#
+# HOW `make mutate` USES THIS FILE. It compares the survivors it finds against
+# these signatures and does the arithmetic HERE, inside the target -- never as a
+# tools/check.sh rule, because the sweep is an hours job and the hermetic gate
+# cannot host it (the plan says so by name). The rules:
+#
+#   * a survivor whose signature is here is EXPECTED: printed with its verdict,
+#     not failed.
+#   * a survivor whose signature is NOT here FAILS the run -- a new unpinned line.
+#     Judge it, write a test that kills it (best), or add it here with a verdict.
+#   * a signature here for a file the run swept that did NOT survive is STALE and
+#     FAILS the run: the mutant is now killed, so the line guards nothing --
+#     delete it. (Someone's new test closed the gap; keep the ledger honest, the
+#     way the coverage ledger in tools/check.sh keeps itself honest.)
+#
+# SIGNATURE FORMAT, one per data line, then `|||`, then `verdict: reason`:
+#   <file>::<line>::<OP>::<before>><after>::<normalised source line>  |||  gap: ...
+# The line number makes it precise (two `return false;` in two functions are two
+# survivors, not one); the source text makes it legible and catches a re-typed
+# line. Inserting lines above a survivor shifts its number, so `make mutate` then
+# shows the old entry stale and the new one new -- a visible nudge to re-anchor,
+# which tools/mutate.py prints ready to paste. Lines starting with '#' are
+# comments.
+# =============================================================================
+
+# --- src/proto/encode.c ---
+src/proto/encode.c::117::SDL::oe_jw_obj_open(w);><deleted>::oe_jw_obj_open(w);  |||  gap: write_metadata_object's metadata==NULL branch is unreached: every encoder test passes an empty-but-non-NULL object (t_encoders.c:163, doc(a,"{}")), so this hand-written empty object never runs. Add a case with obs.metadata==NULL asserting nested {}.
+src/proto/encode.c::118::SDL::oe_jw_obj_close(w);><deleted>::oe_jw_obj_close(w);  |||  gap: same branch as encode.c:117 -- the metadata==NULL empty-object path is untested.
+src/proto/encode.c::161::ROR::<><=::for (i = 0; i < n; i++) {  |||  equivalent: oe_json_key_at bounds-checks the index (src/wire/json.c:176, i>=len -> false), so the extra i==n pass returns false and continues -- a no-op.
+src/proto/encode.c::491::ROR::<><=::for (i = 0; i < n; i++) {  |||  equivalent: same as encode.c:161 in the state encoder: the extra pass is absorbed by oe_json_key_at's bounds check.
+src/proto/encode.c::695::SDL::oe__schema_fault_init(fault);><deleted>::oe__schema_fault_init(fault);  |||  gap: no test asserts fault is reset to OE_SCHEMA_FAULT_NONE after a SUCCESSFUL oe__encode_tools_http; tests check the emitted bytes, not the fault out-param. Add fault.kind==NONE to the echo_tools http encoder case.
+src/proto/encode.c::723::SDL::oe__schema_fault_init(fault);><deleted>::oe__schema_fault_init(fault);  |||  gap: same as encode.c:695 on the WebSocket tools encoder (oe__encode_tools_ws).
+
+# --- src/proto/validate.c ---
+src/proto/validate.c::287::ROR::<><=::while (i < end && oe_is_ascii_space(s.p[i])) {  |||  equivalent: trim_ascii scan loop; the && oe_is_ascii_space test makes the extra i==end pass a no-op unless the byte one past the trimmed region is ASCII space, which the view never places there.
+src/proto/validate.c::290::ROR::>>>=::while (end > i && oe_is_ascii_space(s.p[end - 1])) {  |||  equivalent: trailing half of the same trim_ascii scan; mirror of validate.c:287.
+src/proto/validate.c::359::ROR::<><=::while (i < t.n && (oe_is_digit(t.p[i]) || t.p[i] == '_')) {  |||  defensive: digit scan loop bound; the && oe_is_digit test absorbs the extra pass on tested inputs.
+src/proto/validate.c::365::LCR::||>&&::if (digits == 0 || i + 1 >= t.n || !oe_is_digit(t.p[i + 1])) {  |||  defensive: the underscore-separator rejection is || of three conditions; a bare trailing '1_' would distinguish || from && but is not tested.
+src/proto/validate.c::365::ROR::>=>>::if (digits == 0 || i + 1 >= t.n || !oe_is_digit(t.p[i + 1])) {  |||  defensive: off-by-one in parse_int's trailing-underscore rejection; no tested input distinguishes >= from >.
+src/proto/validate.c::376::LCR::&&>||::while (i < t.n && (oe_is_digit(t.p[i]) || t.p[i] == '_')) {  |||  defensive: digit/underscore scan condition in parse_number.
+src/proto/validate.c::376::ROR::<><=::while (i < t.n && (oe_is_digit(t.p[i]) || t.p[i] == '_')) {  |||  defensive: digit/underscore scan loop bound in parse_number.
+src/proto/validate.c::376::ROR::==>!=::while (i < t.n && (oe_is_digit(t.p[i]) || t.p[i] == '_')) {  |||  defensive: the underscore character test in parse_number's scan; not pinned by a distinguishing input.
+src/proto/validate.c::397::LCR::&&>||::if (i < t.n && t.p[i] == '.') {  |||  defensive: fractional-part scan condition in parse_number.
+src/proto/validate.c::397::ROR::<><=::if (i < t.n && t.p[i] == '.') {  |||  defensive: fractional-part scan bound in parse_number.
+src/proto/validate.c::401::ROR::<><=::while (i < t.n && t.p[i] == '0') {  |||  defensive: leading-zero scan bound in parse_number.
+src/proto/validate.c::442::ROR::>><::if (t.n > 0 && t.p[0] == '+') {  |||  defensive: t.n is size_t so t.n<0 is always false, disabling the sign strip; a '+'/'-'-prefixed numeric string would distinguish it but signed-prefix coercion is not tested.
+src/proto/validate.c::442::ROR::>>>=::if (t.n > 0 && t.p[0] == '+') {  |||  defensive: sign-present boundary in parse; the empty-string edge is not distinguished.
+src/proto/validate.c::443::SDL::t = oe_str_of(t.p + 1, t.n - 1);><deleted>::t = oe_str_of(t.p + 1, t.n - 1);  |||  defensive: deletes the '+'/'-' strip; the signed-numeric-prefix coercion path it serves is untested (see validate.c:442).
+src/proto/validate.c::449::LCR::||>&&::if (st != OE_OK || !oe_json_is_num(v)) {  |||  defensive: the parse-failed-OR-not-a-number guard; the two halves are not exercised apart.
+src/proto/validate.c::461::BOOL::true>false::{ "true", true }, { "t", true }, { "yes", true },  |||  gap: bool_from_text (reached via coerce_bool) maps 12 string words to booleans, but t_validate only coerces the long forms ("true"/"TRUE"/"yes", t_validate.c:345-347); the short/other forms survive flipping. Add a coercion case per word: t, y, on, 1, false, f, no, n, off, 0.
+src/proto/validate.c::462::BOOL::true>false::{ "y", true }, { "on", true }, { "1", true },  |||  gap: same BOOL_WORDS gap as validate.c:461 -- the words y, on, 1 are never coerced by a test.
+src/proto/validate.c::463::BOOL::false>true::{ "false", false }, { "f", false }, { "no", false },  |||  gap: same BOOL_WORDS gap -- the words false, f, no are never coerced by a test.
+src/proto/validate.c::464::BOOL::false>true::{ "n", false }, { "off", false }, { "0", false }  |||  gap: same BOOL_WORDS gap -- the words n, off, 0 are never coerced by a test.
+src/proto/validate.c::551::BOOL::false>true::*out = new_int(a, oe_json_bool(v, false) ? 1 : 0);  |||  equivalent: oe_json_bool(v, false)'s default is unreachable here: v is known to be a bool on this coerce path, so the default is never returned.
+src/proto/validate.c::597::BOOL::false>true::*out = new_real(a, oe_json_bool(v, false) ? 1.0 : 0.0);  |||  equivalent: same as validate.c:551 on the real coercion: the bool default is unreachable.
+src/proto/validate.c::700::SDL::*slug = OE_VERR_STRING_TYPE;><deleted>::*slug = OE_VERR_STRING_TYPE; /* unreachable through the enum */  |||  equivalent: dead code, marked '/* unreachable through the enum */' -- the switch above covers every oe_fkind value.
+src/proto/validate.c::701::BOOL::false>true::return false;  |||  equivalent: the return after validate.c:700's unreachable slug set; dead code.
+src/proto/validate.c::742::BOOL::false>true::return false;  |||  equivalent: default_value's json_default==NULL guard is redundant: its only caller checks json_default!=NULL before calling, so the guard never triggers.
+src/proto/validate.c::757::BOOL::false>true::return false;  |||  defensive: table_declares(fields==NULL) usage guard; flipping it treats extras as declared when an env declares no fields, a path no test drives with an extra key.
+src/proto/validate.c::798::SDL::item->input.kind = OE_INPUT_JSON;><deleted>::item->input.kind = OE_INPUT_JSON;  |||  equivalent: OE_INPUT_JSON is 0 (src/proto/errors.h:230) and the diag item is zero-initialised, so this explicit set is redundant.
+src/proto/validate.c::810::SDL::item->input.kind = OE_INPUT_JSON;><deleted>::item->input.kind = OE_INPUT_JSON;  |||  equivalent: same redundant zero-set as validate.c:798 (the coerce-failed path).
+src/proto/validate.c::828::ROR::<><=::for (i = 0; i < n; i++) {  |||  equivalent: validate_extras loop; oe_json_key_at bounds-checks the index, so the extra pass is a no-op (same shape as encode.c:161).
+src/proto/validate.c::862::SDL::item->input.kind = OE_INPUT_JSON;><deleted>::item->input.kind = OE_INPUT_JSON;  |||  equivalent: same redundant zero-set as validate.c:798 (the extra-forbidden path).
+src/proto/validate.c::875::LCR::||>&&::if (a == NULL || d == NULL || out == NULL) {  |||  defensive: the a/d/out NULL usage guard; no test passes exactly one of the three NULL.
+src/proto/validate.c::887::SDL::before = d->count;><deleted>::before = d->count;  |||  gap: deleting this leaves `before` uninitialised and the end-of-function count-delta then compares against garbage. It survives only because the grader is ASan+UBSan, not MemorySanitizer -- the uninitialised read is UB the sanitizers cannot see. A test that forces a non-zero prior diagnostic count would pin it.
+src/proto/validate.c::900::LCR::||>&&::if (validated == NULL || !oe_arena_ok(a)) {  |||  defensive: the validated==NULL OR arena-not-ok OOM guard; the two halves are not exercised apart.
+src/proto/validate.c::912::LCR::||>&&::if (a == NULL || bad == NULL) {  |||  defensive: the a/bad NULL usage guard; partial NULL is not exercised.

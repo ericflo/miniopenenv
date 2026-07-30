@@ -83,6 +83,57 @@ They are on the wire, so they are part of what a compatible server produces
 | `HEAD` or `OPTIONS` on any core route | `405` — they are ordinary wrong methods, not separate mechanisms (`WART-21`) |
 | any unmatched path | `404` `{"detail":"Not Found"}` |
 
+### The Task API — six routes, five of them provider-backed
+
+Six of the sixteen routes are a discovery surface for **dataset-backed**
+environments, and they are the one part of the protocol this implementation
+**documents but declines to implement** (`GAP-24`). Every environment this
+project ships answers the five provider-backed routes with **501**, which is a
+conforming answer — the route is registered, the provider is absent (`CONF-20`,
+requirement 8.A.20) — and `GET /list_environments` needs no provider at all. The
+shapes below are what a reference environment WITH a provider does return; all
+were captured byte for byte from the live reference (`interop/task_env.py`):
+
+| Route | Success shape | Corpus |
+|---|---|---|
+| `GET /list_environments` | `["<task name>"]` — one row; a server is one environment | 5, 96 |
+| `GET /{env}/splits` | `[{"name":…,"type":…}, …]` — a bare array of split objects | 97 |
+| `POST /{env}/tasks` | `{"tasks":[…],"env_name":"<name>"}` — the only route that echoes `env_name` | 98 |
+| `POST /{env}/num_tasks` | `{"num_tasks":<int>}` | 99 |
+| `POST /{env}/task` | `{"task":{…}}` | 100 |
+| `POST /{env}/task_range` | `{"tasks":[…]}` — Python slice bounds, and **no** `env_name` | 101 |
+
+The four `POST` bodies are `{"split":<str>}` (`tasks`, `num_tasks`), plus
+`"index":<int>` (`task`) or optional `"start"`/`"stop"` (`task_range`). A missing
+`split` is a 422 the framework raises before the handler runs (case 30).
+
+**`_normalize_split` types an unknown split `"validation"`.** `list_splits` may
+return bare strings; the SERVER wraps each as `{"name","type"}`, and a name that
+is not one of `train`/`validation`/`test` is silently given `type:"validation"`
+(READ from `http_server.py:1070-1080`). So an environment whose splits are
+`train`, `test` and `holdout` publishes the last as
+`{"name":"holdout","type":"validation"}` — corpus case 97, the wart as bytes.
+
+**Two 404s, a 501, and an undocumented 400 — decided by order.** `env_name` is
+matched case-insensitively against the REGISTERED name, not the class name
+`GET /metadata` reports (`WART-15`); a mismatch is the second 404
+(`{"detail":"unknown environment '<name>'"}`, cases 26-28), and a match on a
+provider-less environment is a **501** naming the Python method
+(`{"detail":"list_splits is not supported for this environment"}`, cases 91-95).
+An out-of-range index on a provider env is an **undocumented 400**,
+`{"detail":"Invalid task index"}` (case 102, READ from `http_server.py:1094-1098`)
+— a new row in [`ERRORS.md`](ERRORS.md), the only Task API status the reference's
+own OpenAPI document never mentions.
+
+**Provenance: captured, and the divergence is REFUSED not out-of-scope.** Every
+shape above is in the corpus, from the live reference — the provider-less 501s
+and `list_environments` against `counter_env` on 8901, the real dataset rows and
+the 400 against `interop/task_env.py` on 8907. Where this implementation and a
+provider env part — the five success shapes and the 400 — `t_replay` buckets it
+REFUSED (cases 97-102): the bytes are OpenEnv's own and we could emit them, but no
+upstream client consumes these routes, so we decline until one does. That is the
+named re-open condition, and it lives in the GAP ledger at `GAP-24`.
+
 ---
 
 ## 3. The episode — `WS /ws`
@@ -422,6 +473,15 @@ each of the ones this implementation can be wrong about — and the code they
 describe is [tour step 8b](TOUR.md), `src/proto/client_codec.c`, which is a pure
 function with no socket in it.
 
+And there is now a **counted artifact** standing behind these rows, the way
+[`tour/01_minimal.c`](../tour/01_minimal.c) stands behind the 8.A ones:
+[`tour/03_client.c`](../tour/03_client.c) ([tour step 8c](TOUR.md)) is the client
+half hand-written with `src/wire/` and nothing from `src/proto/`.
+It is **73 statements of client protocol**, fenced so `make lines-tour` measures
+them. It drives the genuine Python reference to `done` and sends byte-for-byte
+the same client frames the library client does (`interop.sh` oracles 3c and 3d),
+so these twenty MUSTs are *measured and checked*, not just asserted.
+
 | # | A minimal conforming OpenEnv **client** MUST |
 |---|---|
 | 8.B.1 | Derive the WebSocket URL as `rstrip("/")` → scheme map (`http`→`ws`, `https`→`wss`, a bare host gets `ws://`) → append `/ws`. **No query parameters**, and a base URL with a path keeps it |
@@ -502,6 +562,6 @@ Half the lesson, and it has its own document:
 | [`WARTS.md`](WARTS.md) | every reference oddity a compatible server must reproduce, with its observed bytes — **generated from the source** |
 | [`GAPS.md`](GAPS.md) | every question this document could not answer — **generated from the source** |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's bytes for each |
-| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the twelve oracles that grade it |
+| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the fourteen oracles that grade it |
 | [`TOUR.md`](TOUR.md) | the reading path through the implementation |
 | [`../src/proto/types.h`](../src/proto/types.h) | this document as a header, and the place it is enforced |

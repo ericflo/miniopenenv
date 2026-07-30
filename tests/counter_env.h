@@ -2,7 +2,7 @@
  * docs/TOUR.md.
  *
  * WHAT THIS IS. The environment the reference corpus was captured against, in
- * C. Seventy-four of the hundred and six exchanges in
+ * C. Seventy-nine of the hundred and eighteen exchanges in
  * tests/fixtures/reference-corpus.json — every one captured on ports 8901 and
  * 8903, the same class behind two route tables — were produced by a Python
  * server running exactly the class below, so this file is not "an example

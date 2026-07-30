@@ -374,17 +374,16 @@ static oe_err write_detail(oe_str p1, oe_str p2, oe_str p3, int status,
  * Environment method the handler looked for and did not find, which is why
  * these are Python identifiers rather than route names.
  *
- * GAP-20: the exact spelling of a 501 body.
- * unspecified: no captured exchange contains one — every Task API case in the
- *              corpus is answered by the name check first, because the server
- *              was registered as `counter_env` and every request in the capture
- *              names `CounterEnvironment`.
- * we chose:    the method names FastAPI publishes as its own operationIds in
- *              GET /openapi.json (`list_splits__env_name__splits_get` and its
- *              four siblings), which are the handler functions that perform the
- *              getattr.
- * a different implementer might: use the route name or the HTTP path. Nothing
- *              reads this string; the status code is the answer. */
+ * THE SPELLING IS CAPTURED NOW, AND IT CONFIRMS THE CHOICE. Corpus cases 91-95
+ * are the five 501s, taken from the live reference against `counter_env` — the
+ * REGISTERED name, so the getattr is reached rather than the second 404 — and
+ * all five method names below match the reference byte for byte. This was GAP-20
+ * while it was uncaptured: every earlier Task API case named `CounterEnvironment`,
+ * the class name, and was answered by the name check first, so the corpus had
+ * never held a 501 (NEXT item 24 closed that). The names are the ones FastAPI
+ * publishes as its own operationIds in GET /openapi.json
+ * (`list_splits__env_name__splits_get` and its four siblings), which are the
+ * handler functions that perform the getattr. */
 static oe_str task_method(oe_route_id id)
 {
     switch (id) {
@@ -441,7 +440,28 @@ static const task_field *task_model(oe_route_id id)
 /* CONF-20: the six Task API routes are registered, `env_name` is matched
  * case-insensitively, a mismatch is the second 404 and a match is a 501 naming
  * the method — which is a conforming answer for an environment with no task
- * set, and every environment this project ships has none. */
+ * set, and every environment this project ships has none.
+ *
+ * GAP-24: whether to implement the Task API's five provider-backed routes.
+ * unspecified: the six routes are mandatory to REGISTER (CONF-20), but a 501 is
+ *              a conforming answer for a provider-less environment and every
+ *              environment this project ships is provider-less. Whether to grow
+ *              the oe_env callbacks that would answer them with real task data —
+ *              list_splits, list_tasks, num_tasks, get_task, get_task_range, and
+ *              the reference's _normalize_split fold — is not the protocol's to
+ *              decide.
+ * we chose:    decline, on evidence. No upstream client consumes these routes:
+ *              grepping trl/, verifiers/, prime-rl/ and torchforge/ for the paths
+ *              and for the EnvClient task methods found nothing that calls them,
+ *              so the callbacks would be dead code graded only by a test we wrote.
+ *              interop/task_env.py stands a reference env WITH a provider, and the
+ *              corpus holds the divergence as REFUSED (cases 97-102): the
+ *              reference answers real dataset rows and a 400 for a bad index, and
+ *              we answer 501. docs/PROTOCOL.md section 2 documents every shape.
+ * a different implementer might: implement them. That is the NAMED RE-OPEN
+ *              CONDITION — the day an upstream client consumes these routes,
+ *              oe_env grows the five callbacks and the _normalize_split fold, and
+ *              corpus cases 97-102 flip from REFUSED to REPLAY. */
 static oe_err do_task_api(const oe_env *env, const oe_route *row,
                           oe_str env_name, const oe_http_req *req, oe_arena *a,
                           oe_http_res *res)

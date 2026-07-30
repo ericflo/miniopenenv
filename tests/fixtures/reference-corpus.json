@@ -15,7 +15,8 @@
       "8902": "reference envs/echo_env      the reference's own MCP env",
       "8903": "interop/prod_env.py          counter_env, production",
       "8905": "interop/reward_env.py        reward typing",
-      "8906": "interop/mcp_srvonly_env.py   mcp_server only, branch 3"
+      "8906": "interop/mcp_srvonly_env.py   mcp_server only, branch 3",
+      "8907": "interop/task_env.py          task provider, simulation"
     },
     "note": "Byte-exact capture. HTTP entries include the status line and headers. WS entries include the RFC 6455 handshake."
   },
@@ -1047,6 +1048,102 @@
       "port": 8906,
       "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:8906\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 105\r\n\r\n{\"jsonrpc\": \"2.0\", \"method\": \"tools/call\", \"id\": 4, \"params\": {\"name\": \"bump\", \"arguments\": {\"nope\": 1}}}",
       "response": "HTTP/1.1 200 OK\r\ndate: Tue, 28 Jul 2026 09:45:37 GMT\r\nserver: uvicorn\r\ncontent-length: 122\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32603,\"message\":\"_bump() got an unexpected keyword argument 'nope'\",\"data\":null}}"
+    },
+    {
+      "kind": "http",
+      "label": "task api: splits 501 (no provider)",
+      "note": "The 501 GAP-20 said was uncaptured. `list_splits` names the Environment method the getattr looked for; our chosen spelling matches this byte for byte.",
+      "port": 8901,
+      "request": "GET /counter_env/splits HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\n\r\n",
+      "response": "HTTP/1.1 501 Not Implemented\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 62\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"list_splits is not supported for this environment\"}"
+    },
+    {
+      "kind": "http",
+      "label": "task api: tasks 501 (no provider)",
+      "note": "",
+      "port": 8901,
+      "request": "POST /counter_env/tasks HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"split\": \"train\"}",
+      "response": "HTTP/1.1 501 Not Implemented\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 61\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"list_tasks is not supported for this environment\"}"
+    },
+    {
+      "kind": "http",
+      "label": "task api: num_tasks 501 (no provider)",
+      "note": "",
+      "port": 8901,
+      "request": "POST /counter_env/num_tasks HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"split\": \"train\"}",
+      "response": "HTTP/1.1 501 Not Implemented\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 60\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"num_tasks is not supported for this environment\"}"
+    },
+    {
+      "kind": "http",
+      "label": "task api: task 501 (no provider)",
+      "note": "",
+      "port": 8901,
+      "request": "POST /counter_env/task HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"split\": \"train\", \"index\": 0}",
+      "response": "HTTP/1.1 501 Not Implemented\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 59\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"get_task is not supported for this environment\"}"
+    },
+    {
+      "kind": "http",
+      "label": "task api: task_range 501 (no provider)",
+      "note": "",
+      "port": 8901,
+      "request": "POST /counter_env/task_range HTTP/1.1\r\nHost: 127.0.0.1:8901\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"split\": \"train\"}",
+      "response": "HTTP/1.1 501 Not Implemented\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 65\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"get_task_range is not supported for this environment\"}"
+    },
+    {
+      "kind": "http",
+      "label": "task api(provider): list_environments",
+      "note": "REPLAYS: list_environments needs no provider, so our env answers [\"task_env\"] identically. The one task route that is not a 501 without a provider.",
+      "port": 8907,
+      "request": "GET /list_environments HTTP/1.1\r\nHost: 127.0.0.1:8907\r\nConnection: close\r\n\r\n",
+      "response": "HTTP/1.1 200 OK\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 12\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n[\"task_env\"]"
+    },
+    {
+      "kind": "http",
+      "label": "task api(provider): splits - the _normalize_split wart",
+      "note": "The SERVER wraps each bare split string as {name,type}; a name not in {train,validation,test} is silently typed validation, so `holdout` comes back type:validation. http_server.py:1070-1080.",
+      "port": 8907,
+      "request": "GET /task_env/splits HTTP/1.1\r\nHost: 127.0.0.1:8907\r\nConnection: close\r\n\r\n",
+      "response": "HTTP/1.1 200 OK\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 102\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n[{\"name\":\"train\",\"type\":\"train\"},{\"name\":\"test\",\"type\":\"test\"},{\"name\":\"holdout\",\"type\":\"validation\"}]"
+    },
+    {
+      "kind": "http",
+      "label": "task api(provider): tasks",
+      "note": "{tasks:[...],env_name:...} — the only task route that echoes env_name back beside its payload.",
+      "port": 8907,
+      "request": "POST /task_env/tasks HTTP/1.1\r\nHost: 127.0.0.1:8907\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"split\": \"train\"}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 150\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"tasks\":[{\"id\":0,\"prompt\":\"1 + 1\",\"answer\":\"2\"},{\"id\":1,\"prompt\":\"2 + 2\",\"answer\":\"4\"},{\"id\":2,\"prompt\":\"3 + 3\",\"answer\":\"6\"}],\"env_name\":\"task_env\"}"
+    },
+    {
+      "kind": "http",
+      "label": "task api(provider): num_tasks",
+      "note": "{num_tasks:N}",
+      "port": 8907,
+      "request": "POST /task_env/num_tasks HTTP/1.1\r\nHost: 127.0.0.1:8907\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"split\": \"train\"}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 15\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"num_tasks\":3}"
+    },
+    {
+      "kind": "http",
+      "label": "task api(provider): task",
+      "note": "{task:{...}}",
+      "port": 8907,
+      "request": "POST /task_env/task HTTP/1.1\r\nHost: 127.0.0.1:8907\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"split\": \"train\", \"index\": 1}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 47\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"task\":{\"id\":1,\"prompt\":\"2 + 2\",\"answer\":\"4\"}}"
+    },
+    {
+      "kind": "http",
+      "label": "task api(provider): task_range",
+      "note": "{tasks:[...]} — Python slice semantics, no env_name.",
+      "port": 8907,
+      "request": "POST /task_env/task_range HTTP/1.1\r\nHost: 127.0.0.1:8907\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 41\r\n\r\n{\"split\": \"train\", \"start\": 1, \"stop\": 3}",
+      "response": "HTTP/1.1 200 OK\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 89\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"tasks\":[{\"id\":1,\"prompt\":\"2 + 2\",\"answer\":\"4\"},{\"id\":2,\"prompt\":\"3 + 3\",\"answer\":\"6\"}]}"
+    },
+    {
+      "kind": "http",
+      "label": "task api(provider): task out-of-range -> 400",
+      "note": "The undocumented 400. get_task raises IndexError, which _call_task_method turns into {\"detail\":\"Invalid task index\"}. Unreachable without a provider — the 501 wins first.",
+      "port": 8907,
+      "request": "POST /task_env/task HTTP/1.1\r\nHost: 127.0.0.1:8907\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 31\r\n\r\n{\"split\": \"train\", \"index\": 99}",
+      "response": "HTTP/1.1 400 Bad Request\r\ndate: Wed, 29 Jul 2026 14:39:37 GMT\r\nserver: uvicorn\r\ncontent-length: 31\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"detail\":\"Invalid task index\"}"
     }
   ]
 }

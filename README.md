@@ -32,7 +32,7 @@ bytes observed on a socket.
   will know the protocol rather than a codebase.
 - **You are implementing OpenEnv in another language** — [`docs/PROTOCOL.md`](docs/PROTOCOL.md)
   (the numbered requirements), [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json)
-  (91 byte-exact captured cases to test against), and [`docs/GAPS.md`](docs/GAPS.md)
+  (103 byte-exact captured cases to test against), and [`docs/GAPS.md`](docs/GAPS.md)
   (where the protocol is underspecified and you will have to choose) are the spec that
   does not exist upstream.
 - **You are debugging any OpenEnv setup, even a pure-Python one** —
@@ -71,7 +71,7 @@ the port is one file.)
 ```console
 $ git clone https://github.com/ericflo/miniopenenv && cd miniopenenv
 $ make
-built: rel  lib=build/rel/libopenenv.a  programs=31
+built: rel  lib=build/rel/libopenenv.a  programs=34
 
 $ ./build/rel/bin/echo --port 8010 &
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -287,23 +287,23 @@ the closing handshake.
 
 ## Does it actually interoperate?
 
-Thirteen oracles grade this implementation: one recorded corpus and twelve live checks,
+Fifteen oracles grade this implementation: one recorded corpus and fourteen live checks,
 and **the judge in every live one is somebody else's code.**
 
-**Oracle zero is the corpus**: 91 cases — 106 exchanges — recorded off five real
+**Oracle zero is the corpus**: 103 cases — 118 exchanges — recorded off six real
 reference servers, checked in, and replayed through the three pure functions with no
 socket, no clock and no Python:
 
 ```console
 $ ./build/rel/tests/t_replay
-  REPLAYED             97 exchanges, byte for byte
-  EXPECTED-DIVERGENT    9 exchanges
-    REFUSED            8  bytes we will not emit, on evidence
+  REPLAYED             103 exchanges, byte for byte
+  EXPECTED-DIVERGENT   15 exchanges
+    REFUSED           14  bytes we will not emit, on evidence
     UNREPRODUCIBLE     1  a Python library's artefact, not ours to forge
     NOT-YET            0  implementable, and not yet built
   OUT-OF-SCOPE          0 exchanges
-  91 cases -> 106 exchanges: 82 replay whole, 8 do not, 1 split
-ok   t_replay: 413 checks, 0 failed
+  103 cases -> 118 exchanges: 88 replay whole, 14 do not, 1 split
+ok   t_replay: 437 checks, 0 failed
 ```
 
 Every non-replayed exchange is printed by name with its reason, and the test asserts
@@ -400,12 +400,15 @@ server (I/O)                   2777    5300
 client (I/O)                    944    1651
 -----------------------------------------------
 envs   (YOURS)                  294     756
-tour                            331     701
+tour                            815    1407
   of which: THE PROTOCOL         64
   of which: the socket          177
   of which: neither half         13
   the Python: PROTOCOL           78
   the Python: the socket         0*
+  03_client: THE PROTOCOL        73
+  03_client: the socket         391
+  03_client: neither half        20
   02_conformant: WHOLE FILE      77
 examples                       1651    2274
 tests                         16143   25273
@@ -430,6 +433,14 @@ written *with* the library is 77 statements, **more** than the 64 hand-written o
 A library does not make the two-endpoint case smaller; it makes the other fourteen
 routes free.
 
+[`tour/03_client.c`](tour/03_client.c) measures the **other chair**. `01_minimal.c` is
+the protocol from the server's side; this is the client's — the twenty `8.B` MUSTs a
+program *driving* an environment must keep — hand-written with `wire/` and nothing from
+`src/proto/`, fenced and counted the same way: **73 statements of client protocol**
+beside the server's 64. It drives the genuine Python reference to `done` and sends
+byte-for-byte the same client frames the library client does (`make interop`
+oracles 3c and 3d). Now the boundary is measured from both chairs, not one.
+
 (Counting rules, for the wary: `CODE` excludes comments and blanks, `TOTAL` does not;
 a `*` marks a figure recorded rather than measured; on a fresh clone, before
 `sh interop/setup.sh` fetches the reference, both Python rows carry one.)
@@ -443,7 +454,7 @@ below was established by reading captured traffic —
 [`docs/NOT-THE-PROTOCOL.md`](docs/NOT-THE-PROTOCOL.md) has the observed bytes for each.
 
 The strongest single piece of evidence is a header census: across all
-66 captured HTTP responses, **seven distinct header names appear, and that is the
+78 captured HTTP responses, **seven distinct header names appear, and that is the
 complete set**: `allow`, `connection`, `content-length`, `content-type`, `date`,
 `location`, `server`.
 
@@ -686,11 +697,11 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 33 programs; 11,176 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
-| `make check` | 49 structural rules: layer boundaries, banned functions, doc staleness, link rot |
+| `make` / `make test` | library + 34 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make check` | 50 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
-| `make interop` | the twelve live oracles (`sh interop/setup.sh` first; skips loudly without it) |
+| `make interop` | the fourteen live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
@@ -700,12 +711,12 @@ Build targets, each of which knows how to fail:
 ## Provenance
 
 This is a cleanroom implementation. **No upstream code is vendored here.**
-The twelve `.py` files under [`interop/`](interop/) are ours — eight *import*
+The sixteen `.py` files under [`interop/`](interop/) are ours — ten *import*
 the reference rather than copying it, one imports the official `mcp` SDK, and
-three import nothing but the standard library — while `tools/site.py`, which
-imports neither, is the thirteenth `.py` in the tree.
+five import nothing but the standard library — while `tools/site.py`, which
+imports neither, is the seventeenth `.py` in the tree.
 The protocol was re-derived by booting the reference implementation
-and recording what came out of the socket: 91 byte-exact cases — every HTTP header,
+and recording what came out of the socket: 103 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference
 revision `60ecc7b7` and checked in at
 [`tests/fixtures/reference-corpus.json`](tests/fixtures/reference-corpus.json), with

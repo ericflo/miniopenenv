@@ -8,13 +8,13 @@ reference implementation and recording what came out of the socket, and this
 file is the record of how.
 
 **And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.** `git ls-files '*.py'` returns **thirteen** `.py`
-files — twelve under `interop/`, plus `tools/site.py` — of which **eight import
+version was not quite true.** `git ls-files '*.py'` returns **seventeen** `.py`
+files — sixteen under `interop/`, plus `tools/site.py` — of which **ten import
 the reference** (`import openenv`), one imports the official `mcp` SDK and
-nothing of the reference's, and four import nothing but the standard library.
-That is the whole population: 8 + 1 + 4 = 13. The string
+nothing of the reference's, and six import nothing but the standard library.
+That is the whole population: 10 + 1 + 6 = 17. The string
 `BSD-3-Clause` appears in exactly one file that is not prose about it. All
-thirteen are named below — an audit that summarised a directory would be the
+sixteen are named below — an audit that summarised a directory would be the
 slogan again:
 
 | What `git ls-files '*.py'` finds | What it is |
@@ -23,7 +23,10 @@ slogan again:
 | `interop/interop_tools.py` | ours. The same job on the agent door: **imports** `openenv.core.mcp_client` and drives `envs/echo_tools.c` with it |
 | `interop/probe_env.py`, `reward_env.py`, `mcp_srvonly_env.py` | ours. Environments defined against the reference's `Environment` base class, so the corpus is captured from a real reference server |
 | `interop/prod_env.py` | ours. `probe_env.CounterEnvironment` re-registered through the reference's `HTTPEnvServer.register_routes` in `ServerMode.PRODUCTION` — the six corpus cases captured on port 8903 |
+| `interop/docker_launch.py` | ours. The Docker-launcher oracle: **imports** `openenv.core.generic_client.GenericEnvClient` and drives `miniopenenv:counter` the way the launcher a trainer calls does |
 | `interop/interop_specmcp.py` | ours. Points the official `mcp` SDK — not the reference — at both servers in turn and asserts they refuse it with the same sentence |
+| `interop/bench.py` | ours. The throughput bench. Standard library only — `socket`, `subprocess`, `time` — it drives both servers over a socket and imports neither the reference nor `mcp` |
+| `interop/drift.py` | ours. The `make drift` classifier. Standard library only — `json`, `subprocess` — it reads the corpus manifest and the reference's file paths as strings, importing nothing |
 | `interop/mcp_minimal_server.py` | ours. The minimality twin. Standard library only: no `openenv`, no `fastapi`, no `fastmcp` |
 | `interop/recapture.py` | ours. The capture tool that produced `tests/fixtures/reference-corpus.json`. Standard library only — it speaks to the reference over a socket, never in-process |
 | `interop/interop_verifiers_schema.py` | ours. Oracle 6: runs `verifiers`' own tool-discovery predicate against our `GET /schema`. Standard library only — `ast`, `json`, `urllib` — importing neither the reference nor `mcp` |
@@ -93,10 +96,10 @@ runs everything in `make check`.
 
 ---
 
-## The corpus — 91 byte-exact cases
+## The corpus — 103 byte-exact cases
 
 [`tests/fixtures/reference-corpus.json`](../tests/fixtures/reference-corpus.json)
-is the fossil record: 66 HTTP exchanges and 25 WebSocket sessions, captured from
+is the fossil record: 78 HTTP exchanges and 25 WebSocket sessions, captured from
 a running reference server, byte for byte. HTTP entries carry the status line
 and every header. WebSocket entries carry the RFC 6455 handshake, the expected
 `Sec-WebSocket-Accept` token, and every frame in both directions.
@@ -107,13 +110,13 @@ something that happens by accident on somebody's laptop — which is why the fil
 is checked in rather than produced by the test.
 
 **It is not a one-command regeneration, and the script's own docstring says so
-rather than leaving it to be discovered.** Five servers must already be
+rather than leaving it to be discovered.** Six servers must already be
 listening: `interop/probe_env.py` on 8901, `interop/prod_env.py` on 8903,
-`interop/reward_env.py` on 8905 and `interop/mcp_srvonly_env.py` on 8906 — all
-four ours, all four with their exact `uvicorn` command written down — plus the
+`interop/reward_env.py` on 8905, `interop/mcp_srvonly_env.py` on 8906 and
+`interop/task_env.py` on 8907 — all five ours, all five with their exact `uvicorn` command written down — plus the
 reference's own `echo_env` on 8902, for which this repository ships no launcher
 because it is the reference's environment and not ours. That last one holds
-nine of the ninety-one cases, six of the nine exchanges `tests/t_replay.c`
+nine of the one hundred and three cases, six of the fifteen exchanges `tests/t_replay.c`
 prints as divergent, and every byte of FastMCP's serialisation in the corpus.
 
 **How the corpus is used**, and this is the part that makes it more than a
@@ -123,19 +126,19 @@ no socket, no port, no Python, no clock — and diffs the bytes.
 
 ```console
 $ ./build/rel/tests/t_replay
-  91 cases from tests/fixtures/reference-corpus.json
+  103 cases from tests/fixtures/reference-corpus.json
   captured from 60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542
   ...
-  REPLAYED             97 exchanges, byte for byte
-  EXPECTED-DIVERGENT    9 exchanges
-    REFUSED             8  bytes we will not emit, on evidence
+  REPLAYED             103 exchanges, byte for byte
+  EXPECTED-DIVERGENT   15 exchanges
+    REFUSED           14  bytes we will not emit, on evidence
     UNREPRODUCIBLE      1  a Python library's artefact, not ours to forge
     NOT-YET             0  implementable, and not yet built
   OUT-OF-SCOPE          0 exchanges
-  91 cases -> 106 exchanges: 82 replay whole, 8 do not, 1 split
+  103 cases -> 118 exchanges: 88 replay whole, 14 do not, 1 split
 ```
 
-The nine that do not replay are **printed by name with the reason**, and the
+The fifteen that do not replay are **printed by name with the reason**, and the
 test asserts every count — so an exchange the classifier ever quietly dropped is
 a test failure and not a shrinking number nobody watches.
 
@@ -175,7 +178,7 @@ or parking a new to-do, still costs somebody a line.
 ## A fossil cannot be asked a new question
 
 A corpus proves you still agree with what the reference *said*. It cannot prove
-you agree with what the reference *does*. So twelve more oracles grade this
+you agree with what the reference *does*. So fourteen more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:
 
 Ten, in five families — the count is `1 + 5 + 2 + 1 + 1`, because family 2
@@ -206,7 +209,7 @@ grading against it, because a byte diff produced by a different library is
 upstream's change reported as our regression. It refuses `interop/requirements.txt`
 on the same comparison, so the pins file is a checked copy of the fossil and not
 a second opinion. It used to check `pydantic` alone, against a number scraped out
-of `requirements.txt`, while `fastmcp` — which owns six of the nine divergence
+of `requirements.txt`, while `fastmcp` — which owns six of the fifteen divergence
 rows — was not pinned at all.
 
 Real output, this machine, this tree:

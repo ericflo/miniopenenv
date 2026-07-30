@@ -219,7 +219,7 @@ honoured-by: this call to oe__encode_state_ws against the
              actions and observations, no for state.
 ```
 
-Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:734` `src/client/client.c:1457` `src/proto/client_codec.c:308` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195`
+Also referred to from: `envs/counter.c:137` `envs/echo.c:87` `examples/oe_probe.c:1045` `include/openenv/openenv.h:734` `src/client/client.c:1457` `src/proto/client_codec.c:308` `src/proto/encode.c:321` `src/proto/schema.c:797` `tour/02_conformant.c:195` `tour/03_client.c:606`
 
 ### `WART-06`
 
@@ -272,7 +272,7 @@ honoured-by: this key reading oe_env.name while the Task API below reads
              facts.
 ```
 
-Also referred to from: `envs/counter.c:159` `envs/echo.c:96` `envs/echo_tools.c:333` `src/server/http_const.c:511` `tour/02_conformant.c:216`
+Also referred to from: `envs/counter.c:159` `envs/echo.c:96` `envs/echo_tools.c:333` `src/server/http_const.c:531` `tour/02_conformant.c:216`
 
 ### `WART-08`
 
@@ -506,7 +506,7 @@ Also referred to from: `src/proto/errors.c:151`
 
 ### `WART-15`
 
-Declared at [`src/server/http_const.c:495`](../src/server/http_const.c#L495):
+Declared at [`src/server/http_const.c:515`](../src/server/http_const.c#L515):
 
 ```text
 WART-15: a server with two different 404 bodies, and a name that
@@ -943,7 +943,7 @@ Also referred to from: `src/proto/tool.c:426`
 | # | Where | The citation |
 |---|---|---|
 | `CONF-01` | `src/server/serve.c:123` | the container contract is TCP 8000 on 0.0.0.0, and both halves of it are defaults rather than arguments because every provider maps the container side to 8000 and several refuse any other value. A server that binds the loopback answers nothing from outside its container. |
-| `CONF-02` | `src/server/http_const.c:557` | 200 with a JSON body, answered before any environment exists — which is what makes it a readiness probe rather than a liveness one. |
+| `CONF-02` | `src/server/http_const.c:577` | 200 with a JSON body, answered before any environment exists — which is what makes it a readiness probe rather than a liveness one. |
 | `CONF-03` | `src/proto/openapi.c:140` | GET /openapi.json returns a document whose `info.version` is a string beginning "1." and whose `paths` lists every HTTP route we publish. |
 | `CONF-04` | `src/server/http_const.c:108` | `name` and `description` are strings and the other four are nullable, which is exactly what the official validator reads. |
 | `CONF-05` | `src/proto/schema.c:880` | GET /schema answers with `action`, `observation` and `state`, each a JSON object — criterion 4 of `openenv validate --url`. |
@@ -963,7 +963,7 @@ Also referred to from: `src/proto/tool.c:426`
 | `CONF-18` | `src/server/session.c:550` | a close message is answered with silence, not a frame. |
 | `CONF-19` | `src/proto/jsonrpc.c:846` | POST /mcp and WS /mcp implement tools/list, tools/call, openenv/session/create and openenv/session/close; anything else is -32601 "Method not found: <m>". |
 | `CONF-19` | `src/server/mcp.c:511` | every JSON-RPC error, including a parse error, is HTTP 200. The status line describes the HTTP exchange and the `error` member describes the RPC — conflating them is how a client ends up retrying a malformed request forever. |
-| `CONF-20` | `src/server/http_const.c:441` | the six Task API routes are registered, `env_name` is matched case-insensitively, a mismatch is the second 404 and a match is a 501 naming the method — which is a conforming answer for an environment with no task set, and every environment this project ships has none. |
+| `CONF-20` | `src/server/http_const.c:440` | the six Task API routes are registered, `env_name` is matched case-insensitively, a mismatch is the second 404 and a match is a 501 naming the method — which is a conforming answer for an environment with no task set, and every environment this project ships has none. |
 | `CONF-21` | `src/server/http_handle.c:29` | every JSON answer this file can produce carries `content-type: application/json` and nothing else — no CORS header, no auth header, no header of ours. That is structural rather than disciplined: `oe_http_res` in src/wire/http.h has three header-shaped members (`allow`, `content_type`, `location`) and no extension point, so there is no way to attach a fourth header without editing the type. The one non-JSON answer is WART-19's 500, which is `text/plain` on purpose. |
 | `CONF-22` | `src/server/http_handle.c:254` | the three Starlette-compatible defaults, and all three are here rather than in a handler because none of them is an environment's business — a trailing slash is a 307 carrying `location`, a path that matches no row is a 404 with `{"detail":"Not Found"}`, and step 4 below is the 405 with `allow`. |
 | `CONF-23` | `src/server/serve.c:428` | a termination signal must produce a clean exit, and the only thing a handler does is write one byte to the pipe the loop is already watching. `docker stop` sends SIGTERM and then SIGKILLs ten seconds later; a server that ignores it makes every teardown take those ten seconds. SIGPIPE is deliberately NOT touched: it is suppressed per-send inside wire/net.c, because a process-wide disposition is the embedder's and we do not get to change it behind them. |

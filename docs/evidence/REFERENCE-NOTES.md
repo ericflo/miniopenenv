@@ -266,12 +266,39 @@ as its second oracle and corpus case 2 as its first.
 
 ### 3.8 The Task API
 
-Six routes under `/{env_name}/`, all POST except `splits`. `501
-{"detail":"<method> is not supported for this environment"}` is a conforming
-answer, and it is the one this project gives. An `env_name` that does not match,
-case-insensitively, is a SECOND 404 body — `{"detail":"unknown environment
-'X'"}` — on a server that also answers `{"detail":"Not Found"}` for an unmatched
-path (`WART-15`). Honoured by `src/server/http_const.c`.
+Six routes, all POST except `GET /list_environments` and `GET /{env_name}/splits`.
+`501 {"detail":"<method> is not supported for this environment"}` is a conforming
+answer, and it is the one this project gives — captured now against the REGISTERED
+name `counter_env` (cases 91-95), which closed the old GAP-20: every earlier case
+named the class `CounterEnvironment` and hit the name check first. An `env_name`
+that does not match, case-insensitively, is a SECOND 404 body —
+`{"detail":"unknown environment 'X'"}` — on a server that also answers
+`{"detail":"Not Found"}` for an unmatched path (`WART-15`). Honoured by
+`src/server/http_const.c`.
+
+What a reference environment WITH a provider returns — captured from
+`interop/task_env.py` (cases 96-102), the shapes no shipped env can produce:
+
+```text
+GET  /list_environments   ["task_env"]                      (no provider needed)
+GET  /task_env/splits     [{"name":"train","type":"train"},
+                           {"name":"test","type":"test"},
+                           {"name":"holdout","type":"validation"}]
+POST /task_env/tasks      {"tasks":[…],"env_name":"task_env"}
+POST /task_env/num_tasks  {"num_tasks":3}
+POST /task_env/task       {"task":{…}}
+POST /task_env/task_range {"tasks":[…]}            (Python slice; no env_name)
+POST /task_env/task idx=99   ->   400 {"detail":"Invalid task index"}
+```
+
+Two facts the reference states and no shipped env emits. `_normalize_split`
+(`http_server.py:1070-1080`) wraps each bare split string as `{"name","type"}`
+and types a name outside `{train,validation,test}` as `validation` — so `holdout`
+above is `type:"validation"`. And the 400 (`http_server.py:1094-1098`) is an
+`IndexError` turned into `{"detail":"Invalid task index"}`, reachable only with a
+provider present (the 501 wins first) and named in no OpenAPI document. This
+project DECLINES providers on evidence (`GAP-24`), so the corpus buckets cases
+97-102 REFUSED.
 
 ### 3.9 `POST /mcp` — the dispatch order, and the three tool-table shapes
 
@@ -429,6 +456,41 @@ binding resource — so `OE_WS_MAX_FRAME_CLIENT` is 512 KiB, being the arena
 divided by the measured cost of parsing a byte. See the `#define` for the
 measurements.
 
+### 5.5 Close-frame reason strings — 1002, 1009, and the 1011 that never comes
+
+Captured against the live reference on `/ws` (8901), one malformed frame per
+fresh connection, `websockets` 16.1.1 under `uvicorn` 0.51.0. These confirm the
+reason column of the table in `src/wire/ws.c` — measured there, re-measured here
+for NEXT item 24:
+
+```text
+trigger                     close   reason
+RSV1 bit set                1002    "reserved bits must be 0"
+reserved opcode 0x3         1002    "invalid opcode"
+unmasked client frame       1002    "incorrect masking"
+fragmented control (FIN=0)  1002    "fragmented control frame"
+close payload of 1 byte     1002    "close frame too short"
+close code 999 or 1005      1002    "invalid status code"
+frame over ws_max_size      1009    "frame with N bytes exceeds limit of M bytes"
+```
+
+The reason strings are the `websockets` library's, not ours: `ws.c` keeps its own
+clearer prose and records both columns so a byte diff is never a surprise. The one
+code difference is rule 5 — a 64-bit length with the sign bit set is 1009 there
+and 1002 here, because a malformed header should not invite a retry with a smaller
+number.
+
+**The 1011 class has no reference counterpart on this transport.** 1011 is *our*
+close for an internal failure — an exhausted per-message arena. The reference
+never reaches it through the OpenEnv handler: a non-object payload, the sharpest
+thing a well-framed peer can send, is answered with a `SESSION_ERROR` frame
+(`{"type":"error","data":{"message":"'int' object has no attribute 'get'",
+"code":"SESSION_ERROR"}}`) and then a NORMAL close — code 1000, empty reason —
+because the handler's blanket `except Exception` turns every application failure
+into a frame before the transport could 1011 it. CPython's heap is unbounded, so
+it never hits the budget that produces ours. Recorded so a reader who greps for
+our 1011 does not go hunting for the reference's.
+
 ## 8. The conformance checklist
 
 `8.A` is the twenty-three **server** requirements and `8.B` is the twenty
@@ -482,5 +544,5 @@ claim against bytes.
 
 - [`OBSERVED-WIRE.md`](OBSERVED-WIRE.md) — the probed exchanges, with both servers' bytes
 - [`../PROTOCOL.md`](../PROTOCOL.md) — the protocol itself, and the two numbered requirement lists
-- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the twelve oracles, and the four kinds of claim
+- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the fourteen oracles, and the four kinds of claim
 - [`../WARTS.md`](../WARTS.md), [`../GAPS.md`](../GAPS.md) — the generated ledgers, where each of the facts above lands in the source

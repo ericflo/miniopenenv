@@ -407,21 +407,7 @@ Also referred to from: `src/proto/jsonrpc.c:963`
 
 ### `GAP-20`
 
-Declared at [`src/server/http_const.c:377`](../src/server/http_const.c#L377):
-
-```text
-GAP-20: the exact spelling of a 501 body.
-unspecified: no captured exchange contains one — every Task API case in the
-             corpus is answered by the name check first, because the server
-             was registered as `counter_env` and every request in the capture
-             names `CounterEnvironment`.
-we chose:    the method names FastAPI publishes as its own operationIds in
-             GET /openapi.json (`list_splits__env_name__splits_get` and its
-             four siblings), which are the handler functions that perform the
-             getattr.
-a different implementer might: use the route name or the HTTP path. Nothing
-             reads this string; the status code is the answer.
-```
+**RETIRED** — the exact spelling of a 501 body is captured now — corpus cases 91-95, the five task 501s against the registered `counter_env`, confirm the chosen method names byte for byte — src/server/http_const.c
 
 ### `GAP-21`
 
@@ -627,12 +613,12 @@ GAP-23: connection reuse, and WHEN a connection ends — the blind spot the byte
 unspecified: nothing above this layer says whether a client may send a second
              request on one socket, nor how long a server may hold that socket
              after the last byte of a response. The corpus cannot answer
-             either, because all 66 captured HTTP exchanges forced
+             either, because all 78 captured HTTP exchanges forced
              `Connection: close` — so not one of them records a reuse or a
              timing, and the whole class is invisible to a byte diff BY
              CONSTRUCTION: a fossil has no second request and no clock. It is
              why a client once waited ~1001 ms to EOF for a 0.14 ms answer and
-             all 91 cases stayed green.
+             all 103 cases stayed green.
 we chose:    one exchange per connection (the smuggling posture below), and a
              half-close the instant the response is flushed and the request
              drained — so time-to-EOF is the compute time and OE_CONN_LINGER_MS
@@ -694,4 +680,31 @@ is a routing decision and routing is not in this layer.
 ```
 
 Also referred to from: `src/server/conn.c:500` `src/server/conn.h:270` `src/wire/net.h:200`
+
+### `GAP-24`
+
+Declared at [`src/server/http_const.c:445`](../src/server/http_const.c#L445):
+
+```text
+GAP-24: whether to implement the Task API's five provider-backed routes.
+unspecified: the six routes are mandatory to REGISTER (CONF-20), but a 501 is
+             a conforming answer for a provider-less environment and every
+             environment this project ships is provider-less. Whether to grow
+             the oe_env callbacks that would answer them with real task data —
+             list_splits, list_tasks, num_tasks, get_task, get_task_range, and
+             the reference's _normalize_split fold — is not the protocol's to
+             decide.
+we chose:    decline, on evidence. No upstream client consumes these routes:
+             grepping trl/, verifiers/, prime-rl/ and torchforge/ for the paths
+             and for the EnvClient task methods found nothing that calls them,
+             so the callbacks would be dead code graded only by a test we wrote.
+             interop/task_env.py stands a reference env WITH a provider, and the
+             corpus holds the divergence as REFUSED (cases 97-102): the
+             reference answers real dataset rows and a 400 for a bad index, and
+             we answer 501. docs/PROTOCOL.md section 2 documents every shape.
+a different implementer might: implement them. That is the NAMED RE-OPEN
+             CONDITION — the day an upstream client consumes these routes,
+             oe_env grows the five callbacks and the _normalize_split fold, and
+             corpus cases 97-102 flip from REFUSED to REPLAY.
+```
 

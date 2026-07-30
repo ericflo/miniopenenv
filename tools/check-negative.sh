@@ -174,6 +174,7 @@ inj_oracles()    { printf 'There are 99999 live oracles.\n' >> README.md; }
 inj_cleanroom()  { printf 'See the 99999 `.py` in the tree.\n' >> README.md; }
 inj_measured()   { printf 'It is 999.99 bytes of arena per byte of source.\n' >> README.md; }
 inj_rulecount()  { printf 'There are 99999 structural rules here.\n' >> README.md; }
+inj_clientproto(){ printf 'It is 99999 statements of client protocol.\n' >> README.md; }
 
 # --- baseline ----------------------------------------------------------------
 printf 'check-negative — %s\n\n' "$(pwd)"
@@ -251,6 +252,7 @@ probe 'the oracle count in prose'                           'README.md'         
 probe 'the cleanroom audit counts'                          'README.md'                      0 inj_cleanroom
 probe 'the measured constants agree'                        'README.md'                      0 inj_measured
 probe 'the rule count in prose'                             'README.md'                      0 inj_rulecount
+probe 'the counted client protocol size in prose'           'README.md'                      0 inj_clientproto
 
 # --- out of scope, declared not faked ----------------------------------------
 oos "README's line-count transcript is current" \

@@ -35,7 +35,7 @@ difference between "assertion failed" and knowing what to fix.
 
 ## What runs, and what it costs
 
-25 binaries, 11,176 checks, run twice — as built,
+25 binaries, 11,200 checks, run twice — as built,
 then under ASan + UBSan with `OE_ARENA_DEBUG_MALLOC=1`, which turns every arena
 allocation into a separately-poisoned `malloc` so a retained pointer is a
 diagnosed use-after-free rather than a value that happens to still be there.
@@ -47,7 +47,7 @@ makes no system call either.
 
 | Binary | The claim it decides | Socket? |
 |---|---|---|
-| `t_replay` | **97 of the 106 reference-corpus exchanges, byte for byte**; the other 9 named, with reasons | no |
+| `t_replay` | **103 of the 118 reference-corpus exchanges, byte for byte**; the other 15 named, with reasons | no |
 | `t_conform` | the six official criteria, then six the official suite has no equivalent of | forks a server |
 | `t_hollow` | a server that scores 6/6 and runs no episode — the same six criteria, shown necessary but not sufficient | forks a server |
 | `t_conn` | five connection states, the capacity refusal, the handshake deadline | no |
@@ -60,8 +60,8 @@ makes no system call either.
 
 ## `t_replay` — the corpus, the nine it diverges on, and the two normalisations
 
-Ninety-one cases — a hundred and six exchanges — recorded byte for byte from
-five real OpenEnv servers, fed back into the four functions of
+One hundred and three cases — a hundred and eighteen exchanges — recorded byte for byte from
+six real OpenEnv servers, fed back into the four functions of
 `<openenv/embed.h>` and diffed against what came out. No port, no clock, no
 Python, single-digit milliseconds.
 
@@ -69,19 +69,19 @@ Python, single-digit milliseconds.
 lines it always prints:
 
 ```text
-REPLAYED             97 exchanges, byte for byte
-EXPECTED-DIVERGENT    9 exchanges
-  REFUSED             8  bytes we will not emit, on evidence
+REPLAYED             103 exchanges, byte for byte
+EXPECTED-DIVERGENT   15 exchanges
+  REFUSED           14  bytes we will not emit, on evidence
   UNREPRODUCIBLE      1  a Python library's artefact, not ours to forge
   NOT-YET             0  implementable, and not yet built
 OUT-OF-SCOPE          0 exchanges
-91 cases -> 106 exchanges: 82 replay whole, 8 do not, 1 split
+103 cases -> 118 exchanges: 88 replay whole, 14 do not, 1 split
 ```
 
 The verdict is per EXCHANGE and not per case, and that is the whole difference:
 a WebSocket case is a connection of up to eight frames, and while a case stood
 or fell whole, one bad frame took three good ones out of the corpus with it.
-The nine are named individually with their reasons, below the counts, on
+The fifteen are named individually with their reasons, below the counts, on
 every run — two OpenAPI documents this project deliberately writes shorter (one
 of them the production-mode document), six MCP rows where the reference's
 answer is a Python library's serialisation rather than OpenEnv's, and one
@@ -112,8 +112,8 @@ check.
    `t_ws.c`; what this file asserts is the protocol fact — that the session
    appends no text frame at all.
 
-And a third thing, which is **not** a normalisation: **nine of the
-one hundred and six exchanges** do not replay — the phrasing matches t_replay's
+And a third thing, which is **not** a normalisation: **fifteen of the
+one hundred and eighteen exchanges** do not replay — the phrasing matches t_replay's
 own banner above, so the prose and the program output can be diffed by eye. Every
 one is **printed with its reason whether it passed or not**, and the test asserts
 all four counts, so a case the classifier ever quietly dropped is a failure and
@@ -143,7 +143,7 @@ six checks below the line are what that costs.
 
 | | |
 |---|---|
-| `fixtures/` | `reference-corpus.json` — the 91 captured cases. Produced by `interop/recapture.py`, which needs five reference servers running and ships launchers for four; deliberately checked in |
+| `fixtures/` | `reference-corpus.json` — the 103 captured cases. Produced by `interop/recapture.py`, which needs six reference servers running and ships launchers for five; deliberately checked in |
 | `fuzz/` | six targets with **invariant** oracles, `standalone_main.c` so they run without libFuzzer, and a checked-in seed corpus including the regression inputs for two real bugs. `make fuzz-run` |
 | `autobahn/` | `echo.c` — `src/wire/ws.c` with a socket and nothing in between — plus `expected.txt`, one line per case with its reason. `make autobahn` |
 | `embed/` | three third-party consumers, each really built and really run: `pkg-config` after a staged install, the sources vendored under a hostile flag set, and `<openenv/embed.h>` alone. `make check-embed` |
@@ -168,6 +168,6 @@ generated documents. `make check` runs it and then this suite.
 ## See also
 
 - [`../docs/FUZZING.md`](../docs/FUZZING.md) — the six targets and their oracles, the Autobahn results case by case, and the two library bugs they found
-- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the twelve live oracles beyond it
+- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the fourteen live oracles beyond it
 - [`../docs/PACKAGING.md`](../docs/PACKAGING.md) — what `tests/embed/` proves
 - [`../CONVENTIONS.md`](../CONVENTIONS.md) — §12, every command that gates a change

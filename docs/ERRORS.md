@@ -164,6 +164,32 @@ implementer might do instead.
 
 ---
 
+## The Task API's statuses, and the 400 this implementation cannot reach
+
+The six Task API routes ([`PROTOCOL.md`](PROTOCOL.md), section 2) answer with
+statuses that are absent from the table above, because three of the four are
+decided before any of our error vocabulary runs and the fourth is one we
+**decline to reach** (`GAP-24`):
+
+| Status | Body | When | We emit it? |
+|---|---|---|---|
+| `501 Not Implemented` | `{"detail":"<method> is not supported for this environment"}` | a provider-backed route on a provider-less env — every env we ship | **yes**, cases 91-95 |
+| `404 Not Found` | `{"detail":"unknown environment '<name>'"}` | `env_name` mismatches the registered name — the second 404, `WART-15` | **yes**, cases 26-28 |
+| `422 Unprocessable Content` | the pydantic `missing` item for `split` | a `POST` task body without `split` | **yes**, case 30 |
+| `400 Bad Request` | `{"detail":"Invalid task index"}` | an out-of-range `index`, **only** when a provider is present | **no** — a provider env only, case 102 |
+
+**The 400 is the undocumented one.** It appears in no OpenAPI document the
+reference publishes — the five task handlers declare only their success models —
+and it is unreachable without a task provider, because a provider-less
+environment answers 501 first: `_call_task_method` raises `NotImplementedError`
+before the method it would call could raise `IndexError` (READ from
+`http_server.py:1082-1098`). This implementation ships no provider, so it never
+emits the 400; the corpus records it from `interop/task_env.py` (case 102) as the
+REFUSED divergence `GAP-24` names. The 501 and the second 404, by contrast, are
+ours to emit and are pinned byte for byte in `src/server/http_const.c`.
+
+---
+
 ## The 65th connection sees a clean close, not a hang
 
 `OE_MAX_CONNECTIONS` is 64 (`src/wire/limits.h:365`). When every slot is held by

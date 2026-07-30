@@ -513,7 +513,7 @@ values it exists for —
 a tool NAME reaching a `repr` and a length cap, and an `arguments` object
 reaching an environment author's handler — are exactly where a finding would be
 most interesting. The seed count is the smallest of the six because the corpus
-only holds tool traffic from two of its five servers; eighteen of the
+only holds tool traffic from two of its six servers; eighteen of the
 thirty-five are hand-written for the branches no recording reaches, which is a
 higher proportion than any other target and says where the coverage actually
 comes from. Five of those eighteen were added with the HTTP doors: the two

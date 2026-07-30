@@ -3,11 +3,13 @@
 # tools/interop.sh — the half of correctness `make test` deliberately cannot
 # reach: a second implementation.
 #
-# WHAT THIS IS      Twelve oracles, and the judge in every one of them is
+# WHAT THIS IS      Fourteen oracles, and the judge in every one of them is
 #                   somebody else's code: the reference project's own conformance
 #                   validator (1), the genuine upstream Python client driving
-#                   four different servers of ours (2a-2e), our client driving
-#                   the genuine upstream Python server (3a, 3b), the official
+#                   four different servers of ours (2a-2e), our client — the
+#                   library and the hand-written wire/-only client tour, matched
+#                   frame for frame — driving the genuine upstream Python server
+#                   (3a-3d), the official
 #                   Model Context Protocol SDK refusing both servers the same
 #                   way (4), a stdlib-only Python server that bounds how small a
 #                   tool surface can be (5), a real trainer's own tool-discovery
@@ -301,7 +303,7 @@ if ! command -v curl >/dev/null 2>&1; then
     skip 'every oracle' 'curl is not installed'
     exit 0
 fi
-for b in counter rewards echo_tools oe_agent oe_probe 01_minimal; do
+for b in counter rewards echo_tools oe_agent oe_probe 01_minimal 03_client; do
     if [ ! -x "$BIN/$b" ]; then
         fail 'our binaries exist' "$BIN/$b is missing — run make first" ''
         exit 1
@@ -483,9 +485,46 @@ fi
 # self-consistency; this is the measurement.
 # =============================================================================
 
-(cd "$REF" && PYTHONPATH=src:"$ROOT/interop" exec "$PY" -m uvicorn probe_env:app \
-    --host 127.0.0.1 --port "$PORT_PYTHON" --log-level warning) \
-    >"$TMPD/python.log" 2>&1 &
+# THE REFERENCE SERVER, WITH A WS-FRAME TAP AROUND IT. This is the genuine
+# reference app (interop/probe_env.py) wrapped in one ASGI middleware that logs
+# every client TEXT frame it receives — unmasked, because uvicorn's `websockets`
+# has already stripped the mask — to $WSLOG, one JSON document per line. HTTP and
+# everything non-WebSocket pass through untouched, so oracles 3a, 3b, 3c, 4 and 7 see
+# exactly the server they saw before; the tap exists only so oracle 3d can
+# capture what a CLIENT sends, which is the one thing no capture of a server can
+# record. It is a heredoc rather than a committed .py file on purpose: the
+# cleanroom audit counts the Python in this tree, and a tap is a test fixture,
+# not a second implementation of anything.
+WSLOG="$TMPD/wsframes.log"
+: > "$WSLOG"
+(cd "$REF" && PYTHONPATH=src:"$ROOT/interop" exec "$PY" - "$PORT_PYTHON" "$WSLOG" <<'PY'
+import sys, uvicorn, probe_env
+port, log = int(sys.argv[1]), sys.argv[2]
+
+class Tap:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "websocket":
+            return await self.app(scope, receive, send)
+        f = open(log, "a")
+
+        async def recv():
+            ev = await receive()
+            if ev["type"] == "websocket.receive" and ev.get("text") is not None:
+                f.write(ev["text"] + "\n")
+                f.flush()
+            return ev
+
+        try:
+            return await self.app(scope, recv, send)
+        finally:
+            f.close()
+
+uvicorn.run(Tap(probe_env.app), host="127.0.0.1", port=port, log_level="warning")
+PY
+) >"$TMPD/python.log" 2>&1 &
 PID_PYTHON=$!
 PIDS="$PIDS $PID_PYTHON"
 
@@ -517,6 +556,78 @@ if wait_health "$PORT_PYTHON" python "$PID_PYTHON" \
     else
         fail 'oracle 3b: our server and the Python server differ on the wire' \
              'the same client saw different payloads' "$d"
+    fi
+
+    # =========================================================================
+    # ORACLE 3c — THE COUNTED CLIENT ARTIFACT DRIVES THE GENUINE REFERENCE.
+    #
+    # tour/03_client.c is the client half of the protocol hand-written with
+    # src/wire/ and nothing from src/proto/ or src/client/ — the counted twin of
+    # tour/01_minimal.c, standing behind docs/PROTOCOL.md's twenty 8.B client
+    # MUSTs the way 01_minimal stands behind the 8.A server ones. This is the
+    # client-side mirror of oracle 2d: the hand-written literal path, driven
+    # against a server we did not write, reaching `done`. Every other client
+    # test in the tree is self-consistency; this is the measurement.
+    # =========================================================================
+    if out=$("$BIN/03_client" "http://127.0.0.1:$PORT_PYTHON" 2>&1) \
+       && printf '%s\n' "$out" | grep -q '^  done after'; then
+        ok 'oracle 3c: tour/03_client.c drove the real Python server to done — the hand-written client'
+    else
+        fail 'oracle 3c: tour/03_client.c -> real Python server' 'no episode reached done' "$out"
+    fi
+
+    # =========================================================================
+    # ORACLE 3d — SAME EPISODE, IDENTICAL CLIENT FRAMES.
+    #
+    # The client-side twin of 3b. examples/oe_agent drives an episode through the
+    # LIBRARY client (src/client + src/proto/client_codec.c); tour/03_client
+    # drives the SAME episode hand-written on src/wire/. Both are captured at the
+    # WS-frame tap around the reference server, and every JSON frame they SEND is
+    # compared. oe_agent chooses its action from GET /schema with a seeded
+    # generator — so the action is read back out of its OWN captured frame and
+    # handed to the hand-written client, which then puts byte-for-byte the same
+    # bytes on the wire. Masking makes the raw frames differ every run, so the
+    # comparison is on the unmasked payloads the tap records: the only comparison
+    # that means anything, and the exact client-side diff no fossil can hold.
+    #
+    # Seed 1's episode is a single step (the counter is done at total three and
+    # the synthesised amount clears it at once), which is what lets one --action
+    # replay it; if that ever stops being true the diff fails loudly rather than
+    # comparing a one-step client against a many-step agent.
+    # =========================================================================
+    : > "$WSLOG"
+    "$BIN/oe_agent" "http://127.0.0.1:$PORT_PYTHON" --episodes 1 --max-steps 20 --seed 1 \
+        >"$TMPD/agent3d.log" 2>&1
+    cp "$WSLOG" "$TMPD/frames-agent.txt"
+    a3d_step=$(grep -c '"type":"step"' "$TMPD/frames-agent.txt" 2>/dev/null || printf 0)
+    a3d_action=$("$PY" - "$TMPD/frames-agent.txt" <<'PY'
+import json, sys
+for line in open(sys.argv[1]):
+    try:
+        m = json.loads(line)
+    except ValueError:
+        continue
+    if m.get("type") == "step":
+        print(json.dumps(m["data"], separators=(",", ":")))
+        break
+PY
+)
+    : > "$WSLOG"
+    "$BIN/03_client" "http://127.0.0.1:$PORT_PYTHON" --action "$a3d_action" \
+        >"$TMPD/client3d.log" 2>&1
+    cp "$WSLOG" "$TMPD/frames-client.txt"
+    if [ "$a3d_step" != 1 ] || [ ! -s "$TMPD/frames-agent.txt" ]; then
+        fail 'oracle 3d: the two clients sent identical frames' \
+             "oe_agent's seed-1 episode captured $a3d_step step frame(s), not the single one this replays" \
+             "$(cat "$TMPD/frames-agent.txt" 2>/dev/null)"
+    elif d=$(diff "$TMPD/frames-agent.txt" "$TMPD/frames-client.txt" 2>&1); then
+        n=$(grep -c . "$TMPD/frames-agent.txt")
+        ok "oracle 3d: examples/oe_agent (library) and tour/03_client (wire) sent $n identical client frames byte for byte"
+    else
+        fail 'oracle 3d: the library client and the hand-written client differ on the wire' \
+             'the same episode produced different client frames' \
+             "action replayed: ${a3d_action:-<none captured>}
+$d"
     fi
 
     # =========================================================================

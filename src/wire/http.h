@@ -19,12 +19,12 @@
  * unspecified: nothing above this layer says whether a client may send a second
  *              request on one socket, nor how long a server may hold that socket
  *              after the last byte of a response. The corpus cannot answer
- *              either, because all 66 captured HTTP exchanges forced
+ *              either, because all 78 captured HTTP exchanges forced
  *              `Connection: close` — so not one of them records a reuse or a
  *              timing, and the whole class is invisible to a byte diff BY
  *              CONSTRUCTION: a fossil has no second request and no clock. It is
  *              why a client once waited ~1001 ms to EOF for a 0.14 ms answer and
- *              all 91 cases stayed green.
+ *              all 103 cases stayed green.
  * we chose:    one exchange per connection (the smuggling posture below), and a
  *              half-close the instant the response is flushed and the request
  *              drained — so time-to-EOF is the compute time and OE_CONN_LINGER_MS

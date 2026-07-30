@@ -2034,6 +2034,40 @@ else
     pin_end 'the number of live oracles is the number of labels interop.sh reports under'
 fi
 
+# --- 22f2. the counted client protocol ---------------------------------------
+#
+# tour/03_client.c is the client half of the protocol — docs/PROTOCOL.md's
+# twenty 8.B MUSTs — hand-written with src/wire/ and fenced into a protocol
+# region and a socket region exactly as tour/01_minimal.c is, so `make
+# lines-tour` counts them. The headline "N statements of client protocol" is a
+# derived number that a stranger reads as the measure of the client boundary, so
+# it lives in prose only where this rule can see it, and the producer is the same
+# fence grep the Makefile target runs. The socket half is pinned too, because it
+# is the number a reader compares against 01_minimal's 177 — the price of no
+# WebSocket library, from the chair that initiates rather than answers.
+if [ ! -f tour/03_client.c ]; then
+    skip 'the counted client protocol size in prose is the size the fences produce' \
+         'no tour/03_client.c'
+else
+    cl_f=tour/03_client.c
+    cl_a=$(grep -n 'THE PROTOCOL BEGINS' "$cl_f" | head -1 | cut -d: -f1)
+    cl_b=$(grep -n 'END OF THE PROTOCOL' "$cl_f" | head -1 | cut -d: -f1)
+    cl_n=$(wc -l < "$cl_f" | tr -d ' ')
+    pin_begin 'the counted client protocol size in prose is the size the fences produce'
+    if [ -z "$cl_a" ] || [ -z "$cl_b" ]; then
+        pin_note 'tour/03_client.c has lost one of its ==== fences, so the halves cannot be counted'
+    else
+        cl_proto=$(sed -n "${cl_a},${cl_b}p" "$cl_f" | grep -vcE '^[[:space:]]*(/\*|\*|//|$)')
+        cl_sock=$(sed -n "${cl_b},${cl_n}p" "$cl_f" | grep -vcE '^[[:space:]]*(/\*|\*|//|$)')
+        derive "tour/03_client.c fences (make lines-tour)" \
+               "$cl_proto client protocol, $cl_sock socket"
+        pin "$cl_proto" "$NUM statements of client protocol" \
+            README.md docs/TOUR.md docs/PROTOCOL.md tour/README.md
+        pin "$cl_sock" "$NUM statements of socket" tour/README.md
+    fi
+    pin_end 'a counted artifact whose count drifts from its prose is the drift the fences exist to end'
+fi
+
 # --- 22g. the cleanroom audit ------------------------------------------------
 #
 # docs/PROVENANCE.md opens by counting the Python in this tree, because "no

@@ -145,7 +145,7 @@ INDEX = [
 # every other description on the page.
 TOUR = ("docs/TOUR.md", "sixteen steps, about an hour")
 TOUR_LEAD = (
-    "Sixteen numbered steps — twenty-one stops, counting 6b, 7b, 7c, 8b and "
+    "Sixteen numbered steps — twenty-two stops, counting 6b, 7b, 7c, 8b, 8c and "
     "13b — about an hour. Steps 1–7 are the complete answer to \"what *is* "
     "OpenEnv\"; everything after them is how a server that has to survive "
     "strangers is built underneath it."
