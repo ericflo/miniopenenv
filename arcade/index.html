@@ -52,11 +52,12 @@
 <p class="crumb">arcade/README.md → html</p>
 
 <main>
-<h1 id="arcade--ten-game-servers-you-can-train-against">arcade/ — ten game servers you can train against</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#the-ten-and-the-port-each-one-is-recorded-on">The ten, and the port each one is recorded on</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
-<pre class="lang-sh plate"><code>make arcade            # eleven binaries: the ten games and one trainer
+<h1 id="arcade--fourteen-environment-servers-you-can-train-and-verify-against">arcade/ — fourteen environment servers you can train and verify against</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-ten-games-and-the-port-each-one-is-recorded-on">The ten games, and the port each one is recorded on</a> · <a href="#the-four-of-the-synth-lab-and-the-port-each-one-is-recorded-on">The four of the synth lab, and the port each one is recorded on</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</a> · <a href="#synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
+<pre class="lang-sh plate"><code>make arcade            # sixteen binaries: ten games, four task servers, two clients
 make train-cartpole    # start it, train against it over a WebSocket, print the curve
-make record-arcade     # all ten, end to end, into arcade/recordings.txt</code></pre>
+make task-dyna         # start one task server, mint tasks against it, print the sweep
+make record-arcade     # all fourteen, end to end, into arcade/recordings.txt</code></pre>
 <p>The second command runs 2000 episodes over a real WebSocket in a few seconds and
 prints a learning curve made of hashes. Nothing in this directory is mocked,
 stubbed or replayed: the trainer opens a real socket to a real server and plays
@@ -86,7 +87,7 @@ point here, both named by the line they print:</p>
 README links here twice and <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> once, and a
 link to a directory that is gone is a dead link.</li>
 <li><em>the check sum is stated only where make test asserts it</em> — the root README
-states <code>45 programs</code>, and the producer behind that number counts <code>arcade/*.c</code>.</li>
+states <code>50 programs</code>, and the producer behind that number counts <code>arcade/*.c</code>.</li>
 </ul>
 <p><code>make site</code> stops too, because this file is a registered page and
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>recordings.txt</code> ↗</a> is the arcade page's quoted source. Remove
@@ -99,8 +100,8 @@ in a suite, and it <em>skips</em> when the binary is absent.</p>
 anybody adds a rule above them — which is what adding 19d and 19e did — and a
 number that drifts silently is the whole defect this repository is built
 against.)</p>
-<div class="kicker"><span class="k">§ 1 · The ten, and the port each one is recorded on</span><i></i></div>
-<h2 id="the-ten-and-the-port-each-one-is-recorded-on">The ten, and the port each one is recorded on</h2>
+<div class="kicker"><span class="k">§ 1 · The ten games, and the port each one is recorded on</span><i></i></div>
+<h2 id="the-ten-games-and-the-port-each-one-is-recorded-on">The ten games, and the port each one is recorded on</h2>
 <div class="scroll plate"><table>
 <thead><tr><th class="nowrap">File</th><th>Environment</th><th class="num nowrap">Port</th><th class="nowrap">Action</th><th>The interesting part</th></tr></thead>
 <tbody>
@@ -135,7 +136,57 @@ promise a way out is a slot machine wearing a maze costume. Pong's metric <em>is
 the game: the return is the rally. Connect four holds an opponent, so the env
 does something between your action and your observation. And Kuhn poker is not
 Q-learning at all.</p>
-<div class="kicker"><span class="k">§ 2 · Every one of them obeys the same five rules</span><i></i></div>
+<div class="kicker"><span class="k">§ 2 · The four of the synth lab, and the port each one is recorded on</span><i></i></div>
+<h2 id="the-four-of-the-synth-lab-and-the-port-each-one-is-recorded-on">The four of the synth lab, and the port each one is recorded on</h2>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">File</th><th>Environment</th><th class="num nowrap">Port</th><th class="nowrap">Action</th><th>The interesting part</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/dyna.c"><code>dyna.c</code> ↗</a></td><td><code>DynaEnvironment</code></td><td class="num nowrap">8821</td><td><code>{"answer": "B"}</code></td><td>state tracking: the answer is in no part of the text, only in the replay</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/inducto.c"><code>inducto.c</code> ↗</a></td><td><code>InductoEnvironment</code></td><td class="num nowrap">8822</td><td><code>{"answer": "A B C"}</code></td><td>twenty-six hidden rules, and shots that may not pin one down</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/logic.c"><code>logic.c</code> ↗</a></td><td><code>LogicEnvironment</code></td><td class="num nowrap">8823</td><td><code>{"answer": "1"}</code></td><td>a boolean circuit, and a reward you can re-derive with a pencil</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/filtro.c"><code>filtro.c</code> ↗</a></td><td><code>FiltroEnvironment</code></td><td class="num nowrap">8824</td><td><code>{"answer": "alpha"}</code></td><td>two interleaved graphs over disjoint vocabularies; walk one, ignore the other</td></tr>
+</tbody></table></div>
+<p><strong>These four are not games, and they are the reason the directory stopped
+saying "ten".</strong> They are the environment versions of four synthetic-pretraining
+datasets published by this repository's owner —
+<a href="https://huggingface.co/datasets/ericflo/dyna-50M">dyna-50M ↗</a>,
+<a href="https://huggingface.co/datasets/ericflo/inducto-50M">inducto-50M ↗</a>,
+<a href="https://huggingface.co/datasets/ericflo/logic-50M">logic-50M ↗</a> and
+<a href="https://huggingface.co/datasets/ericflo/filtro-50M">filtro-50M ↗</a>, fifty million
+rows apiece, generated by <a href="https://github.com/ericflo/synthlm">synthlm ↗</a> — and
+the commission was one sentence: <em>I don't like the idea that it's a dataset
+instead of an environment where we could generate infinite data.</em> A dataset is
+a frozen sample; an environment is the distribution. So <code>reset {"seed": N, "difficulty": 1|2|3}</code> mints a task no file has ever held, the env computes the
+answer it will grade against in the same call, and the episode is one step
+long: text in, answer out, <code>reward</code> 1 on exact match and 0 otherwise, <code>done</code>
+true. The recorded run opens by measuring that — a thousand seeds, a thousand
+distinct <code>input_text</code> values, zero repeats, judged by a 64-bit FNV-1a hash —
+and the same seed twice comes back byte-identical.</p>
+<p>These are <strong>original C implementations of the owner's own task specifications</strong>,
+written from the four <code>task_*.py</code> files and from a hundred published rows per
+family. Nothing is vendored: <code>reference/</code> is gitignored, no Python is copied,
+and the claim is grammar — the same keywords, separators, operation names, gate
+names, rule names and query forms a dataset row uses, with the answer held back
+the way that generator's own evaluation form holds it back. It is <em>not</em> claimed
+that seed N reproduces row N. Nothing here replays Python's Mersenne Twister,
+and a seed is not a row id.</p>
+<p><strong>The difficulty knob is real here, and in the published files it was not.</strong>
+Each <code>task_*.py</code> defines three presets, and each of these four implements the
+ones its own <code>generate_dataset</code> names — dyna 5-7/8-12/13-20 elements over
+5-10/10-20/20-50 operations, logic 3-4/4-5/5-6 inputs at depth 2-3/3-5/5-8 with
+XOR probability .10/.30/.50, filtro 5-8/8-12/10-15 nodes at 1-2/2-4/4-8 hops,
+inducto 4-6/2-4/1-3 shots over rule complexity {1}/{1,2}/{2,3}. The frozen
+datasets carry a <code>difficulty</code> column, but their generator called
+<code>generate_sample()</code> with no arguments, so every published row drew its knobs
+from the default ranges whatever its label said. Here <code>{"difficulty": 3}</code>
+actually moves them.</p>
+<p>The warts are copied rather than improved, which is what implementing somebody
+else's specification means: a difficulty that is not 1, 2 or 3 reads as 1,
+because the Python does <code>difficulty_configs.get(level, configs[1])</code>; the shots
+inducto shows are not deduplicated and may leave a rule ambiguous; and <code>POST /reset</code> still validates only <code>seed &gt;= 0</code>, so <code>difficulty</code> rides the same door
+<code>seed</code> does. What a reset parameter <em>means</em> is the environment's business,
+which is <code>legal_actions</code>' lesson pointed the other way.</p>
+<div class="kicker"><span class="k">§ 3 · Every one of them obeys the same five rules</span><i></i></div>
 <h2 id="every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</h2>
 <ol>
 <li><strong>One file, one <code>oe_main</code>.</strong> No arcade file includes another, except
@@ -155,7 +206,17 @@ rather than a haunted curve.</li>
 <code>OE_EENV</code>, which is the protocol's <code>EXECUTION_ERROR</code> frame, exercised
 honestly. <code>connect4.c</code> adds the one case none of the others had: a <code>col</code> in
 range but <em>full</em> is refused too, which is why that observation publishes the
-legal set.</li>
+legal set. This rule binds nothing in the synth lab, and the reason is that
+none of those actions is an integer: <code>answer</code> is a string, a <em>missing</em> one
+reads as empty, and an empty answer scores zero. There is no illegal answer
+there, only a wrong one — so those four servers have no <code>OE_EENV</code> path at
+all. A <em>wrong-typed</em> one is the other case and never reaches them:
+<code>{"answer": 5}</code> is a <code>VALIDATION_ERROR</code> raised by the framework, because a
+string field takes no coercion — the number 5 is not the string <code>"5"</code> to
+this protocol — so it is refused at the door with an HTTP 422 and scores
+nothing rather than zero. The two are worth keeping apart, and the <code>seed</code>
+sentence above is why: <code>seed</code> is an <em>integer</em>, it does coerce, and a
+wrong-typed one really does read as zero.</li>
 </ol>
 <p><strong>And <code>legal_actions</code> is not a protocol field.</strong> It is an ordinary observation
 member that <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/connect4.c"><code>connect4.c</code> ↗</a> invented because its action space shrinks
@@ -166,7 +227,7 @@ publishes one because its author had the same problem, not because a standard
 told either of us to. The protocol carries observations — what an observation
 <em>means</em> is the environment's business, and this is the clearest example of that
 line in the repository.</p>
-<div class="kicker"><span class="k">§ 3 · train.c — one client, ten learners</span><i></i></div>
+<div class="kicker"><span class="k">§ 4 · train.c — one client, ten learners</span><i></i></div>
 <h2 id="trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</h2>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train --help</span></code></pre>
 <p>One binary, ten subcommands, one curve printer, one clock. It speaks
@@ -201,30 +262,84 @@ plates read tall as best. That game declares its value falls; its bars fill
 toward the run's own best bucket and its header writes the span top-first,
 <code>(bars span 0.13 down to 0.02)</code>. Forty hashes keeps one meaning everywhere —
 the best this run reached — and the words <code>down to</code> name the direction.</p>
-<div class="kicker"><span class="k">§ 4 · The recording</span><i></i></div>
+<div class="kicker"><span class="k">§ 5 · synthlab.c — the other client, and why it is not a subcommand of the first</span><i></i></div>
+<h2 id="synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</h2>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/synthlab --help</span></code></pre>
+<p><code>train.c</code> stands at its own ceiling and the wing is a different algorithm
+family, so it got its own file rather than four more subcommands. No member of
+it keeps a table of values, none of them discounts, and three of the four learn
+nothing at all: the family's algorithm is <em>parse, compute, verify</em>. It shares
+nothing with <code>train.c</code> but the idiom, and the few dozen lines of session and
+printing it needs are duplicated, because duplication is this directory's price
+for having no plumbing.</p>
+<p>Every subcommand prints the generation demo first — a thousand resets, hashed
+and counted, the same seed twice compared byte for byte, and the rate over the
+socket — because that is the measurement the whole wing exists to make.</p>
+<p>Then, per family, the honest artifact and nothing more:</p>
+<ul>
+<li><code>dyna</code>, <code>logic</code> and <code>filtro</code> print a <strong>sweep</strong>, one row per preset, with the
+knob ranges beside the result: the programmed solver's exact-match count, a
+seeded guess of the right shape beside it, and the rate. The solver's bar is
+pre-registered at five hundred out of five hundred per preset — both it and
+the environment implement one specification, so any daylight between them is
+a defect to fix, never a result to publish. Their run header's second line
+reads <code>learns    nothing</code>, in those words, and no document here softens it.</li>
+<li><code>inducto</code> prints a <strong>curve</strong>, and it is the wing's only one. The consistency
+filter is programmed — apply all twenty-six rules to every shown example,
+keep the ones that match — and what is learned is which survivor to bet on
+when they disagree, from reward alone. The x axis is those ties rather than
+the tasks, because a task with a single survivor carries no decision. Its
+first bucket is its own control: exploration starts at 1.00, so the first
+bucket <em>is</em> the uniform tie-break baseline, and no second run is invented to
+stand beside it.</li>
+</ul>
+<p>The ceiling is Bayes' and the claim never exceeds it — <strong>and uniform is not the
+ceiling</strong>, which is what this paragraph used to say. The generator does not draw
+uniformly at difficulty 3: it picks a complexity from {2, 3} half and half and
+only then a rule uniformly inside that pool, and the pools are ten rules and
+six, so a complexity-3 rule arrives 5/3 as often as a complexity-2 one. The
+Bayes tie-break is therefore the <em>draw-weighted</em> argmax over the survivors'
+answers, not the uniform one. So the run measures the ceiling on its own ties
+instead of asserting it: the finale's second line scores three oracles over the
+same 1126 ties — a uniform draw among survivors pays 45.7%, a plurality of them
+48.6%, and the draw-weighted argmax 71.7%. That last is the ceiling; the curve's
+last bucket is 66.1%, below it, which is honest headroom and not an
+embarrassment. Two things are learnable, and the prior finds both from reward
+alone: the <em>pool</em> — the ten simplest rules the hardest preset never draws, which
+fit a short example list anyway and lose, priced at 0.03 — and the <em>ratio</em>, that
+a complexity-3 survivor is the better bet. The oracles never touch the learner;
+they read the revealed answer only to score, which is the same licence the maze
+trainer's shortest-path line has.</p>
+<div class="kicker"><span class="k">§ 6 · The recording</span><i></i></div>
 <h2 id="the-recording">The recording</h2>
-<p><code>make record-arcade</code> starts each game on its pinned port, drives one episode by
-hand with <code>oe_probe</code>, trains against it, stops the server, and writes the whole
-session to <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>recordings.txt</code> ↗</a>. That file is the only source of
-the numbers on the arcade page of the site: <code>make site</code> refuses to publish a
-transcript line the recording does not contain, refuses a block that reorders
-one, and refuses a figure in that page's prose the recording never printed.</p>
-<p>The games replay exactly — same seed, same actions, same observations — so
+<p><code>make record-arcade</code> starts each of the fourteen servers on its pinned port,
+drives one episode by hand with <code>oe_probe</code>, runs a client against it (<code>train</code>
+for the games, <code>synthlab</code> for the task servers), stops the server, and writes
+the whole session to <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>recordings.txt</code> ↗</a>. That file is the only
+source of the numbers on the arcade page of the site: <code>make site</code> refuses to
+publish a transcript line the recording does not contain, refuses a block that
+reorders one, and refuses a figure in that page's prose the recording never
+printed.</p>
+<p>The runs replay exactly — same seed, same actions, same observations — so
 re-recording changes only the wall-clock figures, which are measured and
-therefore move. The whole run takes well under a minute, and no single game
-out-spends 2048's twelve seconds: a plate is a demonstration, not a vigil.</p>
-<p>Two sections at the end are graded by somebody else's code. <code>openenv validate</code>,
-the reference project's own conformance suite, is run against three of the games
-over the network — connect four is one of them on purpose, because a server
-whose observation carries a field the protocol never heard of is exactly the one
-worth handing to upstream's judge. And
+therefore move. The whole run takes well under a minute, and no single server
+out-spends 2048's twelve seconds: a plate is a demonstration, not a vigil. The
+four task servers cost under two seconds between them.</p>
+<p>Three sections at the end have a judge that is not this file's. <code>openenv validate</code>, the reference project's own conformance suite, is run against three
+of the games over the network — connect four is one of them on purpose, because
+a server whose observation carries a field the protocol never heard of is
+exactly the one worth handing to upstream's judge. The synth lab's four are
+parsed under the grammar of the datasets they replicate, over the hundred saved
+rows per family and a thousand fresh resets, which needs the owner's generator
+and therefore skips on a clone that does not have it — <code>reference/</code> is
+gitignored, and <code>make check</code> has to pass on a stranger's clone. And
 <a href="https://github.com/ericflo/miniopenenv/blob/main/interop/bandit_env.py"><code>../interop/bandit_env.py</code> ↗</a> is <code>bandit.c</code> ported onto
 the reference's own server — their <code>create_app</code>, their pydantic validation,
 under uvicorn — so the same trainer at the same seed can be pointed at two
 implementations of one game. Both must print the same curve before a throughput
-ratio is printed at all; the recorder diffs them and says so either way. Both
-sections skip, in writing, when the reference virtualenv is absent.</p>
-<div class="kicker"><span class="k">§ 5 · What this directory is not</span><i></i></div>
+ratio is printed at all; the recorder diffs them and says so either way. All
+three sections skip, in writing, when what they need is absent.</p>
+<div class="kicker"><span class="k">§ 7 · What this directory is not</span><i></i></div>
 <h2 id="what-this-directory-is-not">What this directory is not</h2>
 <p>It is not a benchmark suite. There is exactly one comparison in the recording
 and it is between two implementations of one game, on one machine, with one
@@ -241,7 +356,7 @@ in every file here, and 19e reads back the shape of <code>words.h</code>.</p>
 which trains <code>bandit.c</code> with upstream's own Python client — and that oracle
 SKIPS when the binary is absent, which is why no verdict in this repository
 depends on the arcade being present.</p>
-<div class="kicker"><span class="k">§ 6 · See also</span><i></i></div>
+<div class="kicker"><span class="k">§ 8 · See also</span><i></i></div>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../envs/index.html"><code>../envs/README.md</code></a> — the other side of the boundary: what an environment author writes when the corpus is watching</li>
