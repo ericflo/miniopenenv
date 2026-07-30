@@ -1,0 +1,653 @@
+<!-- title: the arcade — miniopenenv -->
+<!--
+  site/arcade.html — the five arcade games and the trainer that learns them.
+
+  Every <pre> below is a verbatim slice of arcade/recordings.txt, which
+  `make record-arcade` writes by running the real binaries: each game on its
+  pinned loopback port, one episode driven by hand with oe_probe, then a
+  training run. tools/site.py checks each line against that recording and
+  fails the build on any line it does not contain — and, on this page only,
+  also fails when a number in the PROSE is one the recording never printed.
+  So the paragraphs can be wrong; the figures cannot be invented.
+
+  If the recording is re-made, the numbers move: re-cut every plate. The
+  quickest way to find what drifted is `make site`, which names each line.
+-->
+
+<h1 id="the-arcade">The arcade</h1>
+
+<p class="standfirst"><strong>Five small game servers built on the OpenEnv
+protocol, and one trainer that learns to play them over a real WebSocket.
+Every transcript and every number on this page is the recorded output of
+programs in <code>arcade/</code>.</strong></p>
+
+<p class="byline">built on the protocol · not part of the teaching core · Apache-2.0</p>
+
+<p>The arcade is five programs in
+<a href="https://github.com/ericflo/miniopenenv/tree/main/arcade"><code>arcade/</code>&#8239;&#8599;</a>:
+a ten-armed bandit, a cart-pole, snake, 2048 and Wordle. Each one is a
+complete OpenEnv server, and each one is one file you can read in a sitting.
+Beside them is one trainer,
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/train.c"><code>arcade/train.c</code>&#8239;&#8599;</a>,
+which opens a WebSocket to whichever game is running and learns to play it.</p>
+
+<p>OpenEnv is Hugging Face's standard for running reinforcement-learning
+environments as services. A client resets an environment, then steps it with
+actions; each step returns an observation and a reward. An <em>episode</em> is
+one run of that loop: a reset, then steps, until <code>done</code>. The
+trainer links none of these games and includes none of their headers — every
+feature it uses arrived as JSON on a socket, which is why one binary trains
+all five and would train a sixth written in Python.</p>
+
+<p>Nothing below is a diagram. <code>make record-arcade</code> starts each
+game on a pinned port, drives one episode by hand with
+<a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>oe_probe</code>&#8239;&#8599;</a>,
+trains against it, and writes the session to
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code>&#8239;&#8599;</a>.
+This page quotes that file and may quote nothing else: <code>make site</code>
+exits nonzero on a transcript line the recording does not contain, and on a
+figure in this prose the recording never printed.</p>
+
+
+<div class="kicker"><span class="k">THE BOUNDARY</span><i></i></div>
+<h2 id="the-boundary">Which side of the line this is</h2>
+
+<p>This repository has two directories of environments and they are not the
+same kind of thing.
+<a href="envs/index.html"><code>envs/</code></a> teaches the protocol: those
+files are corpus-coupled, their bytes are diffed against captured recordings,
+and they may not change. <code>arcade/</code> is built <em>on</em> the
+protocol and is free — it is what a stranger writes after reading the tour.
+Every file under it opens with the same seven lines, and a rule in
+<code>tools/check.sh</code> reads them back: it takes the seven out of
+<code>arcade/CHARTER.md</code> and compares them, byte for byte, against the
+head of every arcade source, so the marking cannot drift one file at a
+time.</p>
+
+<blockquote>ARCADE — built ON the OpenEnv protocol, not part of the teaching
+core. <code>envs/</code> is the other side of this boundary: corpus-coupled
+oracles that may not change, because tests diff their bytes against
+recordings. Delete this directory and no corpus case, oracle verdict or
+generated ledger in this repository changes: the one oracle that names a file
+here skips without it. These are ordinary downstream environments, written
+with the same public API any stranger gets:
+<code>&lt;openenv/openenv.h&gt;</code>, <code>oe_main</code>, and nothing
+else.</blockquote>
+
+<p>That is the useful half of the marking. The games get the whole library —
+sixteen routes, <code>GET /schema</code>, WebSocket sessions, request
+validation, the production flag — from the same public header a consumer
+installs, and they get it without being allowed to touch the evidence.</p>
+
+<p>The word in that banner is <em>proof</em>, and it is narrow because the
+experiment has been run. Move <code>arcade/</code> aside and
+<code>sh tools/check.sh</code> fails two of its rules — and neither one is a
+proof. The first is the citation rule: the root README and the tour link to
+this directory's own note, and a link to a file that is gone is a dead link.
+The second is the count of programs the build produces, which counts these.
+<code>make site</code> stops as well, because this page quotes a recording
+that would have left with the directory. What does not move is everything the
+repository actually asserts: no corpus case, no oracle verdict, no conformance
+figure. The one place the arcade appears in a suite is
+<code>make interop</code>'s eighth oracle, and it skips when the binary is
+absent. The directory's own note is
+<a href="arcade/index.html"><code>arcade/README.md</code></a>.</p>
+
+
+<div class="kicker"><span class="k">RUN ONE</span><i></i></div>
+<h2 id="run-one">Three commands</h2>
+
+<p>The games are ordinary targets of the ordinary build, so there is nothing
+to install and nothing to configure. Build, start a game, point the trainer at
+it:</p>
+
+<figure>
+<pre class="console">
+$ make arcade
+arcade: 6 binaries in build/rel/bin — bandit cartpole g2048 snake train wordle
+        plus oe_probe for poking them by hand
+        try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &)
+...
+$ build/rel/bin/snake --host 127.0.0.1 --port 8803 &
+...
+$ build/rel/bin/train snake http://127.0.0.1:8803 --seed 7
+</pre>
+<figcaption><span class="lead">The whole setup.</span>
+<code>make train-snake</code> is the same three commands in one, and
+<code>make record-arcade</code> is all five games end to end. The server binds
+loopback because these are development servers; the seed makes the run
+repeatable, and it is the trainer's own default. A <code>...</code> line is
+this page saying it cut something: the three commands are recorded in three
+different places and the output between them is below, plate by plate.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain, and any block that reorders one.</span></figcaption>
+</figure>
+
+<p>What follows is one plate per game, in the order the recording makes them.
+Each shows an episode driven by hand — so you can see the shape of an
+observation before anything learns — and then the training run, whole. Both
+blocks are whole: the frames are in the order the recording has them, from the
+reset to the close, because a transcript with a step quietly removed is a
+transcript whose own <code>step_count</code> contradicts it.</p>
+
+
+<div class="kicker"><span class="k">PLATE 1 · BANDIT</span><i></i></div>
+<h2 id="bandit">Ten arms, and the smallest complete loop there is</h2>
+
+<p>Ten slot machines in a row, each paying one or nothing at its own fixed
+probability; the seed decides which arm holds which. There is no state to
+speak of and no strategy to plan — the only way to learn a probability is to
+sample it, which makes this the shortest honest reinforcement-learning loop
+that exists.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/bandit --host 127.0.0.1 --port 8801 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8801 --episode --steps 3 --action '{"arm":3}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":0,"last_arm":-1,"last_payout":0.0},"reward":null,"done":false}}
+>> {"type":"step","data":{"arm":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":1,"last_arm":3,"last_payout":0.0},"reward":0,"done":false}}
+>> {"type":"step","data":{"arm":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":2,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}
+>> {"type":"step","data":{"arm":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":3,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"winnings":2}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/train bandit http://127.0.0.1:8801 --seed 7
+train bandit — epsilon-greedy, sample-average estimates, 10 arms
+learns    which of ten arms pays, from what came back when it pulled them
+does not  see the ladder, carry an estimate to a new seed, or stop exploring
+server    http://127.0.0.1:8801 — BanditEnvironment
+run       200 episodes · seed 7 · eps 0.10 · sample-average · a new machine each visit
+
+pulls             avg payout   curve  (bars span 0.63 to 0.83)
+   1-  10               0.63
+  11-  20               0.70   ##############
+  21-  30               0.72   ##################
+  31-  40               0.76   #########################
+  41-  50               0.78   ##############################
+  51-  60               0.77   ############################
+  61-  70               0.79   ##############################
+  71-  80               0.80   ##################################
+  81-  90               0.83   ######################################
+  91- 100               0.83   ########################################
+
+200 episodes · 20000 steps · 0.2 s · 95033 steps/s · final avg 0.83
+first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
+</pre>
+<figcaption><span class="lead">Plate 1.</span> The oldest plot in the
+subject, drawn in a fifth of a second. Read the x axis: it is pull number, not
+episode. The player forgets its table at every reset and the machine is a new
+one each visit, so what these ten rows average is what the forty-first pull
+paid across two hundred separate visits — which is where this agent's learning
+actually happens. It opens at .63 rather than .50 because a player that has
+been paid once starts exploiting immediately, and it ends at .83 against a
+ladder whose average arm pays .50 and whose best pays .95. Read the bar scale
+in the header too: the hashes run from this run's own worst bucket to its own
+best, so a full bar means the top of this curve and never "good". Two earlier
+versions of this trainer drew a flat line and a jagged one; the comment above
+<code>play_bandit</code> says what each of them got wrong.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"arm": 0..9}</code> — required; anything else is an
+<code>EXECUTION_ERROR</code> frame</td></tr>
+<tr><td>observation</td><td><code>pulls</code>, <code>last_arm</code>,
+<code>last_payout</code></td></tr>
+<tr><td>reward</td><td>integer 0 or 1, drawn at that arm's probability</td></tr>
+<tr><td>done</td><td>after a hundred pulls</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 2 · CARTPOLE</span><i></i></div>
+<h2 id="cartpole">A pole that falls over unless you keep moving</h2>
+
+<p>The classic control problem, with the Barto-Sutton-Anderson equations
+integrated at fifty steps a second: a cart on a track, a pole hinged on top,
+and two actions — push left, push right. It is the plainest picture of what a
+learning curve is, because the reward is one per step and the episode ends
+when the pole tips, so the return <em>is</em> how long it stayed up.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/cartpole --host 127.0.0.1 --port 8802 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8802 --episode --steps 3 --action '{"push":1}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.038331080821364265,"x_dot":-0.006847200295149004,"theta":-0.04735662284074023,"theta_dot":0.04708819781538285},"reward":null,"done":false}}
+>> {"type":"step","data":{"push":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.038194136815461285,"x_dot":0.18892069604837716,"theta":-0.04641485888443257,"theta_dot":-0.2601520728061378},"reward":1.0,"done":false}}
+>> {"type":"step","data":{"push":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.04197255073642883,"x_dot":0.3846734497997366,"theta":-0.05161790034055533,"theta_dot":-0.5671060412153819},"reward":1.0,"done":false}}
+>> {"type":"step","data":{"push":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.049666019732423565,"x_dot":0.5804800344054798,"theta":-0.06296002116486296,"theta_dot":-0.875593648147289},"reward":1.0,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"theta":-0.06296002116486296}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/train cartpole http://127.0.0.1:8802 --seed 7
+train cartpole — tabular Q-learning, 162 boxes x 2 actions
+learns    when to push left and when to push right, from four numbers
+does not  know the physics, look ahead, or tell two states in one box apart
+server    http://127.0.0.1:8802 — CartPoleEnvironment
+run       2000 episodes · seed 7 · eps 1.00->0.05 · alpha 0.10 · gamma 0.99
+
+episodes          avg return   curve  (bars span 23.47 to 124.91)
+   1- 200              23.47
+ 201- 400              23.89
+ 401- 600              30.54   ###
+ 601- 800              38.91   ######
+ 801-1000              49.16   ##########
+1001-1200              49.02   ##########
+1201-1400              77.77   #####################
+1401-1600              79.81   ######################
+1601-1800             110.38   ##################################
+1801-2000             124.91   ########################################
+
+2000 episodes · 121572 steps · 2.7 s · 44808 steps/s · final avg 124.91
+best episode 500 steps · 103 of 162 boxes visited
+</pre>
+<figcaption><span class="lead">Plate 2.</span> This is the plate to read if
+you read one. A table of 162 boxes, nothing else — no network, no gradient,
+no physics — goes from dropping the pole in 23.47 steps to holding it for
+124.91, and its best episode ran to the 500-step cap. It took 2.7 seconds of
+one core, and 121572 of those steps were round trips over a WebSocket. The
+claim is improvement and only improvement: 124.91 is not balanced, and this
+page will never call a cart-pole solved. Notice what the three hand-driven
+steps above already show — three pushes to the right, and
+<code>theta</code> falling further from upright each time. The state door
+answers with the value after the third of them, which is the observation
+directly above it.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"push": 0}</code> left or <code>{"push": 1}</code>
+right — required</td></tr>
+<tr><td>observation</td><td><code>x</code>, <code>x_dot</code>,
+<code>theta</code>, <code>theta_dot</code> — four reals, no more</td></tr>
+<tr><td>reward</td><td><code>1.0</code> for every step the pole is still
+up</td></tr>
+<tr><td>done</td><td>the cart leaves the track, the pole passes twelve degrees,
+or the step cap</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 3 · SNAKE</span><i></i></div>
+<h2 id="snake">The one everybody already knows</h2>
+
+<p>A snake on a small grid, a piece of food, and three choices at every step:
+turn left, go straight, turn right. Eating grows the tail and moves the food;
+a wall or your own body ends the episode. Upstream ships a snake environment of
+its own, on gym and marlenv; this is the same game written for this protocol in
+one C file, answering in microseconds. The shapes are ours, not theirs — the
+action here is <code>turn</code>, and an upstream-shaped <code>action</code>
+gets a validation error, which is the server behaving correctly.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/snake --host 127.0.0.1 --port 8803 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8803 --episode --steps 3 --action '{"turn":1}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n....ooO.....\n............\n............\n............\n............\n............","head_x":6,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":null,"done":false}}
+>> {"type":"step","data":{"turn":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n.....ooO....\n............\n............\n............\n............\n............","head_x":7,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":0.01,"done":false}}
+>> {"type":"step","data":{"turn":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n......ooO...\n............\n............\n............\n............\n............","head_x":8,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}
+>> {"type":"step","data":{"turn":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n.......ooO..\n............\n............\n............\n............\n............","head_x":9,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"score":0}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/train snake http://127.0.0.1:8803 --seed 7
+train snake — tabular Q-learning, 288 states x 3 actions
+learns    which turn to take from local danger and food direction
+does not  see the whole board, plan ahead, or manage its tail
+server    http://127.0.0.1:8803 — SnakeEnvironment
+run       5000 episodes · seed 7 · eps 1.00->0.05 · alpha 0.20 · gamma 0.90
+
+episodes          avg return   curve  (bars span -0.76 to 8.05)
+   1- 500              -0.76
+ 501-1000              -0.49   #
+1001-1500              -0.21   ###
+1501-2000               0.30   #####
+2001-2500               0.55   ######
+2501-3000               1.08   ########
+3001-3500               1.71   ###########
+3501-4000               2.82   ################
+4001-4500               4.87   ##########################
+4501-5000               8.05   ########################################
+
+5000 episodes · 216327 steps · 2.7 s · 78857 steps/s · final avg 8.05
+last bucket avg score 8.45 · best score 25 · 254 of 288 states visited
+</pre>
+<figcaption><span class="lead">Plate 3.</span> The curve everybody wants: from
+losing (-0.76, a snake walking into walls) to 8.05, with the last five hundred
+games averaging 8.45 apples and one of them reaching 25. The state is three
+danger bits, a heading and the sign of the food's offset — 288 of them, of
+which it visited 254 — and it was read out of the <code>grid</code> string
+above by the trainer, not handed to it. The three hand-driven steps show the
+reward doing its job: the first move closes on the food and pays a hundredth,
+the next two overshoot it and are charged a hundredth each. Nothing here plans
+around its own tail, and the growing snake is what eventually kills it.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"turn": 0|1|2}</code> — left, straight, right;
+defaults to straight</td></tr>
+<tr><td>observation</td><td><code>grid</code> as text rows, plus
+<code>head_x</code>, <code>head_y</code>, <code>food_x</code>,
+<code>food_y</code>, <code>dir</code>, <code>length</code>,
+<code>score</code></td></tr>
+<tr><td>reward</td><td><code>1.0</code> for food, <code>-1.0</code> for dying,
+and a hundredth either way for closing on the food or drifting off it</td></tr>
+<tr><td>done</td><td>wall, tail, a full board, or too long without eating</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 4 · G2048</span><i></i></div>
+<h2 id="g2048">2048, and the state that could not see a direction</h2>
+
+<p>The tile game, with the real merge rules: one merge per tile per move, a
+new 2 or 4 after any move that changed something, and a score that is the sum
+of what merged. It is here because the upstream project's own
+reinforcement-learning tutorial trains against a Python 2048 — and because it
+is the one game on this page whose first learner lost to random play, which
+turned out to be a lesson about features rather than about 2048.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/g2048 --host 127.0.0.1 --port 8804 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8804 --episode --steps 3 --action '{"dir":0}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,4],"score":0,"max_tile":4,"moved":false},"reward":null,"done":false}}
+>> {"type":"step","data":{"dir":0}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,0,4,0,0,0,0,0,0,0,4,0,0,0,0],"score":0,"max_tile":4,"moved":true},"reward":0,"done":false}}
+>> {"type":"step","data":{"dir":0}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":true},"reward":8,"done":false}}
+>> {"type":"step","data":{"dir":0}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":false},"reward":0,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"score":8}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/train g2048 http://127.0.0.1:8804 --seed 7
+train g2048 — tabular Q-learning, 200 coarse states x 4 actions
+learns    when to keep pushing one way and when the board wants another
+does not  see the tiles it is moving, count merges, or reach 2048
+server    http://127.0.0.1:8804 — Game2048Environment
+run       6000 episodes · seed 7 · eps 0.20->0.02 · alpha 0.02 · gamma 0.95 · 200 random games first
+
+episodes          avg return   curve  (bars span 1376.39 to 1875.63)
+   1- 600            1376.39
+ 601-1200            1581.61   ################
+1201-1800            1558.19   ###############
+1801-2400            1703.13   ##########################
+2401-3000            1730.76   ############################
+3001-3600            1742.35   #############################
+3601-4200            1875.63   ########################################
+4201-4800            1782.37   #################################
+4801-5400            1869.58   ########################################
+5401-6000            1790.95   #################################
+
+6000 episodes · 1056853 steps · 12.1 s · 87368 steps/s · final avg 1790.95
+random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512
+</pre>
+<figcaption><span class="lead">Plate 4.</span> The trainer measures random
+play first — 979 a game, and in two hundred games of it the board never got
+past 256 — and then beats it, from 1376.39 over the first six hundred games to
+1790.95 over the last, reaching 512 along the way. That finale line used to
+report one <em>best tile</em> and attribute it to random play, and the figure
+was the learner's: the two runs now keep their own, which is both honest and
+the better result. What changed in the algorithm is worth more than either
+number. The first version of this state held three facts about the
+<em>position</em>: how big the biggest tile is, how empty the board is, whether
+that tile sits in a corner. None of the three distinguishes one direction from
+another, so a table indexed like that can only learn a fixed favourite push —
+and a fixed favourite push in 2048 jams the board, which the three hand-driven
+steps above show in miniature: the third <code>{"dir":0}</code> comes back
+<code>"moved":false</code>, reward 0, the board unchanged. That run finished
+under the random baseline it printed beside itself. Adding what the last move
+did (which way, and whether anything moved) turns a table of preferences into a
+table of plans: push this way while it works, and when it stops working push
+that way instead. It still will not reach 2048, and the curve plateaus after
+about 3600 games rather than climbing to the end — the last bucket is below the
+peak two buckets earlier. 1056853 steps went over the socket in 12.1 seconds,
+so that part is not what is stopping you.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"dir": 0|1|2|3}</code> — up, right, down, left;
+required, and a move that shifts nothing is legal</td></tr>
+<tr><td>observation</td><td><code>board</code>, sixteen integers row-major, plus
+<code>score</code>, <code>max_tile</code>, <code>moved</code> — and
+<code>moved</code> is the field the trainer needed</td></tr>
+<tr><td>reward</td><td>integer: the score gained by this move</td></tr>
+<tr><td>done</td><td>no direction moves anything</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 5 · WORDLE</span><i></i></div>
+<h2 id="wordle">Strings in, colours back</h2>
+
+<p>The word game, with the real two-pass rule: greens first, then yellows
+against whatever letters are left, so a repeated letter behaves exactly as it
+does in the original. The action is a string rather than a number, which makes
+this the game on the page most like the ones people actually want to train
+language models against.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/wordle --host 127.0.0.1 --port 8805 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8805 --episode --steps 3 --action '{"guess":"crane"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"","valid":false,"guesses":0,"history":"","solved":false,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"guess":"crane"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":1,"history":"crane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}
+>> {"type":"step","data":{"guess":"crane"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":2,"history":"crane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}
+>> {"type":"step","data":{"guess":"crane"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":3,"history":"crane XXXYY\ncrane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"guesses":3}}
+>> {"type":"close"}
+</pre>
+<pre class="console">
+$ build/rel/bin/train wordle http://127.0.0.1:8805 --seed 7
+train wordle — programmed deduction, epsilon-greedy over 40 openers
+learns    only the opening word, scored by what the whole game returned
+does not  learn the deduction: filtering the list by feedback is written here
+server    http://127.0.0.1:8805 — WordleEnvironment
+run       10000 games · seed 7 · eps 1.00->0.05 · 40 openers · 1466-word list
+
+episodes          avg return   curve  (bars span 3.06 to 3.16)
+    1- 1000             3.06
+ 1001- 2000             3.06
+ 2001- 3000             3.08   ######
+ 3001- 4000             3.09   ##########
+ 4001- 5000             3.11   ##################
+ 5001- 6000             3.10   ################
+ 6001- 7000             3.13   ############################
+ 7001- 8000             3.15   #####################################
+ 8001- 9000             3.15   ####################################
+ 9001-10000             3.16   ########################################
+
+10000 episodes · 37843 steps · 0.8 s · 49653 steps/s · final avg 3.16
+solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19
+</pre>
+<figcaption><span class="lead">Plate 5.</span> The deduction — filter the
+list by every piece of feedback so far, guess something still possible — is
+programmed, not learned; it solves 99.0% of games in 3.76 guesses and none of
+that is the curve. (That is the one place on this page the word <em>solved</em>
+appears: it is Wordle's own verb for finding the answer, said about the
+programmed part. No learner here is called solved.) The curve is the opening
+word, and this is also the plate where the bar scale matters most: the
+improvement is 3.06 to 3.16, and the header says so, so the forty hashes on the
+last row are the top of a tenth of a point and not a landslide. Two things had
+to be fixed before that tenth existed, neither of them the learner. The reward
+paid greens and yellows <em>per guess</em>, so a player who dawdled collected
+more wages than one who finished — the hand-driven episode above is that bug in
+three lines, guessing <code>crane</code> three times and being paid 0.1 each
+time for it. Solving now pays 0.50 more for every attempt it did not need. And
+the forty candidate openers were the forty <em>best</em> words in the
+list, which all solve in about the same number of guesses — there was nothing
+to choose between. Ranked by letter frequency and sampled across the whole
+ranking, the pool now runs from the best question in the dictionary to the
+worst, and from returns alone the trainer worked out that
+<code>arose</code> gets there in 3.68 guesses while <code>fuzzy</code> takes
+4.19.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"guess": "crane"}</code> — required, lowercased
+before it is judged</td></tr>
+<tr><td>observation</td><td><code>feedback</code> as five of G, Y and X, plus
+<code>valid</code>, <code>guesses</code>, <code>history</code>,
+<code>solved</code>, <code>answer</code></td></tr>
+<tr><td>reward</td><td>a tenth per green and a twentieth per yellow, one more
+for solving plus half an attempt's worth for every guess it did not need, a
+fifth back for a word not in the list</td></tr>
+<tr><td>done</td><td>solved, six valid guesses, or the step cap</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">GRADED BY SOMEBODY ELSE</span><i></i></div>
+<h2 id="graded">Two judges that are not ours</h2>
+
+<p>A page that grades its own games is a page that agrees with itself. So the
+recording ends with two sections whose judge is the upstream project's code.
+The first is <code>openenv validate</code>, the reference's own conformance
+suite: six required criteria, run against two of the five, over the network,
+with nothing of ours in the loop but the server being graded.</p>
+
+<figure>
+<pre class="console wrap">
+$ build/rel/bin/bandit --host 127.0.0.1 --port 8801 &
+
+$ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli validate --url http://127.0.0.1:8801) | sed -n '/"summary"/,/}/p'
+  "summary": {
+    "passed_count": 6,
+    "total_count": 6,
+    "failed_criteria": [],
+    "required_passed_count": 6,
+    "required_total_count": 6
+  },
+
+$ build/rel/bin/snake --host 127.0.0.1 --port 8803 &
+
+$ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli validate --url http://127.0.0.1:8803) | sed -n '/"summary"/,/}/p'
+  "summary": {
+    "passed_count": 6,
+    "total_count": 6,
+    "failed_criteria": [],
+    "required_passed_count": 6,
+    "required_total_count": 6
+  },
+</pre>
+<figcaption><span class="lead">Six of six, twice.</span> The same validator
+that grades <code>envs/counter.c</code> in <code>make interop</code>, pointed
+at a slot machine and at snake. Being fun is not a licence to be
+non-conforming: these get <code>GET /schema</code>, request validation, the
+sixteen routes and the session machinery from the same library a stranger
+installs, so passing is what should happen — and until this ran, nobody had
+checked.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<p>The second is a price tag. <code>interop/bandit_env.py</code> is
+<code>arcade/bandit.c</code> ported onto the reference's own server — their
+<code>create_app</code>, their routing, their pydantic validation, under
+uvicorn — so the same trainer, at the same seed, over the same protocol, can be
+pointed at two implementations of one game. Both ports are deterministic in
+the seed, so both runs must print the same curve; the recorder diffs them and
+prints a ratio only when they match.</p>
+
+<figure>
+<pre class="console wrap">
+$ (cd reference/OpenEnv && PYTHONPATH=src:../../interop .venv-oe/bin/python -m uvicorn bandit_env:app --host 127.0.0.1 --port 8811) &
+
+$ build/rel/bin/train bandit http://127.0.0.1:8811 --seed 7
+...
+run       200 episodes · seed 7 · eps 0.10 · sample-average · a new machine each visit
+...
+   1-  10               0.63
+...
+  91- 100               0.83   ########################################
+...
+200 episodes · 20000 steps · 0.9 s · 22529 steps/s · final avg 0.83
+...
+  arcade/bandit.c             95033 steps/s   C, one core, no framework
+  interop/bandit_env.py       22529 steps/s   uvicorn, FastAPI, pydantic
+  ratio                         4.2 x         same game, same client, same wire
+</pre>
+<figcaption><span class="lead">Same game, two servers.</span> Abridged at every
+<code>...</code>, from a recording that carries both curves whole — the ten rows
+here are identical to plate 1's, which is the point and is why the recorder
+prints a ratio at all. That ratio compares two
+<em>implementations</em> of one game — not two algorithms, and not two
+projects. One client, one connection, one request in flight: it is latency, not
+saturation, and the reference is doing general work that a single hand-written
+env does not do. The direction reverses too, in
+<code>make interop</code>: its eighth oracle runs epsilon-greedy inside
+upstream's own <code>EnvClient</code> against <code>arcade/bandit.c</code> and
+asserts the learner improved, so each side has now trained the other's.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<div class="kicker"><span class="k">BRING A REAL LEARNER</span><i></i></div>
+<h2 id="bring-a-real-learner">What these are for</h2>
+
+<p>The trainer on this page is deliberately small: five tabular algorithms in
+one file, so that the loop is legible and the numbers are its own. The
+environments are not small in the same way. They are the fast twins of
+material the upstream project already teaches with —
+<a href="https://github.com/huggingface/OpenEnv">huggingface/OpenEnv&#8239;&#8599;</a>
+ships a snake environment, a tutorial that trains against 2048, and a Wordle
+task for GRPO — and they answer between 44808 and 95033 steps a second on one
+core, round trip, over a real WebSocket. They are not those environments and
+they do not pretend to be: the action names here are ours, so a client written
+for upstream's snake gets a validation error rather than a game.</p>
+
+<p>Each server holds eight sessions at once by default, so eight rollout
+workers can share one process, and every one of them gets its own environment
+instance. Nothing here needs a GPU, a container or a Python runtime; the whole
+arcade is six binaries and no dependencies. If your learner is slower than
+these numbers — and a learner that reads a board and computes a gradient will
+be — then the environment is not your bottleneck, which is the only claim this
+page is making.</p>
+
+<p>Read next:
+<a href="docs/TOUR.html">the tour</a>, which is how these were written;
+<a href="wire.html">the annotated episode</a>, which is what the transcripts
+above look like byte by byte; or
+<a href="arcade/index.html"><code>arcade/README.md</code></a>, the directory's
+own note, which is where the ports, the seeds and the trainer's flags are
+written down.</p>

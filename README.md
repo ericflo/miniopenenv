@@ -44,6 +44,11 @@ bytes observed on a socket.
   environment is [45 statements of C](#write-an-environment-45-statements) and ships
   as a [211 kB container](#the-container-contract-is-two-sentences). The Python base
   image is 467 MB.
+- **You want to train something against it, today** — [`arcade/`](arcade/README.md)
+  is five game servers built on this protocol — a bandit, cart-pole, snake, 2048 and
+  Wordle — and one trainer that learns to play them over a real WebSocket.
+  `make train-cartpole` prints a learning curve of 2000 episodes over a real
+  WebSocket in a few seconds.
 - **You found a byte we got wrong** — file it. A byte-level counterexample is the
   most valuable issue this project can receive. [`docs/GAPS.md`](docs/GAPS.md) is
   the roadmap of decisions most worth arguing with.
@@ -72,7 +77,7 @@ the port is one file.)
 ```console
 $ git clone https://github.com/ericflo/miniopenenv && cd miniopenenv
 $ make
-built: rel  lib=build/rel/libopenenv.a  programs=34
+built: rel  lib=build/rel/libopenenv.a  programs=40
 
 $ ./build/rel/bin/echo --port 8010 &
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -289,7 +294,7 @@ the closing handshake.
 ## Does it actually interoperate?
 
 An *oracle*, here, is an independent judge — usually upstream's own code.
-Fifteen oracles grade this implementation: one recorded corpus and fourteen live
+Sixteen oracles grade this implementation: one recorded corpus and fifteen live
 checks. **The judge in every live one is somebody else's code.**
 
 **Oracle zero is the corpus**: 103 cases (118 exchanges) recorded off six real
@@ -392,7 +397,7 @@ reach for in six months, each caught by a different oracle:
 | Answer `/health` with `{"status":"ok"}` | the reference validator | `5/6, health_endpoint failed` — and **every live client stayed green** |
 
 The last two changes were each visible to exactly one oracle, and real clients felt
-neither. No single judge sees everything; that is why there are fourteen live oracles, and
+neither. No single judge sees everything; that is why there are fifteen live oracles, and
 the corpus underneath them.
 
 ---
@@ -699,6 +704,7 @@ places the Autobahn oracle was wrong and the code was right.
 | threat model and every cap | [`docs/SECURITY.md`](docs/SECURITY.md) |
 | install, vendor, embed, containerize | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 | porting off POSIX | [`docs/PORTING.md`](docs/PORTING.md) — rewrite one file |
+| five games to train against | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
 
 The five-minute version: [`tour/01_minimal.c`](tour/01_minimal.c) →
 [`include/openenv/openenv.h`](include/openenv/openenv.h) → [`envs/echo.c`](envs/echo.c)
@@ -711,12 +717,13 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 34 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
-| `make check` | 50 structural rules: layer boundaries, banned functions, doc staleness, link rot |
+| `make` / `make test` | library + 40 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make check` | 52 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
-| `make interop` | the fourteen live oracles (`sh interop/setup.sh` first; skips loudly without it) |
+| `make interop` | the fifteen live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
+| `make arcade` / `make train-snake` | the five game servers, and one trainer that learns over a real WebSocket. `make record-arcade` re-runs all five into `arcade/recordings.txt` |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 
@@ -725,11 +732,11 @@ Build targets, each of which knows how to fail:
 ## Provenance
 
 This is a cleanroom implementation. **No upstream code is vendored here.**
-The sixteen `.py` files under [`interop/`](interop/) are ours — ten *import*
+The eighteen `.py` files under [`interop/`](interop/) are ours — twelve *import*
 the reference rather than copying it, one imports the official `mcp` SDK, and
 five import nothing but the standard library — while `tools/site.py` and
-`tools/mutate.py`, which import neither, are the seventeenth and
-the eighteenth `.py` in the tree.
+`tools/mutate.py`, which import neither, are the nineteenth and
+the twentieth `.py` in the tree.
 The protocol was re-derived by booting the reference implementation
 and recording what came out of the socket: 103 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference

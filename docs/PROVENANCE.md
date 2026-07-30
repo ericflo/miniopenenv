@@ -8,13 +8,13 @@ reference — huggingface/OpenEnv, the Python original — and recording what ca
 out of the socket. This file is the record of how.
 
 **And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.** `git ls-files '*.py'` returns **eighteen** `.py`
-files: sixteen under `interop/`, plus `tools/site.py` and `tools/mutate.py`.
-Of the eighteen, **ten import the reference** (`import openenv`), one imports
+version was not quite true.** `git ls-files '*.py'` returns **twenty** `.py`
+files: eighteen under `interop/`, plus `tools/site.py` and `tools/mutate.py`.
+Of the twenty, **twelve import the reference** (`import openenv`), one imports
 the official `mcp` SDK and nothing of the reference's, and seven import nothing
-but the standard library. That is the whole population: 10 + 1 + 7 = 18. The
+but the standard library. That is the whole population: 12 + 1 + 7 = 20. The
 string `BSD-3-Clause` appears in exactly one file that is not prose about it.
-All eighteen are named below — an audit that summarised a directory would be
+All twenty are named below — an audit that summarised a directory would be
 the slogan again:
 
 | What `git ls-files '*.py'` finds | What it is |
@@ -30,6 +30,8 @@ the slogan again:
 | `interop/mcp_minimal_server.py` | ours. The minimality twin. Standard library only: no `openenv`, no `fastapi`, no `fastmcp` |
 | `interop/recapture.py` | ours. The capture tool that produced `tests/fixtures/reference-corpus.json`. Standard library only — it speaks to the reference over a socket, never in-process |
 | `interop/interop_verifiers_schema.py` | ours. Oracle 6: runs `verifiers`' own tool-discovery predicate against our `GET /schema`. Standard library only — `ast`, `json`, `urllib` — importing neither the reference nor `mcp` |
+| `interop/train_bandit.py` | ours. Oracle 8: **imports** `openenv.core.env_client` and runs epsilon-greedy against `arcade/bandit.c` — the oracle whose verdict is a learning curve rather than a diff |
+| `interop/bandit_env.py` | ours. `arcade/bandit.c` ported onto the reference's `Environment` base and `create_app`, so `make record-arcade` can time one game on two server implementations. **Imports** the reference; a port, never a copy — there is no upstream bandit to copy from |
 | `tools/site.py` | ours. The static-site generator, standard library only, and one of the two `.py` outside `interop/` |
 | `tools/mutate.py` | ours. The `make mutate` driver — plants one edit per rebuild and grades it on the SAN leg. Standard library only, and the other `.py` outside `interop/` |
 | `BSD-3-Clause` in `reference-corpus.json` | not source. It is inside the captured body of `GET /openapi.json` — recorded evidence, byte for byte, the same as every other case |
@@ -197,7 +199,7 @@ aside, or parking a new to-do, still costs somebody a line.
 ## A fossil cannot be asked a new question
 
 A corpus proves you still agree with what the reference *said*. It cannot prove
-you agree with what the reference *does*. So fourteen more oracles grade this
+you agree with what the reference *does*. So fifteen more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:
 
 Fourteen, in seven families — the count is `1 + 5 + 4 + 1 + 1 + 1 + 1`, because

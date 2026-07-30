@@ -125,6 +125,18 @@ TOUR_SRC  = $(sort $(wildcard tour/*.c))
 EX_SRC    = $(sort $(wildcard examples/*.c))
 TEST_SRC  = $(sort $(wildcard tests/t_*.c))
 
+# arcade/ IS THE OTHER SIDE OF THIS PROJECT'S OWN BOUNDARY, and the build says
+# so by treating it like any stranger's code: five environments and one trainer,
+# written against the installed public header and nothing else. envs/ is
+# corpus-coupled and may not change; arcade/ is cited by no test, no oracle and
+# no ledger. Delete the directory and every proof in this repository still
+# holds — the only thing that breaks is `make arcade`.
+#
+# It links -lm, which nothing else here does. arcade/cartpole.c integrates the
+# Barto-Sutton-Anderson equations and calls sin and cos; that is one library
+# flag on one link line, not a -D and not a portability layer.
+ARCADE_SRC = $(sort $(wildcard arcade/*.c))
+
 # The fuzz targets are NOT part of `all`, because they are built with a
 # different sanitizer configuration and, when clang is present, with a different
 # compiler entirely. `make fuzz` is their entry point. They are listed here so
@@ -141,20 +153,22 @@ AUTO_SRC  = $(sort $(wildcard tests/autobahn/*.c))
 # check-portability and the formatter can see the files.
 EMBED_SRC = $(sort $(wildcard tests/embed/*.c))
 
-ENV_BIN   = $(patsubst envs/%.c,$(OBJDIR)/bin/%,$(ENV_SRC))
-TOUR_BIN  = $(patsubst tour/%.c,$(OBJDIR)/bin/%,$(TOUR_SRC))
-EX_BIN    = $(patsubst examples/%.c,$(OBJDIR)/bin/%,$(EX_SRC))
-TEST_BIN  = $(patsubst tests/%.c,$(OBJDIR)/tests/%,$(TEST_SRC))
+ENV_BIN    = $(patsubst envs/%.c,$(OBJDIR)/bin/%,$(ENV_SRC))
+TOUR_BIN   = $(patsubst tour/%.c,$(OBJDIR)/bin/%,$(TOUR_SRC))
+EX_BIN     = $(patsubst examples/%.c,$(OBJDIR)/bin/%,$(EX_SRC))
+ARCADE_BIN = $(patsubst arcade/%.c,$(OBJDIR)/bin/%,$(ARCADE_SRC))
+TEST_BIN   = $(patsubst tests/%.c,$(OBJDIR)/tests/%,$(TEST_SRC))
 
-ALL_C     = $(LIB_SRC) $(ENV_SRC) $(TOUR_SRC) $(EX_SRC) $(TEST_SRC) \
-            $(FUZZ_SRC) $(FUZZ_AUX) $(AUTO_SRC) $(EMBED_SRC)
+ALL_C     = $(LIB_SRC) $(ENV_SRC) $(TOUR_SRC) $(EX_SRC) $(ARCADE_SRC) \
+            $(TEST_SRC) $(FUZZ_SRC) $(FUZZ_AUX) $(AUTO_SRC) $(EMBED_SRC)
 ALL_H     = $(sort $(wildcard include/openenv/*.h) $(wildcard src/*/*.h) \
+                   $(wildcard arcade/*.h) \
                    $(wildcard tests/*.h) $(wildcard tests/fuzz/*.h))
 
 # --- Default target ----------------------------------------------------------
 .PHONY: all
-all: $(LIB) $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(TEST_BIN)
-	@echo "built: $(VARIANT)  lib=$(if $(LIB),$(LIB),<none yet>)  programs=$(words $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(TEST_BIN))"
+all: $(LIB) $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(ARCADE_BIN) $(TEST_BIN)
+	@echo "built: $(VARIANT)  lib=$(if $(LIB),$(LIB),<none yet>)  programs=$(words $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(ARCADE_BIN) $(TEST_BIN))"
 
 # --- The flag stamp ----------------------------------------------------------
 # THE BLIND SPOT: $(OBJDIR) keys on VARIANT alone (rel/dbg/san), so it partitions
@@ -217,6 +231,13 @@ $(OBJDIR)/bin/%: examples/%.c $(LIB) | flagcheck
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
 
+# -lm goes LAST, after the objects that need it, because a static archive is
+# searched once in command-line order and a math symbol referenced by a file to
+# its right is a symbol the linker has already walked past.
+$(OBJDIR)/bin/%: arcade/%.c $(LIB) | flagcheck
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL) -lm
+
 $(OBJDIR)/tests/%: tests/%.c $(LIB) | flagcheck
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS_ALL) $(CFLAGS_ALL) -MMD -MP $< $(LIB) -o $@ $(LDFLAGS_ALL)
@@ -227,7 +248,8 @@ $(OBJDIR)/tests/%: tests/%.c $(LIB) | flagcheck
 # change is a green suite reporting on code that is no longer there, and this
 # project's whole claim is a byte diff.
 -include $(LIB_OBJ:.o=.d)
--include $(ENV_BIN:=.d) $(TOUR_BIN:=.d) $(EX_BIN:=.d) $(TEST_BIN:=.d)
+-include $(ENV_BIN:=.d) $(TOUR_BIN:=.d) $(EX_BIN:=.d) $(ARCADE_BIN:=.d) \
+         $(TEST_BIN:=.d)
 
 # --- Tests -------------------------------------------------------------------
 # `make test` is hermetic: no Python, no network for the protocol layer, and it
@@ -431,9 +453,10 @@ conformance: build/rel/tests/t_replay
 
 # --- Interop -----------------------------------------------------------------
 # The half of correctness `make test` cannot reach: a second implementation.
-# Fourteen oracles in seven families, none of them ours — the reference project's
+# Fifteen oracles in eight families, none of them ours — the reference project's
 # own validator (1), the upstream Python client against four servers of ours
-# (2a-2e), our client — library and the hand-written wire/-only tour — against
+# (2a-2e) and learning to play a fifth (8), our client — library and the
+# hand-written wire/-only tour — against
 # the upstream Python server (3a-3d), the official Model Context Protocol SDK
 # refusing both implementations the same way (4), a stdlib-only Python server
 # that bounds how small a tool surface can be (5), a real trainer's tool-
@@ -504,6 +527,70 @@ demo-stateless: all
 .PHONY: demo-two-readers
 demo-two-readers: all
 	@$(OBJDIR)/tests/t_client
+
+# --- The arcade ---------------------------------------------------------------
+# Five game servers and one trainer, all of them ordinary consumers of the
+# public header. `make` already builds them; the targets here RUN them, which is
+# the part that cannot be faked:
+#
+#   make arcade              build the six binaries and say where they are
+#   make train-snake         start snake on its pinned port, train against it
+#                            over a real WebSocket, print the curve, stop it
+#   make record-arcade       do that for all five, plus one hand-driven episode
+#                            each (oe_probe, three steps), into
+#                            arcade/recordings.txt
+#
+# THE PORTS ARE PINNED PER GAME, one apart, because the recording runs all five
+# in sequence and a port left in TIME_WAIT by the previous game is the one
+# failure that would look like a bug in the trainer. Override with PORT= for a
+# single game when 88xx is taken on your machine.
+#
+# GAMES IS WRITTEN OUT AND NOT GLOBBED. arcade/*.c also contains the trainer,
+# and `train train` is not a thing; the list is also the order the recording is
+# written in, which is the order the site page prints.
+ARCADE_GAMES = bandit cartpole snake g2048 wordle
+
+ARCADE_PORT_bandit   = 8801
+ARCADE_PORT_cartpole = 8802
+ARCADE_PORT_snake    = 8803
+ARCADE_PORT_g2048    = 8804
+ARCADE_PORT_wordle   = 8805
+
+PORT ?=
+
+# oe_probe IS A PREREQUISITE AND NOT A NICETY. Every plate on site/arcade.html
+# pokes a freshly started server with it before any training happens, and the
+# page's own three-command setup is `make arcade`, then a server, then a probe.
+# A fresh clone that followed the page got "No such file or directory", because
+# this target built the six and left the seventh binary the page needs to
+# somebody else's earlier full build. record-arcade already knew to ask for it.
+.PHONY: arcade
+arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
+	@echo "arcade: $(words $(ARCADE_BIN)) binaries in $(OBJDIR)/bin — $(notdir $(ARCADE_BIN))"
+	@echo "        plus $(notdir $(OBJDIR)/bin/oe_probe) for poking them by hand"
+	@echo "        try: make train-bandit   (or run one by hand: $(OBJDIR)/bin/bandit --port $(ARCADE_PORT_bandit) &)"
+
+# One target per game, and they are LISTED rather than pattern-matched into
+# existence, so `make train-pong` is an error a reader can act on rather than a
+# rule that starts a server called pong and waits for it forever.
+ARCADE_TRAIN = $(addprefix train-,$(ARCADE_GAMES))
+
+.PHONY: $(ARCADE_TRAIN)
+$(ARCADE_TRAIN): train-%: $(OBJDIR)/bin/% $(OBJDIR)/bin/train
+	@BIN='$(OBJDIR)/bin' sh tools/arcade.sh play \
+	    $* $(if $(PORT),$(PORT),$(ARCADE_PORT_$*)) $(TRAIN_ARGS)
+
+# THE RECORDING IS THE ONLY PLACE THE SITE'S NUMBERS COME FROM. It runs the real
+# binaries — no fixtures, no hand-editing — and writes arcade/recordings.txt,
+# which site/arcade.html quotes and `make site` refuses to publish a line
+# outside of. Seeded, so a re-record reproduces the same games; the wall-clock
+# figures are measured and therefore move, which is the honest half of the
+# transaction. Budget: about a minute for all five.
+.PHONY: record-arcade
+record-arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
+	@BIN='$(OBJDIR)/bin' GAMES='$(ARCADE_GAMES)' \
+	 PORTS='$(foreach g,$(ARCADE_GAMES),$(ARCADE_PORT_$(g)))' \
+	 sh tools/arcade.sh record arcade/recordings.txt
 
 # --- The size ledger ---------------------------------------------------------
 # "The protocol is N lines; the RFC plumbing beneath it is M; your environment
@@ -908,7 +995,7 @@ fmt:
 .PHONY: help
 help:
 	@echo 'miniopenenv — targets that exist today:'
-	@echo '  all                 libopenenv.a + envs + tour + examples + tests'
+	@echo '  all                 libopenenv.a + envs + arcade + tour + examples + tests'
 	@echo '  test                the suite, twice: as built, then ASan+UBSan'
 	@echo '                      V=1 prints every case name, and the case names ARE'
 	@echo '                      the wire spec, one sentence each'
@@ -916,7 +1003,7 @@ help:
 	@echo '  check-portability   every TU under exactly -std=c99 -pedantic-errors -Wall -Wextra'
 	@echo '  conformance         write build/conformance/expectations.json — one verdict'
 	@echo '                      per corpus exchange, the sheet a Go/Rust port grades by'
-	@echo '  interop             fourteen oracles against the real Python implementation,'
+	@echo '  interop             fifteen oracles against the real Python implementation,'
 	@echo '                      both directions; skips cleanly with no reference tree'
 	@echo '  interop-docker      from_docker_image — the launcher a trainer calls: reset,'
 	@echo '                      step, done through a real daemon; skips with none'
@@ -937,6 +1024,14 @@ help:
 	@echo '                      per file. MUT=<path|substr> MUTMAX=<n>'
 	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
 	@echo '                      skips cleanly without it. See docs/FUZZING.md'
+	@echo '  arcade              the five game servers and the trainer (built by `make`'
+	@echo '                      already; this target names them and where they are)'
+	@echo '  train-<game>        start one game on its pinned port, train against it'
+	@echo '                      over a real WebSocket, print the curve, stop it:'
+	@echo '                      bandit cartpole snake g2048 wordle. PORT= to move it'
+	@echo '  record-arcade       all five, plus one hand-driven episode each, into'
+	@echo '                      arcade/recordings.txt — the only source of the'
+	@echo '                      numbers on the arcade page of the site'
 	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'
 	@echo "  docs                regenerate BOUNDARY.md, WARTS.md and GAPS.md from the tree"
 	@echo '  install             lib, headers, openenv.pc and openenv-* binaries under'

@@ -147,6 +147,11 @@ cat src/README.md src/*/README.md envs/README.md tour/README.md \
 A sixty-second architectural tour. Each one opens with a claim you can check
 with one command, and each says what is deliberately *not* in its directory.
 
+[`../arcade/README.md`](../arcade/README.md) is the other side of the boundary:
+game servers built *on* this protocol, cited by no test and by no corpus case,
+there to be trained against. One oracle names one of them and skips when it is
+absent, which is why no verdict here depends on the arcade being built.
+
 ## The rest of the documentation
 
 Three of these are **generated from the source** by `make docs`, and `make
@@ -159,7 +164,7 @@ code, because it is derived from it.
 |---|---|
 | [`PROTOCOL.md`](PROTOCOL.md) | **our statement of the protocol.** The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements `CONF-nn` and `MUST 8.A.n` cite, and the twenty client requirements `MUST 8.B.n` cites |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and eight deliberate divergences with their costs |
-| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 103-case corpus, the fourteen oracles, and the statement that no upstream code is vendored |
+| [`PROVENANCE.md`](PROVENANCE.md) | how the protocol was re-derived, the 103-case corpus, the fifteen oracles, and the statement that no upstream code is vendored |
 
 ### The three generated documents
 

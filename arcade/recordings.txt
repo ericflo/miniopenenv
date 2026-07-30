@@ -1,0 +1,285 @@
+=== arcade recordings ==========================================================
+
+Recorded by `make record-arcade`, from the real binaries. Every number on
+site/arcade.html is a line of this file; `make site` refuses any transcript
+line on that page this file does not contain. Do not hand-edit — re-record.
+
+Each game is started on a pinned loopback port, met first by oe_probe (which
+prints every byte of an exchange and knows nothing about any game) and then
+by the trainer, which learns over a real WebSocket. Seed 7 throughout, so the
+games replay; the wall-clock figures are measured and therefore move.
+
+Two sections at the end have a judge that is not ours: the reference
+project's own conformance validator run against two of the games, and the
+same trainer pointed at one game served two ways — arcade/bandit.c, and
+interop/bandit_env.py on the reference's FastAPI stack. Both skip, in
+writing, when the reference virtualenv is absent.
+
+date      2026-07-30
+host      Linux 7.1.4-arch1-1 x86_64
+compiler  cc (GCC) 16.1.1 20260625
+build     make — release, -O2, one core, no GPU
+
+$ make arcade
+arcade: 6 binaries in build/rel/bin — bandit cartpole g2048 snake train wordle
+        plus oe_probe for poking them by hand
+        try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &)
+
+--- bandit --------------------------------------------------------
+
+$ build/rel/bin/bandit --host 127.0.0.1 --port 8801 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8801 --episode --steps 3 --action '{"arm":3}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":0,"last_arm":-1,"last_payout":0.0},"reward":null,"done":false}}
+>> {"type":"step","data":{"arm":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":1,"last_arm":3,"last_payout":0.0},"reward":0,"done":false}}
+>> {"type":"step","data":{"arm":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":2,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}
+>> {"type":"step","data":{"arm":3}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"pulls":3,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"winnings":2}}
+>> {"type":"close"}
+
+$ build/rel/bin/train bandit http://127.0.0.1:8801 --seed 7
+train bandit — epsilon-greedy, sample-average estimates, 10 arms
+learns    which of ten arms pays, from what came back when it pulled them
+does not  see the ladder, carry an estimate to a new seed, or stop exploring
+server    http://127.0.0.1:8801 — BanditEnvironment
+run       200 episodes · seed 7 · eps 0.10 · sample-average · a new machine each visit
+
+pulls             avg payout   curve  (bars span 0.63 to 0.83)
+   1-  10               0.63
+  11-  20               0.70   ##############
+  21-  30               0.72   ##################
+  31-  40               0.76   #########################
+  41-  50               0.78   ##############################
+  51-  60               0.77   ############################
+  61-  70               0.79   ##############################
+  71-  80               0.80   ##################################
+  81-  90               0.83   ######################################
+  91- 100               0.83   ########################################
+
+200 episodes · 20000 steps · 0.2 s · 95033 steps/s · final avg 0.83
+first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
+
+--- cartpole --------------------------------------------------------
+
+$ build/rel/bin/cartpole --host 127.0.0.1 --port 8802 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8802 --episode --steps 3 --action '{"push":1}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.038331080821364265,"x_dot":-0.006847200295149004,"theta":-0.04735662284074023,"theta_dot":0.04708819781538285},"reward":null,"done":false}}
+>> {"type":"step","data":{"push":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.038194136815461285,"x_dot":0.18892069604837716,"theta":-0.04641485888443257,"theta_dot":-0.2601520728061378},"reward":1.0,"done":false}}
+>> {"type":"step","data":{"push":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.04197255073642883,"x_dot":0.3846734497997366,"theta":-0.05161790034055533,"theta_dot":-0.5671060412153819},"reward":1.0,"done":false}}
+>> {"type":"step","data":{"push":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"x":0.049666019732423565,"x_dot":0.5804800344054798,"theta":-0.06296002116486296,"theta_dot":-0.875593648147289},"reward":1.0,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"theta":-0.06296002116486296}}
+>> {"type":"close"}
+
+$ build/rel/bin/train cartpole http://127.0.0.1:8802 --seed 7
+train cartpole — tabular Q-learning, 162 boxes x 2 actions
+learns    when to push left and when to push right, from four numbers
+does not  know the physics, look ahead, or tell two states in one box apart
+server    http://127.0.0.1:8802 — CartPoleEnvironment
+run       2000 episodes · seed 7 · eps 1.00->0.05 · alpha 0.10 · gamma 0.99
+
+episodes          avg return   curve  (bars span 23.47 to 124.91)
+   1- 200              23.47
+ 201- 400              23.89
+ 401- 600              30.54   ###
+ 601- 800              38.91   ######
+ 801-1000              49.16   ##########
+1001-1200              49.02   ##########
+1201-1400              77.77   #####################
+1401-1600              79.81   ######################
+1601-1800             110.38   ##################################
+1801-2000             124.91   ########################################
+
+2000 episodes · 121572 steps · 2.7 s · 44808 steps/s · final avg 124.91
+best episode 500 steps · 103 of 162 boxes visited
+
+--- snake --------------------------------------------------------
+
+$ build/rel/bin/snake --host 127.0.0.1 --port 8803 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8803 --episode --steps 3 --action '{"turn":1}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n....ooO.....\n............\n............\n............\n............\n............","head_x":6,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":null,"done":false}}
+>> {"type":"step","data":{"turn":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n.....ooO....\n............\n............\n............\n............\n............","head_x":7,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":0.01,"done":false}}
+>> {"type":"step","data":{"turn":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n......ooO...\n............\n............\n............\n............\n............","head_x":8,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}
+>> {"type":"step","data":{"turn":1}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n.......ooO..\n............\n............\n............\n............\n............","head_x":9,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"score":0}}
+>> {"type":"close"}
+
+$ build/rel/bin/train snake http://127.0.0.1:8803 --seed 7
+train snake — tabular Q-learning, 288 states x 3 actions
+learns    which turn to take from local danger and food direction
+does not  see the whole board, plan ahead, or manage its tail
+server    http://127.0.0.1:8803 — SnakeEnvironment
+run       5000 episodes · seed 7 · eps 1.00->0.05 · alpha 0.20 · gamma 0.90
+
+episodes          avg return   curve  (bars span -0.76 to 8.05)
+   1- 500              -0.76
+ 501-1000              -0.49   #
+1001-1500              -0.21   ###
+1501-2000               0.30   #####
+2001-2500               0.55   ######
+2501-3000               1.08   ########
+3001-3500               1.71   ###########
+3501-4000               2.82   ################
+4001-4500               4.87   ##########################
+4501-5000               8.05   ########################################
+
+5000 episodes · 216327 steps · 2.7 s · 78857 steps/s · final avg 8.05
+last bucket avg score 8.45 · best score 25 · 254 of 288 states visited
+
+--- g2048 --------------------------------------------------------
+
+$ build/rel/bin/g2048 --host 127.0.0.1 --port 8804 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8804 --episode --steps 3 --action '{"dir":0}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,4],"score":0,"max_tile":4,"moved":false},"reward":null,"done":false}}
+>> {"type":"step","data":{"dir":0}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,0,4,0,0,0,0,0,0,0,4,0,0,0,0],"score":0,"max_tile":4,"moved":true},"reward":0,"done":false}}
+>> {"type":"step","data":{"dir":0}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":true},"reward":8,"done":false}}
+>> {"type":"step","data":{"dir":0}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":false},"reward":0,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"score":8}}
+>> {"type":"close"}
+
+$ build/rel/bin/train g2048 http://127.0.0.1:8804 --seed 7
+train g2048 — tabular Q-learning, 200 coarse states x 4 actions
+learns    when to keep pushing one way and when the board wants another
+does not  see the tiles it is moving, count merges, or reach 2048
+server    http://127.0.0.1:8804 — Game2048Environment
+run       6000 episodes · seed 7 · eps 0.20->0.02 · alpha 0.02 · gamma 0.95 · 200 random games first
+
+episodes          avg return   curve  (bars span 1376.39 to 1875.63)
+   1- 600            1376.39
+ 601-1200            1581.61   ################
+1201-1800            1558.19   ###############
+1801-2400            1703.13   ##########################
+2401-3000            1730.76   ############################
+3001-3600            1742.35   #############################
+3601-4200            1875.63   ########################################
+4201-4800            1782.37   #################################
+4801-5400            1869.58   ########################################
+5401-6000            1790.95   #################################
+
+6000 episodes · 1056853 steps · 12.1 s · 87368 steps/s · final avg 1790.95
+random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512
+
+--- wordle --------------------------------------------------------
+
+$ build/rel/bin/wordle --host 127.0.0.1 --port 8805 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8805 --episode --steps 3 --action '{"guess":"crane"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"","valid":false,"guesses":0,"history":"","solved":false,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"guess":"crane"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":1,"history":"crane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}
+>> {"type":"step","data":{"guess":"crane"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":2,"history":"crane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}
+>> {"type":"step","data":{"guess":"crane"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":3,"history":"crane XXXYY\ncrane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"guesses":3}}
+>> {"type":"close"}
+
+$ build/rel/bin/train wordle http://127.0.0.1:8805 --seed 7
+train wordle — programmed deduction, epsilon-greedy over 40 openers
+learns    only the opening word, scored by what the whole game returned
+does not  learn the deduction: filtering the list by feedback is written here
+server    http://127.0.0.1:8805 — WordleEnvironment
+run       10000 games · seed 7 · eps 1.00->0.05 · 40 openers · 1466-word list
+
+episodes          avg return   curve  (bars span 3.06 to 3.16)
+    1- 1000             3.06
+ 1001- 2000             3.06
+ 2001- 3000             3.08   ######
+ 3001- 4000             3.09   ##########
+ 4001- 5000             3.11   ##################
+ 5001- 6000             3.10   ################
+ 6001- 7000             3.13   ############################
+ 7001- 8000             3.15   #####################################
+ 8001- 9000             3.15   ####################################
+ 9001-10000             3.16   ########################################
+
+10000 episodes · 37843 steps · 0.8 s · 49653 steps/s · final avg 3.16
+solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19
+
+--- the reference validator, on two of them --------------------
+
+$ build/rel/bin/bandit --host 127.0.0.1 --port 8801 &
+
+$ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli validate --url http://127.0.0.1:8801) | sed -n '/"summary"/,/}/p'
+  "summary": {
+    "passed_count": 6,
+    "total_count": 6,
+    "failed_criteria": [],
+    "required_passed_count": 6,
+    "required_total_count": 6
+  },
+
+$ build/rel/bin/snake --host 127.0.0.1 --port 8803 &
+
+$ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli validate --url http://127.0.0.1:8803) | sed -n '/"summary"/,/}/p'
+  "summary": {
+    "passed_count": 6,
+    "total_count": 6,
+    "failed_criteria": [],
+    "required_passed_count": 6,
+    "required_total_count": 6
+  },
+
+--- the same game on the reference stack -----------------------
+
+$ (cd reference/OpenEnv && PYTHONPATH=src:../../interop .venv-oe/bin/python -m uvicorn bandit_env:app --host 127.0.0.1 --port 8811) &
+
+$ build/rel/bin/train bandit http://127.0.0.1:8811 --seed 7
+train bandit — epsilon-greedy, sample-average estimates, 10 arms
+learns    which of ten arms pays, from what came back when it pulled them
+does not  see the ladder, carry an estimate to a new seed, or stop exploring
+server    http://127.0.0.1:8811 — BanditEnvironment
+run       200 episodes · seed 7 · eps 0.10 · sample-average · a new machine each visit
+
+pulls             avg payout   curve  (bars span 0.63 to 0.83)
+   1-  10               0.63
+  11-  20               0.70   ##############
+  21-  30               0.72   ##################
+  31-  40               0.76   #########################
+  41-  50               0.78   ##############################
+  51-  60               0.77   ############################
+  61-  70               0.79   ##############################
+  71-  80               0.80   ##################################
+  81-  90               0.83   ######################################
+  91- 100               0.83   ########################################
+
+200 episodes · 20000 steps · 0.9 s · 22529 steps/s · final avg 0.83
+first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
+
+Both runs printed the same curve, line for line: the two servers
+dealt the same ladder and paid the same coins, so what is left
+between them is the cost of serving one step.
+
+  arcade/bandit.c             95033 steps/s   C, one core, no framework
+  interop/bandit_env.py       22529 steps/s   uvicorn, FastAPI, pydantic
+  ratio                         4.2 x         same game, same client, same wire
+
+That ratio compares two IMPLEMENTATIONS of one game, not two
+algorithms and not two projects. One client, one connection, one
+request in flight at a time: it is latency, not saturation, and
+the reference is doing general work — validating any environment
+against a schema — that a single hand-written C env does not do.

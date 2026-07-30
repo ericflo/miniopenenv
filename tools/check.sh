@@ -286,15 +286,25 @@ pin_end() {                               # pin_end WHY
 }
 
 # --- file sets ---------------------------------------------------------------
+#
+# arcade/ IS IN EVERY SET A CONSUMER BELONGS IN, and that is the whole reason it
+# can be trusted as a teaching artifact. It is ecosystem-side — no test, no
+# oracle and no ledger cites it — but the banned functions, the `goto` rule, the
+# OE_TRY dialect and the allocator confinement are properties of the CODE, not
+# of who is calling it, and code held to a lower bar than the tree around it is
+# code nobody should copy. It joined the sets the existing rules already read —
+# nothing below was widened for it — and it has exactly two rules of its own,
+# 19d and 19e, which are there because three documents had already promised
+# them: the seven-line marking, and the shape of the Wordle dictionary.
 
-ALL_SRC=$(sources src include envs tour examples tests)
+ALL_SRC=$(sources src include envs arcade tour examples tests)
 WIRE_SRC=$(sources src/wire)
 PROTO_SRC=$(sources src/proto)
-NONWIRE_SRC=$(sources src/proto src/server src/client include envs tour examples tests)
+NONWIRE_SRC=$(sources src/proto src/server src/client include envs arcade tour examples tests)
 PUBLIC_HDR=$(find include -type f -name '*.h' 2>/dev/null | sort)
 
 # Everything except the one translation unit allowed to own memory.
-NOALLOC_SRC=$(sources src include envs tour examples tests | grep -v '^src/wire/arena\.c$')
+NOALLOC_SRC=$(sources src include envs arcade tour examples tests | grep -v '^src/wire/arena\.c$')
 
 printf 'check.sh — %s\n\n' "$(pwd)"
 
@@ -1403,6 +1413,119 @@ else
 fi
 
 # =============================================================================
+# 19d. THE ARCADE BANNER IS ONE FILE'S COPY, AND EVERY ARCADE SOURCE HOLDS IT.
+#
+# arcade/ is the ecosystem side of this repository's own boundary, and the
+# marking that says so is seven lines at the top of every `.c` and `.h` there.
+# arcade/CHARTER.md §0 is the master: this rule reads the seven out of its first
+# fenced block and `cmp`s them against the head of each file.
+#
+# WHY IT EXISTS, WHICH IS THE UNCOMFORTABLE PART. Three documents already
+# CLAIMED this rule — the charter promised it, site/arcade.html told a reader
+# that `tools/check.sh` "reads them back", and arcade/README.md said the banner
+# is why every file opens the same way — and the rule had never been written.
+# `grep -n 'ARCADE\|banner' tools/check.sh` returned nothing. The banner
+# happened to be byte-identical in all seven files, so the claim was true and
+# unenforced, which is the worst of the three possible states: nobody would
+# find out on the day it stopped being true. A published statement about this
+# repository's own gate is a statement the gate has to make good on.
+#
+# ONE FENCE, NOT A LINE RANGE. Extracting `sed -n '16,22p'` would break the day
+# a paragraph is added above it and the rule would then be comparing prose.
+# =============================================================================
+ARCADE_SRC=$(sources arcade)
+if [ -z "$ARCADE_SRC" ] || [ ! -f arcade/CHARTER.md ]; then
+    skip 'every arcade source opens with the charter banner' \
+         'no arcade/ sources or no arcade/CHARTER.md'
+else
+    banner=$(awk '/^```c$/ { inb = 1; next } inb && /^```$/ { exit } inb { print }' \
+             arcade/CHARTER.md)
+    lines=$(printf '%s\n' "$banner" | grep -c '')
+    bad=''
+    for f in $ARCADE_SRC; do
+        if [ "$(head -"$lines" "$f")" != "$banner" ]; then
+            bad="$bad$f  first $lines lines differ from arcade/CHARTER.md's fence
+"
+        fi
+    done
+    if [ -z "$banner" ] || [ "$lines" -lt 5 ]; then
+        fail 'every arcade source opens with the charter banner' \
+             'the master copy is the first ```c fence in arcade/CHARTER.md §0' \
+             'that fence is missing or too short to be the banner'
+    elif [ -n "$bad" ]; then
+        fail 'every arcade source opens with the charter banner' \
+             'a marking that drifts one file at a time is a marking nobody can trust' \
+             "$bad"
+    else
+        ok "every arcade source opens with the charter banner ($lines lines, $(
+            printf '%s\n' $ARCADE_SRC | grep -c '') files)"
+    fi
+fi
+
+# =============================================================================
+# 19e. arcade/words.h — THE SHAPE OF THE DICTIONARY IS A CONTRACT.
+#
+# Three readers depend on it: wordle.c's answer pick is
+# `ARCADE_WORDS[mix(seed) % N]`, so a word inserted anywhere above the answer
+# changes what EVERY seed selects and stales every transcript in
+# arcade/recordings.txt; the lookup is a binary search, so the order is
+# load-bearing; and `feedback` indexes letters by `c - 'a'`, so a byte outside
+# [a-z] would run off a 26-slot table.
+#
+# words.h's own header states all five clauses and used to say "every clause of
+# it is a check rule" while none of them was. It is checked here instead of
+# trusted: lowercase, five letters, strictly ascending (which subsumes
+# uniqueness and is what the binary search actually needs), and enough of them
+# for the trainer's forty-opener sample to mean something.
+#
+# ONLY THE TABLE IS READ, not the file: the header's own prose contains
+# `{"seed": N}`, and a naive `grep -o '"[a-z]*"'` over the whole file reads
+# `seed` as a four-letter dictionary entry. The awk below starts at the array's
+# definition and stops at its closing brace.
+# =============================================================================
+if [ ! -f arcade/words.h ]; then
+    skip 'arcade/words.h is lowercase, five letters, ascending, and long enough' \
+         'no arcade/words.h'
+else
+    verdict=$(awk '
+        /^static const char ARCADE_WORDS/ { inb = 1; next }
+        inb && /^};/                      { exit }
+        inb {
+            n = split($0, tok, "\"")
+            for (i = 2; i <= n; i += 2) {
+                w = tok[i]
+                total += 1
+                if (w !~ /^[a-z][a-z][a-z][a-z][a-z]$/) {
+                    printf "not five lowercase letters: %s\n", w
+                    bad += 1
+                } else if (prev != "" && w <= prev) {
+                    printf "not strictly after the word before it: %s after %s\n", w, prev
+                    bad += 1
+                }
+                prev = w
+                if (bad >= 5) { print "(more suppressed)"; exit }
+            }
+        }
+        END {
+            if (total < 800) {
+                printf "only %d entries; the contract says at least eight hundred\n", total
+            } else if (bad == 0) {
+                printf "COUNT %d\n", total
+            }
+        }' arcade/words.h)
+    case "$verdict" in
+    'COUNT '*)
+        ok "arcade/words.h is lowercase, five letters, ascending, and long enough (${verdict#COUNT })"
+        ;;
+    *)
+        fail 'arcade/words.h is lowercase, five letters, ascending, and long enough' \
+             'the order picks the answer for every seed and the binary search needs it' \
+             "$verdict"
+        ;;
+    esac
+fi
+
+# =============================================================================
 # 20. Every cap wire/limits.h defines is REFERENCED by the library.
 #
 # THE DEFECT THIS EXISTS TO CATCH IS PROSE DRIFTING AWAY FROM CODE, and it was
@@ -1997,7 +2120,10 @@ fi
 # close, so the file list lives in the Makefile as CHECKS_STATED_IN, every file
 # on it must state the number, and no file off it may.
 n_tbin=$(find tests -maxdepth 1 -name 't_*.c' 2>/dev/null | wc -l | tr -d ' ')
-n_prog=$( { find envs tour examples -maxdepth 1 -name '*.c' 2>/dev/null
+# The same set the Makefile's `all` links, arcade/ included: `programs=40` is
+# printed by the build and stated in README.md, and a program the counter cannot
+# see is a program the README can miscount.
+n_prog=$( { find envs arcade tour examples -maxdepth 1 -name '*.c' 2>/dev/null
             find tests -maxdepth 1 -name 't_*.c' 2>/dev/null; } | wc -l | tr -d ' ')
 SUM_SHAPE="$NUM checks, run twice"
 DOCSET=$(ls README.md CONVENTIONS.md tests/README.md envs/README.md \
@@ -2030,7 +2156,7 @@ else
         [ -z "$sum" ] || pin "$sum" "$SUM_SHAPE" $stated_in
     fi
     derive "find tests -name 't_*.c'" "$n_tbin test binaries"
-    derive "envs+tour+examples+tests sources" "$n_prog programs"
+    derive "envs+arcade+tour+examples+tests sources" "$n_prog programs"
     pin "$n_tbin" "$NUM binaries" tests/README.md
     pin "$n_prog" "$NUM programs" README.md
     pin_end 'a count of the tests that the tests do not produce is a count nobody re-checks'

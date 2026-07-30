@@ -858,6 +858,61 @@ else
     ok "oracle 7: time-to-EOF ${our_eof} ms here / ${ref_eof} ms at the reference (both sub-linger; ours was ~1001 ms before the half-close) — one socket carries one exchange here, a second at the reference (keep-alive): the lifetime divergence the corpus never captured"
 fi
 
+# =============================================================================
+# ORACLE 8 — THE UPSTREAM CLIENT DOES NOT JUST TALK TO US, IT LEARNS FROM US.
+#
+# Every oracle above asks a question about BYTES: can the peer parse what we
+# said, does it read a reward back as the type we sent, do two clients frame a
+# call identically. None of them asks the question a person actually has when
+# they find an environment server, which is whether anything can be TRAINED
+# against it. That question has a different kind of answer — not a diff, but a
+# curve — and this is the oracle that produces one.
+#
+# `interop/train_bandit.py` runs epsilon-greedy inside the genuine
+# `openenv.core.env_client.EnvClient`, over a real WebSocket, against
+# `arcade/bandit.c`. Forty visits of a hundred pulls, a fresh table each visit,
+# the ladder 0.05 ... 0.95 hidden behind a different shuffle every time. It
+# asserts three things about what came back: the last ten pulls of a visit pay
+# better than the first ten, the rise is at least 0.10, and the arm it kept
+# returning to pays at least 0.75 — which on that ladder means it found one of
+# the top two rungs rather than settling for the middle.
+#
+# ARCADE/ IS NOT A DEPENDENCY OF THIS SUITE AND THIS ORACLE PROVES IT BY
+# SKIPPING. arcade/CHARTER.md's first promise is that deleting the directory
+# leaves every proof in the repository standing, so a missing `bandit` binary
+# here is a SKIP, in the same voice as a missing virtualenv — never a FAIL. The
+# other direction of this pair, our C trainer against the same game ported onto
+# the reference's own server (interop/bandit_env.py), is measured by
+# `make record-arcade` and published in arcade/recordings.txt, because what it
+# produces is a throughput ratio and a ratio is not an assertion.
+# =============================================================================
+
+PORT_ARCADE=${PORT_ARCADE:-8964}
+
+if [ ! -x "$BIN/bandit" ]; then
+    skip 'oracle 8: the upstream EnvClient learns to play arcade/bandit.c' \
+         "no $BIN/bandit — the arcade is optional, and this oracle is optional with it"
+elif ! require_free_port "$PORT_ARCADE" bandit; then
+    :
+else
+    "$BIN/bandit" --host 127.0.0.1 --port "$PORT_ARCADE" >"$TMPD/bandit.log" 2>&1 &
+    PID_ARCADE=$!
+    PIDS="$PIDS $PID_ARCADE"
+    if ! wait_health "$PORT_ARCADE" bandit "$PID_ARCADE"; then
+        :
+    elif ! require_server_header "$PORT_ARCADE" none 'arcade/bandit.c'; then
+        :
+    elif out=$(cd "$REF" && PYTHONPATH=src "$PY" "$ROOT/interop/train_bandit.py" \
+               "http://127.0.0.1:$PORT_ARCADE" 40 2>&1) \
+         && printf '%s\n' "$out" | grep -q '^INTEROP TRAIN OK$'; then
+        ok "oracle 8: the upstream EnvClient learned to play arcade/bandit.c — $(
+            printf '%s\n' "$out" | sed -n 's/^first ten pulls /first ten pulls /p')"
+    else
+        fail 'oracle 8: upstream EnvClient -> arcade/bandit.c' \
+             'no INTEROP TRAIN OK' "$out"
+    fi
+fi
+
 # --- verdict -----------------------------------------------------------------
 
 printf '\n'

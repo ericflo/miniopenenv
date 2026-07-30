@@ -180,6 +180,7 @@ READMES = [
     "src/server/README.md",
     "src/client/README.md",
     "envs/README.md",
+    "arcade/README.md",
     "examples/README.md",
     "tests/README.md",
     "tests/embed/README.md",
@@ -187,10 +188,11 @@ READMES = [
 ]
 
 # --- the hand-written pages --------------------------------------------------
-# Two pages on this site are not a rendered repository file: the door page and
-# the wire page. Both are assembled by hand, and both are held to the same bar
-# the rest of the tree is held to — every transcript line on them has to be a
-# line of a file this repository already contains.
+# Three pages on this site are not a rendered repository file: the door page,
+# the wire page and the arcade page. All three are assembled by hand, and all
+# three are held to the same bar the rest of the tree is held to — every
+# transcript line on them has to be a line of a file this repository already
+# contains.
 #
 #   fragment        the source in site/, wrapped by the same template
 #   out             where it lands in build/site/
@@ -217,6 +219,11 @@ HAND_WRITTEN = [
      "One recorded session with an OpenEnv server, explained line by line. "
      "First the handshake that opens the connection, then one complete "
      "episode frame by frame, then the close."),
+    ("site/arcade.html", "arcade.html", "arcade/recordings.txt", False,
+     "Five small game servers built on the OpenEnv protocol, and one trainer "
+     "that learns to play them over a real WebSocket. Every transcript and "
+     "every number on this page is the recorded output of programs in "
+     "arcade/."),
 ]
 
 
@@ -1482,6 +1489,48 @@ HREF = re.compile(r'(?:href|src)="([^"]+)"')
 ID = re.compile(r'id="([^"]+)"')
 
 
+# The one line a page may put in a <pre> that its source never printed: an
+# explicit cut. It is deliberately ugly and deliberately visible — a reader sees
+# that something was left out, which is the only honest way to abridge a
+# transcript. See _ordered_runs below for what it buys.
+ELISION = "..."
+
+
+def _fits(segs, hay, at):
+    """True when each segment sits in `hay` as a contiguous run, in order.
+
+    Segments come from splitting one <pre> at its ELISION lines. Every candidate
+    start is tried rather than the first, because a recording repeats itself: the
+    bandit curve appears twice in arcade/recordings.txt, once per server, and a
+    greedy walk would anchor on the wrong copy and then report a phantom defect.
+    """
+    if not segs:
+        return True
+    seg, rest, n = segs[0], segs[1:], len(segs[0])
+    for i in range(at, len(hay) - n + 1):
+        if hay[i:i + n] == seg and _fits(rest, hay, i + n):
+            return True
+    return False
+
+
+def _break_point(seg, hay):
+    """The longest prefix of `seg` that matches anywhere, and what follows it.
+
+    Only for the error message, and the message is the point: "line 9 of this
+    block is X where the recording has Y" is a defect somebody can fix, and
+    "this block is not a contiguous run" is a defect somebody argues with.
+    """
+    best = (0, None, None)
+    for i in range(len(hay)):
+        k = 0
+        while k < len(seg) and i + k < len(hay) and hay[i + k] == seg[k]:
+            k += 1
+        if k > best[0]:
+            best = (k, seg[k] if k < len(seg) else None,
+                    hay[i + k] if i + k < len(hay) else "(end of file)")
+    return best
+
+
 def quoted_transcripts():
     """A hand-written page may only print bytes this repository already prints.
 
@@ -1498,20 +1547,199 @@ def quoted_transcripts():
     than as prose about a transcript — it cannot say anything the transcript
     did not.
 
-    Returns a list of (page, line) for every line that is not a quotation.
+    MEMBERSHIP WAS NOT ENOUGH, AND THE ARCADE PAGE IS WHY. A set test is blind
+    to a truncation: all five plates on site/arcade.html once showed a
+    three-step episode with the middle steps cut out and the closing `state`
+    frame — which reports `step_count: 3` — left in, so the page printed
+    exchanges that contradicted themselves. Cart-pole showed an observation
+    ending at theta -0.04641485888443257 and then a state door answering
+    -0.06296002116486296, the value after a step the page never showed. Every
+    line was in the recording. The order was not.
+
+    So for a page registered `ours=False` — one that may not put a word in its
+    source's mouth — each <pre> also has to be a CONTIGUOUS, ORDERED run of the
+    file it quotes, and a page that means to abridge says so with an ELISION
+    line inside the block rather than by quietly closing the gap. Blank lines
+    are ignored on both sides: they are HTML formatting as much as content, and
+    a rule that fired on one would be teaching its reader to distrust it.
+
+    Returns a list of (page, complaint) pairs.
     """
     bad = []
     for src, _rel, quotes, ours, _desc in HAND_WRITTEN:
         with open(os.path.join(REPO, quotes), encoding="utf-8") as fh:
-            known = {l.rstrip() for l in fh}
+            hay = [l.rstrip() for l in fh]
+        known = set(hay)
+        hay = [l for l in hay if l]
         with open(os.path.join(REPO, src), encoding="utf-8") as fh:
             frag = re.sub(r"<!--.*?-->", "", fh.read(), flags=re.S)
         for m in RAW_PRE.finditer(frag):
+            block = []
             for line in m.group(3).split("\n"):
                 t = line.rstrip()
-                if not t or (ours and t.lstrip().startswith("~")) or t in known:
+                if not t:
                     continue
-                bad.append((src, t))
+                if ours and t.lstrip().startswith("~"):
+                    continue
+                if t == ELISION:
+                    block.append(t)
+                    continue
+                if t not in known:
+                    bad.append((src, "%s — not a line of %s" % (t, quotes)))
+                    continue
+                block.append(t)
+            if ours or not block:
+                continue
+            segs = [s for s in
+                    [list(g) for g in _split_on(block, ELISION)] if s]
+            if _fits(segs, hay, 0):
+                continue
+            k, want, got = _break_point(segs[0], hay)
+            bad.append((src, "this <pre> leaves %s's order: after %d matching "
+                             "line(s) it prints %r where the file has %r. Paste "
+                             "the missing lines, or cut at a boundary and write "
+                             "a %r line so the abridgement is visible."
+                        % (quotes, k, want, got, ELISION)))
+    return bad
+
+
+def _split_on(items, sep):
+    """[a, sep, b] -> [[a], [b]]. One helper so the split reads as a split."""
+    out, cur = [], []
+    for it in items:
+        if it == sep:
+            out.append(cur)
+            cur = []
+        else:
+            cur.append(it)
+    out.append(cur)
+    return out
+
+
+# =============================================================================
+# The arcade page's numbers.
+#
+# tools/check.sh rule 22 states the discipline this repository lives by: a
+# derived number lives in prose only where a producer can be made to contradict
+# it. The arcade page is the one page whose numbers come from a RUN rather than
+# from the tree — NNNNN steps/s, 288 states, NNN.NN average return — and the run
+# is `make record-arcade`, which writes arcade/recordings.txt. So the pairing
+# for that page is here, in the same program that already refuses a transcript
+# line the recording does not contain.
+#
+# Three claims, and each one has a way to be wrong:
+#
+#   the count   "five game servers" is a count of the games in the recording.
+#               Record a sixth and every file that says `five` fails until it
+#               says `six`. The <meta description> is checked too, because a
+#               link preview is prose a reader meets before the page.
+#   the roster  every game in the recording has a plate on the page, and every
+#               plate is a game in the recording. A game published without a
+#               recording is a claim with no run behind it; a game recorded and
+#               not published is a page that has quietly gone stale.
+#   the figures every number of ten or more in the PAGE'S PROSE — outside every
+#               <pre>, which is quoted verbatim and checked separately — has to
+#               be a number the recording prints. This is the rule that stops
+#               "about 90,000 steps a second" from appearing in a caption over a
+#               transcript that says NNNNN. Nine and below are English (five
+#               games, three commands, one trainer) and are left alone.
+# =============================================================================
+
+ARCADE_RECORDING = "arcade/recordings.txt"
+ARCADE_PAGE = "site/arcade.html"
+
+# `--- snake ------...`, the separator tools/arcade.sh writes before each game.
+ARCADE_BLOCK = re.compile(r"^--- ([a-z][a-z0-9_]*) -+\s*$", re.M)
+
+# The kicker the page puts over each plate: `PLATE 3 · SNAKE`.
+ARCADE_PLATE = re.compile(r"PLATE\s+\d+\s+·\s+([A-Z][A-Z0-9_]*)")
+
+# The one shape that carries the count, in every file that carries it.
+ARCADE_COUNT = re.compile(r"\b([A-Za-z]+|\d+)\s+(?:small\s+)?game\s+servers?\b")
+
+# Files whose prose states how many games there are. Each must state it at
+# least once — a file that stops saying it is a file this rule has stopped
+# guarding, which is the failure mode `pin` in tools/check.sh is named for.
+ARCADE_COUNTED = ["site/arcade.html", "arcade/README.md", "README.md"]
+
+COUNT_WORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
+              6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+
+# A run of digits, optionally with one decimal point, not glued to another
+# digit on either side: `NNNNN`, `NN.N`, `N.N`. The examples here are spelled
+# with Ns on purpose: three of them used to be real figures off an older run,
+# they went stale the next time anybody recorded, and comments are stripped
+# before the page is assembled so no rule could ever have caught it. Bare
+# `2048` in prose is a number like any other and has to be in the recording
+# too, which it is — every trainer prints what it does not do.
+FIGURE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)(?![\d.])")
+
+
+def _prose_of(fragment):
+    """A hand-written page with its transcripts, tags and comments removed.
+
+    Entities go too, and that is not cosmetic: `&#8239;&#8599;` is the narrow
+    space and the arrow this site puts after an external link, and a rule that
+    read those four digits as a figure would demand the recording print 8239.
+    """
+    text = re.sub(r"<!--.*?-->", "", fragment, flags=re.S)
+    text = RAW_PRE.sub(" ", text)
+    text = re.sub(r"<[^>]*>", " ", text)
+    return re.sub(r"&#?\w+;", " ", text)
+
+
+def arcade_numbers():
+    """Returns a list of complaints, one string each; empty when all is well."""
+    bad = []
+    rec_path = os.path.join(REPO, ARCADE_RECORDING)
+    if not os.path.exists(rec_path):
+        return ["%s does not exist — run `make record-arcade`" % ARCADE_RECORDING]
+    with open(rec_path, encoding="utf-8") as fh:
+        recording = fh.read()
+
+    games = ARCADE_BLOCK.findall(recording)
+    if not games:
+        return ["%s contains no `--- <game> ---` block, so the arcade page is "
+                "quoting a recording of nothing" % ARCADE_RECORDING]
+
+    # --- the count -----------------------------------------------------------
+    want = {COUNT_WORD.get(len(games), ""), str(len(games))}
+    desc = dict((h[0], h[4]) for h in HAND_WRITTEN)[ARCADE_PAGE]
+    sources = [(p, open(os.path.join(REPO, p), encoding="utf-8").read())
+               for p in ARCADE_COUNTED]
+    sources.append(("tools/site.py (the arcade <meta description>)", desc))
+    for path, text in sources:
+        hits = ARCADE_COUNT.findall(text)
+        if not hits:
+            bad.append("%s: never says how many game servers there are, so "
+                       "this rule is guarding nothing there (the shape it "
+                       "looked for: `<number> game servers`)" % path)
+        for hit in hits:
+            if hit.lower() not in want:
+                bad.append("%s: says `%s game servers`; %s records %d"
+                           % (path, hit, ARCADE_RECORDING, len(games)))
+
+    # --- the roster ----------------------------------------------------------
+    with open(os.path.join(REPO, ARCADE_PAGE), encoding="utf-8") as fh:
+        page = fh.read()
+    plates = [p.lower() for p in ARCADE_PLATE.findall(page)]
+    for game in games:
+        if game not in plates:
+            bad.append("%s records %s and %s has no plate for it"
+                       % (ARCADE_RECORDING, game, ARCADE_PAGE))
+    for plate in plates:
+        if plate not in games:
+            bad.append("%s has a plate for %s and %s does not record it"
+                       % (ARCADE_PAGE, plate, ARCADE_RECORDING))
+
+    # --- the figures ---------------------------------------------------------
+    for figure in sorted(set(FIGURE.findall(_prose_of(page))), key=float):
+        if float(figure) < 10:
+            continue
+        if not re.search(r"(?<![\d.])%s(?![\d.])" % re.escape(figure), recording):
+            bad.append("%s: the prose says %s and %s never prints it — quote a "
+                       "recorded figure or re-record"
+                       % (ARCADE_PAGE, figure, ARCADE_RECORDING))
     return bad
 
 
@@ -1602,11 +1830,9 @@ def check(outdir):
     for rel, href, why in bad:
         print("site-check: %s -> %s: %s" % (rel, href, why), file=sys.stderr)
 
-    quotes = dict((h[0], h[2]) for h in HAND_WRITTEN)
     unquoted = quoted_transcripts()
-    for src, line in unquoted:
-        print("site-check: %s prints a line %s does not: %s"
-              % (src, quotes[src], line), file=sys.stderr)
+    for src, why in unquoted:
+        print("site-check: %s: %s" % (src, why), file=sys.stderr)
 
     loose = orphans(outdir, files, linked)
     for rel in loose:
@@ -1619,16 +1845,23 @@ def check(outdir):
               "README.md, docs/TOUR.md nor %s uses: %s"
               % (path, path, blurb), file=sys.stderr)
 
-    if bad or unquoted or loose or misquoted:
+    unrecorded = arcade_numbers()
+    for complaint in unrecorded:
+        print("site-check: %s" % complaint, file=sys.stderr)
+
+    if bad or unquoted or loose or misquoted or unrecorded:
         print("site-check: %d dead of %d links, %d unquoted transcript lines, "
-              "%d orphans, %d unquoted descriptions, %d pages"
+              "%d orphans, %d unquoted descriptions, %d unrecorded arcade "
+              "numbers, %d pages"
               % (len(bad), checked, len(unquoted), len(loose), len(misquoted),
-                 len(files)), file=sys.stderr)
+                 len(unrecorded), len(files)), file=sys.stderr)
         return 1
     print("site-check: %d links across %d pages, none dead and none orphaned; "
-          "every transcript line on %s is a line of the file it quotes, and "
-          "every description on docs/index.html is a sentence from the tree"
-          % (checked, len(files), " and ".join(h[0] for h in HAND_WRITTEN)))
+          "every transcript line on %s is a line of the file it quotes, every "
+          "description on docs/index.html is a sentence from the tree, and "
+          "every figure in the arcade page's prose is one %s prints"
+          % (checked, len(files), " and ".join(h[0] for h in HAND_WRITTEN),
+             ARCADE_RECORDING))
     return 0
 
 

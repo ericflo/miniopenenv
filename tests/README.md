@@ -170,6 +170,6 @@ generated documents. `make check` runs it and then this suite.
 ## See also
 
 - [`../docs/FUZZING.md`](../docs/FUZZING.md) — the six targets and their oracles, the Autobahn results case by case, and the two library bugs they found
-- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the fourteen live oracles beyond it
+- [`../docs/PROVENANCE.md`](../docs/PROVENANCE.md) — the corpus, and the fifteen live oracles beyond it
 - [`../docs/PACKAGING.md`](../docs/PACKAGING.md) — what `tests/embed/` proves
 - [`../CONVENTIONS.md`](../CONVENTIONS.md) — §12, every command that gates a change

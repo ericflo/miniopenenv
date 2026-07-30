@@ -547,5 +547,5 @@ claim against bytes.
 
 - [`OBSERVED-WIRE.md`](OBSERVED-WIRE.md) — the probed exchanges, with both servers' bytes
 - [`../PROTOCOL.md`](../PROTOCOL.md) — the protocol itself, and the two numbered requirement lists
-- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the fourteen oracles, and the four kinds of claim
+- [`../PROVENANCE.md`](../PROVENANCE.md) — the corpus, the fifteen oracles, and the four kinds of claim
 - [`../WARTS.md`](../WARTS.md), [`../GAPS.md`](../GAPS.md) — the generated ledgers, where each of the facts above lands in the source

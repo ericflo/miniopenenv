@@ -572,6 +572,6 @@ Half the lesson, and it has its own document:
 | [`WARTS.md`](WARTS.md) | every reference oddity a compatible server must reproduce, with its observed bytes — **generated from the source** |
 | [`GAPS.md`](GAPS.md) | every question this document could not answer — **generated from the source** |
 | [`NOT-THE-PROTOCOL.md`](NOT-THE-PROTOCOL.md) | every refusal, with the reference's bytes for each |
-| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the fourteen oracles that grade it |
+| [`PROVENANCE.md`](PROVENANCE.md) | how all of the above was derived, and the fifteen oracles that grade it |
 | [`TOUR.md`](TOUR.md) | the reading path through the implementation |
 | [`../src/proto/types.h`](../src/proto/types.h) | this document as a header, and the place it is enforced |
