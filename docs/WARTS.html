@@ -156,7 +156,7 @@ honoured-by: this function, which reaches for oe_jw_real in three of four
 The coercion is float(), not a cast: True becomes 1.0 and not 1. And None is
 not coerced at all, because Optional[float] admits it — so `null` survives on
 both transports and is the one arm where nothing happens.</code></pre>
-<p>Also referred to from: <code>envs/rewards.c:22</code> <code>examples/oe_probe.c:986</code> <code>examples/oe_probe.c:991</code> <code>examples/oe_probe.c:996</code> <code>src/proto/client_codec.c:153</code> <code>src/proto/encode.c:292</code> <code>src/proto/schema.c:386</code> <code>src/proto/types.h:131</code></p>
+<p>Also referred to from: <code>envs/rewards.c:22</code> <code>examples/oe_probe.c:1004</code> <code>examples/oe_probe.c:994</code> <code>examples/oe_probe.c:999</code> <code>src/proto/client_codec.c:153</code> <code>src/proto/encode.c:292</code> <code>src/proto/schema.c:386</code> <code>src/proto/types.h:131</code></p>
 <h3 id="wart-04"><code>WART-04</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/encode.c#L246"><code>src/proto/encode.c:246</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-04: the key is always here, and its value is null when the metadata
@@ -176,7 +176,7 @@ honoured-by: this branch and its absence in oe__encode_obs_ws.
 And `null` rather than `{}`, because the same `if metadata:` runs on
 this path too: an empty dict is never handed to the response model, so
 the model dumps its own declared default, which is None.</code></pre>
-<p>Also referred to from: <code>examples/oe_probe.c:207</code> <code>src/proto/encode.c:307</code> <code>src/proto/encode.c:711</code> <code>src/proto/encode.c:739</code> <code>src/proto/encode.h:185</code></p>
+<p>Also referred to from: <code>examples/oe_probe.c:215</code> <code>src/proto/encode.c:307</code> <code>src/proto/encode.c:711</code> <code>src/proto/encode.c:739</code> <code>src/proto/encode.h:185</code></p>
 <h3 id="wart-05"><code>WART-05</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/encode.c#L458"><code>src/proto/encode.c:458</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-05: GET /state describes the base State and never the environment.
@@ -227,7 +227,7 @@ honoured-by: this call to oe__encode_state_ws against the
              lines of difference, and it is why the README can say: can a
              non-Python client drive an arbitrary environment? Yes for
              actions and observations, no for state.</code></pre>
-<p>Also referred to from: <code>envs/counter.c:137</code> <code>envs/echo.c:87</code> <code>examples/oe_probe.c:1045</code> <code>include/openenv/openenv.h:734</code> <code>src/client/client.c:1457</code> <code>src/proto/client_codec.c:308</code> <code>src/proto/encode.c:321</code> <code>src/proto/schema.c:797</code> <code>tour/02_conformant.c:195</code> <code>tour/03_client.c:606</code></p>
+<p>Also referred to from: <code>envs/counter.c:137</code> <code>envs/echo.c:87</code> <code>examples/oe_probe.c:1053</code> <code>include/openenv/openenv.h:734</code> <code>src/client/client.c:1457</code> <code>src/proto/client_codec.c:308</code> <code>src/proto/encode.c:321</code> <code>src/proto/schema.c:797</code> <code>tour/02_conformant.c:195</code> <code>tour/03_client.c:606</code></p>
 <h3 id="wart-06"><code>WART-06</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/schema.c#L784"><code>src/proto/schema.c:784</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-06: /schema `state` describes the base State and never the environment.

@@ -131,8 +131,9 @@ it.</blockquote>
 
   <div class="door">
     <dt>You want to train something against it, today</dt>
-    <dd><a href="arcade.html">the arcade</a> is five game servers built on this
-    protocol — a bandit, cart-pole, snake, 2048 and Wordle — and one trainer
+    <dd><a href="arcade.html">the arcade</a> is ten game servers built on this
+    protocol — a bandit, cart-pole, snake, 2048, Wordle, blackjack, a maze,
+    pong, connect four and Kuhn poker — and one trainer
     that learns to play them over a real WebSocket.
     <code>make train-cartpole</code> prints a learning curve of 2000 episodes
     over a real WebSocket in a few seconds.</dd>
@@ -161,7 +162,7 @@ file.)</p>
 <figure>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> git clone https://github.com/ericflo/miniopenenv &amp;&amp; cd miniopenenv</span>
 <span class="cmd"><span class="sig">$</span> make</span>
-built: rel  lib=build/rel/libopenenv.a  programs=40
+built: rel  lib=build/rel/libopenenv.a  programs=45
 
 <span class="cmd"><span class="sig">$</span> ./build/rel/bin/echo --port 8010 &amp;</span>
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64

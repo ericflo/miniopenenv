@@ -9,7 +9,7 @@
 <!-- the description is a sentence the page itself says: the door page's is
      README.md's standfirst, the wire page's is its own, and a rendered
      document's names the file it was rendered from -->
-<meta name="description" content="Five small game servers built on the OpenEnv protocol, and one trainer that learns to play them over a real WebSocket. Every transcript and every number on this page is the recorded output of programs in arcade/.">
+<meta name="description" content="Ten small game servers built on the OpenEnv protocol, and one trainer that learns to play them over a real WebSocket. Every transcript and every number on this page is the recorded output of programs in arcade/.">
 <title>the arcade — miniopenenv</title>
 <link rel="stylesheet" href="site.css">
 <!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
@@ -24,11 +24,11 @@
      there is no og:image, because the brief refuses external pixels. -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="the arcade — miniopenenv">
-<meta property="og:description" content="Five small game servers built on the OpenEnv protocol, and one trainer that learns to play them over a real WebSocket. Every transcript and every number on this page is the recorded output of programs in arcade/.">
+<meta property="og:description" content="Ten small game servers built on the OpenEnv protocol, and one trainer that learns to play them over a real WebSocket. Every transcript and every number on this page is the recorded output of programs in arcade/.">
 <meta property="og:url" content="arcade.html">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="the arcade — miniopenenv">
-<meta name="twitter:description" content="Five small game servers built on the OpenEnv protocol, and one trainer that learns to play them over a real WebSocket. Every transcript and every number on this page is the recorded output of programs in arcade/.">
+<meta name="twitter:description" content="Ten small game servers built on the OpenEnv protocol, and one trainer that learns to play them over a real WebSocket. Every transcript and every number on this page is the recorded output of programs in arcade/.">
 </head>
 <body>
 
@@ -56,18 +56,18 @@
 
 <h1 id="the-arcade">The arcade</h1>
 
-<p class="standfirst"><strong>Five small game servers built on the OpenEnv
+<p class="standfirst"><strong>Ten small game servers built on the OpenEnv
 protocol, and one trainer that learns to play them over a real WebSocket.
 Every transcript and every number on this page is the recorded output of
 programs in <code>arcade/</code>.</strong></p>
 
 <p class="byline">built on the protocol · not part of the teaching core · Apache-2.0</p>
 
-<p>The arcade is five programs in
+<p>The arcade is ten programs in
 <a href="https://github.com/ericflo/miniopenenv/tree/main/arcade"><code>arcade/</code>&#8239;&#8599;</a>:
-a ten-armed bandit, a cart-pole, snake, 2048 and Wordle. Each one is a
-complete OpenEnv server, and each one is one file you can read in a sitting.
-Beside them is one trainer,
+a ten-armed bandit, a cart-pole, snake, 2048, Wordle, blackjack, a maze, pong,
+connect four and Kuhn poker. Each one is a complete OpenEnv server, and each
+one is one file you can read in a sitting. Beside them is one trainer,
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/train.c"><code>arcade/train.c</code>&#8239;&#8599;</a>,
 which opens a WebSocket to whichever game is running and learns to play it.</p>
 
@@ -77,7 +77,7 @@ actions; each step returns an observation and a reward. An <em>episode</em> is
 one run of that loop: a reset, then steps, until <code>done</code>. The
 trainer links none of these games and includes none of their headers — every
 feature it uses arrived as JSON on a socket, which is why one binary trains
-all five and would train a sixth written in Python.</p>
+all ten and would train an eleventh written in Python.</p>
 
 <p>Nothing below is a diagram. <code>make record-arcade</code> starts each
 game on a pinned port, drives one episode by hand with
@@ -143,16 +143,15 @@ it:</p>
 
 <figure>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> make arcade</span>
-arcade: 6 binaries in build/rel/bin — bandit cartpole g2048 snake train wordle
+arcade: 11 binaries in build/rel/bin — bandit blackjack cartpole connect4 g2048 kuhn maze pong snake train wordle
         plus oe_probe for poking them by hand
         try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &amp;)
 ...
 <span class="cmd"><span class="sig">$</span> build/rel/bin/snake --host 127.0.0.1 --port 8803 &amp;</span>
 ...
-<span class="cmd"><span class="sig">$</span> build/rel/bin/train snake http://127.0.0.1:8803 --seed 7</span></code></pre>
-<figcaption><span class="lead">The whole setup.</span>
+<span class="cmd"><span class="sig">$</span> build/rel/bin/train snake http://127.0.0.1:8803 --seed 7</span></code></pre><figcaption><span class="lead">The whole setup.</span>
 <code>make train-snake</code> is the same three commands in one, and
-<code>make record-arcade</code> is all five games end to end. The server binds
+<code>make record-arcade</code> is all ten games end to end. The server binds
 loopback because these are development servers; the seed makes the run
 repeatable, and it is the trainer's own default. A <code>...</code> line is
 this page saying it cut something: the three commands are recorded in three
@@ -161,12 +160,30 @@ different places and the output between them is below, plate by plate.
 arcade/recordings.txt does not contain, and any block that reorders one.</span></figcaption>
 </figure>
 
-<p>What follows is one plate per game, in the order the recording makes them.
-Each shows an episode driven by hand — so you can see the shape of an
-observation before anything learns — and then the training run, whole. Both
-blocks are whole: the frames are in the order the recording has them, from the
-reset to the close, because a transcript with a step quietly removed is a
-transcript whose own <code>step_count</code> contradicts it.</p>
+<p>Ten games, ten ports, one trainer. This index is the page's own, not the
+recording's — the plates below are in the order the recording made them, which
+is the order the ports ascend:</p>
+
+<table>
+<tr><th>game</th><th>port</th><th>action</th><th>what its plate shows</th></tr>
+<tr><td><a href="#bandit">bandit</a></td><td>8801</td><td><code>{"arm": 0..9}</code></td><td>the smallest complete learning loop there is</td></tr>
+<tr><td><a href="#cartpole">cartpole</a></td><td>8802</td><td><code>{"push": 0/1}</code></td><td>a table of boxes learning to balance a pole</td></tr>
+<tr><td><a href="#snake">snake</a></td><td>8803</td><td><code>{"turn": 0/1/2}</code></td><td>features read out of a text grid by the client</td></tr>
+<tr><td><a href="#g2048">g2048</a></td><td>8804</td><td><code>{"dir": 0..3}</code></td><td>a state that could not see a direction, and its repair</td></tr>
+<tr><td><a href="#wordle">wordle</a></td><td>8805</td><td><code>{"guess": "crane"}</code></td><td>a string action, and a curve worth a tenth of a point</td></tr>
+<tr><td><a href="#blackjack">blackjack</a></td><td>8806</td><td><code>{"hit": 0/1}</code></td><td>a curve that climbs and stops below zero</td></tr>
+<tr><td><a href="#maze">maze</a></td><td>8807</td><td><code>{"move": 0..3}</code></td><td>a world carved out of the reset seed</td></tr>
+<tr><td><a href="#pong">pong</a></td><td>8808</td><td><code>{"paddle": 0/1/2}</code></td><td>a metric that is the game itself</td></tr>
+<tr><td><a href="#connect4">connect4</a></td><td>8809</td><td><code>{"col": 0..6}</code></td><td>an opponent inside the env, and <code>legal_actions</code></td></tr>
+<tr><td><a href="#kuhn">kuhn</a></td><td>8810</td><td><code>{"bet": 0/1}</code></td><td>regret matching, and a curve that wins downward</td></tr>
+</table>
+
+<p>What follows is one plate per game. Each shows an episode driven by hand —
+so you can see the shape of an observation before anything learns — and then
+the training run, whole. Both blocks are whole: the frames are in the order the
+recording has them, from the reset to the close, because a transcript with a
+step quietly removed is a transcript whose own <code>step_count</code>
+contradicts it.</p>
 
 
 <div class="kicker"><span class="k">PLATE 1 · BANDIT</span><i></i></div>
@@ -212,7 +229,7 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.2 s · 95033 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.2 s · 94629 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best</code></pre>
 <figcaption><span class="lead">Plate 1.</span> The oldest plot in the
 subject, drawn in a fifth of a second. Read the x axis: it is pull number, not
@@ -284,7 +301,7 @@ episodes          avg return   curve  (bars span 23.47 to 124.91)
 1601-1800             110.38   ##################################
 1801-2000             124.91   ########################################
 
-2000 episodes · 121572 steps · 2.7 s · 44808 steps/s · final avg 124.91
+2000 episodes · 121572 steps · 2.8 s · 43789 steps/s · final avg 124.91
 best episode 500 steps · 103 of 162 boxes visited</code></pre>
 <figcaption><span class="lead">Plate 2.</span> This is the plate to read if
 you read one. A table of 162 boxes, nothing else — no network, no gradient,
@@ -359,7 +376,7 @@ episodes          avg return   curve  (bars span -0.76 to 8.05)
 4001-4500               4.87   ##########################
 4501-5000               8.05   ########################################
 
-5000 episodes · 216327 steps · 2.7 s · 78857 steps/s · final avg 8.05
+5000 episodes · 216327 steps · 2.8 s · 78047 steps/s · final avg 8.05
 last bucket avg score 8.45 · best score 25 · 254 of 288 states visited</code></pre>
 <figcaption><span class="lead">Plate 3.</span> The curve everybody wants: from
 losing (-0.76, a snake walking into walls) to 8.05, with the last five hundred
@@ -432,7 +449,7 @@ episodes          avg return   curve  (bars span 1376.39 to 1875.63)
 4801-5400            1869.58   ########################################
 5401-6000            1790.95   #################################
 
-6000 episodes · 1056853 steps · 12.1 s · 87368 steps/s · final avg 1790.95
+6000 episodes · 1056853 steps · 12.3 s · 86236 steps/s · final avg 1790.95
 random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512</code></pre>
 <figcaption><span class="lead">Plate 4.</span> The trainer measures random
 play first — 979 a game, and in two hundred games of it the board never got
@@ -453,7 +470,7 @@ did (which way, and whether anything moved) turns a table of preferences into a
 table of plans: push this way while it works, and when it stops working push
 that way instead. It still will not reach 2048, and the curve plateaus after
 about 3600 games rather than climbing to the end — the last bucket is below the
-peak two buckets earlier. 1056853 steps went over the socket in 12.1 seconds,
+peak two buckets earlier. 1056853 steps went over the socket in 12.3 seconds,
 so that part is not what is stopping you.
 <span class="from">— make record-arcade; site-check refuses any line
 arcade/recordings.txt does not contain.</span></figcaption>
@@ -514,7 +531,7 @@ episodes          avg return   curve  (bars span 3.06 to 3.16)
  8001- 9000             3.15   ####################################
  9001-10000             3.16   ########################################
 
-10000 episodes · 37843 steps · 0.8 s · 49653 steps/s · final avg 3.16
+10000 episodes · 37843 steps · 0.8 s · 49638 steps/s · final avg 3.16
 solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19</code></pre>
 <figcaption><span class="lead">Plate 5.</span> The deduction — filter the
 list by every piece of feedback so far, guess something still possible — is
@@ -555,14 +572,417 @@ fifth back for a word not in the list</td></tr>
 </table>
 
 
+<div class="kicker"><span class="k">WAVE 2</span><i></i></div>
+<h2 id="wave-2">Five more, and not five more of the same</h2>
+
+<p>The five plates that follow arrived as a second wave, and each carries
+something the first five did not. One has an opponent living inside the
+environment, moving between your action and your observation. One grows its
+world out of the reset seed; one pays a reward you can only sample, and stops
+below zero; one measures a metric that is the game itself. The last is not
+estimating a value at all, and its chart wins by falling — and the same trainer
+plays all of them, over the same wire, every game still one file.</p>
+
+
+<div class="kicker"><span class="k">PLATE 6 · BLACKJACK</span><i></i></div>
+<h2 id="blackjack">The textbook's own game, dealt over a socket</h2>
+
+<p>Sutton and Barto's Example 5.1, dealt over a socket: an infinite deck, one
+decision — hit or stand — and a dealer with no choices at all. It is the plate
+for a reward you can only <em>sample</em>, and for a curve that climbs and then
+stops below zero.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/blackjack --host 127.0.0.1 --port 8806 &amp;</span>
+
+<span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8806 --episode --steps 3 --action '{"hit":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
+<span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":12,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":null,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"hit":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":17,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"hit":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":21,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"hit":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":31,"dealer_up":1,"usable_ace":false,"dealer_sum":21},"reward":-1,"done":true}}</span>
+<span class="tx">&gt;&gt; {"type":"state"}</span>
+<span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"player_sum":31}}</span>
+<span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train blackjack http://127.0.0.1:8806 --seed 7</span>
+train blackjack — every-visit Monte Carlo control, 200 states x 2 actions
+learns    when to hit and when to stand, from what whole hands paid
+does not  hit under twelve by choice (that is a rule here), count cards, or win
+server    http://127.0.0.1:8806 — BlackjackEnvironment
+run       40000 hands · seed 7 · eps 1.00-&gt;0.05 · sample-average returns · no alpha, no gamma
+
+hands             avg return   curve  (bars span -0.39 to -0.08)
+    1- 4000            -0.39
+ 4001- 8000            -0.32   #########
+ 8001-12000            -0.29   #############
+12001-16000            -0.25   ##################
+16001-20000            -0.25   ##################
+20001-24000            -0.21   #######################
+24001-28000            -0.19   ##########################
+28001-32000            -0.15   ###############################
+32001-36000            -0.11   ####################################
+36001-40000            -0.08   ########################################
+
+40000 hands · 58170 steps · 1.0 s · 57003 steps/s · final avg -0.08
+won 42.0% · pushed 7.7% · lost 50.3% over the last bucket · the dealer stands on every 17</code></pre>
+<figcaption><span class="lead">Plate 6.</span> Every other curve on this
+page ends higher than it started and means it. This one ends higher than it
+started and is still losing. That is the lesson. Sample-average returns over
+200 states — no alpha, no gamma, because a hand is one undiscounted return —
+take the average from -0.39 to -0.08 across 40000 hands, and then stop.
+Against a dealer that stands on every 17, the best a by-the-book player earns
+is still a loss: learning here is losing less, and the plateau is where the
+truth is. The finale prints the split rather than implying it, and the last
+bucket won 42.0%, pushed 7.7% and lost 50.3%. One more thing the couplet says
+out loud: below twelve this trainer hits by RULE, the way the book does,
+because no single card can bust eleven. A programmed choice dressed up as a
+learned one is the one dishonesty this page exists to refuse. The hand above
+is not that policy: the probe knows one action and plays it. It is still what
+hitting always looks like in the end — twelve, seventeen, twenty-one, and the
+card that makes it 31.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"hit": 1}</code> take a card, <code>{"hit": 0}</code>
+stand — required</td></tr>
+<tr><td>observation</td><td><code>player_sum</code>, <code>dealer_up</code>,
+<code>usable_ace</code>, and <code>dealer_sum</code>, which is 0 until the hand
+is over and the dealer's final total after</td></tr>
+<tr><td>reward</td><td>integer +1, 0 or -1, on the terminal step only; a
+non-terminal hit pays nothing</td></tr>
+<tr><td>done</td><td>a bust, or the dealer finishing once you stand</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 7 · MAZE</span><i></i></div>
+<h2 id="maze">The world is the seed</h2>
+
+<p>A maze of 225 squares, drawn as text, with you at the top left and the goal
+at the bottom right. It is not a fixture: every <code>reset</code> carves a new
+one out of the seed it was handed, so the observation below did not exist until
+it was asked for.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/maze --host 127.0.0.1 --port 8807 &amp;</span>
+
+<span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8807 --episode --steps 3 --action '{"move":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
+<span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#A..........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":1,"y":1,"goal_x":13,"goal_y":13},"reward":null,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"move":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#.A.........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":2,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"move":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#..A........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":3,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"move":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#...A.......#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":4,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"state"}</span>
+<span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"manhattan":21}}</span>
+<span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train maze http://127.0.0.1:8807 --seed 7</span>
+train maze — tabular Q-learning over position, 225 states x 4 actions
+learns    the way through THIS maze, by bumping into every wall of it
+does not  carry any of it to another seed: a table of squares is one map
+server    http://127.0.0.1:8807 — MazeEnvironment
+run       2000 episodes · seed 7 · eps 1.00-&gt;0.05 · alpha 0.20 · gamma 0.95 · one maze, replayed every episode
+
+episodes          avg return   curve  (bars span -2.45 to 0.70)
+   1- 200              -2.45
+ 201- 400              -1.32   ##############
+ 401- 600              -0.26   ############################
+ 601- 800               0.11   #################################
+ 801-1000               0.32   ###################################
+1001-1200               0.45   #####################################
+1201-1400               0.54   ######################################
+1401-1600               0.62   #######################################
+1601-1800               0.66   ########################################
+1801-2000               0.70   ########################################
+
+2000 episodes · 187862 steps · 2.4 s · 79750 steps/s · final avg 0.70
+shortest path 28 steps · best walk 28 · first bucket averaged 248 steps to done, last 31</code></pre>
+<figcaption><span class="lead">Plate 7.</span> The carve is an iterative
+depth-first backtracker, driven entirely by the reset seed. That there is a way
+out is a theorem about it rather than a hope: the walk leaves a spanning tree of
+the cells, so exactly one corridor path joins any two of them. Start-to-goal is
+walkable for every seed there is, and the environment's own description says so
+— a procedurally generated world that cannot promise an exit is a slot machine
+wearing a maze costume. It is also why this is the one trainer here that does
+<em>not</em> advance its seed between episodes. A table indexed by position is a
+map of ONE maze, and this plate is about watching a map get drawn. It takes 248
+steps to blunder into the goal over the first two hundred episodes, and 31 over
+the last two hundred. The shortest path is 28, measured by the trainer's own
+breadth-first search over the grid it had already been shown — reporting rather
+than playing, the same licence the bandit's ladder line gets. Hand it a
+different <code>--seed</code> and it is lost again, which is the honest reading
+of "procedurally generated".
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"move": 0..3}</code> — up, right, down, left;
+required. Walking into a wall stays put and costs the step: a bump is how a
+blind walker finds a wall, not an error</td></tr>
+<tr><td>observation</td><td><code>grid</code> as text rows, plus <code>x</code>,
+<code>y</code>, <code>goal_x</code>, <code>goal_y</code></td></tr>
+<tr><td>reward</td><td><code>1.0</code> for stepping onto the goal,
+<code>-0.01</code> for every other step, bumps included — sparse on purpose,
+because the signal lives at the end</td></tr>
+<tr><td>done</td><td>the goal, or the step cap</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 8 · PONG</span><i></i></div>
+<h2 id="pong">The most famous rally in computing, one paddle of it</h2>
+
+<p>A ball on a unit court, a paddle on the left wall, and three choices: up,
+stay, down. Where the ball meets the paddle decides where it goes next, so
+placement is worth learning, and what the curve measures is the rally
+itself.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/pong --host 127.0.0.1 --port 8808 &amp;</span>
+
+<span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8808 --episode --steps 3 --action '{"paddle":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
+<span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.5,"ball_y":0.7299864849281856,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":null,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"paddle":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.46,"ball_y":0.7258781647510962,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"paddle":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.42000000000000004,"ball_y":0.7217698445740068,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"paddle":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.38000000000000006,"ball_y":0.7176615243969174,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"state"}</span>
+<span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"rally":0}}</span>
+<span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train pong http://127.0.0.1:8808 --seed 7</span>
+train pong — tabular Q-learning, 126 boxes x 3 actions
+learns    to be where the ball will arrive, from the gap it can see now
+does not  aim its returns, read the english it puts on, or see the court
+server    http://127.0.0.1:8808 — PongEnvironment
+run       2500 episodes · seed 7 · eps 1.00-&gt;0.05 · alpha 0.20 · gamma 0.95
+
+episodes          avg return   curve  (bars span -0.77 to 4.13)
+   1- 250              -0.77
+ 251- 500              -0.70   #
+ 501- 750              -0.51   ##
+ 751-1000              -0.41   ###
+1001-1250              -0.22   ####
+1251-1500               0.04   #######
+1501-1750               0.42   ##########
+1751-2000               1.06   ###############
+2001-2250               2.77   #############################
+2251-2500               4.13   ########################################
+
+2500 episodes · 230050 steps · 4.4 s · 52216 steps/s · final avg 4.13
+longest rally 29 returns · first bucket averaged -0.8, last 4.1 · 84 of 126 boxes visited</code></pre>
+<figcaption><span class="lead">Plate 8.</span> There is no second number
+on this plate, and that is the point of it. The reward is +1.0 on the step the
+paddle returns the ball and -1.0 on the step it misses, and a miss ends the
+episode. So an episode's return is its rally minus the one serve it dropped:
+the column marked <code>avg return</code> going from -0.77 to 4.13 <em>is</em>
+the rally growing. No proxy, no invented score, nothing to argue with. The
+longest single rally in the run was 29 returns. It gets there on 126 boxes and
+visited 84 of them: the ball-to-paddle gap in seven slices, the ball's distance
+in three, and the sign of each velocity. That is enough to be where the ball
+will arrive. It is not enough to decide where to send it back, and this trainer
+never tries.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"paddle": 0|1|2}</code> — up, stay, down;
+defaults to stay</td></tr>
+<tr><td>observation</td><td><code>ball_x</code>, <code>ball_y</code>,
+<code>ball_vx</code>, <code>ball_vy</code>, <code>paddle_y</code>, and
+<code>rally</code>, the returns so far this episode</td></tr>
+<tr><td>reward</td><td><code>1.0</code> the step it returns the ball,
+<code>-1.0</code> the step it misses, <code>0.0</code> otherwise</td></tr>
+<tr><td>done</td><td>a miss, or the step cap</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 9 · CONNECT4</span><i></i></div>
+<h2 id="connect4">The opponent lives in the env, and legal_actions is just a field</h2>
+
+<p>Seven columns, six rows, and an opponent that is part of the environment:
+you drop a disc, and before the observation comes back it has dropped one too.
+It wins if it can and blocks if it must, so what the curve shows is a learner
+discovering that stopping a four is worth about as much as taking one.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/connect4 --host 127.0.0.1 --port 8809 &amp;</span>
+
+<span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8809 --episode --steps 3 --action '{"col":3}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
+<span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n.......\n.......","legal_actions":[0,1,2,3,4,5,6],"last_env_col":-1},"reward":null,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"col":3}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n.......\n..OX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":2},"reward":0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"col":3}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":1},"reward":0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"col":3}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n...O...\n...X...\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":3},"reward":0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"state"}</span>
+<span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"discs":6}}</span>
+<span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
+<pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train connect4 http://127.0.0.1:8809 --seed 7</span>
+train connect4 — afterstate values, 72 positions after the drop, masked
+learns    which column leaves the better position: taking a four, and stopping one
+does not  see a fork coming, plan two moves ahead, or see most of the board
+server    http://127.0.0.1:8809 — Connect4Environment
+run       5000 games · seed 7 · eps 1.00-&gt;0.05 · alpha 0.15 · gamma 0.95 · masked by legal_actions
+
+episodes          avg return   curve  (bars span -0.85 to -0.03)
+   1- 500              -0.85
+ 501-1000              -0.80   ###
+1001-1500              -0.79   ###
+1501-2000              -0.66   ##########
+2001-2500              -0.61   ############
+2501-3000              -0.50   #################
+3001-3500              -0.34   #########################
+3501-4000              -0.23   ##############################
+4001-4500              -0.09   #####################################
+4501-5000              -0.03   ########################################
+
+5000 episodes · 56020 steps · 1.0 s · 56148 steps/s · final avg -0.03
+won 45.6% · lost 48.8% · drew 5.6% over the last bucket · blocked 76.4% of the threats it was shown</code></pre>
+<figcaption><span class="lead">Plate 9.</span> Read the observation again:
+<code>legal_actions</code>. The protocol has never heard of that field. This
+environment invented it, because its action space shrinks as columns fill. The
+schema advertises it exactly the way it advertises <code>board</code>, and the
+trainer pulls it out of the observation like any other field and masks its
+argmax with it. That is the whole demonstration: <code>masked by
+legal_actions</code> is in the run line above, and that array is the mask's only
+source. Computing legality client-side from the rules would have been easy, and
+would have quietly ended it — the protocol carries observations, and what an
+observation <em>means</em> is the environment's own business. Upstream's
+connect4 environment publishes a legal set too, because its author had the same
+problem, not because a standard told either of them to. It is a real constraint
+and not a decoration: a <code>col</code> that is in range but full is still
+refused, with the protocol's <code>EXECUTION_ERROR</code> frame. That is the
+arcade's first error that depends on the state and not on the argument. What the
+mask bought, over the last five hundred games: 45.6% won, 48.8% lost, 5.6%
+drawn, and 76.4% of the threats it was shown blocked in the column it was shown
+them in.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"col": 0..6}</code> — required. A full column is
+in range and still refused, with an <code>EXECUTION_ERROR</code> frame</td></tr>
+<tr><td>observation</td><td><code>board</code> as six text rows, top row first,
+plus <code>legal_actions</code> — the columns not yet full — and
+<code>last_env_col</code>, where the env just played</td></tr>
+<tr><td>reward</td><td>integer on the terminal step: +1 your four, -1 its four,
+0 a full board</td></tr>
+<tr><td>done</td><td>either four, or the board fills</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 10 · KUHN</span><i></i></div>
+<h2 id="kuhn">The smallest real poker, and a chart that wins downward</h2>
+
+<p>Three cards, one chip each in the pot, and one decision per player: pass,
+or bet a chip. One session deals both seats, and the observation only ever
+describes the seat to act — so the other player's card stays off the wire until
+the hand is over.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/kuhn --host 127.0.0.1 --port 8810 &amp;</span>
+
+<span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8810 --episode --steps 3 --action '{"bet":1}' --past-done | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
+<span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"","pot":2,"deal":""},"reward":null,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"bet":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":1,"card":3,"history":"b","pot":3,"deal":""},"reward":0,"done":false}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"bet":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":-2,"done":true}}</span>
+<span class="tx">&gt;&gt; {"type":"step","data":{"bet":1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":null,"done":true}}</span>
+<span class="tx">&gt;&gt; {"type":"state"}</span>
+<span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":2,"pot":4}}</span>
+<span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train kuhn http://127.0.0.1:8810 --seed 7</span>
+train kuhn — outcome-sampling regret matching, 12 information sets
+learns    a mixed strategy for both seats, from what one sampled hand paid
+does not  reach Nash, see the other seat's card, or ever stop exploring
+server    http://127.0.0.1:8810 — KuhnPokerEnvironment
+run       60000 hands · seed 7 · regret matching · 0.10 exploration floor · 12 information sets
+
+hands             exploitability   curve  (bars span 0.13 down to 0.02)
+    1- 6000             0.13
+ 6001-12000             0.05   ############################
+12001-18000             0.04   #################################
+18001-24000             0.02   ########################################
+24001-30000             0.03   #####################################
+30001-36000             0.03   ######################################
+36001-42000             0.03   ####################################
+42001-48000             0.05   ###############################
+48001-54000             0.06   ###########################
+54001-60000             0.04   #################################
+
+60000 hands · 143480 steps · 2.1 s · 67604 steps/s · final avg 0.04
+exploitability 0.041 chips a hand · seat 0 averaged -0.060 (the equilibrium pays -1/18) · bluffs a jack 15% · bets a king 41% · calls a bet with the queen 35% (one in three at equilibrium)</code></pre>
+<figcaption><span class="lead">Plate 10.</span> Every other chart here
+reads a tall bar as a good one. This one measures <em>exploitability</em>: how
+much a player who knew this strategy exactly could take off it, in chips per
+hand. Smaller is better, so the bars had to be told. They fill toward the run's
+own best bucket, and the header writes the span top-first — <code>bars span
+0.13 down to 0.02</code>. Forty hashes still means the best this run reached,
+and the words <code>down to</code> say which way that is. What falls is a
+distance, never an arrival. The run ends at 0.041 chips a hand and is still
+moving, so the strongest word this page may use is <em>toward</em>. The learner
+is different in kind as well: regret matching rather than a value table, playing
+a mixed strategy and accumulating the average of it. The average is the object
+that converges; the current strategy never has to. The frequencies it settled on
+are the game's own known shapes. It bluffs a jack 15% of the time and bets a
+king 41%, where the known equilibria bet the king three times as often as they
+bluff the jack. It calls with the queen 35% of the time against one in three at
+equilibrium, and seat 0 averaged -0.060 a hand in a game whose equilibrium pays
+-1/18. One last thing, in the hand above rather than the chart: the third bet
+is taken <em>after</em> <code>done</code> came back true, which is what
+<code>--past-done</code> is for. The answer is the whole after-done rule in one
+frame — the terminal observation byte for byte, <code>reward</code> null,
+<code>done</code> still true — and the state door still says
+<code>step_count</code> 2, because a step past the end changes nothing, the
+count included.
+<span class="from">— make record-arcade; site-check refuses any line
+arcade/recordings.txt does not contain.</span></figcaption>
+</figure>
+
+<table>
+<tr><th>the contract</th><th>shape</th></tr>
+<tr><td>action</td><td><code>{"bet": 0}</code> pass or <code>{"bet": 1}</code>
+bet a chip — required</td></tr>
+<tr><td>observation</td><td><code>to_act</code>, <code>card</code> — that
+seat's card and never the other's — <code>history</code> as a string of p and
+b, <code>pot</code>, and <code>deal</code>, empty until the hand is over</td></tr>
+<tr><td>reward</td><td>integer, seat 0's chips, on the terminal step; the game
+is zero-sum and the trainer flips the sign for seat 1 itself</td></tr>
+<tr><td>done</td><td>a fold, pass-pass, or a called bet</td></tr>
+</table>
+
+
 <div class="kicker"><span class="k">GRADED BY SOMEBODY ELSE</span><i></i></div>
 <h2 id="graded">Two judges that are not ours</h2>
 
 <p>A page that grades its own games is a page that agrees with itself. So the
 recording ends with two sections whose judge is the upstream project's code.
 The first is <code>openenv validate</code>, the reference's own conformance
-suite: six required criteria, run against two of the five, over the network,
-with nothing of ours in the loop but the server being graded.</p>
+suite: six required criteria, run over the network against three of the ten,
+with nothing of ours in the loop but the server being graded. Connect four is
+one of the three on purpose — if a made-up observation field like
+<code>legal_actions</code> were going to trouble somebody else's conformance
+suite, this is where it would show.</p>
 
 <figure>
 <pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/bandit --host 127.0.0.1 --port 8801 &amp;</span>
@@ -585,14 +1005,24 @@ with nothing of ours in the loop but the server being graded.</p>
     "failed_criteria": [],
     "required_passed_count": 6,
     "required_total_count": 6
-  },</code></pre>
-<figcaption><span class="lead">Six of six, twice.</span> The same validator
-that grades <code>envs/counter.c</code> in <code>make interop</code>, pointed
-at a slot machine and at snake. Being fun is not a licence to be
-non-conforming: these get <code>GET /schema</code>, request validation, the
-sixteen routes and the session machinery from the same library a stranger
-installs, so passing is what should happen — and until this ran, nobody had
-checked.
+  },
+
+<span class="cmd"><span class="sig">$</span> build/rel/bin/connect4 --host 127.0.0.1 --port 8809 &amp;</span>
+
+<span class="cmd"><span class="sig">$</span> (cd reference/OpenEnv &amp;&amp; PYTHONPATH=src .venv-oe/bin/python -m openenv.cli validate --url http://127.0.0.1:8809) | sed -n '/"summary"/,/}/p'</span>
+  "summary": {
+    "passed_count": 6,
+    "total_count": 6,
+    "failed_criteria": [],
+    "required_passed_count": 6,
+    "required_total_count": 6
+  },</code></pre><figcaption><span class="lead">Six of six, three times.</span> The same
+validator that grades <code>envs/counter.c</code> in <code>make interop</code>,
+pointed at a slot machine, at snake, and at the one with an opponent living
+inside it. Being fun is not a licence to be non-conforming: these get
+<code>GET /schema</code>, request validation, the sixteen routes and the
+session machinery from the same library a stranger installs, so passing is
+what should happen — and until this ran, nobody had checked.
 <span class="from">— make record-arcade; site-check refuses any line
 arcade/recordings.txt does not contain.</span></figcaption>
 </figure>
@@ -616,12 +1046,11 @@ run       200 episodes · seed 7 · eps 0.10 · sample-average · a new machine 
 ...
   91- 100               0.83   ########################################
 ...
-200 episodes · 20000 steps · 0.9 s · 22529 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.9 s · 22565 steps/s · final avg 0.83
 ...
-  arcade/bandit.c             95033 steps/s   C, one core, no framework
-  interop/bandit_env.py       22529 steps/s   uvicorn, FastAPI, pydantic
-  ratio                         4.2 x         same game, same client, same wire</code></pre>
-<figcaption><span class="lead">Same game, two servers.</span> Abridged at every
+  arcade/bandit.c             94629 steps/s   C, one core, no framework
+  interop/bandit_env.py       22565 steps/s   uvicorn, FastAPI, pydantic
+  ratio                         4.2 x         same game, same client, same wire</code></pre><figcaption><span class="lead">Same game, two servers.</span> Abridged at every
 <code>...</code>, from a recording that carries both curves whole — the ten rows
 here are identical to plate 1's, which is the point and is why the recorder
 prints a ratio at all. That ratio compares two
@@ -639,21 +1068,24 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <div class="kicker"><span class="k">BRING A REAL LEARNER</span><i></i></div>
 <h2 id="bring-a-real-learner">What these are for</h2>
 
-<p>The trainer on this page is deliberately small: five tabular algorithms in
-one file, so that the loop is legible and the numbers are its own. The
-environments are not small in the same way. They are the fast twins of
-material the upstream project already teaches with —
+<p>The trainer on this page is deliberately small: ten short algorithms in one
+file, so that the loop is legible and the numbers are its own. Nine of them
+keep a table of values and one keeps a table of regrets, and none of them is a
+network. The environments are not small in the same way. They are the fast
+twins of material the upstream project already teaches with.
 <a href="https://github.com/huggingface/OpenEnv">huggingface/OpenEnv&#8239;&#8599;</a>
-ships a snake environment, a tutorial that trains against 2048, and a Wordle
-task for GRPO — and they answer between 44808 and 95033 steps a second on one
-core, round trip, over a real WebSocket. They are not those environments and
-they do not pretend to be: the action names here are ours, so a client written
-for upstream's snake gets a validation error rather than a game.</p>
+ships a snake environment, a 2048 training tutorial and a Wordle task for GRPO,
+plus a blackjack example, a maze, a grid world and a connect four environment.
+They
+answer between 43789 and 94629 steps a second on one core, round trip, over a
+real WebSocket. They are not those environments and they do not pretend to be:
+the action names here are ours, so a client written for upstream's snake gets a
+validation error rather than a game.</p>
 
 <p>Each server holds eight sessions at once by default, so eight rollout
 workers can share one process, and every one of them gets its own environment
 instance. Nothing here needs a GPU, a container or a Python runtime; the whole
-arcade is six binaries and no dependencies. If your learner is slower than
+arcade is eleven binaries and no dependencies. If your learner is slower than
 these numbers — and a learner that reads a board and computes a gradient will
 be — then the environment is not your bottleneck, which is the only claim this
 page is making.</p>
