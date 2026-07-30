@@ -12,6 +12,23 @@
 <meta name="description" content="examples/README.md, rendered from the miniopenenv repository.">
 <title>examples/README.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="examples/README.md — miniopenenv">
+<meta property="og:description" content="examples/README.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="index.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="examples/README.md — miniopenenv">
+<meta name="twitter:description" content="examples/README.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -136,7 +153,7 @@ programs are consumers, and everything they rely on is either
 <li><a href="../envs/index.html"><code>../envs/README.md</code></a> — the servers these two drive</li>
 <li><a href="../src/client/index.html"><code>../src/client/README.md</code></a> — the client <code>oe_agent</code> uses, and the three rules a plausible client gets wrong</li>
 <li><a href="../src/wire/index.html"><code>../src/wire/README.md</code></a> — the layer <code>oe_probe</code> is a viewer for</li>
-<li><a href="../docs/PROVENANCE.html"><code>../docs/PROVENANCE.md</code></a> — the ten oracles, one of which is <code>oe_agent</code> against Python</li>
+<li><a href="../docs/PROVENANCE.html"><code>../docs/PROVENANCE.md</code></a> — the fourteen oracles, one of which is <code>oe_agent</code> against Python</li>
 </ul>
 <nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
 </main>

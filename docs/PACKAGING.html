@@ -12,6 +12,23 @@
 <meta name="description" content="docs/PACKAGING.md, rendered from the miniopenenv repository.">
 <title>docs/PACKAGING.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/PACKAGING.md — miniopenenv">
+<meta property="og:description" content="docs/PACKAGING.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="PACKAGING.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/PACKAGING.md — miniopenenv">
+<meta name="twitter:description" content="docs/PACKAGING.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -35,7 +52,7 @@
 
 <main>
 <h1 id="packaging-embedding-and-the-container">Packaging, embedding, and the container</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#1-make-install">1. <code>make install</code></a> · <a href="#prefix-versus-destdir-which-is-the-whole-of-correct-staging" class="sub"><code>PREFIX</code> versus <code>DESTDIR</code>, which is the whole of correct staging</a> · <a href="#the-version-is-in-two-places-and-cannot-drift" class="sub">The version is in two places and cannot drift</a> · <a href="#2-the-four-routes-in">2. The four routes in</a> · <a href="#3-make-check-embed--three-consumers-three-routes">3. <code>make check-embed</code> — three consumers, three routes</a> · <a href="#4-the-container">4. The container</a> · <a href="#the-contract-is-two-sentences" class="sub">The contract is two sentences</a> · <a href="#healthcheck-without-curl" class="sub"><code>HEALTHCHECK</code> without curl</a> · <a href="#make-docker--build-then-prove-it" class="sub"><code>make docker</code> — build, then prove it</a> · <a href="#the-size-and-what-it-is-fair-to-compare" class="sub">The size, and what it is fair to compare</a> · <a href="#why-from-scratch-and-not-alpine" class="sub">Why <code>FROM scratch</code> and not alpine</a> · <a href="#the-build-end-to-end" class="sub">The build, end to end</a> · <a href="#dockerignore-and-one-trap-worth-naming" class="sub"><code>.dockerignore</code>, and one trap worth naming</a> · <a href="#5-what-is-deliberately-not-here">5. What is deliberately not here</a></nav>
+<nav class="contents"><span class="lbl">Contents</span><a href="#1-make-install">1. <code>make install</code></a> · <a href="#prefix-versus-destdir-which-is-the-whole-of-correct-staging" class="sub"><code>PREFIX</code> versus <code>DESTDIR</code>, which is the whole of correct staging</a> · <a href="#the-version-is-in-two-places-and-cannot-drift" class="sub">The version is in two places and cannot drift</a> · <a href="#2-the-four-routes-in">2. The four routes in</a> · <a href="#3-make-check-embed--three-consumers-three-routes">3. <code>make check-embed</code> — three consumers, three routes</a> · <a href="#4-the-container">4. The container</a> · <a href="#the-contract-is-two-sentences" class="sub">The contract is two sentences</a> · <a href="#healthcheck-without-curl" class="sub"><code>HEALTHCHECK</code> without curl</a> · <a href="#make-docker--build-then-prove-it" class="sub"><code>make docker</code> — build, then prove it</a> · <a href="#the-size-and-what-it-is-fair-to-compare" class="sub">The size, and what it is fair to compare</a> · <a href="#why-from-scratch-and-not-alpine" class="sub">Why <code>FROM scratch</code> and not alpine</a> · <a href="#the-build-end-to-end" class="sub">The build, end to end</a> · <a href="#dockerignore-and-one-trap-worth-naming" class="sub"><code>.dockerignore</code>, and one trap worth naming</a> · <a href="#5-no-tls-and-the-proxy-that-is-the-answer">5. No TLS, and the proxy that is the answer</a> · <a href="#the-refusal-and-why-it-has-a-name-of-its-own" class="sub">The refusal, and why it has a name of its own</a> · <a href="#the-reference-does-exactly-this" class="sub">The reference does exactly this</a> · <a href="#the-two-directions-as-one-liners" class="sub">The two directions, as one-liners</a> · <a href="#the-transcript" class="sub">The transcript</a> · <a href="#proved-in-the-suite-not-only-in-this-document" class="sub">Proved in the suite, not only in this document</a> · <a href="#6-what-is-deliberately-not-here">6. What is deliberately not here</a></nav>
 <p>Four ways to consume this library and one way to ship it, all of them tested by
 something that runs:</p>
 <pre class="lang-sh plate"><code>make install PREFIX=/usr/local   # and uninstall, both honouring DESTDIR
@@ -43,8 +60,9 @@ make check-embed                 # three third-party consumers, each really buil
 make docker                      # FROM scratch, then prove the container contract</code></pre>
 <p><code>make check-embed</code> and <code>make docker</code> are <strong>not</strong> part of <code>make check</code>. One
 writes files and shells out to <code>pkg-config</code>; the other needs a docker daemon and
-a network to pull alpine with. <code>make check</code> stays hermetic and under two
-seconds. Both skip loudly, with the reason printed, when a tool is missing —
+a network to pull alpine with. <code>make check</code> stays hermetic and runs in about
+eight seconds on this machine. Both skip loudly, with the reason printed, when a
+tool is missing —
 never silently, and never as a pass.</p>
 <p>Every number and every transcript below is real output from this machine
 (Linux 7.1.4, gcc 16.1.1, docker 29.6.2, pkgconf 3.0.3). Where a thing could not
@@ -296,10 +314,10 @@ array — because shell form would be run as <code>/bin/sh -c "..."</code> and t
 <span class="ok">ok</span>    docker stop returned in 1s (the grace period is 10)
 
 --- size ---
-  miniopenenv:counter                              198344 bytes
+  miniopenenv:counter                              210632 bytes
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes
 
-  ratio: 2358x
+  ratio: 2220x
 
 docker: the container contract holds</code></pre>
 <p>Four assertions, in the order a runtime provider discovers them:</p>
@@ -321,11 +339,11 @@ ten seconds on every deploy, restart and scale-down; <code>OE_SHUTDOWN_MS</code>
 <li><strong>The size, measured.</strong></li>
 </ol>
 <h3 id="the-size-and-what-it-is-fair-to-compare">The size, and what it is fair to compare</h3>
-<pre><code>  miniopenenv:counter                              198344 bytes    (198 kB)
+<pre><code>  miniopenenv:counter                              210632 bytes    (211 kB)
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes    (468 MB)</code></pre>
 <p>Both numbers are <code>docker image inspect --format '{{.Size}}'</code> on <code>linux/amd64</code>,
 on the same machine, on the same day: uncompressed on-disk size, measured the
-same way. The ratio is <strong>2358×</strong>.</p>
+same way. The ratio is <strong>2220×</strong>.</p>
 <p><code>docker history</code> says the image is one layer and that layer is the binary. The
 <code>CREATED</code> and <code>COMMENT</code> columns are cut for width and the metadata rows below
 <code>LABEL</code> are elided; nothing else is changed:</p>
@@ -336,10 +354,10 @@ ca73ab97d739   ENTRYPOINT ["/openenv"]                         0B
 &lt;missing&gt;      STOPSIGNAL SIGTERM                              0B
 &lt;missing&gt;      USER 65532:65532                                0B
 &lt;missing&gt;      EXPOSE [8000/tcp]                               0B
-&lt;missing&gt;      COPY /openenv /openenv # buildkit               194kB
+&lt;missing&gt;      COPY /openenv /openenv # buildkit               211kB
 &lt;missing&gt;      LABEL org.opencontainers.image.licenses=Apac…   0B
 ...</code></pre>
-<p>198,344 bytes is also, exactly, the size of the stripped static binary inside
+<p>210,632 bytes is also, exactly, the size of the stripped static binary inside
 it — the image has no second file to account for.</p>
 <p><strong>What that ratio is not.</strong> <code>openenv-base</code> is a <em>base</em> image: it carries CPython,
 pip, and the dependency set every OpenEnv environment inherits, and an
@@ -348,7 +366,7 @@ with one environment compiled in. So this compares a Python runtime with
 batteries to a static C binary — which is a real and useful thing to know when
 you are paying to pull it onto a hundred nodes, and is not a claim that anyone
 did anything wrong. The comparable statement is the narrow one: <strong>the smallest
-image that can answer <code>GET /health</code> and run an episode is 194 kB, and 468 MB is
+image that can answer <code>GET /health</code> and run an episode is 211 kB, and 468 MB is
 what you start from if the answer is written in Python.</strong></p>
 <p>Both numbers were measured here. If <code>ghcr.io/huggingface/openenv-base</code> is not on
 your machine, <code>tools/docker.sh</code> prints <code>not on this machine</code> and the words
@@ -390,8 +408,184 @@ files <em>newer</em> than the sources beside them — and make would then skip t
 compile and try to link x86-64 glibc objects with musl. The failure reads like a
 toolchain bug and is a stale cache.</p>
 <hr>
-<div class="kicker"><span class="k">§ 5 · What is deliberately not here</span><i></i></div>
-<h2 id="5-what-is-deliberately-not-here">5. What is deliberately not here</h2>
+<div class="kicker"><span class="k">§ 5 · No TLS, and the proxy that is the answer</span><i></i></div>
+<h2 id="5-no-tls-and-the-proxy-that-is-the-answer">5. No TLS, and the proxy that is the answer</h2>
+<p>Neither half of this project speaks TLS. The server listens in plaintext and the
+client dials in plaintext, <code>https://</code> is <strong>refused by name</strong> rather than
+downgraded, and there is no build flag, no <code>--insecure</code> and no vendored crypto
+anywhere in the tree. <code>openenv.pc</code> has no <code>Libs.private:</code> because there is
+nothing private to link — not <code>-lm</code>, not <code>-lpthread</code>, and not <code>-lssl</code>.</p>
+<p>That is a limitation, and this section is what it costs: <strong>one process in front,
+and no change to anything else.</strong></p>
+<h3 id="the-refusal-and-why-it-has-a-name-of-its-own">The refusal, and why it has a name of its own</h3>
+<p>Both example programs refuse the two TLS schemes by name, in the same words —
+<code>oe_probe</code> with a string compare of its own, because it links none of our
+protocol code, and <code>oe_agent</code> by asking the library:</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/bin/oe_agent https://127.0.0.1:8443</span>
+oe_agent: no TLS. This program speaks plaintext only;
+          put a local reverse proxy in front of the
+          server and point this at it. The transcript
+          is docs/PACKAGING.md section 5.
+<span class="cmd"><span class="sig">$</span> echo $?</span>
+2</code></pre>
+<p>The library underneath has to answer the same question without printing
+anything, and for a while it could not: <code>oe_client_open</code> and
+<code>oe_client_wait_healthy</code> returned a bare <code>OE_EUSAGE</code> for <code>https://</code>, which is
+the same value they return for a typo — so <code>oe_agent</code> reported <em>"never became
+healthy"</em> about a host it had never opened a socket to. <code>oe_client_url_verdict</code>
+in <a href="https://github.com/ericflo/miniopenenv/blob/main/include/openenv/openenv.h"><code>../include/openenv/openenv.h</code> ↗</a> is that
+distinction, and it is the whole of the fix:</p>
+<div class="scroll plate"><table>
+<thead><tr><th>verdict</th><th class="nowrap">means</th><th>what a caller should do</th></tr></thead>
+<tbody>
+<tr><td><code>OE_URL_OK</code></td><td>this client will dial it</td><td>dial it</td></tr>
+<tr><td><code>OE_URL_NO_TLS</code></td><td><code>https://</code> or <code>wss://</code></td><td>this section</td></tr>
+<tr><td><code>OE_URL_MALFORMED</code></td><td>a query string, credentials, a control byte, no host</td><td>fix the URL</td></tr>
+</tbody></table></div>
+<p><code>OE_EIO</code> and <code>OE_ETIMEDOUT</code> remain what they always were: a server that is down.
+The point is that <strong>"TLS unsupported" and "server down" are now different
+answers</strong>, and <code>tests/t_client.c</code> pins that the verdict and the call agree row
+for row.</p>
+<h3 id="the-reference-does-exactly-this">The reference does exactly this</h3>
+<p>This is not a workaround invented here. The reference's own Hugging Face Spaces
+provider cannot reach its sandbox in plaintext either, so it starts a local
+proxy and hands the client that proxy's <code>http://</code> address:</p>
+<pre class="lang-text"><code># reference/OpenEnv/src/openenv/core/containers/runtime/hf_sandbox_provider.py
+self._proxy = _LocalAuthProxy(                       # :286-292
+    target_url=self._sandbox.proxy_url_for(_DEFAULT_PORT, "/"),
+    headers=self._sandbox.proxy_headers,
+)
+return self._proxy.start()
+
+class _LocalAuthProxy:                               # :99-110
+    @property
+    def base_url(self) -&gt; str:
+        return f"http://127.0.0.1:{self.port}"</code></pre>
+<p>Their proxy also injects an auth header, which is the part that is theirs. The
+shape — <em>plaintext on the loopback, TLS on the far side, and the client never
+learns</em> — is the same one below.</p>
+<h3 id="the-two-directions-as-one-liners">The two directions, as one-liners</h3>
+<p><strong>Inbound</strong>, so a stranger can reach our server over <code>https://</code>: terminate TLS,
+forward plaintext to the port the environment binds.</p>
+<pre class="lang-sh"><code>socat OPENSSL-LISTEN:8443,reuseaddr,fork,cert=cert.pem,key=key.pem,verify=0 \
+      TCP:127.0.0.1:8000</code></pre>
+<p><strong>Outbound</strong>, so our client can reach a server that only speaks <code>https://</code> —
+the <code>_LocalAuthProxy</code> case, and the one <code>oe_agent</code>'s refusal is about: listen in
+plaintext on the loopback, speak TLS upstream. Then pass
+<code>http://127.0.0.1:8000</code> as the base URL.</p>
+<pre class="lang-sh"><code>socat TCP-LISTEN:8000,reuseaddr,fork,bind=127.0.0.1 \
+      OPENSSL:env.example.com:443</code></pre>
+<p>The same two in <code>stunnel</code>, which is the other spelling and wants a file:</p>
+<pre class="lang-text"><code>[openenv-in]                      [openenv-out]
+accept  = 0.0.0.0:8443            client  = yes
+connect = 127.0.0.1:8000          accept  = 127.0.0.1:8000
+cert    = /etc/stunnel/oe.pem     connect = env.example.com:443</code></pre>
+<p><strong>Neither <code>socat</code> nor <code>stunnel</code> was on the machine this section was measured on</strong>,
+so neither block above is a transcript — they are the two recipes, written out,
+and they are unrun here. What follows <em>is</em> a transcript, and the terminator in it
+is the twenty-nine lines below, doing the one thing both recipes do: copy bytes,
+with TLS on one side. It lives in this document rather than in the tree on
+purpose: the thing to actually use is <code>socat</code>, and a project that shipped its own
+proxy would be answering the question it just said it was not answering.</p>
+<p><strong>Use a byte forwarder, not an HTTP-aware proxy, unless you know what you are
+doing.</strong> <code>socat</code> and <code>stunnel</code> operate below HTTP, so the RFC 6455 upgrade
+crosses them without their having an opinion about it. An HTTP-aware reverse
+proxy has to be <em>told</em> to pass <code>Upgrade</code> and <code>Connection</code> through, and the
+failure when it is not told is a <code>/health</code> that works and a <code>WS /ws</code> that
+returns 400 — which looks like our bug and is not.</p>
+<h3 id="the-transcript">The transcript</h3>
+<p>One environment, one TLS terminator in front of it, and one plaintext front for
+the client — so both directions above are exercised in a single chain. The
+agent's bytes go <code>oe_agent → plaintext → TLS → plaintext → counter</code>, and neither
+C program links a TLS library.</p>
+<p><code>tlsfwd.py</code>, in full — a stand-in for <code>socat</code>, so that what follows is real:</p>
+<pre class="lang-text plate"><code>import socket, ssl, sys, threading
+
+mode, lport, host, port = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+srv = socket.create_server(("127.0.0.1", lport), reuse_port=False)
+if mode == "in":                                  # TLS here, plaintext upstream
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(sys.argv[5], sys.argv[6])
+    srv = ctx.wrap_socket(srv, server_side=True)
+
+def pump(a, b):
+    try:
+        while True:
+            d = a.recv(65536)
+            if not d:
+                break
+            b.sendall(d)
+    except OSError:
+        pass
+    a.close(); b.close()
+
+while True:
+    down, _ = srv.accept()
+    up = socket.create_connection((host, port))
+    if mode == "out":                             # plaintext here, TLS upstream
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+        up = c.wrap_socket(up, server_hostname=host)
+    for a, b in ((down, up), (up, down)):
+        threading.Thread(target=pump, args=(a, b), daemon=True).start()</code></pre>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem \</span>
+      -days 1 -nodes -subj "/CN=localhost"
+<span class="cmd"><span class="sig">$</span> ./build/rel/bin/counter --host 127.0.0.1 --port 8010 &amp;</span>
+openenv info   listening on: 127.0.0.1:8010  max_sessions=8 max_connections=64
+<span class="cmd"><span class="sig">$</span> python3 tlsfwd.py in  8443 127.0.0.1 8010 cert.pem key.pem &amp;   # inbound</span>
+<span class="cmd"><span class="sig">$</span> python3 tlsfwd.py out 8011 127.0.0.1 8443 &amp;                    # outbound</span></code></pre>
+<p>Inbound first — a TLS client reaching the plaintext server, which is what a
+reader gets by pointing anything at all at 8443:</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> curl -sk -i https://127.0.0.1:8443/health</span>
+HTTP/1.1 200 OK
+content-length: 20
+content-type: application/json
+connection: close
+
+{"status":"healthy"}</code></pre>
+<p>Those are our server's own bytes — lowercase header names, <code>connection: close</code>,
+<code>{"status":"healthy"}</code> — arriving through a TLS handshake it knows nothing
+about. Now the outbound direction, with the whole client in it:</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/bin/oe_agent http://127.0.0.1:8011 --episodes 1 --max-steps 4</span>
+oe_agent — a random agent that has never heard of this environment.
+  target      http://127.0.0.1:8011
+  it knows    GET /schema, and nothing else
+  it contains no field name and no fallback for any environment
+
+--- what GET /schema says an action is -----------------------------------
+  title: CounterAction
+  metadata       object     the framework's, not the environment's — left alone
+  amount         integer    default 1
+  note           string     default ""
+
+--- episode 1 ------------------------------------------------
+  reset  -&gt; done=false
+  step 1   {"amount":5,"note":""}
+           -&gt; reward 5      (float) done=true</code></pre>
+<p><code>GET /schema</code>, the RFC 6455 upgrade, the masking keys, the <code>Sec-WebSocket-Accept</code>
+token and every frame of the episode crossed a TLS connection, and <strong>no line of
+this repository changed to make that work</strong>. The base URL is an <code>http://</code> one,
+which is the entire configuration.</p>
+<p>(Measured here: OpenSSL 3.6.3, Python 3.14.6, curl 8.21.0, Linux 7.1.4. Port
+8000 was occupied on this machine, hence 8010.)</p>
+<h3 id="proved-in-the-suite-not-only-in-this-document">Proved in the suite, not only in this document</h3>
+<p>A transcript is a thing that happened once. <code>tests/t_client.c</code> case
+<code>an_episode_through_a_proxy_is_an_episode</code> forks a <strong>plaintext</strong> forwarder in
+front of the test server and drives a whole episode through it, on every
+<code>make test</code>, under ASan and UBSan.</p>
+<p>It is plaintext on both sides on purpose. What the case establishes is the only
+property the workaround actually rests on — <em>this client's requirement on its
+peer is a plaintext TCP endpoint and nothing else</em> — and it establishes it with
+a forwarder that parses nothing, so it cannot accidentally be the thing that
+makes the exchange work. A TLS terminator would add a certificate and a
+handshake on the side of the seam the client cannot see. Testing our own
+forwarder's TLS would be testing OpenSSL, and an API this repository cannot
+exercise with real TLS is a claim it cannot check — which is also why there is
+no pluggable transport in <code>oe_client</code>: a seam with no second implementation is
+an interface pretending to be evidence.</p>
+<hr>
+<div class="kicker"><span class="k">§ 6 · What is deliberately not here</span><i></i></div>
+<h2 id="6-what-is-deliberately-not-here">6. What is deliberately not here</h2>
 <ul>
 <li><strong>No amalgamation, no <code>dist/</code>.</strong> A checked-in second copy of the codebase
 that rots. <code>make install</code> and <code>openenv.mk</code> cover adoption.</li>

@@ -12,6 +12,23 @@
 <meta name="description" content="src/client/README.md, rendered from the miniopenenv repository.">
 <title>src/client/README.md — miniopenenv</title>
 <link rel="stylesheet" href="../../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="src/client/README.md — miniopenenv">
+<meta property="og:description" content="src/client/README.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="index.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="src/client/README.md — miniopenenv">
+<meta name="twitter:description" content="src/client/README.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -35,7 +52,7 @@
 
 <main>
 <h1 id="srcclient--driving-the-protocol-from-the-other-end">src/client/ — driving the protocol from the other end</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#the-split-and-where-each-half-is-tested">The split, and where each half is tested</a> · <a href="#the-shape-of-the-whole-thing">The shape of the whole thing</a> · <a href="#three-rules-a-plausible-client-gets-wrong">Three rules a plausible client gets wrong</a> · <a href="#the-one-number-that-is-not-the-servers">The one number that is not the server's</a> · <a href="#marker-polarity">Marker polarity</a> · <a href="#two-honest-limits-stated-here-rather-than-discovered">Two honest limits, stated here rather than discovered</a></nav>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-split-and-where-each-half-is-tested">The split, and where each half is tested</a> · <a href="#the-shape-of-the-whole-thing">The shape of the whole thing</a> · <a href="#one-handle-one-thread">One handle, one thread</a> · <a href="#three-rules-a-plausible-client-gets-wrong">Three rules a plausible client gets wrong</a> · <a href="#why-a-reasonable-client-reads-the-wrong-place-and-what-it-sees-when-it-does" class="sub">Why a reasonable client reads the wrong place, and what it sees when it does</a> · <a href="#the-one-number-that-is-not-the-servers">The one number that is not the server's</a> · <a href="#marker-polarity">Marker polarity</a> · <a href="#two-honest-limits-stated-here-rather-than-discovered">Two honest limits, stated here rather than discovered</a></nav>
 <pre class="lang-sh plate"><code>grep -c . src/client/client.c              # the whole client, comments included
 grep -rn 'oe_ws_\|oe_net_' src/proto/      # -&gt; nothing. The protocol dials nothing.
 ./build/rel/tests/t_client                 # the suite; part 6's cases open a socket</code></pre>
@@ -68,15 +85,37 @@ protocol's own words for this are MUSTs 8.B.7 and 8.B.16 in
 which is where all twenty client requirements are published — the ones cited by
 number from this directory, from <code>src/proto/client_codec.c</code> and from the
 installed header.</p>
-<div class="kicker"><span class="k">§ 3 · Three rules a plausible client gets wrong</span><i></i></div>
+<div class="kicker"><span class="k">§ 3 · One handle, one thread</span><i></i></div>
+<h2 id="one-handle-one-thread">One handle, one thread</h2>
+<p>An <code>oe_client</code> is <strong>single-thread-confined</strong>. Every call on a given handle must
+be made from one thread, and two calls on one handle must never overlap. This is
+not a lock that could be bolted on later: the handle <em>is</em> a single socket
+descriptor, three arenas that are <strong>reset out from under you</strong> at the top of
+almost every call, one read buffer grown and moved between reads, and a <code>dead</code>
+latch — the six mutable members of <code>struct oe_client</code>, and no synchronisation
+over any of them. Two threads sharing one handle interleave <code>read</code>/<code>write</code> on
+the same fd and reset an arena while the other is still reading its result: a
+data race, not a slow path. There is deliberately nothing to lock, because
+lock-step already means a handle is doing exactly one thing at a time.</p>
+<p>What <em>is</em> concurrent is <strong>a handle per thread</strong>. The client keeps no
+process-global mutable state — no registry, no shared buffer, no cached
+connection — so N threads each holding their own <code>oe_client</code>, each dialled to
+their own server, run without interference. That is the intended shape for
+parallel rollouts: one connection, one environment instance, one thread, N times
+over. The confinement is a contract this library <strong>requires</strong>, not a guarantee
+it makes — it adds no mutex and promises none.</p>
+<div class="kicker"><span class="k">§ 4 · Three rules a plausible client gets wrong</span><i></i></div>
 <h2 id="three-rules-a-plausible-client-gets-wrong">Three rules a plausible client gets wrong</h2>
 <p>Each of these has a case in <code>tests/t_client.c</code> named after it, and each is a
 place where being reasonable is being wrong:</p>
 <ol>
-<li><strong><code>reward</code> and <code>done</code> come off the TOP LEVEL of <code>data</code></strong> (MUST 8.B.12). The
-copies inside <code>observation</code> are the model's class defaults and always read
-<code>null</code> and <code>false</code>, so a client that reads them there runs episodes that
-never end. Two shipped upstream environments do exactly that.</li>
+<li><strong><code>reward</code> and <code>done</code> come off the TOP LEVEL of <code>data</code></strong> (MUST 8.B.12). They
+are <em>moved</em> there, not copied: the reference dumps the inner model with
+<code>exclude={"reward","done"}</code> (<code>serialization.py:155-160</code>), so <strong>the two keys
+are absent from the nested <code>observation</code> object</strong> — not present-and-default,
+absent. Not one observation payload in the captured corpus carries either
+one, on either transport. Two shipped upstream environments read them from
+in there anyway; see below.</li>
 <li><strong><code>reward</code> is <code>null</code>, <code>true</code>, <code>false</code>, an integer or a float</strong> (MUST 8.B.13).
 A <code>double</code> field silently turns <code>true</code> into a number nobody sent, and this
 transport coerces nothing — the coercion is the HTTP encoder's, and that is
@@ -85,7 +124,31 @@ the other transport.</li>
 observation is whatever the environment declared; a client that refused a key
 it had not heard of would work against exactly one environment.</li>
 </ol>
-<div class="kicker"><span class="k">§ 4 · The one number that is not the server's</span><i></i></div>
+<h3 id="why-a-reasonable-client-reads-the-wrong-place-and-what-it-sees-when-it-does">Why a reasonable client reads the wrong place, and what it sees when it does</h3>
+<p>The trap is in the schema, not on the wire. <code>GET /schema</code> publishes <code>done</code> and
+<code>reward</code> as <strong>properties of the observation</strong>, with defaults <code>false</code> and <code>null</code>,
+because that document is generated from the model that declares them and the
+exclusion happens later, at dump time. Generate your parser from the schema and
+you will look inside the observation — and find nothing there.</p>
+<p>What you report then is <strong>your own lookup default</strong>, not a value any server
+sent. That distinction is the whole of it: <code>false</code> from a missing key is
+indistinguishable, in the answer, from <code>false</code> on the wire, and no error is
+raised on the way past. In the reference tree,
+<code>envs/chess_env/client.py:73-74</code> reads <code>obs_data.get("done", False)</code> and
+<code>obs_data.get("reward", 0.0)</code> and hands both back as the step's own result, and
+<code>envs/sumo_rl_env/client.py:107-108</code> does the same into its observation object
+— that one then reads the top level for its <code>StepResult</code>, so only half of it is
+wrong, which is why the bug survives review. An episode that never ends and a
+reward that is never paid, both supplied by a default argument.</p>
+<p>Run it:</p>
+<pre><code>make demo-two-readers</code></pre>
+<p>That target reads one recorded observation two ways, prints both answers side by
+side, walks every observation payload in the captured corpus asserting that
+<strong>zero</strong> of them carry a nested <code>reward</code> or <code>done</code>, and fails if any of that
+stops being true. The cases behind it are <code>reward_and_done_are_read_from_the_top_level</code>
+and <code>the_nested_keys_are_absent_from_every_recorded_observation</code> in
+<code>tests/t_client.c</code>.</p>
+<div class="kicker"><span class="k">§ 5 · The one number that is not the server's</span><i></i></div>
 <h2 id="the-one-number-that-is-not-the-servers">The one number that is not the server's</h2>
 <p><code>OE_WS_MAX_FRAME_CLIENT</code> is <strong>512 KiB</strong>, twice <code>OE_WS_MAX_FRAME</code>, and both halves
 of that sentence carry an argument.</p>
@@ -126,7 +189,7 @@ the single branch that picks between the two frame caps, and in <code>tests/t_cl
 <code>one_frame_two_caps_and_the_reader_decides_which</code> pins the split while
 <code>the_advertised_cap_is_a_document_this_client_can_actually_parse</code> pins the
 promise.</p>
-<div class="kicker"><span class="k">§ 5 · Marker polarity</span><i></i></div>
+<div class="kicker"><span class="k">§ 6 · Marker polarity</span><i></i></div>
 <h2 id="marker-polarity">Marker polarity</h2>
 <p><strong>Everything in this directory is our own hosting decision unless a marker says
 it is not</strong> — the same polarity as <code>src/server/</code>, and the opposite of
@@ -144,7 +207,7 @@ it is not</strong> — the same polarity as <code>src/server/</code>, and the op
 <a href="../../docs/GAPS.html"><code>docs/GAPS.md</code></a> and
 <a href="../../docs/BOUNDARY.html"><code>docs/BOUNDARY.md</code></a>, and <code>make check</code> fails when any of
 the three goes stale.</p>
-<div class="kicker"><span class="k">§ 6 · Two honest limits, stated here rather than discovered</span><i></i></div>
+<div class="kicker"><span class="k">§ 7 · Two honest limits, stated here rather than discovered</span><i></i></div>
 <h2 id="two-honest-limits-stated-here-rather-than-discovered">Two honest limits, stated here rather than discovered</h2>
 <ul>
 <li><p><strong>No TLS.</strong> <code>wss://</code> is refused at <code>oe_client_open</code> with a sentence naming the

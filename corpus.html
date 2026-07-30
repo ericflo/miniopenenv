@@ -1,0 +1,1839 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="Byte-exact capture. HTTP entries include the status line and headers. WS entries include the RFC 6455 handshake.">
+<title>The corpus — miniopenenv</title>
+<link rel="stylesheet" href="site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="The corpus — miniopenenv">
+<meta property="og:description" content="Byte-exact capture. HTTP entries include the status line and headers. WS entries include the RFC 6455 handshake.">
+<meta property="og:url" content="corpus.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="The corpus — miniopenenv">
+<meta name="twitter:description" content="Byte-exact capture. HTTP entries include the status line and headers. WS entries include the RFC 6455 handshake.">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">tests/fixtures/reference-corpus.json → html</p>
+
+<main>
+<h1 id="the-corpus">The corpus</h1>
+<p class="standfirst">Byte-exact capture. HTTP entries include the status line and headers. WS entries include the RFC 6455 handshake.</p>
+<p class="byline">tests/fixtures/reference-corpus.json · 103 byte-exact cases · 78 HTTP · 25 WebSocket · reference revision 60ecc7b7</p>
+<dl class="legend"><dt class="tx">&gt;&gt;</dt><dd>bytes the client sent</dd><dt class="rx">&lt;&lt;</dt><dd>bytes the server sent</dd><dt class="note">~</dt><dd>a WebSocket frame boundary — never a byte</dd></dl>
+<nav class="contents"><span class="lbl">Cases</span><a href="#case-0">0</a> · <a href="#case-1">1</a> · <a href="#case-2">2</a> · <a href="#case-3">3</a> · <a href="#case-4">4</a> · <a href="#case-5">5</a> · <a href="#case-6">6</a> · <a href="#case-7">7</a> · <a href="#case-8">8</a> · <a href="#case-9">9</a> · <a href="#case-10">10</a> · <a href="#case-11">11</a> · <a href="#case-12">12</a> · <a href="#case-13">13</a> · <a href="#case-14">14</a> · <a href="#case-15">15</a> · <a href="#case-16">16</a> · <a href="#case-17">17</a> · <a href="#case-18">18</a> · <a href="#case-19">19</a> · <a href="#case-20">20</a> · <a href="#case-21">21</a> · <a href="#case-22">22</a> · <a href="#case-23">23</a> · <a href="#case-24">24</a> · <a href="#case-25">25</a> · <a href="#case-26">26</a> · <a href="#case-27">27</a> · <a href="#case-28">28</a> · <a href="#case-29">29</a> · <a href="#case-30">30</a> · <a href="#case-31">31</a> · <a href="#case-32">32</a> · <a href="#case-33">33</a> · <a href="#case-34">34</a> · <a href="#case-35">35</a> · <a href="#case-36">36</a> · <a href="#case-37">37</a> · <a href="#case-38">38</a> · <a href="#case-39">39</a> · <a href="#case-40">40</a> · <a href="#case-41">41</a> · <a href="#case-42">42</a> · <a href="#case-43">43</a> · <a href="#case-44">44</a> · <a href="#case-45">45</a> · <a href="#case-46">46</a> · <a href="#case-47">47</a> · <a href="#case-48">48</a> · <a href="#case-49">49</a> · <a href="#case-50">50</a> · <a href="#case-51">51</a> · <a href="#case-52">52</a> · <a href="#case-53">53</a> · <a href="#case-54">54</a> · <a href="#case-55">55</a> · <a href="#case-56">56</a> · <a href="#case-57">57</a> · <a href="#case-58">58</a> · <a href="#case-59">59</a> · <a href="#case-60">60</a> · <a href="#case-61">61</a> · <a href="#case-62">62</a> · <a href="#case-63">63</a> · <a href="#case-64">64</a> · <a href="#case-65">65</a> · <a href="#case-66">66</a> · <a href="#case-67">67</a> · <a href="#case-68">68</a> · <a href="#case-69">69</a> · <a href="#case-70">70</a> · <a href="#case-71">71</a> · <a href="#case-72">72</a> · <a href="#case-73">73</a> · <a href="#case-74">74</a> · <a href="#case-75">75</a> · <a href="#case-76">76</a> · <a href="#case-77">77</a> · <a href="#case-78">78</a> · <a href="#case-79">79</a> · <a href="#case-80">80</a> · <a href="#case-81">81</a> · <a href="#case-82">82</a> · <a href="#case-83">83</a> · <a href="#case-84">84</a> · <a href="#case-85">85</a> · <a href="#case-86">86</a> · <a href="#case-87">87</a> · <a href="#case-88">88</a> · <a href="#case-89">89</a> · <a href="#case-90">90</a> · <a href="#case-91">91</a> · <a href="#case-92">92</a> · <a href="#case-93">93</a> · <a href="#case-94">94</a> · <a href="#case-95">95</a> · <a href="#case-96">96</a> · <a href="#case-97">97</a> · <a href="#case-98">98</a> · <a href="#case-99">99</a> · <a href="#case-100">100</a> · <a href="#case-101">101</a> · <a href="#case-102">102</a></nav>
+<div class="kicker" id="case-0"><span class="k">CASE 0 · HTTP · :8901</span><i></i></div>
+<h2>GET /health</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /health HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 20</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"status":"healthy"}</span></code></pre></figure>
+<div class="kicker" id="case-1"><span class="k">CASE 1 · HTTP · :8901</span><i></i></div>
+<h2>GET /metadata</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /metadata HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 155</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"name":"CounterEnvironment","description":"CounterEnvironment environment","readme_content":null,"version":"1.0.0","author":null,"documentation_url":null}</span></code></pre></figure>
+<div class="kicker" id="case-2"><span class="k">CASE 2 · HTTP · :8901</span><i></i></div>
+<h2>GET /schema</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /schema HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 1468</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"action":{"additionalProperties":false,"properties":{"metadata":{"additionalProperties":true,"description":"Additional metadata for the action","title":"Metadata","type":"object"},"amount":{"default":1,"title":"Amount","type":"integer"},"note":{"default":"","title":"Note","type":"string"}},"title":"CounterAction","type":"object"},"observation":{"additionalProperties":false,"properties":{"done":{"default":false,"description":"Whether the episode has terminated","title":"Done","type":"boolean"},"reward":{"anyOf":[{"type":"boolean"},{"type":"integer"},{"type":"number"},{"type":"null"}],"default":null,"description":"Reward signal from the last action","title":"Reward"},"metadata":{"additionalProperties":true,"description":"Additional metadata for the observation","title":"Metadata","type":"object"},"total":{"default":0,"title":"Total","type":"integer"},"last_note":{"default":"","title":"Last Note","type":"string"}},"title":"CounterObservation","type":"object"},"state":{"additionalProperties":true,"description":"Base class for environment state.\n\nRepresents internal environment state, separate from observations.","properties":{"episode_id":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"description":"Unique identifier for the current episode","title":"Episode Id"},"step_count":{"default":0,"description":"Number of steps taken in the current episode","minimum":0,"title":"Step Count","type":"integer"}},"title":"State","type":"object"}}</span></code></pre></figure>
+<div class="kicker" id="case-3"><span class="k">CASE 3 · HTTP · :8901</span><i></i></div>
+<h2>GET /state</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /state HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 34</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"episode_id":null,"step_count":0}</span></code></pre></figure>
+<div class="kicker" id="case-4"><span class="k">CASE 4 · HTTP · :8901</span><i></i></div>
+<h2>GET /openapi.json</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /openapi.json HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 17082</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"openapi":"3.1.0","info":{"title":"OpenEnv Environment HTTP API","description":"\n# OpenEnv Environment HTTP API\n\nHTTP API for interacting with OpenEnv environments through a standardized interface.\n\n## Features\n\n* **Environment Reset**: Initialize or restart episodes\n* **Action Execution**: Send actions and receive observations\n* **State Inspection**: Query current environment state\n* **Schema Access**: Retrieve JSON schemas for actions and observations\n\n## Workflow\n\n1. Call `/reset` to start a new episode and get initial observation\n2. Call `/step` repeatedly with actions to interact with environment\n3. Episode ends when observation returns `done: true`\n4. Call `/state` anytime to inspect current environment state\n\n## Documentation\n\n* **Swagger UI**: Available at `/docs`\n* **ReDoc**: Available at `/redoc`\n* **OpenAPI Schema**: Available at `/openapi.json`\n        ","contact":{"name":"OpenEnv Team","url":"https://github.com/huggingface/OpenEnv"},"license":{"name":"BSD-3-Clause","url":"https://github.com/huggingface/OpenEnv/blob/main/LICENSE"},"version":"1.0.0"},"paths":{"/list_environments":{"get":{"tags":["Task API"],"summary":"List Environments","operationId":"list_environments_list_environments_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"items":{"type":"string"},"type":"array","title":"Response List Environments List Environments Get"}}}}}}},"/{env_name}/splits":{"get":{"tags":["Task API"],"summary":"List Splits","operationId":"list_splits__env_name__splits_get","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"array","items":{"type":"object","additionalProperties":true},"title":"Response List Splits  Env Name  Splits Get"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/tasks":{"post":{"tags":["Task API"],"summary":"List Tasks","operationId":"list_tasks__env_name__tasks_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ListTasksRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response List Tasks  Env Name  Tasks Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/num_tasks":{"post":{"tags":["Task API"],"summary":"Num Tasks","operationId":"num_tasks__env_name__num_tasks_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/NumTasksRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response Num Tasks  Env Name  Num Tasks Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/task":{"post":{"tags":["Task API"],"summary":"Get Task","operationId":"get_task__env_name__task_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/GetTaskRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response Get Task  Env Name  Task Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/task_range":{"post":{"tags":["Task API"],"summary":"Get Task Range","operationId":"get_task_range__env_name__task_range_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/GetTaskRangeRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response Get Task Range  Env Name  Task Range Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/reset":{"post":{"tags":["Environment Control"],"summary":"Reset the environment","description":"Reset the environment to its initial state and return the first observation.\n\nYou can optionally provide a seed for reproducibility and an episode_id for tracking.","operationId":"reset_reset_post","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ResetRequest"}}}},"responses":{"200":{"description":"Environment reset successfully","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ResetResponse"},"example":{"observation":{"status":"ready","data":{}},"done":false}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/step":{"post":{"tags":["Environment Control"],"summary":"Execute an action in the environment","description":"Execute an action in the environment and receive the resulting observation.\n\nThe action must conform to the environment's action schema, which can be\nretrieved from the `/schema` endpoint. If the action is invalid,\nthe endpoint will return HTTP 422 with detailed validation errors.\n\nThe response includes:\n- **observation**: The environment's response to the action\n- **reward**: Optional reward signal (float or None)\n- **done**: Boolean indicating if the episode has terminated","operationId":"step_step_post","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/StepRequest"}}},"required":true},"responses":{"200":{"description":"Action executed successfully","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StepResponse"},"example":{"observation":{"status":"success","data":{}},"reward":1.0,"done":false}}}},"422":{"description":"Validation error - invalid action format or values","content":{"application/json":{"example":{"detail":[{"type":"string_too_short","loc":["body","action","message"],"msg":"String should have at least 1 character","input":""}]}}}},"500":{"description":"Internal server error during action execution"}}}},"/state":{"get":{"tags":["State Management"],"summary":"Get current environment state","description":"Retrieve the current internal state of the environment.\n\nThe structure of the state object is defined by the environment's State model.","operationId":"endpoint_state_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"$ref":"#/components/schemas/State"}}}}}}},"/metadata":{"get":{"tags":["Environment Info"],"summary":"Get environment metadata","description":"Get metadata about this environment.\n\nReturns information about the environment including name, description,\nversion, author, and documentation links.","operationId":"endpoint_metadata_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EnvironmentMetadata"}}}}}}},"/health":{"get":{"tags":["Health"],"summary":"Health check","description":"Check if the environment server is running and healthy.","operationId":"endpoint_health_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HealthResponse"}}}}}}},"/schema":{"get":{"tags":["Schema"],"summary":"Get all JSON schemas","description":"Get JSON schemas for actions, observations, and state in a single response.\n\nReturns a combined schema object containing:\n- **action**: JSON schema for actions accepted by this environment\n- **observation**: JSON schema for observations returned by this environment\n- **state**: JSON schema for environment state objects\n\nThis is more efficient than calling individual schema endpoints and provides\nall schema information needed to interact with the environment.","operationId":"get_schemas_schema_get","responses":{"200":{"description":"Combined schemas retrieved successfully","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SchemaResponse"},"example":{"action":{"type":"object","properties":{"message":{"type":"string"}}},"observation":{"type":"object","properties":{"response":{"type":"string"}}},"state":{"type":"object","properties":{"step_count":{"type":"integer"}}}}}}}}}},"/mcp":{"post":{"summary":"Mcp Endpoint","description":"MCP JSON-RPC endpoint for production mode.\n\nBypasses step() overhead and provides direct access to MCP tools.\nSupports tools/list and tools/call methods.","operationId":"mcp_endpoint_mcp_post","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"additionalProperties":true,"type":"object","title":"Response Mcp Endpoint Mcp Post"}}}}}}}},"components":{"schemas":{"EnvironmentMetadata":{"properties":{"name":{"type":"string","title":"Name","description":"Name of the environment"},"description":{"type":"string","title":"Description","description":"Description of what the environment does"},"readme_content":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Readme Content","description":"Content of the README file for the environment"},"version":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Version","description":"Version of the environment"},"author":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Author","description":"Author of the environment"},"documentation_url":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Documentation Url","description":"URL to the environment's documentation"}},"additionalProperties":false,"type":"object","required":["name","description"],"title":"EnvironmentMetadata","description":"Metadata about an environment for documentation and UI purposes."},"GetTaskRangeRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"},"start":{"anyOf":[{"type":"integer"},{"type":"null"}],"title":"Start","description":"Inclusive start index"},"stop":{"anyOf":[{"type":"integer"},{"type":"null"}],"title":"Stop","description":"Exclusive stop index"}},"additionalProperties":false,"type":"object","required":["split"],"title":"GetTaskRangeRequest","description":"Request model for ORS-compatible task range lookup."},"GetTaskRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"},"index":{"type":"integer","title":"Index","description":"Task index within the split"}},"additionalProperties":false,"type":"object","required":["split","index"],"title":"GetTaskRequest","description":"Request model for ORS-compatible task lookup."},"HTTPValidationError":{"properties":{"detail":{"items":{"$ref":"#/components/schemas/ValidationError"},"type":"array","title":"Detail"}},"type":"object","title":"HTTPValidationError"},"HealthResponse":{"properties":{"status":{"$ref":"#/components/schemas/HealthStatus","description":"Health status of the environment server","default":"healthy"}},"additionalProperties":false,"type":"object","title":"HealthResponse","description":"Response model for health check endpoint."},"HealthStatus":{"type":"string","enum":["healthy","unhealthy","degraded"],"title":"HealthStatus","description":"Server health status values."},"ListTasksRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"}},"additionalProperties":false,"type":"object","required":["split"],"title":"ListTasksRequest","description":"Request model for ORS-compatible task listing."},"NumTasksRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"}},"additionalProperties":false,"type":"object","required":["split"],"title":"NumTasksRequest","description":"Request model for ORS-compatible task counts."},"ResetRequest":{"properties":{"seed":{"anyOf":[{"type":"integer","minimum":0.0},{"type":"null"}],"title":"Seed","description":"Random seed for reproducible episodes"},"episode_id":{"anyOf":[{"type":"string","maxLength":255},{"type":"null"}],"title":"Episode Id","description":"Custom episode identifier"}},"additionalProperties":true,"type":"object","title":"ResetRequest","description":"Request model for environment reset.","examples":[{"episode_id":"episode-001","seed":42},{}]},"ResetResponse":{"properties":{"observation":{"additionalProperties":true,"type":"object","title":"Observation","description":"Initial observation from the environment"},"reward":{"anyOf":[{"type":"number"},{"type":"null"}],"title":"Reward","description":"Initial reward (typically None at reset)"},"done":{"type":"boolean","title":"Done","description":"Whether episode is already done (typically False)","default":false},"metadata":{"anyOf":[{"additionalProperties":true,"type":"object"},{"type":"null"}],"title":"Metadata","description":"Additional metadata from the environment"}},"additionalProperties":false,"type":"object","required":["observation"],"title":"ResetResponse","description":"Response model for environment reset."},"SchemaResponse":{"properties":{"action":{"additionalProperties":true,"type":"object","title":"Action","description":"JSON schema for actions accepted by this environment"},"observation":{"additionalProperties":true,"type":"object","title":"Observation","description":"JSON schema for observations returned by this environment"},"state":{"additionalProperties":true,"type":"object","title":"State","description":"JSON schema for environment state objects"}},"additionalProperties":false,"type":"object","required":["action","observation","state"],"title":"SchemaResponse","description":"Response model for the combined schema endpoint."},"State":{"properties":{"episode_id":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Episode Id","description":"Unique identifier for the current episode"},"step_count":{"type":"integer","minimum":0.0,"title":"Step Count","description":"Number of steps taken in the current episode","default":0}},"additionalProperties":true,"type":"object","title":"State","description":"Base class for environment state.\n\nRepresents internal environment state, separate from observations."},"StepRequest":{"properties":{"action":{"additionalProperties":true,"type":"object","title":"Action","description":"Action to execute, must conform to environment's action schema"},"timeout_s":{"anyOf":[{"type":"number","exclusiveMinimum":0.0},{"type":"null"}],"title":"Timeout S","description":"Optional timeout in seconds for action execution"},"request_id":{"anyOf":[{"type":"string","maxLength":255},{"type":"null"}],"title":"Request Id","description":"Optional request identifier for tracking"}},"additionalProperties":true,"type":"object","required":["action"],"title":"StepRequest","description":"Request model for environment step.","examples":[{"action":{"value":1},"timeout_s":30.0},{"action":{"value":1},"render":true,"verbose":false}]},"StepResponse":{"properties":{"observation":{"additionalProperties":true,"type":"object","title":"Observation","description":"Observation resulting from the action"},"reward":{"anyOf":[{"type":"number"},{"type":"null"}],"title":"Reward","description":"Reward signal from the action"},"done":{"type":"boolean","title":"Done","description":"Whether the episode has terminated","default":false},"metadata":{"anyOf":[{"additionalProperties":true,"type":"object"},{"type":"null"}],"title":"Metadata","description":"Additional metadata from the environment"}},"additionalProperties":false,"type":"object","required":["observation"],"title":"StepResponse","description":"Response model for environment step."},"ValidationError":{"properties":{"loc":{"items":{"anyOf":[{"type":"string"},{"type":"integer"}]},"type":"array","title":"Location"},"msg":{"type":"string","title":"Message"},"type":{"type":"string","title":"Error Type"},"input":{"title":"Input"},"ctx":{"type":"object","title":"Context"}},"type":"object","required":["loc","msg","type"],"title":"ValidationError"}}},"tags":[{"name":"Environment Control","description":"Core operations for environment interaction (reset, step)"},{"name":"State Management","description":"Operations for inspecting environment state"},{"name":"Environment Info","description":"Information about the environment"},{"name":"Schema","description":"JSON Schema endpoints for actions, observations, and state"},{"name":"Health","description":"Service health and status checks"}]}</span></code></pre></figure>
+<div class="kicker" id="case-5"><span class="k">CASE 5 · HTTP · :8901</span><i></i></div>
+<h2>GET /list_environments</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /list_environments HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 15</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; ["counter_env"]</span></code></pre></figure>
+<div class="kicker" id="case-6"><span class="k">CASE 6 · HTTP · :8901</span><i></i></div>
+<h2>GET /health/ (trailing slash -&gt; 307)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /health/ HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 307 Temporary Redirect</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 0</span>
+<span class="rx">&lt;&lt; location: http://127.0.0.1:8901/health</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span></code></pre><figcaption><span class="lead">Case 6.</span> 307 with Location header</figcaption></figure>
+<div class="kicker" id="case-7"><span class="k">CASE 7 · HTTP · :8901</span><i></i></div>
+<h2>GET /reset (wrong method -&gt; 405)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 405 Method Not Allowed</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; allow: POST</span>
+<span class="rx">&lt;&lt; content-length: 31</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Method Not Allowed"}</span></code></pre><figcaption><span class="lead">Case 7.</span> 405 with Allow: POST</figcaption></figure>
+<div class="kicker" id="case-8"><span class="k">CASE 8 · HTTP · :8901</span><i></i></div>
+<h2>GET /nope (unknown -&gt; 404)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /nope HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 22</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Not Found"}</span></code></pre></figure>
+<div class="kicker" id="case-9"><span class="k">CASE 9 · HTTP · :8901</span><i></i></div>
+<h2>GET / (no web UI -&gt; 404)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET / HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 22</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Not Found"}</span></code></pre></figure>
+<div class="kicker" id="case-10"><span class="k">CASE 10 · HTTP · :8901</span><i></i></div>
+<h2>HEAD /health -&gt; 405</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; HEAD /health HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: h</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 405 Method Not Allowed</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; allow: GET</span>
+<span class="rx">&lt;&lt; content-length: 31</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span></code></pre></figure>
+<div class="kicker" id="case-11"><span class="k">CASE 11 · HTTP · :8901</span><i></i></div>
+<h2>OPTIONS /health -&gt; 405</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; OPTIONS /health HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: h</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 405 Method Not Allowed</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; allow: GET</span>
+<span class="rx">&lt;&lt; content-length: 31</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Method Not Allowed"}</span></code></pre></figure>
+<div class="kicker" id="case-12"><span class="k">CASE 12 · HTTP · :8901</span><i></i></div>
+<h2>POST /reset {}</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 104</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false,"metadata":null}</span></code></pre></figure>
+<div class="kicker" id="case-13"><span class="k">CASE 13 · HTTP · :8901</span><i></i></div>
+<h2>POST /reset {seed,episode_id}</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 33</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"seed": 7, "episode_id": "ep-1"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 104</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false,"metadata":null}</span></code></pre></figure>
+<div class="kicker" id="case-14"><span class="k">CASE 14 · HTTP · :8901</span><i></i></div>
+<h2>POST /reset (no body at all)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 104</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 14.</span> 200 - body is optional entirely</figcaption></figure>
+<div class="kicker" id="case-15"><span class="k">CASE 15 · HTTP · :8901</span><i></i></div>
+<h2>POST /reset wrong Content-Type</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/x-www-form-urlencoded</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 149</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"model_attributes_type","loc":["body"],"msg":"Input should be a valid dictionary or object to extract fields from","input":"{}"}]}</span></code></pre><figcaption><span class="lead">Case 15.</span> 422 model_attributes_type</figcaption></figure>
+<div class="kicker" id="case-16"><span class="k">CASE 16 · HTTP · :8901</span><i></i></div>
+<h2>POST /reset absent Content-Type</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 149</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"model_attributes_type","loc":["body"],"msg":"Input should be a valid dictionary or object to extract fields from","input":"{}"}]}</span></code></pre><figcaption><span class="lead">Case 16.</span> 422</figcaption></figure>
+<div class="kicker" id="case-17"><span class="k">CASE 17 · HTTP · :8901</span><i></i></div>
+<h2>POST /reset seed=-1</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 12</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"seed": -1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 141</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"greater_than_equal","loc":["body","seed"],"msg":"Input should be greater than or equal to 0","input":-1,"ctx":{"ge":0}}]}</span></code></pre><figcaption><span class="lead">Case 17.</span> 422 greater_than_equal</figcaption></figure>
+<div class="kicker" id="case-18"><span class="k">CASE 18 · HTTP · :8901</span><i></i></div>
+<h2>POST /step ok</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 39</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"amount": 2, "note": "hi"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 116</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{"steps":1},"total":2,"last_note":"hi"},"reward":2.0,"done":false,"metadata":{"steps":1}}</span></code></pre></figure>
+<div class="kicker" id="case-19"><span class="k">CASE 19 · HTTP · :8901</span><i></i></div>
+<h2>POST /step extra envelope key (forwarded as kwarg)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 39</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"amount": 2}, "foo": "bar"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 114</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{"steps":1},"total":2,"last_note":""},"reward":2.0,"done":false,"metadata":{"steps":1}}</span></code></pre></figure>
+<div class="kicker" id="case-20"><span class="k">CASE 20 · HTTP · :8901</span><i></i></div>
+<h2>POST /step bad type</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 27</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"amount": "x"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 197</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"int_parsing","loc":["amount"],"msg":"Input should be a valid integer, unable to parse string as an integer","input":"x","url":"https://errors.pydantic.dev/2.13/v/int_parsing"}]}</span></code></pre><figcaption><span class="lead">Case 20.</span> 422 int_parsing, loc action-relative, HAS url</figcaption></figure>
+<div class="kicker" id="case-21"><span class="k">CASE 21 · HTTP · :8901</span><i></i></div>
+<h2>POST /step missing action</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 89</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"missing","loc":["body","action"],"msg":"Field required","input":{}}]}</span></code></pre><figcaption><span class="lead">Case 21.</span> 422 missing, loc=[body,action], NO url  &lt;-- the url discriminator</figcaption></figure>
+<div class="kicker" id="case-22"><span class="k">CASE 22 · HTTP · :8901</span><i></i></div>
+<h2>POST /step extra_forbidden</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 40</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"amount": 1, "bogus": true}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 166</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"extra_forbidden","loc":["bogus"],"msg":"Extra inputs are not permitted","input":true,"url":"https://errors.pydantic.dev/2.13/v/extra_forbidden"}]}</span></code></pre></figure>
+<div class="kicker" id="case-23"><span class="k">CASE 23 · HTTP · :8901</span><i></i></div>
+<h2>POST /step malformed JSON</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 9</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {not json</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 158</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"json_invalid","loc":["body",1],"msg":"JSON decode error","input":{},"ctx":{"error":"Expecting property name enclosed in double quotes"}}]}</span></code></pre><figcaption><span class="lead">Case 23.</span> 422 json_invalid</figcaption></figure>
+<div class="kicker" id="case-24"><span class="k">CASE 24 · HTTP · :8901</span><i></i></div>
+<h2>POST /step timeout_s=0</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 41</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"amount": 1}, "timeout_s": 0}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 129</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"greater_than","loc":["body","timeout_s"],"msg":"Input should be greater than 0","input":0,"ctx":{"gt":0.0}}]}</span></code></pre><figcaption><span class="lead">Case 24.</span> 422 greater_than</figcaption></figure>
+<div class="kicker" id="case-25"><span class="k">CASE 25 · HTTP · :8901</span><i></i></div>
+<h2>POST /step lax coercion</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 28</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"amount": "42"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 115</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{"steps":1},"total":42,"last_note":""},"reward":42.0,"done":true,"metadata":{"steps":1}}</span></code></pre><figcaption><span class="lead">Case 25.</span> "42" accepted for an int field</figcaption></figure>
+<div class="kicker" id="case-26"><span class="k">CASE 26 · HTTP · :8901</span><i></i></div>
+<h2>task api: splits (501)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /CounterEnvironment/splits HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 53</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"unknown environment 'CounterEnvironment'"}</span></code></pre></figure>
+<div class="kicker" id="case-27"><span class="k">CASE 27 · HTTP · :8901</span><i></i></div>
+<h2>task api: splits case-insensitive</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /counterenvironment/splits HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 53</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"unknown environment 'counterenvironment'"}</span></code></pre></figure>
+<div class="kicker" id="case-28"><span class="k">CASE 28 · HTTP · :8901</span><i></i></div>
+<h2>task api: unknown env (404)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /nope/splits HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 39</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"unknown environment 'nope'"}</span></code></pre></figure>
+<div class="kicker" id="case-29"><span class="k">CASE 29 · HTTP · :8901</span><i></i></div>
+<h2>task api: tasks (501)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /CounterEnvironment/tasks HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 18</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 53</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"unknown environment 'CounterEnvironment'"}</span></code></pre></figure>
+<div class="kicker" id="case-30"><span class="k">CASE 30 · HTTP · :8901</span><i></i></div>
+<h2>task api: missing split (422)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /CounterEnvironment/tasks HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 88</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"missing","loc":["body","split"],"msg":"Field required","input":{}}]}</span></code></pre></figure>
+<div class="kicker" id="case-31"><span class="k">CASE 31 · HTTP · :8901</span><i></i></div>
+<h2>mcp: parse error (-32700)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 7</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; notjson</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 87</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-32"><span class="k">CASE 32 · HTTP · :8901</span><i></i></div>
+<h2>mcp: invalid request (-32600)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 436</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: 2 validation errors for JsonRpcRequest\njsonrpc\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nmethod\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-33"><span class="k">CASE 33 · HTTP · :8901</span><i></i></div>
+<h2>mcp: tools/list on non-MCP env (-32603)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 51</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/list", "id": 1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 105</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Environment does not support MCP","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-34"><span class="k">CASE 34 · HTTP · :8901</span><i></i></div>
+<h2>mcp: method not found (-32601)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 48</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "foo/bar", "id": 3}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 98</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"Method not found: foo/bar","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-35"><span class="k">CASE 35 · HTTP · :8901</span><i></i></div>
+<h2>mcp: bad jsonrpc version (-32600, id null)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 51</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "1.0", "method": "tools/list", "id": 1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 304</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: 1 validation error for JsonRpcRequest\njsonrpc\n  Input should be '2.0' [type=literal_error, input_value='1.0', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/literal_error","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-36"><span class="k">CASE 36 · HTTP · :8901</span><i></i></div>
+<h2>mcp: batch unsupported (-32700)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 53</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; [{"jsonrpc": "2.0", "method": "tools/list", "id": 1}]</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 87</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-37"><span class="k">CASE 37 · HTTP · :8901</span><i></i></div>
+<h2>mcp: notification still answered with id null</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 42</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/list"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 108</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Environment does not support MCP","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-38"><span class="k">CASE 38 · HTTP · :8901</span><i></i></div>
+<h2>mcp: non-object params (-32600 not -32602)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 66</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/list", "params": [1], "id": 1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 307</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid request: 1 validation error for JsonRpcRequest\nparams\n  Input should be a valid dictionary [type=dict_type, input_value=[1], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.13/v/dict_type","data":null}}</span></code></pre></figure>
+<div class="kicker" id="case-39"><span class="k">CASE 39 · HTTP · :8901</span><i></i></div>
+<h2>mcp: GET -&gt; 405</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 405 Method Not Allowed</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; allow: POST</span>
+<span class="rx">&lt;&lt; content-length: 31</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Method Not Allowed"}</span></code></pre></figure>
+<div class="kicker" id="case-40"><span class="k">CASE 40 · HTTP · :8902</span><i></i></div>
+<h2>mcp(echo): tools/list</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 51</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/list", "id": 1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 909</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"echo_message","title":null,"description":"Echo back the provided message.","inputSchema":{"additionalProperties":false,"properties":{"message":{"type":"string","description":"The message to echo back"}},"required":["message"],"type":"object"},"outputSchema":{"properties":{"result":{"type":"string"}},"required":["result"],"type":"object","x-fastmcp-wrap-result":true},"icons":null,"annotations":null,"meta":{"fastmcp":{"tags":[]}},"execution":null},{"name":"echo_with_length","title":null,"description":"Echo back the message with its length.","inputSchema":{"additionalProperties":false,"properties":{"message":{"type":"string","description":"The message to echo back"}},"required":["message"],"type":"object"},"outputSchema":{"additionalProperties":true,"type":"object"},"icons":null,"annotations":null,"meta":{"fastmcp":{"tags":[]}},"execution":null}]}}</span></code></pre><figcaption><span class="lead">Case 40.</span> camelCase inputSchema</figcaption></figure>
+<div class="kicker" id="case-41"><span class="k">CASE 41 · HTTP · :8902</span><i></i></div>
+<h2>mcp(echo): tools/call</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 123</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 2, "params": {"name": "echo_message", "arguments": {"message": "Hello!"}}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 224</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"Hello!","annotations":null,"meta":null}],"structured_content":{"result":"Hello!"},"meta":{"fastmcp":{"wrap_result":true}},"data":"Hello!","is_error":false}}</span></code></pre><figcaption><span class="lead">Case 41.</span> snake_case structured_content / is_error</figcaption></figure>
+<div class="kicker" id="case-42"><span class="k">CASE 42 · HTTP · :8902</span><i></i></div>
+<h2>mcp(echo): session/create</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 63</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "openenv/session/create", "id": 1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 87</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":1,"result":{"session_id":"718358f1-7d14-4387-a306-6da10a6ab09f"}}</span></code></pre></figure>
+<div class="kicker" id="case-43"><span class="k">CASE 43 · HTTP · :8903</span><i></i></div>
+<h2>production: POST /reset -&gt; 404</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /reset HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8903</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 22</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Not Found"}</span></code></pre></figure>
+<div class="kicker" id="case-44"><span class="k">CASE 44 · HTTP · :8903</span><i></i></div>
+<h2>production: POST /step -&gt; 404</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8903</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 2</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 22</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Not Found"}</span></code></pre></figure>
+<div class="kicker" id="case-45"><span class="k">CASE 45 · HTTP · :8903</span><i></i></div>
+<h2>production: GET /state -&gt; 404</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /state HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8903</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 404 Not Found</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 22</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Not Found"}</span></code></pre></figure>
+<div class="kicker" id="case-46"><span class="k">CASE 46 · HTTP · :8903</span><i></i></div>
+<h2>production: GET /health -&gt; 200</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /health HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8903</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 20</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"status":"healthy"}</span></code></pre></figure>
+<div class="kicker" id="case-47"><span class="k">CASE 47 · HTTP · :8903</span><i></i></div>
+<h2>production: openapi (mode consistency)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /openapi.json HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8903</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 9962</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"openapi":"3.1.0","info":{"title":"FastAPI","version":"0.1.0"},"paths":{"/list_environments":{"get":{"tags":["Task API"],"summary":"List Environments","operationId":"list_environments_list_environments_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"items":{"type":"string"},"type":"array","title":"Response List Environments List Environments Get"}}}}}}},"/{env_name}/splits":{"get":{"tags":["Task API"],"summary":"List Splits","operationId":"list_splits__env_name__splits_get","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"array","items":{"type":"object","additionalProperties":true},"title":"Response List Splits  Env Name  Splits Get"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/tasks":{"post":{"tags":["Task API"],"summary":"List Tasks","operationId":"list_tasks__env_name__tasks_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ListTasksRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response List Tasks  Env Name  Tasks Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/num_tasks":{"post":{"tags":["Task API"],"summary":"Num Tasks","operationId":"num_tasks__env_name__num_tasks_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/NumTasksRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response Num Tasks  Env Name  Num Tasks Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/task":{"post":{"tags":["Task API"],"summary":"Get Task","operationId":"get_task__env_name__task_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/GetTaskRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response Get Task  Env Name  Task Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/{env_name}/task_range":{"post":{"tags":["Task API"],"summary":"Get Task Range","operationId":"get_task_range__env_name__task_range_post","parameters":[{"name":"env_name","in":"path","required":true,"schema":{"type":"string","title":"Env Name"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/GetTaskRangeRequest"}}}},"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"type":"object","additionalProperties":true,"title":"Response Get Task Range  Env Name  Task Range Post"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}},"/metadata":{"get":{"tags":["Environment Info"],"summary":"Get environment metadata","description":"Get metadata about this environment.\n\nReturns information about the environment including name, description,\nversion, author, and documentation links.","operationId":"endpoint_metadata_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EnvironmentMetadata"}}}}}}},"/health":{"get":{"tags":["Health"],"summary":"Health check","description":"Check if the environment server is running and healthy.","operationId":"endpoint_health_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HealthResponse"}}}}}}},"/schema":{"get":{"tags":["Schema"],"summary":"Get all JSON schemas","description":"Get JSON schemas for actions, observations, and state in a single response.\n\nReturns a combined schema object containing:\n- **action**: JSON schema for actions accepted by this environment\n- **observation**: JSON schema for observations returned by this environment\n- **state**: JSON schema for environment state objects\n\nThis is more efficient than calling individual schema endpoints and provides\nall schema information needed to interact with the environment.","operationId":"get_schemas_schema_get","responses":{"200":{"description":"Combined schemas retrieved successfully","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SchemaResponse"},"example":{"action":{"type":"object","properties":{"message":{"type":"string"}}},"observation":{"type":"object","properties":{"response":{"type":"string"}}},"state":{"type":"object","properties":{"step_count":{"type":"integer"}}}}}}}}}},"/mcp":{"post":{"summary":"Mcp Endpoint","description":"MCP JSON-RPC endpoint for production mode.\n\nBypasses step() overhead and provides direct access to MCP tools.\nSupports tools/list and tools/call methods.","operationId":"mcp_endpoint_mcp_post","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"additionalProperties":true,"type":"object","title":"Response Mcp Endpoint Mcp Post"}}}}}}}},"components":{"schemas":{"EnvironmentMetadata":{"properties":{"name":{"type":"string","title":"Name","description":"Name of the environment"},"description":{"type":"string","title":"Description","description":"Description of what the environment does"},"readme_content":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Readme Content","description":"Content of the README file for the environment"},"version":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Version","description":"Version of the environment"},"author":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Author","description":"Author of the environment"},"documentation_url":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Documentation Url","description":"URL to the environment's documentation"}},"additionalProperties":false,"type":"object","required":["name","description"],"title":"EnvironmentMetadata","description":"Metadata about an environment for documentation and UI purposes."},"GetTaskRangeRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"},"start":{"anyOf":[{"type":"integer"},{"type":"null"}],"title":"Start","description":"Inclusive start index"},"stop":{"anyOf":[{"type":"integer"},{"type":"null"}],"title":"Stop","description":"Exclusive stop index"}},"additionalProperties":false,"type":"object","required":["split"],"title":"GetTaskRangeRequest","description":"Request model for ORS-compatible task range lookup."},"GetTaskRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"},"index":{"type":"integer","title":"Index","description":"Task index within the split"}},"additionalProperties":false,"type":"object","required":["split","index"],"title":"GetTaskRequest","description":"Request model for ORS-compatible task lookup."},"HTTPValidationError":{"properties":{"detail":{"items":{"$ref":"#/components/schemas/ValidationError"},"type":"array","title":"Detail"}},"type":"object","title":"HTTPValidationError"},"HealthResponse":{"properties":{"status":{"$ref":"#/components/schemas/HealthStatus","description":"Health status of the environment server","default":"healthy"}},"additionalProperties":false,"type":"object","title":"HealthResponse","description":"Response model for health check endpoint."},"HealthStatus":{"type":"string","enum":["healthy","unhealthy","degraded"],"title":"HealthStatus","description":"Server health status values."},"ListTasksRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"}},"additionalProperties":false,"type":"object","required":["split"],"title":"ListTasksRequest","description":"Request model for ORS-compatible task listing."},"NumTasksRequest":{"properties":{"split":{"type":"string","title":"Split","description":"Task split name"}},"additionalProperties":false,"type":"object","required":["split"],"title":"NumTasksRequest","description":"Request model for ORS-compatible task counts."},"SchemaResponse":{"properties":{"action":{"additionalProperties":true,"type":"object","title":"Action","description":"JSON schema for actions accepted by this environment"},"observation":{"additionalProperties":true,"type":"object","title":"Observation","description":"JSON schema for observations returned by this environment"},"state":{"additionalProperties":true,"type":"object","title":"State","description":"JSON schema for environment state objects"}},"additionalProperties":false,"type":"object","required":["action","observation","state"],"title":"SchemaResponse","description":"Response model for the combined schema endpoint."},"ValidationError":{"properties":{"loc":{"items":{"anyOf":[{"type":"string"},{"type":"integer"}]},"type":"array","title":"Location"},"msg":{"type":"string","title":"Message"},"type":{"type":"string","title":"Error Type"},"input":{"title":"Input"},"ctx":{"type":"object","title":"Context"}},"type":"object","required":["loc","msg","type"],"title":"ValidationError"}}}}</span></code></pre></figure>
+<div class="kicker" id="case-48"><span class="k">CASE 48 · HTTP · :8905</span><i></i></div>
+<h2>reward(null): HTTP coerces to float</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 28</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"kind": "null"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 88</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"kind":"null"},"reward":null,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 48.</span> compare with the ws case of the same name</figcaption></figure>
+<div class="kicker" id="case-49"><span class="k">CASE 49 · HTTP · :8905</span><i></i></div>
+<h2>reward(bool_true): HTTP coerces to float</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 33</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"kind": "bool_true"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 92</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"kind":"bool_true"},"reward":1.0,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 49.</span> compare with the ws case of the same name</figcaption></figure>
+<div class="kicker" id="case-50"><span class="k">CASE 50 · HTTP · :8905</span><i></i></div>
+<h2>reward(bool_false): HTTP coerces to float</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 34</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"kind": "bool_false"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 93</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"kind":"bool_false"},"reward":0.0,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 50.</span> compare with the ws case of the same name</figcaption></figure>
+<div class="kicker" id="case-51"><span class="k">CASE 51 · HTTP · :8905</span><i></i></div>
+<h2>reward(int): HTTP coerces to float</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 27</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"kind": "int"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 86</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"kind":"int"},"reward":3.0,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 51.</span> compare with the ws case of the same name</figcaption></figure>
+<div class="kicker" id="case-52"><span class="k">CASE 52 · HTTP · :8905</span><i></i></div>
+<h2>reward(int_zero): HTTP coerces to float</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 32</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"kind": "int_zero"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 91</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"kind":"int_zero"},"reward":0.0,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 52.</span> compare with the ws case of the same name</figcaption></figure>
+<div class="kicker" id="case-53"><span class="k">CASE 53 · HTTP · :8905</span><i></i></div>
+<h2>reward(float): HTTP coerces to float</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 29</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"kind": "float"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 88</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"kind":"float"},"reward":1.5,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 53.</span> compare with the ws case of the same name</figcaption></figure>
+<div class="kicker" id="case-54"><span class="k">CASE 54 · HTTP · :8905</span><i></i></div>
+<h2>reward(float_int): HTTP coerces to float</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 33</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"kind": "float_int"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 92</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"observation":{"metadata":{},"kind":"float_int"},"reward":2.0,"done":false,"metadata":null}</span></code></pre><figcaption><span class="lead">Case 54.</span> compare with the ws case of the same name</figcaption></figure>
+<div class="kicker" id="case-55"><span class="k">CASE 55 · WS · :8905 /ws</span><i></i></div>
+<h2>reward: WS passes bool/int/float through raw</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8905</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"reset"},"reward":null,"done":false}}</span>
+<span class="note">~ frame 2 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"kind": "null"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"null"},"reward":null,"done":false}}</span>
+<span class="note">~ frame 3 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"kind": "bool_true"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"bool_true"},"reward":true,"done":false}}</span>
+<span class="note">~ frame 4 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"kind": "bool_false"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"bool_false"},"reward":false,"done":false}}</span>
+<span class="note">~ frame 5 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"kind": "int"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"int"},"reward":3,"done":false}}</span>
+<span class="note">~ frame 6 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"kind": "int_zero"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"int_zero"},"reward":0,"done":false}}</span>
+<span class="note">~ frame 7 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"kind": "float"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"float"},"reward":1.5,"done":false}}</span>
+<span class="note">~ frame 8 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"kind": "float_int"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"kind":"float_int"},"reward":2.0,"done":false}}</span></code></pre><figcaption><span class="lead">Case 55.</span> true stays true, 3 stays 3 - HTTP would say 1.0 and 3.0</figcaption></figure>
+<div class="kicker" id="case-56"><span class="k">CASE 56 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: happy path + close</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span>
+<span class="note">~ frame 2 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"amount": 1, "note": "a"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":1},"total":1,"last_note":"a"},"reward":1.0,"done":false,"metadata":{"steps":1}}}</span>
+<span class="note">~ frame 3 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"amount": 5, "note": "b"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":2},"total":6,"last_note":"b"},"reward":6.0,"done":true,"metadata":{"steps":2}}}</span>
+<span class="note">~ frame 4 · text</span>
+<span class="tx">&gt;&gt; {"type": "state"}</span>
+<span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":"ep-fixed","step_count":2,"total":6}}</span>
+<span class="note">~ frame 5 · close</span>
+<span class="tx">&gt;&gt; {"type": "close"}</span>
+<span class="rx">&lt;&lt; �</span></code></pre><figcaption><span class="lead">Case 56.</span> STATEFUL: total accumulates 1 then 6</figcaption></figure>
+<div class="kicker" id="case-57"><span class="k">CASE 57 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: reset with params</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {"seed": 7, "episode_id": "ep-1"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span></code></pre></figure>
+<div class="kicker" id="case-58"><span class="k">CASE 58 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: reset with data omitted (legal)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset"}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span></code></pre></figure>
+<div class="kicker" id="case-59"><span class="k">CASE 59 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: step before reset (LEGAL - no episode state machine)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"amount": 1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":1},"total":1,"last_note":""},"reward":1.0,"done":false,"metadata":{"steps":1}}}</span></code></pre></figure>
+<div class="kicker" id="case-60"><span class="k">CASE 60 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: reset seed=-1 (accepted! HTTP 422s the same value)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {"seed": -1}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span></code></pre></figure>
+<div class="kicker" id="case-61"><span class="k">CASE 61 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: reset unvalidated params</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {"seed": "abc"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span></code></pre></figure>
+<div class="kicker" id="case-62"><span class="k">CASE 62 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: INVALID_JSON</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {not json</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)","code":"INVALID_JSON"}}</span></code></pre></figure>
+<div class="kicker" id="case-63"><span class="k">CASE 63 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: UNKNOWN_TYPE</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "bogus"}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Unknown message type: bogus","code":"UNKNOWN_TYPE"}}</span></code></pre></figure>
+<div class="kicker" id="case-64"><span class="k">CASE 64 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: missing type -&gt; UNKNOWN_TYPE ''</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Unknown message type: ","code":"UNKNOWN_TYPE"}}</span></code></pre></figure>
+<div class="kicker" id="case-65"><span class="k">CASE 65 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: step without data (loc=[data], HAS url)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "step"}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid message","code":"VALIDATION_ERROR","errors":[{"type":"missing","loc":["data"],"msg":"Field required","input":{"type":"step"},"url":"https://errors.pydantic.dev/2.13/v/missing"}]}}</span></code></pre></figure>
+<div class="kicker" id="case-66"><span class="k">CASE 66 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: VALIDATION_ERROR int_parsing</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"amount": "nope"}}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid message","code":"VALIDATION_ERROR","errors":[{"type":"int_parsing","loc":["amount"],"msg":"Input should be a valid integer, unable to parse string as an integer","input":"nope","url":"https://errors.pydantic.dev/2.13/v/int_parsing"}]}}</span></code></pre></figure>
+<div class="kicker" id="case-67"><span class="k">CASE 67 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: extra_forbidden</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"nope": 1}}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid message","code":"VALIDATION_ERROR","errors":[{"type":"extra_forbidden","loc":["nope"],"msg":"Extra inputs are not permitted","input":1,"url":"https://errors.pydantic.dev/2.13/v/extra_forbidden"}]}}</span></code></pre></figure>
+<div class="kicker" id="case-68"><span class="k">CASE 68 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: state with data is ILLEGAL</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "state", "data": {}}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid message","code":"VALIDATION_ERROR","errors":[{"type":"extra_forbidden","loc":["data"],"msg":"Extra inputs are not permitted","input":{},"url":"https://errors.pydantic.dev/2.13/v/extra_forbidden"}]}}</span></code></pre></figure>
+<div class="kicker" id="case-69"><span class="k">CASE 69 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: close with data is ILLEGAL and does NOT close</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "close", "data": {}}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid message","code":"VALIDATION_ERROR","errors":[{"type":"extra_forbidden","loc":["data"],"msg":"Extra inputs are not permitted","input":{},"url":"https://errors.pydantic.dev/2.13/v/extra_forbidden"}]}}</span></code></pre></figure>
+<div class="kicker" id="case-70"><span class="k">CASE 70 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: extra envelope key</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"amount": 1}, "id": 7}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid message","code":"VALIDATION_ERROR","errors":[{"type":"extra_forbidden","loc":["id"],"msg":"Extra inputs are not permitted","input":7,"url":"https://errors.pydantic.dev/2.13/v/extra_forbidden"}]}}</span></code></pre></figure>
+<div class="kicker" id="case-71"><span class="k">CASE 71 · WS · :8901 /ws</span><i></i></div>
+<h2>ws err: HTTP-style action wrapping is wrong on WS</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"action": {"amount": 1}}}</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"Invalid message","code":"VALIDATION_ERROR","errors":[{"type":"extra_forbidden","loc":["action"],"msg":"Extra inputs are not permitted","input":{"amount":1},"url":"https://errors.pydantic.dev/2.13/v/extra_forbidden"}]}}</span></code></pre></figure>
+<div class="kicker" id="case-72"><span class="k">CASE 72 · WS · :8901 /ws</span><i></i></div>
+<h2>ws FATAL: non-object payload -&gt; SESSION_ERROR + disconnect</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; 5</span>
+<span class="rx">&lt;&lt; {"type":"error","data":{"message":"'int' object has no attribute 'get'","code":"SESSION_ERROR"}}</span></code></pre></figure>
+<div class="kicker" id="case-73"><span class="k">CASE 73 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: raw UTF-8 on the wire (no \u escaping)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span>
+<span class="note">~ frame 2 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"amount": 0, "note": "h\u00e9llo\ud83c\udf89"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"steps":1},"total":0,"last_note":"héllo🎉"},"reward":0.0,"done":false,"metadata":{"steps":1}}}</span></code></pre></figure>
+<div class="kicker" id="case-74"><span class="k">CASE 74 · WS · :8902 /ws</span><i></i></div>
+<h2>ws(echo): MCP as ordinary actions</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{"status":"ready","message":"Echo environment ready!"}},"reward":0.0,"done":false,"metadata":{"status":"ready","message":"Echo environment ready!"}}}</span>
+<span class="note">~ frame 2 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"type": "list_tools"}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"tools":[{"name":"echo_message","description":"Echo back the provided message.","input_schema":{"additionalProperties":false,"properties":{"message":{"type":"string","description":"The message to echo back"}},"required":["message"],"type":"object"}},{"name":"echo_with_length","description":"Echo back the message with its length.","input_schema":{"additionalProperties":false,"properties":{"message":{"type":"string","description":"The message to echo back"}},"required":["message"],"type":"object"}}]},"reward":null,"done":false}}</span>
+<span class="note">~ frame 3 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"type": "call_tool", "tool_name": "echo_message", "arguments": {"message": "Hi!"}}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"tool_name":"echo_message","result":{"content":[{"type":"text","text":"Hi!","annotations":null,"meta":null}],"structured_content":{"result":"Hi!"},"meta":{"fastmcp":{"wrap_result":true}},"data":"Hi!","is_error":false},"error":null},"reward":null,"done":false}}</span>
+<span class="note">~ frame 4 · text</span>
+<span class="tx">&gt;&gt; {"type": "step", "data": {"type": "call_tool", "tool_name": "nope", "arguments": {}}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"tool_name":"nope","result":null,"error":{"error_type":"tool_not_found","message":"Unknown tool: 'nope'"}},"reward":null,"done":false}}</span></code></pre><figcaption><span class="lead">Case 74.</span> snake_case input_schema here</figcaption></figure>
+<div class="kicker" id="case-75"><span class="k">CASE 75 · WS · :8901 /ws</span><i></i></div>
+<h2>ws: mcp envelope on /ws</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "mcp", "data": {"jsonrpc": "2.0", "method": "tools/list", "id": 1}}</span>
+<span class="rx">&lt;&lt; {"type":"mcp","data":{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Environment does not support MCP","data":null}}}</span></code></pre></figure>
+<div class="kicker" id="case-76"><span class="k">CASE 76 · WS · :8901 /mcp</span><i></i></div>
+<h2>ws /mcp: bare JSON-RPC, NOTE spaces after : and ,</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/list", "id": 1}</span>
+<span class="rx">&lt;&lt; {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": "Environment does not support MCP", "data": null}}</span></code></pre></figure>
+<div class="kicker" id="case-77"><span class="k">CASE 77 · WS · :8901 /mcp</span><i></i></div>
+<h2>ws /mcp: parse error</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; notjson</span>
+<span class="rx">&lt;&lt; {"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error: Expecting value: line 1 column 1 (char 0)", "data": null}}</span></code></pre></figure>
+<div class="kicker" id="case-78"><span class="k">CASE 78 · WS · :8903 /ws</span><i></i></div>
+<h2>production: WS reset still works (HTTP /reset is 404)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /ws HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8903</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"type": "reset", "data": {}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"total":0,"last_note":"reset"},"reward":null,"done":false}}</span></code></pre></figure>
+<div class="kicker" id="case-79"><span class="k">CASE 79 · WS · :8902 /mcp</span><i></i></div>
+<h2>ws /mcp(echo): tools/list - the first spaced NESTED document</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Upgrade: websocket</span>
+<span class="tx">&gt;&gt; Connection: Upgrade</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==</span>
+<span class="tx">&gt;&gt; Sec-WebSocket-Version: 13</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 101 Switching Protocols</span>
+<span class="rx">&lt;&lt; Date: Tue, 28 Jul 2026 09:45:38 GMT</span>
+<span class="rx">&lt;&lt; Upgrade: websocket</span>
+<span class="rx">&lt;&lt; Connection: Upgrade</span>
+<span class="rx">&lt;&lt; Sec-WebSocket-Accept: BACScCJPNqyz+UBoqMH89VmURoA=</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="note">~ frame 1 · text</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/list", "id": 1}</span>
+<span class="rx">&lt;&lt; {"jsonrpc": "2.0", "id": 1, "result": {"tools": [{"name": "echo_message", "title": null, "description": "Echo back the provided message.", "inputSchema": {"additionalProperties": false, "properties": {"message": {"type": "string", "description": "The message to echo back"}}, "required": ["message"], "type": "object"}, "outputSchema": {"properties": {"result": {"type": "string"}}, "required": ["result"], "type": "object", "x-fastmcp-wrap-result": true}, "icons": null, "annotations": null, "meta": {"fastmcp": {"tags": []}}, "execution": null}, {"name": "echo_with_length", "title": null, "description": "Echo back the message with its length.", "inputSchema": {"additionalProperties": false, "properties": {"message": {"type": "string", "description": "The message to echo back"}}, "required": ["message"], "type": "object"}, "outputSchema": {"additionalProperties": true, "type": "object"}, "icons": null, "annotations": null, "meta": {"fastmcp": {"tags": []}}, "execution": null}]}}</span></code></pre><figcaption><span class="lead">Case 79.</span> spaces after ':' and ',' at EVERY depth, four levels down to a property's `"type": "string"`. Contrast the flat error object captured from the same door on 8901. THE SHAPE HERE IS NOT OURS - 8902 is branch 2, so this is the nine-key FastMCP dump again, exactly as case 40. What this case pins is the SPACING; case 80 pins the shape</figcaption></figure>
+<div class="kicker" id="case-80"><span class="k">CASE 80 · HTTP · :8906</span><i></i></div>
+<h2>mcp(srvonly): tools/list - branch 3, camelCase, THREE keys</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8906</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 51</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/list", "id": 1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 303</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"bump","description":"Double the amount.","inputSchema":{"additionalProperties":false,"properties":{"amount":{"type":"integer","description":"How much","default":1,"title":"Amount"}},"type":"object"}},{"name":"cat","description":"","inputSchema":{}}]}}</span></code></pre><figcaption><span class="lead">Case 80.</span> http_server.py:945-958. No FastMCP object in the process: inputSchema is tool.parameters verbatim, including the non-ASCII key order and the title key we wrote. 'cat' shows description-&gt;"" and inputSchema-&gt;{} (WART-28)</figcaption></figure>
+<div class="kicker" id="case-81"><span class="k">CASE 81 · HTTP · :8906</span><i></i></div>
+<h2>mcp(srvonly): tools/call - the BARE return value</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8906</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 108</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 2, "params": {"name": "bump", "arguments": {"amount": 21}}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 36</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":2,"result":42}</span></code></pre><figcaption><span class="lead">Case 81.</span> http_server.py:1034-1039. `"result":42` is a whole JSON-RPC answer: no content array, no structuredContent, no isError. Compare case 41, where FastMCP's CallToolResult dataclass supplies five keys instead</figcaption></figure>
+<div class="kicker" id="case-82"><span class="k">CASE 82 · HTTP · :8906</span><i></i></div>
+<h2>mcp(srvonly): tools/call unknown tool -&gt; -32602</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8906</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 96</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 3, "params": {"name": "nope", "arguments": {}}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 93</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"Tool not found: nope","data":null}}</span></code></pre><figcaption><span class="lead">Case 82.</span> http_server.py:1020-1025, `Tool not found: nope`, unquoted and -32602. Branch 2 answers -32603 `Unknown tool: 'nope'` for the same input - two branches of ONE dispatcher disagreeing on both the code and the message. We take this one, because we emit this branch's tool shape (MCP-STORY.md §2.5)</figcaption></figure>
+<div class="kicker" id="case-83"><span class="k">CASE 83 · HTTP · :8902</span><i></i></div>
+<h2>mcp(echo): tools/call with EMPTY params -&gt; -32602</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 65</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 2, "params": {}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 97</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Missing 'name' in params","data":null}}</span></code></pre><figcaption><span class="lead">Case 83.</span> `Missing 'name' in params`, decided by the dispatcher above the has-tools test. Identical on both ports - a tool table changes nothing here</figcaption></figure>
+<div class="kicker" id="case-84"><span class="k">CASE 84 · HTTP · :8901</span><i></i></div>
+<h2>mcp(counter): tools/call with EMPTY params -&gt; -32602</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 65</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 2, "params": {}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 97</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Missing 'name' in params","data":null}}</span></code></pre><figcaption><span class="lead">Case 84.</span> `Missing 'name' in params`, decided by the dispatcher above the has-tools test. Identical on both ports - a tool table changes nothing here</figcaption></figure>
+<div class="kicker" id="case-85"><span class="k">CASE 85 · HTTP · :8902</span><i></i></div>
+<h2>mcp(echo): tools/call unknown tool -&gt; -32603 (branch 2)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 76</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 3, "params": {"name": "x"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 90</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"Unknown tool: 'x'","data":null}}</span></code></pre><figcaption><span class="lead">Case 85.</span> `Unknown tool: 'x'` - FastMCP's f"...{name!r}", so the name is Python-repr quoted. Contrast the srvonly case above: same question, different branch, different code AND different message</figcaption></figure>
+<div class="kicker" id="case-86"><span class="k">CASE 86 · HTTP · :8901</span><i></i></div>
+<h2>mcp(counter): tools/call named tool, no tool surface -&gt; -32603</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 76</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 3, "params": {"name": "x"}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 105</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"Environment does not support MCP","data":null}}</span></code></pre><figcaption><span class="lead">Case 86.</span> `Environment does not support MCP` - the canned answer, reached only once params.name is present. This is the ONE row the refusal cited, and it is the row that is right; the case above it is the row that was wrong</figcaption></figure>
+<div class="kicker" id="case-87"><span class="k">CASE 87 · HTTP · :8902</span><i></i></div>
+<h2>GET /schema (echo, branch 2) - the action model HAS the tool fields</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /schema HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 3061</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"action":{"additionalProperties":false,"description":"Call a specific tool via MCP.\n\nThis action triggers MCP's tools/call operation with the\nspecified tool name and arguments.","properties":{"metadata":{"additionalProperties":true,"description":"Additional metadata for the action","title":"Metadata","type":"object"},"type":{"const":"call_tool","default":"call_tool","description":"Action type discriminator","title":"Type","type":"string"},"tool_name":{"description":"Name of the tool to call","title":"Tool Name","type":"string"},"arguments":{"additionalProperties":true,"description":"Arguments to pass to the tool","title":"Arguments","type":"object"}},"required":["tool_name"],"title":"CallToolAction","type":"object"},"observation":{"$defs":{"ToolError":{"additionalProperties":false,"description":"Structured error for tool execution failures.\n\nThis is used for transport/framework errors, NOT for errors returned\nby the tool itself (those go in the result field).","properties":{"error_type":{"$ref":"#/$defs/ToolErrorType","description":"Category of the error"},"message":{"description":"Human-readable error message","title":"Message","type":"string"}},"required":["error_type","message"],"title":"ToolError","type":"object"},"ToolErrorType":{"description":"Types of errors that can occur during tool execution.","enum":["execution_error","invalid_args","transport_error","tool_not_found","timeout"],"title":"ToolErrorType","type":"string"}},"additionalProperties":false,"description":"Response from tool execution.\n\nContains the tool's result or an error if the call failed.\nTool-specific errors (from the tool itself) are included in the result.\nTransport/framework errors use the error field.","properties":{"done":{"default":false,"description":"Whether the episode has terminated","title":"Done","type":"boolean"},"reward":{"anyOf":[{"type":"boolean"},{"type":"integer"},{"type":"number"},{"type":"null"}],"default":null,"description":"Reward signal from the last action","title":"Reward"},"metadata":{"additionalProperties":true,"description":"Additional metadata for the observation","title":"Metadata","type":"object"},"tool_name":{"description":"Name of the tool that was called","title":"Tool Name","type":"string"},"result":{"default":null,"description":"Tool-specific result (may include tool errors)","title":"Result"},"error":{"anyOf":[{"$ref":"#/$defs/ToolError"},{"type":"null"}],"default":null,"description":"Transport/framework error if call failed"}},"required":["tool_name"],"title":"CallToolObservation","type":"object"},"state":{"additionalProperties":true,"description":"Base class for environment state.\n\nRepresents internal environment state, separate from observations.","properties":{"episode_id":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"description":"Unique identifier for the current episode","title":"Episode Id"},"step_count":{"default":0,"description":"Number of steps taken in the current episode","minimum":0,"title":"Step Count","type":"integer"}},"title":"State","type":"object"}}</span></code></pre><figcaption><span class="lead">Case 87.</span> 3061 bytes; action.title is CallToolAction and its properties are metadata/type/tool_name/arguments. Ours reproduces this document byte for byte - envs/echo_tools.c hands over the captured CallToolAction/CallToolObservation (item 7) - so GET /schema REPLAYS. Divergence 8's behaviour half, the step door accepting an extra key this schema forbids, remains</figcaption></figure>
+<div class="kicker" id="case-88"><span class="k">CASE 88 · HTTP · :8906</span><i></i></div>
+<h2>GET /schema (srvonly, branch 3) - tools on /mcp, none on /step</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /schema HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8906</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 1352</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"action":{"additionalProperties":false,"properties":{"metadata":{"additionalProperties":true,"description":"Additional metadata for the action","title":"Metadata","type":"object"},"amount":{"default":1,"title":"Amount","type":"integer"}},"title":"SrvOnlyAction","type":"object"},"observation":{"additionalProperties":false,"properties":{"done":{"default":false,"description":"Whether the episode has terminated","title":"Done","type":"boolean"},"reward":{"anyOf":[{"type":"boolean"},{"type":"integer"},{"type":"number"},{"type":"null"}],"default":null,"description":"Reward signal from the last action","title":"Reward"},"metadata":{"additionalProperties":true,"description":"Additional metadata for the observation","title":"Metadata","type":"object"},"total":{"default":0,"title":"Total","type":"integer"}},"title":"SrvOnlyObservation","type":"object"},"state":{"additionalProperties":true,"description":"Base class for environment state.\n\nRepresents internal environment state, separate from observations.","properties":{"episode_id":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"description":"Unique identifier for the current episode","title":"Episode Id"},"step_count":{"default":0,"description":"Number of steps taken in the current episode","minimum":0,"title":"Step Count","type":"integer"}},"title":"State","type":"object"}}</span></code></pre><figcaption><span class="lead">Case 88.</span> 1352 bytes; action.title is SrvOnlyAction, properties metadata/amount. This environment publishes two tools on /mcp and REFUSES {"type":"list_tools"} on /step with 422 extra_forbidden on `type`. Schema and behaviour agree here; on ours they do not</figcaption></figure>
+<div class="kicker" id="case-89"><span class="k">CASE 89 · HTTP · :8902</span><i></i></div>
+<h2>step(echo): list_tools with an EXTRA key -&gt; 422</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /step HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8902</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 46</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"action": {"type": "list_tools", "extra": 1}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 422 Unprocessable Content</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 163</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":[{"type":"extra_forbidden","loc":["extra"],"msg":"Extra inputs are not permitted","input":1,"url":"https://errors.pydantic.dev/2.13/v/extra_forbidden"}]}</span></code></pre><figcaption><span class="lead">Case 89.</span> The other half of the case above. 8902 accepts {"type":"list_tools"} and refuses this, because its action model is a real pydantic class with extra='forbid'. We answer 200 and the full tool table, because our tool sniff runs ahead of the validator - divergence 8</figcaption></figure>
+<div class="kicker" id="case-90"><span class="k">CASE 90 · HTTP · :8906</span><i></i></div>
+<h2>mcp(srvonly): an argument the tool does not declare -&gt; -32603</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /mcp HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8906</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 105</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"jsonrpc": "2.0", "method": "tools/call", "id": 4, "params": {"name": "bump", "arguments": {"nope": 1}}}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Tue, 28 Jul 2026 09:45:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 122</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"jsonrpc":"2.0","id":4,"error":{"code":-32603,"message":"_bump() got an unexpected keyword argument 'nope'","data":null}}</span></code></pre><figcaption><span class="lead">Case 90.</span> `_bump() got an unexpected keyword argument 'nope'` - CPython's calling convention, not a validator, and not the schema. We answer {"result":2}: nothing here inspects `arguments` at all. GAP-21's evidence</figcaption></figure>
+<div class="kicker" id="case-91"><span class="k">CASE 91 · HTTP · :8901</span><i></i></div>
+<h2>task api: splits 501 (no provider)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /counter_env/splits HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 501 Not Implemented</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 62</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"list_splits is not supported for this environment"}</span></code></pre><figcaption><span class="lead">Case 91.</span> The 501 GAP-20 said was uncaptured. `list_splits` names the Environment method the getattr looked for; our chosen spelling matches this byte for byte.</figcaption></figure>
+<div class="kicker" id="case-92"><span class="k">CASE 92 · HTTP · :8901</span><i></i></div>
+<h2>task api: tasks 501 (no provider)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /counter_env/tasks HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 18</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 501 Not Implemented</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 61</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"list_tasks is not supported for this environment"}</span></code></pre></figure>
+<div class="kicker" id="case-93"><span class="k">CASE 93 · HTTP · :8901</span><i></i></div>
+<h2>task api: num_tasks 501 (no provider)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /counter_env/num_tasks HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 18</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 501 Not Implemented</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 60</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"num_tasks is not supported for this environment"}</span></code></pre></figure>
+<div class="kicker" id="case-94"><span class="k">CASE 94 · HTTP · :8901</span><i></i></div>
+<h2>task api: task 501 (no provider)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /counter_env/task HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 30</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train", "index": 0}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 501 Not Implemented</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 59</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"get_task is not supported for this environment"}</span></code></pre></figure>
+<div class="kicker" id="case-95"><span class="k">CASE 95 · HTTP · :8901</span><i></i></div>
+<h2>task api: task_range 501 (no provider)</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /counter_env/task_range HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8901</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 18</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 501 Not Implemented</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 65</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"get_task_range is not supported for this environment"}</span></code></pre></figure>
+<div class="kicker" id="case-96"><span class="k">CASE 96 · HTTP · :8907</span><i></i></div>
+<h2>task api(provider): list_environments</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /list_environments HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8907</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 12</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; ["task_env"]</span></code></pre><figcaption><span class="lead">Case 96.</span> REPLAYS: list_environments needs no provider, so our env answers ["task_env"] identically. The one task route that is not a 501 without a provider.</figcaption></figure>
+<div class="kicker" id="case-97"><span class="k">CASE 97 · HTTP · :8907</span><i></i></div>
+<h2>task api(provider): splits - the _normalize_split wart</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; GET /task_env/splits HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8907</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt;</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 102</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; [{"name":"train","type":"train"},{"name":"test","type":"test"},{"name":"holdout","type":"validation"}]</span></code></pre><figcaption><span class="lead">Case 97.</span> The SERVER wraps each bare split string as {name,type}; a name not in {train,validation,test} is silently typed validation, so `holdout` comes back type:validation. http_server.py:1070-1080.</figcaption></figure>
+<div class="kicker" id="case-98"><span class="k">CASE 98 · HTTP · :8907</span><i></i></div>
+<h2>task api(provider): tasks</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /task_env/tasks HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8907</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 18</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 150</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"tasks":[{"id":0,"prompt":"1 + 1","answer":"2"},{"id":1,"prompt":"2 + 2","answer":"4"},{"id":2,"prompt":"3 + 3","answer":"6"}],"env_name":"task_env"}</span></code></pre><figcaption><span class="lead">Case 98.</span> {tasks:[...],env_name:...} — the only task route that echoes env_name back beside its payload.</figcaption></figure>
+<div class="kicker" id="case-99"><span class="k">CASE 99 · HTTP · :8907</span><i></i></div>
+<h2>task api(provider): num_tasks</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /task_env/num_tasks HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8907</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 18</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train"}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 15</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"num_tasks":3}</span></code></pre><figcaption><span class="lead">Case 99.</span> {num_tasks:N}</figcaption></figure>
+<div class="kicker" id="case-100"><span class="k">CASE 100 · HTTP · :8907</span><i></i></div>
+<h2>task api(provider): task</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /task_env/task HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8907</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 30</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train", "index": 1}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 47</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"task":{"id":1,"prompt":"2 + 2","answer":"4"}}</span></code></pre><figcaption><span class="lead">Case 100.</span> {task:{...}}</figcaption></figure>
+<div class="kicker" id="case-101"><span class="k">CASE 101 · HTTP · :8907</span><i></i></div>
+<h2>task api(provider): task_range</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /task_env/task_range HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8907</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 41</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train", "start": 1, "stop": 3}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 200 OK</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 89</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"tasks":[{"id":1,"prompt":"2 + 2","answer":"4"},{"id":2,"prompt":"3 + 3","answer":"6"}]}</span></code></pre><figcaption><span class="lead">Case 101.</span> {tasks:[...]} — Python slice semantics, no env_name.</figcaption></figure>
+<div class="kicker" id="case-102"><span class="k">CASE 102 · HTTP · :8907</span><i></i></div>
+<h2>task api(provider): task out-of-range -&gt; 400</h2>
+<figure><pre class="lang-console wrap"><code><span class="tx">&gt;&gt; POST /task_env/task HTTP/1.1</span>
+<span class="tx">&gt;&gt; Host: 127.0.0.1:8907</span>
+<span class="tx">&gt;&gt; Connection: close</span>
+<span class="tx">&gt;&gt; Content-Type: application/json</span>
+<span class="tx">&gt;&gt; Content-Length: 31</span>
+<span class="tx">&gt;&gt;</span>
+<span class="tx">&gt;&gt; {"split": "train", "index": 99}</span>
+<span class="rx">&lt;&lt; HTTP/1.1 400 Bad Request</span>
+<span class="rx">&lt;&lt; date: Wed, 29 Jul 2026 14:39:37 GMT</span>
+<span class="rx">&lt;&lt; server: uvicorn</span>
+<span class="rx">&lt;&lt; content-length: 31</span>
+<span class="rx">&lt;&lt; content-type: application/json</span>
+<span class="rx">&lt;&lt; connection: close</span>
+<span class="rx">&lt;&lt;</span>
+<span class="rx">&lt;&lt; {"detail":"Invalid task index"}</span></code></pre><figcaption><span class="lead">Case 102.</span> The undocumented 400. get_task raises IndexError, which _call_task_method turns into {"detail":"Invalid task index"}. Unreachable without a provider — the 501 wins first.</figcaption></figure>
+</main>
+
+<footer>
+typeset from tests/fixtures/reference-corpus.json by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

@@ -12,6 +12,23 @@
 <meta name="description" content="docs/PROVENANCE.md, rendered from the miniopenenv repository.">
 <title>docs/PROVENANCE.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/PROVENANCE.md — miniopenenv">
+<meta property="og:description" content="docs/PROVENANCE.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="PROVENANCE.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/PROVENANCE.md — miniopenenv">
+<meta name="twitter:description" content="docs/PROVENANCE.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -35,22 +52,37 @@
 
 <main>
 <h1 id="provenance--where-this-implementations-knowledge-came-from">Provenance — where this implementation's knowledge came from</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#what-the-reference-was-exactly">What the reference was, exactly</a> · <a href="#the-corpus--87-byte-exact-cases">The corpus — 87 byte-exact cases</a> · <a href="#a-fossil-cannot-be-asked-a-new-question">A fossil cannot be asked a new question</a> · <a href="#where-each-kind-of-claim-comes-from">Where each kind of claim comes from</a> · <a href="#the-one-thing-the-corpus-made-us-do-that-a-specification-would-not">The one thing the corpus made us do that a specification would not</a> · <a href="#reading-on">Reading on</a></nav>
+<nav class="contents"><span class="lbl">Contents</span><a href="#what-the-reference-was-exactly">What the reference was, exactly</a> · <a href="#the-corpus--103-byte-exact-cases">The corpus — 103 byte-exact cases</a> · <a href="#a-fossil-cannot-be-asked-a-new-question">A fossil cannot be asked a new question</a> · <a href="#where-each-kind-of-claim-comes-from">Where each kind of claim comes from</a> · <a href="#the-one-thing-the-corpus-made-us-do-that-a-specification-would-not">The one thing the corpus made us do that a specification would not</a> · <a href="#reading-on">Reading on</a></nav>
 <p><strong>No upstream code is vendored in this repository. Not a line.</strong></p>
 <p>That is the first thing to establish, because it is the thing that makes
 everything else here worth reading. The protocol was re-derived by running the
 reference implementation and recording what came out of the socket, and this
 file is the record of how.</p>
 <p><strong>And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.</strong> <code>git ls-files</code> returns six <code>.py</code> files, and the
-string <code>BSD-3-Clause</code> in exactly one file that is not prose about it. Every one
-of them is accounted for:</p>
+version was not quite true.</strong> <code>git ls-files '*.py'</code> returns <strong>eighteen</strong> <code>.py</code>
+files — sixteen under <code>interop/</code>, plus <code>tools/site.py</code> and <code>tools/mutate.py</code> —
+of which <strong>ten import the reference</strong> (<code>import openenv</code>), one imports the
+official <code>mcp</code> SDK and nothing of the reference's, and seven import nothing but
+the standard library. That is the whole population: 10 + 1 + 7 = 18. The string
+<code>BSD-3-Clause</code> appears in exactly one file that is not prose about it. All
+eighteen are named below — an audit that summarised a directory would be the
+slogan again:</p>
 <div class="scroll plate"><table>
-<thead><tr><th>What <code>git ls-files</code> finds</th><th>What it is</th></tr></thead>
+<thead><tr><th>What <code>git ls-files '*.py'</code> finds</th><th>What it is</th></tr></thead>
 <tbody>
 <tr><td><code>interop/interop_client.py</code>, <code>interop_rewards.py</code>, <code>interop_bigframe.py</code></td><td>ours. Harnesses that <strong>import</strong> <code>openenv.core.env_client</code> and drive our server with it</td></tr>
-<tr><td><code>interop/probe_env.py</code>, <code>reward_env.py</code></td><td>ours. Environments defined against the reference's <code>Environment</code> base class, so the corpus is captured from a real reference server</td></tr>
-<tr><td><code>interop/recapture.py</code></td><td>ours. The capture tool that produced <code>tests/fixtures/reference-corpus.json</code></td></tr>
+<tr><td><code>interop/interop_tools.py</code></td><td>ours. The same job on the agent door: <strong>imports</strong> <code>openenv.core.mcp_client</code> and drives <code>envs/echo_tools.c</code> with it</td></tr>
+<tr><td><code>interop/probe_env.py</code>, <code>reward_env.py</code>, <code>mcp_srvonly_env.py</code>, <code>task_env.py</code></td><td>ours. Environments defined against the reference's <code>Environment</code> base class, so the corpus is captured from a real reference server — <code>task_env.py</code> the one declaring a <code>TaskProvider</code>, so the Task API's success shapes exist as observed bytes</td></tr>
+<tr><td><code>interop/prod_env.py</code></td><td>ours. <code>probe_env.CounterEnvironment</code> re-registered through the reference's <code>HTTPEnvServer.register_routes</code> in <code>ServerMode.PRODUCTION</code> — the six corpus cases captured on port 8903</td></tr>
+<tr><td><code>interop/docker_launch.py</code></td><td>ours. The Docker-launcher oracle: <strong>imports</strong> <code>openenv.core.generic_client.GenericEnvClient</code> and drives <code>miniopenenv:counter</code> the way the launcher a trainer calls does</td></tr>
+<tr><td><code>interop/interop_specmcp.py</code></td><td>ours. Points the official <code>mcp</code> SDK — not the reference — at both servers in turn and asserts they refuse it with the same sentence</td></tr>
+<tr><td><code>interop/bench.py</code></td><td>ours. The throughput bench. Standard library only — <code>socket</code>, <code>subprocess</code>, <code>time</code> — it drives both servers over a socket and imports neither the reference nor <code>mcp</code></td></tr>
+<tr><td><code>interop/drift.py</code></td><td>ours. The <code>make drift</code> classifier. Standard library only — <code>json</code>, <code>subprocess</code> — it reads the corpus manifest and the reference's file paths as strings, importing nothing</td></tr>
+<tr><td><code>interop/mcp_minimal_server.py</code></td><td>ours. The minimality twin. Standard library only: no <code>openenv</code>, no <code>fastapi</code>, no <code>fastmcp</code></td></tr>
+<tr><td><code>interop/recapture.py</code></td><td>ours. The capture tool that produced <code>tests/fixtures/reference-corpus.json</code>. Standard library only — it speaks to the reference over a socket, never in-process</td></tr>
+<tr><td><code>interop/interop_verifiers_schema.py</code></td><td>ours. Oracle 6: runs <code>verifiers</code>' own tool-discovery predicate against our <code>GET /schema</code>. Standard library only — <code>ast</code>, <code>json</code>, <code>urllib</code> — importing neither the reference nor <code>mcp</code></td></tr>
+<tr><td><code>tools/site.py</code></td><td>ours. The static-site generator, standard library only, and one of the two <code>.py</code> outside <code>interop/</code></td></tr>
+<tr><td><code>tools/mutate.py</code></td><td>ours. The <code>make mutate</code> driver — plants one edit per rebuild and grades it on the SAN leg. Standard library only, and the other <code>.py</code> outside <code>interop/</code></td></tr>
 <tr><td><code>BSD-3-Clause</code> in <code>reference-corpus.json</code></td><td>not source. It is inside the captured body of <code>GET /openapi.json</code> — recorded evidence, byte for byte, the same as every other case</td></tr>
 </tbody></table></div>
 <p>The qualifier "that is not prose about it" is doing real work, and the reason is
@@ -86,24 +118,31 @@ the question, <a href="GAPS.html"><code>GAPS.md</code></a> says so at the line t
 <tr><td><code>starlette</code></td><td class="nowrap">1.3.1</td></tr>
 <tr><td><code>pydantic</code></td><td class="nowrap">2.13.4</td></tr>
 <tr><td><code>uvicorn</code></td><td class="nowrap">0.51.0</td></tr>
-<tr><td><code>websockets</code></td><td class="nowrap">16.1.1</td></tr>
+<tr><td class="nowrap"><code>mcp</code></td><td class="nowrap">1.28.1</td></tr>
 <tr><td><code>fastmcp</code></td><td class="nowrap">3.4.4</td></tr>
+<tr><td><code>websockets</code></td><td>16.1.1 — <em>the one row <code>captured_with</code> does not record</em></td></tr>
 </tbody></table></div>
-<p>The revision and the Python version are recorded inside the corpus itself, under
-<code>captured_with</code>, so a fixture file can never drift from the claim about where it
-came from. The library versions matter more than they look: <code>pydantic</code> owns the
-exact wording of eighteen validation messages this project reproduces, and
-<code>fastmcp</code> owns the shape of a <code>tools/list</code> reply that this project refuses to
-reproduce (see <a href="NOT-THE-PROTOCOL.html"><code>NOT-THE-PROTOCOL.md</code></a>).</p>
+<p>The revision, the Python version and every row above except <code>websockets</code> are
+recorded inside the corpus itself, under <code>captured_with</code>, so a fixture file can
+never drift from the claim about where it came from — and <code>make interop</code> refuses
+a venv, or an <code>interop/requirements.txt</code>, that does not match them. <code>websockets</code>
+produced RFC 6455 framing through uvicorn during the capture and
+<code>interop/recapture.py</code> did not write it into the manifest, so that one row rests
+on this table alone; recording it belongs to the next capture.</p>
+<p>The library versions matter more than they look: <code>pydantic</code> owns the exact
+wording of eighteen validation messages this project reproduces, and <code>fastmcp</code>
+owns the shape of a <code>tools/list</code> reply that this project refuses to reproduce
+(see <a href="NOT-THE-PROTOCOL.html"><code>NOT-THE-PROTOCOL.md</code></a>) — the six MCP rows below are
+its serialisations, which is why it is pinned.</p>
 <p>The reference tree is <strong>not</strong> part of this repository — <code>.gitignore</code> has
 <code>/reference/</code> in it. <code>tools/interop.sh</code> looks for it at <code>reference/OpenEnv</code> and
 <strong>skips cleanly</strong> when it is not there, so a clone with no Python on it still
 runs everything in <code>make check</code>.</p>
 <hr>
-<div class="kicker"><span class="k">§ 2 · The corpus — 87 byte-exact cases</span><i></i></div>
-<h2 id="the-corpus--87-byte-exact-cases">The corpus — 87 byte-exact cases</h2>
+<div class="kicker"><span class="k">§ 2 · The corpus — 103 byte-exact cases</span><i></i></div>
+<h2 id="the-corpus--103-byte-exact-cases">The corpus — 103 byte-exact cases</h2>
 <p><a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code> ↗</a>
-is the fossil record: 62 HTTP exchanges and 25 WebSocket sessions, captured from
+is the fossil record: 78 HTTP exchanges and 25 WebSocket sessions, captured from
 a running reference server, byte for byte. HTTP entries carry the status line
 and every header. WebSocket entries carry the RFC 6455 handshake, the expected
 <code>Sec-WebSocket-Accept</code> token, and every frame in both directions.</p>
@@ -112,55 +151,70 @@ re-capturing is a deliberate act with a version bump attached rather than
 something that happens by accident on somebody's laptop — which is why the file
 is checked in rather than produced by the test.</p>
 <p><strong>It is not a one-command regeneration, and the script's own docstring says so
-rather than leaving it to be discovered.</strong> Five servers must already be
+rather than leaving it to be discovered.</strong> Six servers must already be
 listening: <code>interop/probe_env.py</code> on 8901, <code>interop/prod_env.py</code> on 8903,
-<code>interop/reward_env.py</code> on 8905 and <code>interop/mcp_srvonly_env.py</code> on 8906 — all
-four ours, all four with their exact <code>uvicorn</code> command written down — plus the
+<code>interop/reward_env.py</code> on 8905, <code>interop/mcp_srvonly_env.py</code> on 8906 and
+<code>interop/task_env.py</code> on 8907 — all five ours, all five with their exact <code>uvicorn</code> command written down — plus the
 reference's own <code>echo_env</code> on 8902, for which this repository ships no launcher
 because it is the reference's environment and not ours. That last one holds
-nine of the ninety-one cases, eight of the fourteen exchanges <code>tests/t_replay.c</code>
+nine of the one hundred and three cases, six of the fifteen exchanges <code>tests/t_replay.c</code>
 prints as divergent, and every byte of FastMCP's serialisation in the corpus.</p>
 <p><strong>How the corpus is used</strong>, and this is the part that makes it more than a
-directory of <code>.json</code> files: <code>tests/t_replay.c</code> pushes every case through the two
+directory of <code>.json</code> files: <code>tests/t_replay.c</code> pushes every case through the four
 pure functions in <a href="https://github.com/ericflo/miniopenenv/blob/main/include/openenv/embed.h"><code>../include/openenv/embed.h</code> ↗</a> —
 no socket, no port, no Python, no clock — and diffs the bytes.</p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/tests/t_replay</span>
-  91 cases from tests/fixtures/reference-corpus.json
+  103 cases from tests/fixtures/reference-corpus.json
   captured from 60ecc7b7d6ecf830448aa9fbf330e3c7cecbc542
   ...
-  REPLAYED             92 exchanges, byte for byte
-  EXPECTED-DIVERGENT   14 exchanges
+  REPLAYED             103 exchanges, byte for byte
+  EXPECTED-DIVERGENT   15 exchanges
+    REFUSED           14  bytes we will not emit, on evidence
+    UNREPRODUCIBLE      1  a Python library's artefact, not ours to forge
+    NOT-YET             0  implementable, and not yet built
   OUT-OF-SCOPE          0 exchanges
-  91 cases -&gt; 106 exchanges: 77 replay whole, 13 do not, 1 split</code></pre>
-<p>The fourteen that do not replay are <strong>printed by name with the reason</strong>, and the
+  103 cases -&gt; 118 exchanges: 88 replay whole, 14 do not, 1 split</code></pre>
+<p>The fifteen that do not replay are <strong>printed by name with the reason</strong>, and the
 test asserts every count — so an exchange the classifier ever quietly dropped is
 a test failure and not a shrinking number nobody watches.</p>
 <p><strong>The verdict is per EXCHANGE and not per case</strong>, which is the difference
 between this table and the one it replaced. A WebSocket case is a CONNECTION of
 up to eight frames, and while a case stood or fell whole, one frame could take
-three others out of the corpus with it — corpus case 74 sat entirely outside the
+three others out of the corpus with it — corpus case <a href="../corpus.html#case-74">74</a> sat entirely outside the
 replay while three of its four frames were OpenEnv's own shapes carrying
 OpenEnv's own values. Hence the <em>split</em> row: exactly one case is partly
 reproduced and partly diverged, and rounding it to either whole verdict would be
 the arithmetic that hid it.</p>
-<p>Of the eleven: two <code>/openapi.json</code> documents this project answers minimally,
-three production-mode rows it does not serve, and six MCP rows where the
-reference's answer is a Python library's serialisation rather than OpenEnv's —
-<code>mcp.types.Tool.model_dump()</code>'s nine keys on each of the two agent doors,
+<p>Of the nine: two <code>/openapi.json</code> documents this project answers minimally — one
+of them the production-mode document, ten paths not thirteen — six MCP rows where
+the reference's answer is a Python library's serialisation rather than OpenEnv's
+— <code>mcp.types.Tool.model_dump()</code>'s nine keys on each of the two agent doors,
 <code>fastmcp.client.client.CallToolResult</code> in two <code>result</code> values, the session
 extension, and one error code where the reference's own two branches disagree
-with each other. Each names the field and the type in the classifier's own
-words, on every run. <strong><code>OUT-OF-SCOPE</code> is zero for the first time</strong>, and the
-bucket is printed rather than deleted so that setting a future capture aside
-still costs somebody a line.</p>
+with each other — and one tool-door row: the undeclared keyword argument CPython
+refuses for a tool, which our agent door now refuses too but cannot spell in the
+interpreter's own words. (The other three that used to be here — the step door's
+extra key, <code>GET /schema</code> itself, and the three production-mode 404s — became
+replays as items 7, 8 and 9 landed.) Each names the field and the type in the
+classifier's own words, on every run. Each also carries one of three verdicts,
+subtotalled under the banner and asserted like every other count: <strong>refused</strong> on
+evidence where we could emit the bytes and decline to (the FastMCP shapes, the
+session extension, the minimal OpenAPI document), <strong>unreproducible</strong> for the row
+whose sentence is CPython's own, and <strong>not-yet</strong> — now <strong>zero</strong>, the conformance
+arc having closed it. That last subtotal is the one watched to zero, and it has
+arrived: a not-yet that comes back — a future capture we could match but have not
+— fails a line in <code>t_replay.c</code>. <strong><code>OUT-OF-SCOPE</code> is zero too</strong>, and both empty
+buckets are printed rather than deleted so that setting a future capture aside,
+or parking a new to-do, still costs somebody a line.</p>
 <hr>
 <div class="kicker"><span class="k">§ 3 · A fossil cannot be asked a new question</span><i></i></div>
 <h2 id="a-fossil-cannot-be-asked-a-new-question">A fossil cannot be asked a new question</h2>
 <p>A corpus proves you still agree with what the reference <em>said</em>. It cannot prove
-you agree with what the reference <em>does</em>. So ten more oracles grade this
+you agree with what the reference <em>does</em>. So fourteen more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:</p>
-<p>Ten, in five families — the count is <code>1 + 5 + 2 + 1 + 1</code>, because family 2
-drives four different servers with five scripts:</p>
+<p>Fourteen, in seven families — the count is <code>1 + 5 + 4 + 1 + 1 + 1 + 1</code>, because
+family 2 drives four different servers with five scripts and family 3 grades the
+client boundary from both chairs:</p>
 <div class="scroll plate"><table>
 <thead><tr><th class="nowrap">#</th><th class="nowrap">Oracle</th><th>What only it can prove</th></tr></thead>
 <tbody>
@@ -168,21 +222,34 @@ drives four different servers with five scripts:</p>
 <tr><td class="nowrap">2a–2d</td><td>the genuine upstream Python <code>EnvClient</code> completing an episode against our server — against <code>envs/counter.c</code>, against <code>envs/rewards.c</code>, at the frame cap, and against <strong><code>tour/01_minimal.c</code></strong>, which links no protocol library at all</td><td>that a real client, with none of our code in it, gets what it expects</td></tr>
 <tr><td class="nowrap">2e</td><td>the genuine upstream <code>MCPToolClient</code> — a <em>different</em> client, the reference's only consumer of a tool table — listing and calling two tools on <code>envs/echo_tools.c</code></td><td>the agent half of the dual API boundary. It reads the table into a pydantic model with <code>extra="forbid"</code> and three fields, so a fourth key on the wire fails before any assertion of ours runs</td></tr>
 <tr><td class="nowrap">3a, 3b</td><td><strong>our client completing an episode against the genuine upstream Python server</strong>, and the same client's bytes diffed across both servers</td><td>the reverse direction. A client tested only against its own server is a mirror, not a measurement</td></tr>
+<tr><td class="nowrap">3c, 3d</td><td><code>tour/03_client.c</code> — the client protocol hand-written with <code>src/wire/</code> and nothing from <code>src/proto/</code> — driving the same genuine Python server to <code>done</code>, and its client frames diffed byte for byte against <code>examples/oe_agent</code>'s</td><td>that the counted client half (<code>make lines-tour</code>) is the real protocol and not a paraphrase: the hand-written chair and the library chair emit identical bytes, and a server we did not write accepts both</td></tr>
 <tr><td class="nowrap">4</td><td>the <strong>official Model Context Protocol SDK</strong> driven at the reference and at both of our servers, all three dying on <code>McpError: Method not found: initialize</code></td><td>that "we are not an MCP server" is a <em>reproduction</em> and not a shortfall. Neither is the reference, and this is the byte-level proof of it</td></tr>
 <tr><td class="nowrap">5</td><td><code>interop/mcp_minimal_server.py</code> — a stdlib-only Python server the same <code>MCPToolClient</code> completes against on both doors with identical tool tables</td><td>how small a tool surface can be and still be real. A C implementation cannot demonstrate that alone: a reader has no way to tell a small protocol from a large one implemented tersely</td></tr>
+<tr><td class="nowrap">6</td><td><code>verifiers</code>' own OpenEnv taskset predicate — upstream's literal, read out of its source at run time — deciding from <code>GET /schema</code> alone that <code>envs/echo_tools.c</code> HAS tools</td><td>that the code a real trainer ships takes the tool branch against us. It reads one field, <code>action.title</code>, and our old generated title silently failed the test while every byte-diff stayed green</td></tr>
+<tr><td class="nowrap">7</td><td>a socket-level probe timing <strong>time-to-EOF</strong> and attempting <strong>connection reuse</strong> at both servers</td><td>the connection lifetime the corpus cannot see: its capture forced <code>Connection: close</code> on every exchange. Ours answers in sub-millisecond and closes (one exchange per connection, the GAP-23 posture); the reference keeps the socket alive — a real divergence, asserted rather than hidden</td></tr>
 </tbody></table></div>
 <p>They are <code>make interop</code> rather than part of <code>make check</code>, because each needs a
 second implementation running. <strong><code>sh interop/setup.sh</code> is what builds that second
 implementation</strong> — it clones the reference at the pinned revision, makes the
 venv, installs the reference package's own dependency set, and then installs
-<code>interop/requirements.txt</code> over the top so the six pinned versions win — and
-without it every oracle prints SKIP, which is honest and is not evidence.
-<code>tools/interop.sh</code> refuses a venv whose pydantic differs from the pin rather than
-grading against it, because a byte diff produced by a different pydantic is
-upstream's change reported as our regression.</p>
+<code>interop/requirements.txt</code> over the top so the seven pinned versions win — and
+without it every oracle prints SKIP, which is honest and is not evidence.</p>
+<p><strong>The pin is read from the corpus, and the whole of it is checked.</strong>
+<code>tools/interop.sh</code> reads <code>captured_with.packages</code> out of
+<a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>../tests/fixtures/reference-corpus.json</code> ↗</a>
+— the six versions in the table above, written there by <code>interop/recapture.py</code>
+at capture time — and refuses a venv that differs from any of them rather than
+grading against it, because a byte diff produced by a different library is
+upstream's change reported as our regression. It refuses <code>interop/requirements.txt</code>
+on the same comparison, so the pins file is a checked copy of the fossil and not
+a second opinion. It used to check <code>pydantic</code> alone, against a number scraped out
+of <code>requirements.txt</code>, while <code>fastmcp</code> — which owns six of the fifteen divergence
+rows — was not pinned at all.</p>
 <p>Real output, this machine, this tree:</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> PORT_PYTHON=8950 sh tools/interop.sh</span>
 interop.sh — /home/ericflo/Development/miniopenenv
+
+pinned peer: fastapi 0.140.0, fastmcp 3.4.4, mcp 1.28.1, pydantic 2.13.4, starlette 1.3.1, uvicorn 0.51.0
 
 <span class="ok">ok</span>    oracle 1: reference validator — 6/6 required criteria
 <span class="ok">ok</span>    oracle 2a: upstream EnvClient drove envs/counter.c to done
@@ -192,8 +259,12 @@ interop.sh — /home/ericflo/Development/miniopenenv
 <span class="ok">ok</span>    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
 <span class="ok">ok</span>    oracle 3a: examples/oe_agent drove the real Python server to done
 <span class="ok">ok</span>    oracle 3b: same client, both servers — 5 replies identical byte for byte
+<span class="ok">ok</span>    oracle 3c: tour/03_client.c drove the real Python server to done — the hand-written client
+<span class="ok">ok</span>    oracle 3d: examples/oe_agent (library) and tour/03_client (wire) sent 3 identical client frames byte for byte
 <span class="ok">ok</span>    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
 <span class="ok">ok</span>    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors
+<span class="ok">ok</span>    oracle 6: verifiers's taskset predicate decides envs/echo_tools.c HAS tools
+<span class="ok">ok</span>    oracle 7: time-to-EOF 0.112 ms here / 0.313 ms at the reference (both sub-linger; ours was ~1001 ms before the half-close) — one socket carries one exchange here, a second at the reference (keep-alive): the lifetime divergence the corpus never captured
 
 interop.sh: every oracle passed</code></pre>
 <p><strong>Oracle 2d is the guard on milestone 1</strong>, and it did not exist until Phase 4.
@@ -250,7 +321,7 @@ than a citation that does not hold.</p>
 <p>The reference's <code>/step</code> validator accepts the JSON string <code>"42"</code> as an integer,
 because pydantic's default mode is lax. <code>PROTOCOL.md</code>'s first draft suggested
 skipping that — strict validation is simpler and more defensible.</p>
-<p>It is also unimplementable, because two captured cases carry the error slug
+<p>It is also unimplementable, because two of the captured cases carry the error slug
 <code>int_parsing</code> — case 20 (<code>POST /step bad type</code>) and case 66
 (<code>ws err: VALIDATION_ERROR int_parsing</code>) — and <code>int_parsing</code> is the report of a
 conversion that was <strong>attempted</strong>. A strict validator cannot emit it, because it

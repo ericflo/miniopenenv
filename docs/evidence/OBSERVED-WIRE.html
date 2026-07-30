@@ -12,6 +12,23 @@
 <meta name="description" content="docs/evidence/OBSERVED-WIRE.md, rendered from the miniopenenv repository.">
 <title>docs/evidence/OBSERVED-WIRE.md — miniopenenv</title>
 <link rel="stylesheet" href="../../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/evidence/OBSERVED-WIRE.md — miniopenenv">
+<meta property="og:description" content="docs/evidence/OBSERVED-WIRE.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="OBSERVED-WIRE.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/evidence/OBSERVED-WIRE.md — miniopenenv">
+<meta name="twitter:description" content="docs/evidence/OBSERVED-WIRE.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -37,7 +54,7 @@
 <h1 id="observed-wire-traffic">Observed wire traffic</h1>
 <p>The machine-readable capture is the one the tests actually assert against:
 <strong><a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>../../tests/fixtures/reference-corpus.json</code> ↗</a></strong>,
-87 byte-exact cases from the reference server. Test files cite it by case number
+103 byte-exact cases from the reference server. Test files cite it by case number
 (<code>corpus case 30</code>), and <code>tests/t_http.c</code>, <code>tests/t_ws.c</code> and
 <code>tests/t_json_write.c</code> each name the cases they pin.
 <a href="../PROVENANCE.html"><code>../PROVENANCE.md</code></a> is how it was made and how it is used.</p>
@@ -117,7 +134,7 @@ and each is argued at the line it decides:</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="REFERENCE-NOTES.html"><code>REFERENCE-NOTES.md</code></a> — where each measured constant came from</li>
-<li><a href="../PROVENANCE.html"><code>../PROVENANCE.md</code></a> — the corpus, the ten oracles, and the four kinds of claim</li>
+<li><a href="../PROVENANCE.html"><code>../PROVENANCE.md</code></a> — the corpus, the fourteen oracles, and the four kinds of claim</li>
 <li><a href="../GAPS.html"><code>../GAPS.md</code></a> — <code>GAP-01</code> and <code>GAP-02</code> are the two this page is the evidence for</li>
 <li><a href="../NOT-THE-PROTOCOL.html"><code>../NOT-THE-PROTOCOL.md</code></a> — the eight deliberate divergences, several of which are rows in the table above</li>
 </ul>

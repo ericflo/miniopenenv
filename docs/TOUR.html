@@ -12,6 +12,23 @@
 <meta name="description" content="docs/TOUR.md, rendered from the miniopenenv repository.">
 <title>docs/TOUR.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/TOUR.md — miniopenenv">
+<meta property="og:description" content="docs/TOUR.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="TOUR.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/TOUR.md — miniopenenv">
+<meta name="twitter:description" content="docs/TOUR.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -37,7 +54,7 @@
 <h1 id="the-tour">The tour</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#before-you-read-anything">Before you read anything</a> · <a href="#two-more-instruments-when-you-want-them">Two more instruments, when you want them</a> · <a href="#the-directory-readmes">The directory READMEs</a> · <a href="#the-rest-of-the-documentation">The rest of the documentation</a> · <a href="#start-here-if-you-are-not-reading-code-yet" class="sub">Start here if you are not reading code yet</a> · <a href="#the-three-generated-documents" class="sub">The three generated documents</a> · <a href="#the-models-once-each" class="sub">The models, once each</a> · <a href="#what-the-instruments-found" class="sub">What the instruments found</a></nav>
 <p><strong>The dependency graph is the compiler's order. This document is yours.</strong></p>
-<p>Sixteen numbered steps — twenty-one stops, counting 6b, 7b, 7c, 8b and 13b — about an
+<p>Sixteen numbered steps — twenty-two stops, counting 6b, 7b, 7c, 8b, 8c and 13b — about an
 hour. Steps 1–7 are the complete answer to
 "what <em>is</em> OpenEnv"; everything after them is how a server that has to survive
 strangers is built underneath it.</p>
@@ -67,6 +84,7 @@ no file to mark.</p>
 <tr><td class="nowrap">7c</td><td><code>src/proto/validate.c</code></td><td>Lax coercion, and why a strict validator fails the replay</td></tr>
 <tr><td class="nowrap">8</td><td><code>tour/02_conformant.c</code></td><td><strong>The same environment, written with the library.</strong> 77 statements against 01's 254, no socket half at all, sixteen routes instead of two — and the same five server frames byte for byte. Its banner carries the <code>diff</code> that proves it</td></tr>
 <tr><td class="nowrap">8b</td><td><code>src/proto/client_codec.c</code></td><td><strong>The other end of the same five messages.</strong> What a client may send, what it must read from the top level of <code>data</code> rather than from inside the observation, and the URL derivation — the code behind the twenty <code>MUST 8.B.n</code> requirements in <a href="PROTOCOL.html#the-twenty-client-requirements"><code>PROTOCOL.md</code></a>. It is the client half in a pure function with no socket in it, which is why <code>tests/t_client.c</code> drives the whole client protocol without opening one. An RL trainer is a client, not a server, so this is the half that matters most if you are writing one</td></tr>
+<tr><td class="nowrap">8c</td><td><code>tour/03_client.c</code></td><td><strong>The client protocol, hand-written and counted — the other chair.</strong> 8b is the client codec with the library; this is the same nine messages written with <code>src/wire/</code> and <strong>nothing</strong> from <code>src/proto/</code>, the way <code>tour/01_minimal.c</code> (step 2) is the server. Fenced into a protocol half and a socket half so <code>make lines-tour</code> counts them: <strong>73 statements of client protocol</strong> stand behind the twenty <code>8.B</code> MUSTs, and the socket half is the cost of no <code>websockets</code> library. It drives the genuine Python reference to <code>done</code> (<code>interop.sh</code> oracle 3c) and sends byte-for-byte the same client frames as <code>examples/oe_agent</code> (oracle 3d)</td></tr>
 <tr><td class="nowrap">9</td><td><code>include/openenv/embed.h</code></td><td>Using the protocol without our main loop — and the seam the corpus replays through</td></tr>
 <tr><td class="nowrap">10</td><td><code>src/server/session.c</code></td><td>One episode, one arena, five message types</td></tr>
 <tr><td class="nowrap">11</td><td><code>src/server/http_stateless.c</code></td><td>The HTTP half, and why it validates differently</td></tr>
@@ -106,12 +124,12 @@ case names per pass, and it is the cheapest orientation available.</p>
 <p>which prints the claim step 2 exists to make, as a measurement rather than a
 paragraph. And:</p>
 <pre class="lang-sh"><code>./build/rel/tests/t_replay</code></pre>
-<p>which pushes all ninety-one captured reference cases through the four
+<p>which pushes all one hundred and three captured reference cases through the four
 pure functions in <code>include/openenv/embed.h</code> — no socket, no port, no Python,
 under a millisecond — and prints, by name and with its reason, every case it did
-<strong>not</strong> replay. Seventy-seven replay whole and one is split; the other thirteen
-are deliberate divergences, each named on stdout with the field that diverges
-and the Python type that produced it. Nothing is out of scope any more — that
+<strong>not</strong> replay. Eighty-eight replay whole and one is split; the
+other fourteen are deliberate divergences, each named on stdout with the field
+that diverges and the Python type that produced it. Nothing is out of scope any more — that
 bucket prints zero, which is a claim rather than an absence.</p>
 <div class="kicker"><span class="k">§ 2 · Two more instruments, when you want them</span><i></i></div>
 <h2 id="two-more-instruments-when-you-want-them">Two more instruments, when you want them</h2>
@@ -119,7 +137,8 @@ bucket prints zero, which is a claim rather than an absence.</p>
 make autobahn              # 517 RFC 6455 conformance cases, in docker, ~12 s
 make check-embed           # three third-party consumers, each really built and run
 make docker                # FROM scratch, then prove the container contract</code></pre>
-<p>The first pushes 574 seed inputs through six targets — the entry points of
+<p>The first pushes 631 seed inputs — 523 derived from the captured corpus plus
+108 committed regression inputs — through six targets — the entry points of
 <code>include/openenv/embed.h</code> and the two layers below them, plus the client codec,
 which is the only one that reads bytes a remote SERVER chose, plus the tool
 vocabulary, which is the only one whose input reaches an environment author's
@@ -156,7 +175,7 @@ code, because it is derived from it.</p>
 <tbody>
 <tr><td><a href="PROTOCOL.html"><code>PROTOCOL.md</code></a></td><td><strong>our statement of the protocol.</strong> The sixteen routes, the five and four message types, the envelope, the seven error strings, the twenty-three numbered server requirements <code>CONF-nn</code> and <code>MUST 8.A.n</code> cite, and the twenty client requirements <code>MUST 8.B.n</code> cites</td></tr>
 <tr><td><a href="NOT-THE-PROTOCOL.html"><code>NOT-THE-PROTOCOL.md</code></a></td><td>every refusal, with the reference's own observed bytes. Absences, out-of-scope surfaces, and eight deliberate divergences with their costs</td></tr>
-<tr><td><a href="PROVENANCE.html"><code>PROVENANCE.md</code></a></td><td>how the protocol was re-derived, the 87-case corpus, the ten oracles, and the statement that no upstream code is vendored</td></tr>
+<tr><td><a href="PROVENANCE.html"><code>PROVENANCE.md</code></a></td><td>how the protocol was re-derived, the 103-case corpus, the fourteen oracles, and the statement that no upstream code is vendored</td></tr>
 </tbody></table></div>
 <h3 id="the-three-generated-documents">The three generated documents</h3>
 <p><code>tools/gendocs.sh</code> writes three files, not the five an earlier design named. The

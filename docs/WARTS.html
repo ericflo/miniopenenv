@@ -12,6 +12,23 @@
 <meta name="description" content="docs/WARTS.md, rendered from the miniopenenv repository.">
 <title>docs/WARTS.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/WARTS.md — miniopenenv">
+<meta property="og:description" content="docs/WARTS.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="WARTS.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/WARTS.md — miniopenenv">
+<meta name="twitter:description" content="docs/WARTS.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -88,7 +105,7 @@ WHERE THE INTERESTING PART IS. `with_env` is four lines and is the wart.
 Everything else is the HTTP side of a divergence that has its own comment in
 src/proto/encode.c: this file calls oe__encode_obs_http and
 oe__encode_state_http, and src/server/session.c calls the other two.</code></pre>
-<p>Also referred to from: <code>include/openenv/embed.h:212</code> <code>src/server/handlers.h:52</code> <code>src/server/handlers.h:86</code> <code>src/server/http_stateless.c:201</code> <code>src/server/mcp.c:83</code></p>
+<p>Also referred to from: <code>include/openenv/embed.h:212</code> <code>src/server/handlers.h:57</code> <code>src/server/handlers.h:91</code> <code>src/server/http_stateless.c:201</code> <code>src/server/mcp.c:83</code></p>
 <h3 id="wart-02"><code>WART-02</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/encode.c#L79"><code>src/proto/encode.c:79</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-02: the metadata object reaches the wire twice in one body.
@@ -138,7 +155,7 @@ honoured-by: this function, which reaches for oe_jw_real in three of four
 The coercion is float(), not a cast: True becomes 1.0 and not 1. And None is
 not coerced at all, because Optional[float] admits it — so `null` survives on
 both transports and is the one arm where nothing happens.</code></pre>
-<p>Also referred to from: <code>envs/rewards.c:22</code> <code>examples/oe_probe.c:986</code> <code>examples/oe_probe.c:991</code> <code>examples/oe_probe.c:996</code> <code>src/proto/client_codec.c:153</code> <code>src/proto/encode.c:292</code> <code>src/proto/schema.c:386</code> <code>src/proto/types.h:128</code></p>
+<p>Also referred to from: <code>envs/rewards.c:22</code> <code>examples/oe_probe.c:986</code> <code>examples/oe_probe.c:991</code> <code>examples/oe_probe.c:996</code> <code>src/proto/client_codec.c:153</code> <code>src/proto/encode.c:292</code> <code>src/proto/schema.c:386</code> <code>src/proto/types.h:131</code></p>
 <h3 id="wart-04"><code>WART-04</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/encode.c#L246"><code>src/proto/encode.c:246</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-04: the key is always here, and its value is null when the metadata
@@ -178,7 +195,7 @@ observed:    GET /state -&gt; {"episode_id":null,"step_count":0} with no
 honoured-by: this function, which is write_base_state and then a closing
              brace — the loop that oe__encode_state_ws has is exactly what
              is missing here.</code></pre>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/http_stateless.c#L353"><code>src/server/http_stateless.c:353</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/http_stateless.c#L360"><code>src/server/http_stateless.c:360</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-05: this answer is truncated to the base State and the WebSocket's is
 not.
 claim:       /state describes the environment's state.
@@ -194,7 +211,7 @@ honoured-by: oe__encode_state_http, called one line below, against
              hardcoded base-State schema at GET /schema this is why a
              non-Python client can drive an arbitrary environment's actions
              and observations but not read its state.</code></pre>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/session.c#L459"><code>src/server/session.c:459</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/session.c#L472"><code>src/server/session.c:472</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-05: this transport shows the WHOLE state and GET /state shows two keys.
 claim:       one state object, one rendering of it.
 reference:   the WebSocket handler calls model_dump() on the environment's
@@ -209,7 +226,7 @@ honoured-by: this call to oe__encode_state_ws against the
              lines of difference, and it is why the README can say: can a
              non-Python client drive an arbitrary environment? Yes for
              actions and observations, no for state.</code></pre>
-<p>Also referred to from: <code>envs/counter.c:137</code> <code>envs/echo.c:87</code> <code>examples/oe_probe.c:1045</code> <code>include/openenv/openenv.h:676</code> <code>src/client/client.c:1394</code> <code>src/proto/client_codec.c:290</code> <code>src/proto/encode.c:321</code> <code>src/proto/schema.c:797</code> <code>tour/02_conformant.c:195</code></p>
+<p>Also referred to from: <code>envs/counter.c:137</code> <code>envs/echo.c:87</code> <code>examples/oe_probe.c:1045</code> <code>include/openenv/openenv.h:734</code> <code>src/client/client.c:1457</code> <code>src/proto/client_codec.c:308</code> <code>src/proto/encode.c:321</code> <code>src/proto/schema.c:797</code> <code>tour/02_conformant.c:195</code> <code>tour/03_client.c:606</code></p>
 <h3 id="wart-06"><code>WART-06</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/schema.c#L784"><code>src/proto/schema.c:784</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-06: /schema `state` describes the base State and never the environment.
@@ -250,12 +267,12 @@ observed:    a server registered as `counter_env` answers
 honoured-by: this key reading oe_env.name while the Task API below reads
              oe_env.task_env_name. Two members, because they are two
              facts.</code></pre>
-<p>Also referred to from: <code>envs/counter.c:159</code> <code>envs/echo.c:96</code> <code>envs/echo_tools.c:264</code> <code>src/server/http_const.c:511</code> <code>tour/02_conformant.c:216</code></p>
+<p>Also referred to from: <code>envs/counter.c:159</code> <code>envs/echo.c:96</code> <code>envs/echo_tools.c:333</code> <code>src/server/http_const.c:531</code> <code>tour/02_conformant.c:216</code></p>
 <h3 id="wart-08"><code>WART-08</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/envs/echo.c#L67"><code>envs/echo.c:67</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-08: a reset over the WebSocket carries no validation at all, so
 `params` is whatever the peer sent. This environment reads none of it.</code></pre>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/envs/echo_tools.c#L201"><code>envs/echo_tools.c:201</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/envs/echo_tools.c#L270"><code>envs/echo_tools.c:270</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-08: a reset over the WebSocket carries no validation at all, so
 `params` is whatever the peer sent. This environment reads none of it —
 the reference's `seed` is unused there too.</code></pre>
@@ -283,7 +300,7 @@ observed:    corpus 52 sends {"type":"reset","data":{"seed":-1}} and gets an
              17's 422 `greater_than_equal`.
 honoured-by: this function, which hands `data` to the environment untouched.
              The HTTP twin is oe__decode_reset_http, which checks both.</code></pre>
-<p>Also referred to from: <code>envs/counter.c:35</code> <code>src/proto/client_codec.h:69</code> <code>src/proto/decode.h:207</code> <code>tour/02_conformant.c:156</code></p>
+<p>Also referred to from: <code>envs/counter.c:35</code> <code>src/proto/client_codec.h:70</code> <code>src/proto/decode.h:207</code> <code>tour/02_conformant.c:156</code></p>
 <h3 id="wart-09"><code>WART-09</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/schema.c#L65"><code>src/proto/schema.c:65</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-09: one document, two key-ordering regimes.
@@ -303,6 +320,7 @@ honoured-by: this file's two halves. The straight line of keyword writes in
              every function below IS the sort, and the single `properties`
              loop is the regime that does not sort. No proposal in the design
              phase noticed the split; fixture 2 is what settled it.</code></pre>
+<p>Also referred to from: <code>envs/echo_tools.c:105</code></p>
 <h3 id="wart-10"><code>WART-10</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/errors.c#L186"><code>src/proto/errors.c:186</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-10: the upgrade is ACCEPTED and only then refused.
@@ -335,9 +353,9 @@ observed:    HTTP/1.1 101 Switching Protocols, then one text frame
 honoured-by: this function existing at all. A design with only
              oe_session_frame could not emit a frame that answers no
              client message.</code></pre>
-<p>Also referred to from: <code>src/server/conn.c:7</code> <code>src/server/conn.c:703</code> <code>src/server/conn.c:822</code> <code>src/server/conn.h:87</code></p>
+<p>Also referred to from: <code>src/server/conn.c:7</code> <code>src/server/conn.c:745</code> <code>src/server/conn.c:869</code> <code>src/server/conn.h:87</code></p>
 <h3 id="wart-11"><code>WART-11</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/session.c#L539"><code>src/server/session.c:539</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/session.c#L552"><code>src/server/session.c:552</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-11: nothing is sent back, and the reference client does not wait
 for anything.
 claim:       a request gets a response; that is what lock-step means.
@@ -351,7 +369,7 @@ honoured-by: this arm, which appends nothing at all. An
              the reference tree does send one, which is how we know
              clients do not read it.</code></pre>
 <h3 id="wart-12"><code>WART-12</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L1084"><code>src/proto/jsonrpc.c:1084</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L1106"><code>src/proto/jsonrpc.c:1106</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-12: a notification is answered.
 claim:       JSON-RPC 2.0 section 4.1 — "The Server MUST NOT reply to a
              Notification, including those that are within a batch
@@ -370,7 +388,7 @@ honoured-by: this arm, and by the branch that is NOT anywhere in this
              anyway — it gets a frame either way, and on WS /mcp an
              unexpected frame is a desynchronised session.</code></pre>
 <h3 id="wart-13"><code>WART-13</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L1020"><code>src/proto/jsonrpc.c:1020</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L1042"><code>src/proto/jsonrpc.c:1042</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-13: WS /mcp frames are SPACED and every other byte this server emits is
 compact.
 claim:       one server serialises JSON one way.
@@ -387,7 +405,7 @@ observed:    case 67  {"type":"mcp","data":{"jsonrpc":"2.0","id":1,...}}
              exactly those spaces.
 honoured-by: oe__rpc_open below, whose three arms are the only place in this
              program that OE_JSON_SPACED is ever selected.</code></pre>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/mcp.c#L488"><code>src/server/mcp.c:488</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/mcp.c#L525"><code>src/server/mcp.c:525</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-13: this one route is serialised with spaces.
 claim:       a server has an output encoding, not several.
 reference:   the WS /mcp handler sends json.dumps(...) at its DEFAULT
@@ -398,7 +416,7 @@ observed:    corpus 68 {"jsonrpc": "2.0", "id": 1, "error": {"code":
              same value, one wire apart.
 honoured-by: this framing argument, which is the only consumer of
              OE_JSON_SPACED in the entire program.</code></pre>
-<p>Also referred to from: <code>src/proto/client_codec.c:35</code> <code>src/proto/jsonrpc.c:1047</code> <code>src/proto/jsonrpc.c:990</code> <code>src/server/conn.c:864</code></p>
+<p>Also referred to from: <code>src/proto/client_codec.c:35</code> <code>src/proto/jsonrpc.c:1012</code> <code>src/proto/jsonrpc.c:1069</code> <code>src/server/conn.c:951</code></p>
 <h3 id="wart-14"><code>WART-14</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/json_parse.c#L86"><code>src/wire/json_parse.c:86</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-14: a parser's own diagnostics are on somebody else's wire.
@@ -421,7 +439,7 @@ honoured-by: this table, whose first twelve rows are transcribed verbatim,
              as ours, because nothing upstream produces them.</code></pre>
 <p>Also referred to from: <code>src/proto/errors.c:151</code></p>
 <h3 id="wart-15"><code>WART-15</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/http_const.c#L495"><code>src/server/http_const.c:495</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/server/http_const.c#L515"><code>src/server/http_const.c:515</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-15: a server with two different 404 bodies, and a name that
 disagrees with the one at GET /metadata.
 claim:       one server, one shape for "that is not here".
@@ -443,7 +461,7 @@ honoured-by: this branch and the route table's order in
              src/proto/routes.c, where the six templated rows precede
              every fixed one-segment path for exactly this reason.</code></pre>
 <h3 id="wart-16"><code>WART-16</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/client/client.c#L1341"><code>src/client/client.c:1341</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/client/client.c#L1404"><code>src/client/client.c:1404</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-16: `action` goes through untouched and becomes `data` itself. The
 wrapper POST /step puts around the same object is an extra key here, and
 the marker carrying the evidence is in src/proto/client_codec.c.</code></pre>
@@ -477,9 +495,9 @@ honoured-by: this line, which hands `data` on unwrapped, and the line
 oe__decode_ws, where the same object arrives bare. This one line is the
 whole of the difference, and corpus case 63 is what happens when a client
 sends this shape to the other transport.</code></pre>
-<p>Also referred to from: <code>envs/rewards.c:86</code> <code>src/proto/decode.c:435</code> <code>src/proto/decode.c:841</code> <code>src/proto/decode.h:234</code> <code>src/proto/decode.h:40</code> <code>src/server/http_stateless.c:194</code> <code>src/server/session.c:404</code></p>
+<p>Also referred to from: <code>envs/rewards.c:86</code> <code>src/proto/decode.c:435</code> <code>src/proto/decode.c:841</code> <code>src/proto/decode.h:234</code> <code>src/proto/decode.h:40</code> <code>src/server/http_stateless.c:194</code> <code>src/server/session.c:408</code></p>
 <h3 id="wart-17"><code>WART-17</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L921"><code>src/proto/jsonrpc.c:921</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L943"><code>src/proto/jsonrpc.c:943</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-17: a session created here spends the WebSocket's capacity
 budget, and nothing in the answer says so.
 claim:       two transports that do not share a message do not share
@@ -518,7 +536,7 @@ observed:    corpus 12 `application/json` -&gt; 200; corpus 15
              `application/json; charset=utf-8` and `application/vnd.api+json`
              are both 200 [probed].
 honoured-by: this function and the three-line rule at the top of read_body.</code></pre>
-<p>Also referred to from: <code>src/proto/decode.c:556</code> <code>src/proto/decode.h:189</code> <code>src/proto/decode.h:205</code> <code>src/server/http_stateless.c:418</code> <code>src/server/mcp.c:465</code></p>
+<p>Also referred to from: <code>src/proto/decode.c:556</code> <code>src/proto/decode.h:189</code> <code>src/proto/decode.h:205</code> <code>src/server/http_stateless.c:425</code> <code>src/server/mcp.c:502</code></p>
 <h3 id="wart-19"><code>WART-19</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/errors.c#L381"><code>src/proto/errors.c:381</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-19: an unhandled failure is not JSON.
@@ -531,7 +549,7 @@ observed:    500 Internal Server Error,
              `Internal Server Error`.
 honoured-by: this row, and PROTOCOL.md MUST 8.B.19 telling a client not
              to assume a non-2xx body parses.</code></pre>
-<p>Also referred to from: <code>src/proto/decode.c:573</code> <code>src/proto/errors.h:126</code> <code>src/server/conn.c:611</code> <code>src/server/handlers.h:120</code> <code>src/server/handlers.h:134</code> <code>src/server/handlers.h:21</code> <code>src/server/http_const.c:182</code> <code>src/server/http_handle.c:106</code> <code>src/server/http_handle.c:138</code> <code>src/server/http_handle.c:30</code> <code>src/server/http_stateless.c:171</code> <code>src/server/mcp.c:105</code> <code>src/server/serve.c:237</code></p>
+<p>Also referred to from: <code>src/proto/decode.c:573</code> <code>src/proto/errors.h:126</code> <code>src/server/conn.c:653</code> <code>src/server/handlers.h:125</code> <code>src/server/handlers.h:139</code> <code>src/server/handlers.h:21</code> <code>src/server/http_const.c:182</code> <code>src/server/http_handle.c:111</code> <code>src/server/http_handle.c:143</code> <code>src/server/http_handle.c:35</code> <code>src/server/http_stateless.c:171</code> <code>src/server/mcp.c:105</code> <code>src/server/serve.c:237</code></p>
 <h3 id="wart-20"><code>WART-20</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/validate.c#L237"><code>src/proto/validate.c:237</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-20: a string is an acceptable integer, and so is a boolean.
@@ -586,7 +604,7 @@ observed:    HEAD /health -&gt; 405 Method Not Allowed, `allow: GET`,
              `content-length: 31`, and no body (corpus case 10).
 honoured-by: M_GET_HEAD on the /openapi.json row and plain M_GET on every
              other GET row, which is what oe__route_allow reports.</code></pre>
-<p>Also referred to from: <code>src/proto/openapi.c:63</code></p>
+<p>Also referred to from: <code>src/proto/openapi.c:66</code></p>
 <h3 id="wart-22"><code>WART-22</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/errors.c#L596"><code>src/proto/errors.c:596</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-22: whether an error item carries `url` is decided by the CODE PATH
@@ -634,7 +652,7 @@ honoured-by: this function, which is reached for every JSON value that is
 `detail` is CPython's own diagnostic and is empty on two of the three
 framings: the reference's HTTP handler builds this message with no detail at
 all, and a well-formed non-object has no syntax error to describe.</code></pre>
-<p>Also referred to from: <code>src/proto/jsonrpc.c:753</code> <code>src/proto/jsonrpc.h:283</code></p>
+<p>Also referred to from: <code>src/proto/jsonrpc.c:775</code> <code>src/proto/jsonrpc.h:283</code></p>
 <h3 id="wart-24"><code>WART-24</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L460"><code>src/proto/jsonrpc.c:460</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-24: a `params` that is not an object is INVALID REQUEST, not
@@ -651,7 +669,7 @@ observed:    POST /mcp {"jsonrpc":"2.0","method":"tools/list",
 honoured-by: this branch, which raises the code the model raises rather
              than the code the method dispatcher would have.</code></pre>
 <h3 id="wart-25"><code>WART-25</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L766"><code>src/proto/jsonrpc.c:766</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L788"><code>src/proto/jsonrpc.c:788</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-25: a request that fails validation is answered with `"id":null`,
 even when it carried a perfectly good id.
 claim:       a JSON-RPC server echoes the id it was given, so a client
@@ -663,9 +681,9 @@ observed:    POST /mcp {"jsonrpc":"1.0","method":"tools/list","id":1}
              -&gt; {"jsonrpc":"2.0","id":null,...}      (corpus case 35)
 honoured-by: this assignment, which is BELOW the validation branch above
              and not above it.</code></pre>
-<p>Also referred to from: <code>src/proto/jsonrpc.c:760</code> <code>src/proto/jsonrpc.h:227</code></p>
+<p>Also referred to from: <code>src/proto/jsonrpc.c:782</code> <code>src/proto/jsonrpc.h:227</code></p>
 <h3 id="wart-26"><code>WART-26</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L797"><code>src/proto/jsonrpc.c:797</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L819"><code>src/proto/jsonrpc.c:819</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-26: an unrecognised method that carries a bad session id is
 answered about the session, not about the method.
 claim:       a server that does not have a method says so first.
@@ -681,9 +699,9 @@ honoured-by: this block, which fills `session_id` whatever the method
              is, and the contract in jsonrpc.h that says a caller
              resolves it before it acts on `todo`. The ORDER cannot live
              here, because the table it consults cannot.</code></pre>
-<p>Also referred to from: <code>src/proto/jsonrpc.c:885</code> <code>src/proto/jsonrpc.h:235</code> <code>src/proto/jsonrpc.h:384</code> <code>src/proto/jsonrpc.h:76</code> <code>src/proto/jsonrpc.h:92</code> <code>src/server/mcp.c:323</code> <code>src/server/mcp.c:342</code></p>
+<p>Also referred to from: <code>src/proto/jsonrpc.c:907</code> <code>src/proto/jsonrpc.h:235</code> <code>src/proto/jsonrpc.h:405</code> <code>src/proto/jsonrpc.h:76</code> <code>src/proto/jsonrpc.h:92</code> <code>src/server/mcp.c:360</code> <code>src/server/mcp.c:379</code></p>
 <h3 id="wart-27"><code>WART-27</code></h3>
-<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L847"><code>src/proto/jsonrpc.c:847</code> ↗</a>:</p>
+<p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/jsonrpc.c#L869"><code>src/proto/jsonrpc.c:869</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-27: `tools/call` answers about its PARAMS before it answers
 about the environment, so an environment with no tools at all still
 complains about a missing name.
@@ -745,7 +763,7 @@ which is the branch whose tool SHAPE we emit:
 Row 1 is here. Rows 2-4 are oe__rpc_fail_no_mcp,
 oe__rpc_fail_tool_not_found and oe__rpc_fail_tool_error, called by
 whoever holds the table.</code></pre>
-<p>Also referred to from: <code>src/proto/jsonrpc.c:58</code> <code>src/proto/jsonrpc.h:189</code> <code>src/proto/jsonrpc.h:44</code> <code>src/proto/types.h:384</code> <code>src/server/mcp.c:139</code></p>
+<p>Also referred to from: <code>src/proto/jsonrpc.c:58</code> <code>src/proto/jsonrpc.h:189</code> <code>src/proto/jsonrpc.h:44</code> <code>src/proto/types.h:387</code> <code>src/server/mcp.c:139</code></p>
 <h3 id="wart-28"><code>WART-28</code></h3>
 <p>Declared at <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/tool.h#L174"><code>src/proto/tool.h:174</code> ↗</a>:</p>
 <pre class="lang-text"><code>WART-28: an empty description is a key with an empty string, and a tool with
@@ -761,37 +779,37 @@ honoured-by: the description line in oe__tool_write_table, which writes the
              empty slice `oe_str_cstr(NULL)` produces rather than skipping
              the key, and oe__schema_write_tool_args, which writes `{}` for a
              tool with no argument table.</code></pre>
-<p>Also referred to from: <code>src/proto/tool.c:367</code></p>
+<p>Also referred to from: <code>src/proto/tool.c:426</code></p>
 <div class="kicker"><span class="k">§ 2 · CONF- — this line satisfies numbered server requirement n</span><i></i></div>
 <h2 id="conf---this-line-satisfies-numbered-server-requirement-n"><code>CONF-</code> — this line satisfies numbered server requirement <em>n</em></h2>
 <div class="scroll plate"><table>
 <thead><tr><th class="nowrap">#</th><th class="nowrap">Where</th><th>The citation</th></tr></thead>
 <tbody>
 <tr><td><code>CONF-01</code></td><td><code>src/server/serve.c:123</code></td><td>the container contract is TCP 8000 on 0.0.0.0, and both halves of it are defaults rather than arguments because every provider maps the container side to 8000 and several refuse any other value. A server that binds the loopback answers nothing from outside its container.</td></tr>
-<tr><td><code>CONF-02</code></td><td><code>src/server/http_const.c:557</code></td><td>200 with a JSON body, answered before any environment exists — which is what makes it a readiness probe rather than a liveness one.</td></tr>
-<tr><td><code>CONF-03</code></td><td><code>src/proto/openapi.c:137</code></td><td>GET /openapi.json returns a document whose <code>info.version</code> is a string beginning "1." and whose <code>paths</code> lists every HTTP route we publish.</td></tr>
+<tr><td><code>CONF-02</code></td><td><code>src/server/http_const.c:577</code></td><td>200 with a JSON body, answered before any environment exists — which is what makes it a readiness probe rather than a liveness one.</td></tr>
+<tr><td><code>CONF-03</code></td><td><code>src/proto/openapi.c:140</code></td><td>GET /openapi.json returns a document whose <code>info.version</code> is a string beginning "1." and whose <code>paths</code> lists every HTTP route we publish.</td></tr>
 <tr><td><code>CONF-04</code></td><td><code>src/server/http_const.c:108</code></td><td><code>name</code> and <code>description</code> are strings and the other four are nullable, which is exactly what the official validator reads.</td></tr>
 <tr><td><code>CONF-05</code></td><td><code>src/proto/schema.c:880</code></td><td>GET /schema answers with <code>action</code>, <code>observation</code> and <code>state</code>, each a JSON object — criterion 4 of <code>openenv validate --url</code>.</td></tr>
 <tr><td><code>CONF-06</code></td><td><code>src/proto/jsonrpc.c:522</code></td><td>POST /mcp with the body <code>{}</code> answers HTTP 200 with a JSON-RPC payload — never 4xx. This function composes that payload, and the status is the caller's: an error in this dialect is a 200 carrying an <code>error</code> member, which is the criterion the official validator checks and the one place OpenEnv's HTTP surface refuses to use HTTP's own error channel.</td></tr>
-<tr><td><code>CONF-07</code></td><td><code>src/proto/openapi.c:140</code></td><td>mode consistency — /reset, /step and /state appear together or not at all. All three are <code>simulation_only</code> rows in the table and we serve simulation mode, so all three appear, and the criterion is satisfied by the table rather than by a runtime agreement between two files.</td></tr>
+<tr><td><code>CONF-07</code></td><td><code>src/proto/openapi.c:143</code></td><td>mode consistency — /reset, /step and /state appear together or not at all. All three are <code>simulation_only</code> rows in the table, so the <code>production</code> bit decides the whole trio in one place: false publishes all three (the simulation arm), true skips all three (the production arm), and the criterion is satisfied by the column rather than by a runtime agreement between two files.</td></tr>
 <tr><td><code>CONF-08</code></td><td><code>src/server/http_stateless.c:150</code></td><td>an absent body, <code>{}</code> and <code>{"seed":n,"episode_id":s,…}</code> are all accepted; the answer is the four-key envelope in that key order with <code>metadata</code> always present; <code>seed &lt; 0</code> and a non-JSON content type are 422.</td></tr>
-<tr><td><code>CONF-09</code></td><td><code>src/server/http_stateless.c:288</code></td><td>the action arrives WRAPPED under <code>"action"</code> here (WART-16), the optional <code>timeout_s</code> and <code>request_id</code> are accepted beside it, and the answer is the same four-key envelope with <code>reward</code> coerced to a number or null.</td></tr>
-<tr><td><code>CONF-10</code></td><td><code>src/server/http_stateless.c:369</code></td><td>a flat object carrying at least <code>episode_id</code> (string or null) and <code>step_count</code> (a non-negative integer). Here it carries exactly those two, which is the wart above and is also the whole of the requirement.</td></tr>
+<tr><td><code>CONF-09</code></td><td><code>src/server/http_stateless.c:290</code></td><td>the action arrives WRAPPED under <code>"action"</code> here (WART-16), the optional <code>timeout_s</code> and <code>request_id</code> are accepted beside it, and the answer is the same four-key envelope with <code>reward</code> coerced to a number or null.</td></tr>
+<tr><td><code>CONF-10</code></td><td><code>src/server/http_stateless.c:376</code></td><td>a flat object carrying at least <code>episode_id</code> (string or null) and <code>step_count</code> (a non-negative integer). Here it carries exactly those two, which is the wart above and is also the whole of the requirement.</td></tr>
 <tr><td><code>CONF-11</code></td><td><code>src/proto/errors.c:622</code></td><td>action-validation failures carry an action-relative <code>loc</code>; envelope-validation failures carry one prefixed with "body".</td></tr>
-<tr><td><code>CONF-12</code></td><td><code>src/server/conn.c:659</code></td><td>the accept names no subprotocol, because /ws negotiates none.</td></tr>
+<tr><td><code>CONF-12</code></td><td><code>src/server/conn.c:701</code></td><td>the accept names no subprotocol, because /ws negotiates none.</td></tr>
 <tr><td><code>CONF-13</code></td><td><code>src/proto/decode.c:123</code></td><td>these five names are every client message WS /ws accepts. The extras pass further down is the other half of the same MUST — an envelope key that is not <code>type</code> or a declared <code>data</code> is VALIDATION_ERROR, never ignored.</td></tr>
 <tr><td><code>CONF-14</code></td><td><code>src/proto/encode.c:526</code></td><td>these four names, <code>type</code> before <code>data</code>, are the whole of what a server may emit on WS /ws — with <code>reward</code> uncoerced and <code>metadata</code> omitted when empty, which is what oe__encode_obs_ws above does.</td></tr>
 <tr><td><code>CONF-15</code></td><td><code>src/server/session.c:46</code></td><td>this pointer, held across frames, is the whole of "maintain per-connection session state". Two <code>step</code>s on one connection see accumulated state because they see the same <code>self</code>, and no <code>reset</code> is required first.</td></tr>
 <tr><td><code>CONF-16</code></td><td><code>src/proto/errors.c:76</code></td><td>the seven WSErrorCode strings, with VALIDATION_ERROR carrying <code>errors</code>, CAPACITY_REACHED carrying <code>active_sessions</code>/<code>max_sessions</code>, and FACTORY_ERROR carrying <code>factory_name</code>.</td></tr>
 <tr><td><code>CONF-17</code></td><td><code>src/server/session.c:139</code></td><td>capacity is reported in a frame, not in the handshake.</td></tr>
-<tr><td><code>CONF-18</code></td><td><code>src/server/conn.c:904</code></td><td>a <code>close</code> message is answered with silence and then a Close frame carrying 1000 with an empty reason. The three terminal error codes arrive here too, having already appended their frame.</td></tr>
-<tr><td><code>CONF-18</code></td><td><code>src/server/session.c:537</code></td><td>a close message is answered with silence, not a frame.</td></tr>
-<tr><td><code>CONF-19</code></td><td><code>src/proto/jsonrpc.c:824</code></td><td>POST /mcp and WS /mcp implement tools/list, tools/call, openenv/session/create and openenv/session/close; anything else is -32601 "Method not found: &lt;m&gt;".</td></tr>
-<tr><td><code>CONF-19</code></td><td><code>src/server/mcp.c:474</code></td><td>every JSON-RPC error, including a parse error, is HTTP 200. The status line describes the HTTP exchange and the <code>error</code> member describes the RPC — conflating them is how a client ends up retrying a malformed request forever.</td></tr>
-<tr><td><code>CONF-20</code></td><td><code>src/server/http_const.c:441</code></td><td>the six Task API routes are registered, <code>env_name</code> is matched case-insensitively, a mismatch is the second 404 and a match is a 501 naming the method — which is a conforming answer for an environment with no task set, and every environment this project ships has none.</td></tr>
-<tr><td><code>CONF-21</code></td><td><code>src/server/http_handle.c:24</code></td><td>every JSON answer this file can produce carries <code>content-type: application/json</code> and nothing else — no CORS header, no auth header, no header of ours. That is structural rather than disciplined: <code>oe_http_res</code> in src/wire/http.h has three header-shaped members (<code>allow</code>, <code>content_type</code>, <code>location</code>) and no extension point, so there is no way to attach a fourth header without editing the type. The one non-JSON answer is WART-19's 500, which is <code>text/plain</code> on purpose.</td></tr>
-<tr><td><code>CONF-22</code></td><td><code>src/server/http_handle.c:230</code></td><td>the three Starlette-compatible defaults, and all three are here rather than in a handler because none of them is an environment's business — a trailing slash is a 307 carrying <code>location</code>, a path that matches no row is a 404 with <code>{"detail":"Not Found"}</code>, and step 4 below is the 405 with <code>allow</code>.</td></tr>
-<tr><td><code>CONF-23</code></td><td><code>src/server/serve.c:427</code></td><td>a termination signal must produce a clean exit, and the only thing a handler does is write one byte to the pipe the loop is already watching. <code>docker stop</code> sends SIGTERM and then SIGKILLs ten seconds later; a server that ignores it makes every teardown take those ten seconds. SIGPIPE is deliberately NOT touched: it is suppressed per-send inside wire/net.c, because a process-wide disposition is the embedder's and we do not get to change it behind them.</td></tr>
+<tr><td><code>CONF-18</code></td><td><code>src/server/conn.c:973</code></td><td>a <code>close</code> message is answered with silence and then a Close frame carrying 1000 with an empty reason. The three terminal error codes arrive here too, having already appended their frame.</td></tr>
+<tr><td><code>CONF-18</code></td><td><code>src/server/session.c:550</code></td><td>a close message is answered with silence, not a frame.</td></tr>
+<tr><td><code>CONF-19</code></td><td><code>src/proto/jsonrpc.c:846</code></td><td>POST /mcp and WS /mcp implement tools/list, tools/call, openenv/session/create and openenv/session/close; anything else is -32601 "Method not found: &lt;m&gt;".</td></tr>
+<tr><td><code>CONF-19</code></td><td><code>src/server/mcp.c:511</code></td><td>every JSON-RPC error, including a parse error, is HTTP 200. The status line describes the HTTP exchange and the <code>error</code> member describes the RPC — conflating them is how a client ends up retrying a malformed request forever.</td></tr>
+<tr><td><code>CONF-20</code></td><td><code>src/server/http_const.c:440</code></td><td>the six Task API routes are registered, <code>env_name</code> is matched case-insensitively, a mismatch is the second 404 and a match is a 501 naming the method — which is a conforming answer for an environment with no task set, and every environment this project ships has none.</td></tr>
+<tr><td><code>CONF-21</code></td><td><code>src/server/http_handle.c:29</code></td><td>every JSON answer this file can produce carries <code>content-type: application/json</code> and nothing else — no CORS header, no auth header, no header of ours. That is structural rather than disciplined: <code>oe_http_res</code> in src/wire/http.h has three header-shaped members (<code>allow</code>, <code>content_type</code>, <code>location</code>) and no extension point, so there is no way to attach a fourth header without editing the type. The one non-JSON answer is WART-19's 500, which is <code>text/plain</code> on purpose.</td></tr>
+<tr><td><code>CONF-22</code></td><td><code>src/server/http_handle.c:254</code></td><td>the three Starlette-compatible defaults, and all three are here rather than in a handler because none of them is an environment's business — a trailing slash is a 307 carrying <code>location</code>, a path that matches no row is a 404 with <code>{"detail":"Not Found"}</code>, and step 4 below is the 405 with <code>allow</code>.</td></tr>
+<tr><td><code>CONF-23</code></td><td><code>src/server/serve.c:428</code></td><td>a termination signal must produce a clean exit, and the only thing a handler does is write one byte to the pipe the loop is already watching. <code>docker stop</code> sends SIGTERM and then SIGKILLs ten seconds later; a server that ignores it makes every teardown take those ten seconds. SIGPIPE is deliberately NOT touched: it is suppressed per-send inside wire/net.c, because a process-wide disposition is the embedder's and we do not get to change it behind them.</td></tr>
 </tbody></table></div>
 <nav class="rail"><div class="kicker"><span class="k">The protocol, from five sides</span><i></i></div>
 <div class="scroll"><table><tbody>

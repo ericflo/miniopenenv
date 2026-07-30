@@ -12,6 +12,23 @@
 <meta name="description" content="docs/NOT-THE-PROTOCOL.md, rendered from the miniopenenv repository.">
 <title>docs/NOT-THE-PROTOCOL.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/NOT-THE-PROTOCOL.md — miniopenenv">
+<meta property="og:description" content="docs/NOT-THE-PROTOCOL.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="NOT-THE-PROTOCOL.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/NOT-THE-PROTOCOL.md — miniopenenv">
+<meta name="twitter:description" content="docs/NOT-THE-PROTOCOL.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -35,7 +52,7 @@
 
 <main>
 <h1 id="not-the-protocol">Not the protocol</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#absent--there-is-nothing-there">[absent] — there is nothing there</a> · <a href="#the-refusal-that-did-not-survive-its-own-evidence">The refusal that did not survive its own evidence</a> · <a href="#what-a-tool-surface-is" class="sub">What a tool surface is</a> · <a href="#out-of-scope--on-somebodys-wire-and-refused">[out of scope] — on somebody's wire, and refused</a> · <a href="#fastmcps-nine-key-tool-dump" class="sub">FastMCP's nine-key <code>Tool</code> dump</a> · <a href="#fastmcps-calltoolresult-envelope" class="sub">FastMCP's <code>CallToolResult</code> envelope</a> · <a href="#spec-mcp-initialize-and-the-whole-lifecycle-behind-it" class="sub">Spec-MCP: <code>initialize</code>, and the whole lifecycle behind it</a> · <a href="#openenvsessioncreate" class="sub"><code>openenv/session/create</code></a> · <a href="#production-mode" class="sub">Production mode</a> · <a href="#the-date-and-server-headers" class="sub">The <code>date</code> and <code>server</code> headers</a> · <a href="#divergent--different-bytes-on-purpose-at-a-cost">[divergent] — different bytes, on purpose, at a cost</a> · <a href="#1-non-minimal-websocket-frame-lengths--we-refuse-the-reference-accepts" class="sub">1. Non-minimal WebSocket frame lengths — we refuse, the reference accepts</a> · <a href="#2-a-websocket-version-mismatch--426-against-the-references-400" class="sub">2. A WebSocket version mismatch — 426 against the reference's 400</a> · <a href="#3-oe_ws_max_frame--256-kib-against-the-references-16-mib" class="sub">3. <code>OE_WS_MAX_FRAME</code> — 256 KiB against the reference's 16 MiB</a> · <a href="#4-oe_ws_max_message_server--1-mib-against-the-references-16-mib" class="sub">4. <code>OE_WS_MAX_MESSAGE_SERVER</code> — 1 MiB against the reference's 16 MiB</a> · <a href="#5-close-code-1002-where-the-reference-sends-1009" class="sub">5. Close code 1002 where the reference sends 1009</a> · <a href="#6-integers-wider-than-int64_t" class="sub">6. Integers wider than <code>int64_t</code></a> · <a href="#7-discovery-does-not-advance-step_count" class="sub">7. Discovery does not advance <code>step_count</code></a> · <a href="#8-get-schema-does-not-describe-the-two-tool-actions" class="sub">8. <code>GET /schema</code> does not describe the two tool actions</a> · <a href="#also-ours-rather-than-the-protocols">Also ours rather than the protocol's</a></nav>
+<nav class="contents"><span class="lbl">Contents</span><a href="#absent--there-is-nothing-there">[absent] — there is nothing there</a> · <a href="#the-refusal-that-did-not-survive-its-own-evidence">The refusal that did not survive its own evidence</a> · <a href="#what-a-tool-surface-is" class="sub">What a tool surface is</a> · <a href="#out-of-scope--on-somebodys-wire-and-refused">[out of scope] — on somebody's wire, and refused</a> · <a href="#fastmcps-nine-key-tool-dump" class="sub">FastMCP's nine-key <code>Tool</code> dump</a> · <a href="#fastmcps-calltoolresult-envelope" class="sub">FastMCP's <code>CallToolResult</code> envelope</a> · <a href="#spec-mcp-initialize-and-the-whole-lifecycle-behind-it" class="sub">Spec-MCP: <code>initialize</code>, and the whole lifecycle behind it</a> · <a href="#openenvsessioncreate" class="sub"><code>openenv/session/create</code></a> · <a href="#production-mode--served-and-off-by-default" class="sub">Production mode — served, and off by default</a> · <a href="#the-date-and-server-headers" class="sub">The <code>date</code> and <code>server</code> headers</a> · <a href="#divergent--different-bytes-on-purpose-at-a-cost">[divergent] — different bytes, on purpose, at a cost</a> · <a href="#1-non-minimal-websocket-frame-lengths--we-refuse-the-reference-accepts" class="sub">1. Non-minimal WebSocket frame lengths — we refuse, the reference accepts</a> · <a href="#2-a-websocket-version-mismatch--426-against-the-references-400" class="sub">2. A WebSocket version mismatch — 426 against the reference's 400</a> · <a href="#3-oe_ws_max_frame--256-kib-against-the-references-16-mib" class="sub">3. <code>OE_WS_MAX_FRAME</code> — 256 KiB against the reference's 16 MiB</a> · <a href="#4-oe_ws_max_message_server--1-mib-against-the-references-16-mib" class="sub">4. <code>OE_WS_MAX_MESSAGE_SERVER</code> — 1 MiB against the reference's 16 MiB</a> · <a href="#5-close-code-1002-where-the-reference-sends-1009" class="sub">5. Close code 1002 where the reference sends 1009</a> · <a href="#6-integers-wider-than-int64_t" class="sub">6. Integers wider than <code>int64_t</code></a> · <a href="#7-discovery-does-not-advance-step_count" class="sub">7. Discovery does not advance <code>step_count</code></a> · <a href="#8-the-step-door-accepts-a-tool-action-our-schema-forbids" class="sub">8. The step door accepts a tool action our <code>/schema</code> forbids</a> · <a href="#also-ours-rather-than-the-protocols">Also ours rather than the protocol's</a></nav>
 <p><strong>Refusals are pedagogy.</strong> This project exists to make visible where the OpenEnv
 protocol ends, and the sharpest way to do that is to say what a conforming
 implementation does <em>not</em> have to do — with the reference's own bytes beside
@@ -57,16 +74,18 @@ document exists to prevent:</p>
 <h2 id="absent--there-is-nothing-there">[absent] — there is nothing there</h2>
 <p>Each row below was established by reading captured traffic, not by reading
 documentation. Start with the strongest available evidence: <strong>seven distinct
-header names appear across all 62 captured HTTP responses, and that is the
+header names appear across all 78 captured HTTP responses, and that is the
 complete set.</strong></p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> python3 -c '...print every header name in the corpus...'</span>
-http cases: 62
+http cases: 78
 every header name seen: ['allow', 'connection', 'content-length',
                          'content-type', 'date', 'location', 'server']</code></pre>
-<p>Five of them are on every response; <code>allow</code> appears on a 405 and <code>location</code> on
-a 307. A typical one, complete, from case 0:</p>
+<p>Four of them — <code>date</code>, <code>server</code>, <code>content-length</code>, <code>connection</code> — are on every
+one of the 66; <code>content-type</code> is on 65, the exception being the 307 with an
+empty body; <code>allow</code> appears on the four 405s and <code>location</code> on that one 307. A
+typical response, complete, from case 0:</p>
 <pre class="lang-text"><code>HTTP/1.1 200 OK
-date: Mon, 27 Jul 2026 05:54:34 GMT
+date: Tue, 28 Jul 2026 09:45:37 GMT
 server: uvicorn
 content-length: 20
 content-type: application/json
@@ -131,8 +150,8 @@ which has no tool surface of any kind:</p>
 <p>The dispatcher reads <code>params["name"]</code> at <code>http_server.py:967</code> and answers about
 the <em>params</em> at <code>:970-975</code> — <strong>above</strong> the <code>mcp_client is None and mcp_server is None</code> test at <code>:977</code>. We answered <code>-32603</code> to both, so the first row was one
 input with a wrong code and a wrong message, in the single case the refusal
-cited as its proof. <code>WART-27</code> is the branch that fixes it and corpus cases 83,
-84 and 86 are the rows that now pin it, on an environment with tools and on one
+cited as its proof. <code>WART-27</code> is the branch that fixes it and corpus cases <a href="../corpus.html#case-83">83</a>,
+<a href="../corpus.html#case-84">84</a> and <a href="../corpus.html#case-86">86</a> are the rows that now pin it, on an environment with tools and on one
 without.</p>
 <h3 id="what-a-tool-surface-is">What a tool surface is</h3>
 <p>Three keys, and one spelling per door. Live from <code>build/rel/bin/echo_tools</code>,
@@ -207,7 +226,7 @@ argument at a tenth of the width: we decline bytes whose provenance is a Python
 library rather than an OpenEnv decision.</p>
 <h3 id="fastmcps-nine-key-tool-dump">FastMCP's nine-key <code>Tool</code> dump</h3>
 <p>Every shipped <code>MCPEnvironment</code> sets <code>mcp_client</code>, so this is what <code>tools/list</code>
-answers on the reference's <code>/mcp</code> today (corpus case 40, first tool only):</p>
+answers on the reference's <code>/mcp</code> today (corpus case <a href="../corpus.html#case-40">40</a>, first tool only):</p>
 <pre class="lang-json plate"><code>{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"echo_message","title":null,
 "description":"Echo back the provided message.","inputSchema":{"additionalProperties":false,
 "properties":{"message":{"type":"string","description":"The message to echo back"}},
@@ -233,11 +252,11 @@ the original refusal was right to fear, and exactly one branch away from where
 it aimed.</p>
 <p>We emit <code>http_server.py:945-958</code> instead: the same server's own hand-written
 three keys, reachable with no FastMCP object in the process at all (corpus cases
-80–82, captured from a synthetic <code>mcp_server</code>-only environment). Case 40 is
+<a href="../corpus.html#case-80">80</a>–<a href="../corpus.html#case-82">82</a>, captured from a synthetic <code>mcp_server</code>-only environment). Case 40 is
 <code>EXPECTED-DIVERGENT</code> in every replay run, and the classifier prints that
 paragraph rather than a port number.</p>
 <h3 id="fastmcps-calltoolresult-envelope">FastMCP's <code>CallToolResult</code> envelope</h3>
-<p>The matching <code>tools/call</code> reply (corpus case 41):</p>
+<p>The matching <code>tools/call</code> reply (corpus case <a href="../corpus.html#case-41">41</a>):</p>
 <pre class="lang-json"><code>{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"Hello!",
 "annotations":null,"meta":null}],"structured_content":{"result":"Hello!"},
 "meta":{"fastmcp":{"wrap_result":true}},"data":"Hello!","is_error":false}}</code></pre>
@@ -328,7 +347,7 @@ a session id to a table, and <code>GAP-19</code> in <code>src/server/mcp.c</code
 declining: we answer <code>-32000 "Session creation is not supported on this transport"</code> with <code>data:null</code>, because this seam owns no table, no random source
 and no clock. That is a divergence in the whole sentence rather than in one
 field — there is no server state in which the reference emits our message, and
-none in which we emit theirs — which is why corpus case 42 is listed as
+none in which we emit theirs — which is why corpus case <a href="../corpus.html#case-42">42</a> is listed as
 divergent rather than matched.</p>
 <p><strong>What the refusal costs, and it is small:</strong> an <code>MCPToolClient</code> with
 <code>use_production_mode = True</code> cannot drive our <code>/mcp</code> door, because
@@ -340,18 +359,35 @@ fine; so does any raw JSON-RPC client, because <code>session_id</code> is option
 everywhere else. <code>tools/interop.sh</code> oracle 2e is the genuine client completing
 both <code>list_tools</code> and <code>call_tool</code> against <code>envs/echo_tools.c</code> with the session
 extension refused throughout.</p>
-<h3 id="production-mode">Production mode</h3>
-<p>The route table carries a <code>simulation_only</code> column, and nothing in this project
-ever sets the server to production mode. In production the reference removes
-<code>/reset</code>, <code>/step</code> and <code>/state</code> and answers <strong>404</strong> for them (corpus cases 43, 44,
-45) while leaving <code>WS /ws</code> working (case 78) — so "production" removes the
-stateless HTTP mirror and keeps the transport episodes actually run on.</p>
-<p><code>grep -rn "ServerMode.PRODUCTION"</code> over the reference's <code>src/</code> and <code>envs/</code>
-returns nothing: the mode is observable and unreachable from any shipped entry
-point. We serve simulation mode, the column is in the table so that a reader who
-meets a 404 for <code>POST /reset</code> against somebody else's server finds the
-explanation, and the four production cases are four of the eleven exchanges the
-replay reports as EXPECTED-DIVERGENT.</p>
+<h3 id="production-mode--served-and-off-by-default">Production mode — served, and off by default</h3>
+<p>This section used to argue a refusal; it no longer can, and that is the point of
+the conformance arc's last step. The route table's <code>simulation_only</code> column is
+now <strong>read at runtime</strong>: <code>oe_serve_opts.production</code>, and the <code>production</code>
+parameter of <code>oe_http_handle</code>, select the reference's <code>ServerMode.PRODUCTION</code>
+(<code>register_routes(app, mode=...)</code>; the route set was mapped empirically in
+<code>reference/notes/WIRE-CAPTURE.md</code> §"Simulation vs production mode"). In that mode
+the three rows <code>/reset</code>, <code>/step</code> and <code>/state</code> cease to exist — a request to one
+is the generic <code>{"detail":"Not Found"}</code> <strong>404</strong>, answered before the method is
+checked, so <code>POST /reset</code> with the correct verb is a 404 and not a 405 — and
+<code>GET /openapi.json</code> omits them from <code>paths</code>. <code>WS /ws</code> is untouched, so the
+transport episodes actually run on survives while the stateless HTTP mirror does
+not. Corpus cases <a href="../corpus.html#case-43">43</a>, <a href="../corpus.html#case-44">44</a> and <a href="../corpus.html#case-45">45</a> (port 8903) were captured against this mode and
+now <strong>replay byte for byte</strong>; the production <code>/openapi.json</code> (case 47) is one of
+the fifteen exchanges the replay still reports as <code>EXPECTED-DIVERGENT</code>, and it is
+there for the minimal-document reason case 4 is, not because of the mode.
+<code>docs/PROTOCOL.md</code> states the same behaviour in the route table there.</p>
+<p>What remains true, and is the only reason this is still worth a heading: the mode
+is <strong>unreachable from any shipped reference entry point</strong>.
+<code>grep -rn "ServerMode.PRODUCTION"</code> over the reference's <code>src/</code> and <code>envs/</code>
+returns nothing, and its two public factories — <code>create_app()</code> and
+<code>create_fastapi_app()</code> — accept no <code>mode</code> argument and both register the default.
+So it is a real, observable protocol mode that no environment the reference ships
+can actually be in; the corpus captured it against a purpose-built server
+(<code>interop/prod_env.py</code>, which re-registers the counter through
+<code>register_routes(..., ServerMode.PRODUCTION)</code>). This project serves it because
+the column is a protocol fact, and a fact the build can enforce should not sit in
+a comment — but simulation is the default, which is what every shipped
+environment on either side runs.</p>
 <h3 id="the-date-and-server-headers">The <code>date</code> and <code>server</code> headers</h3>
 <p>We emit neither. <code>date</code> needs a clock, and <code>src/proto/</code> may not read one —
 <code>tools/check.sh</code> rule 14 fails the build if it acquires the ability. <code>server: uvicorn</code> would be false. Every other header in the captured responses we
@@ -467,40 +503,42 @@ explanation and not a defence.</p>
 answer it — the exact coupling the const table exists to remove. <code>envs/echo.c</code>
 and <code>envs/counter.c</code> would each have grown a branch about a feature they do not
 have. <code>src/proto/encode.c</code> carries this at the encoder that writes the table.</p>
-<h3 id="8-get-schema-does-not-describe-the-two-tool-actions">8. <code>GET /schema</code> does not describe the two tool actions</h3>
-<p>The step door accepts two actions our own published action model forbids. The
-tool sniff (<code>src/proto/decode.c</code>, <code>oe__decode_tool_action</code>) runs <em>before</em> the
-field validator, so for any environment with a tool table the two tool shapes
-bypass the action schema entirely — including its <code>additionalProperties:false</code>.</p>
+<h3 id="8-the-step-door-accepts-a-tool-action-our-schema-forbids">8. The step door accepts a tool action our <code>/schema</code> forbids</h3>
+<p>Our <code>GET /schema</code> now publishes the reference's tool action model (see below),
+but the step door does not yet enforce it. The tool sniff
+(<code>src/proto/decode.c</code>, <code>oe__decode_tool_action</code>) runs <em>before</em> the field
+validator, so for any environment with a tool table the two tool shapes bypass
+the action schema entirely — including its <code>additionalProperties:false</code> and its
+required <code>tool_name</code>.</p>
 <p><strong>Measured, <code>build/rel/bin/echo_tools</code> on one socket:</strong></p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> curl -s :8961/schema | wc -c</span>
-1234
-<span class="cmd"><span class="sig">$</span> curl -s :8961/schema | python3 -c 'import json,sys;print(json.load(sys.stdin)["action"])'</span>
-{'additionalProperties': False, 'properties': {'metadata': {…}}, 'title': 'EchoAction', 'type': 'object'}
-
-<span class="cmd"><span class="sig">$</span> curl -s -X POST :8961/step -d '{"action":{"type":"list_tools"}}'</span>
-{"observation":{"metadata":{},"tools":[{"name":"echo_message",…}]},…}      # 200
+3061
+<span class="cmd"><span class="sig">$</span> curl -s :8961/schema | python3 -c 'import json,sys;print(json.load(sys.stdin)["action"]["title"])'</span>
+CallToolAction
 <span class="cmd"><span class="sig">$</span> curl -s -X POST :8961/step -d '{"action":{"type":"list_tools","extra":1}}'</span>
 {"observation":{"metadata":{},"tools":[{"name":"echo_message",…}]},…}      # 200</code></pre>
 <p>The same binary, serving <code>envs/counter.c</code>, answers <code>{"type":"list_tools"}</code> with
-<code>422 extra_forbidden</code> on <code>type</code> — so the published document is contradicted
-<strong>only for tool-bearing environments</strong>, which is the surprising direction.</p>
-<p><strong>The reference is self-consistent here and we are not.</strong> <code>:8902/schema</code> is 3061
-bytes against our 1234, and its action model carries <code>type</code>, <code>tool_name</code> and
-<code>arguments</code> as properties, because the reference's tool actions are pydantic
-action classes and its schema is generated from them. A client reading it learns
-what the step door takes. A client reading ours learns about <code>metadata</code>.</p>
-<p><strong>What it costs:</strong> a consumer that generates a request from <code>GET /schema</code> cannot
-generate a tool call, and a consumer that <em>validates</em> against it will reject one
-we accept. Both corpus documents are captured — cases 88 and 89, classified
-<code>EXPECTED-DIVERGENT</code> — so the gap is held as reference bytes rather than as a
-sentence in a comment.</p>
-<p><strong>The alternative, and why it was not taken:</strong> synthesise the three properties
-into the action schema when <code>env-&gt;tools != NULL</code>. That means writing JSON Schema
-we never captured — the reference's are pydantic's rendering of two action
-classes, with <code>anyOf</code> branches and defaults we have no oracle for — which is
-inventing protocol in order to describe protocol. <code>GAP-22</code> at the sniff is the
-long form.</p>
+<code>422 extra_forbidden</code> on <code>type</code> — so the behaviour is lax <strong>only for
+tool-bearing environments</strong>, which is the surprising direction.</p>
+<p><strong>The schema half is closed, and closing it did not cost an invention.</strong>
+<code>:8902/schema</code> is 3061 bytes and its action model is the framework's
+<code>CallToolAction</code>, carrying <code>type</code>, <code>tool_name</code> and <code>arguments</code>. Corpus case <a href="../corpus.html#case-88">88</a>
+captured that document, so <code>envs/echo_tools.c</code> hands it over whole through the
+<code>action_schema_json</code> escape hatch and our <code>/schema</code> now reproduces it byte for
+byte. The earlier claim here — that closing the gap meant synthesising JSON
+Schema we never captured — was wrong: the bytes were in the corpus the whole
+time. A client reading our <code>/schema</code> now learns exactly what the step door
+takes, and a real trainer's tool-discovery predicate, which keys on
+<code>action.title</code>, fires on <code>CallToolAction</code> where the generator's <code>EchoAction</code>
+silently turned it off (<code>interop/interop_verifiers_schema.py</code>, oracle 6).</p>
+<p><strong>What is left, and whose it is.</strong> The <em>behaviour</em>: the step door still accepts
+the <code>extra</code> key and the missing <code>tool_name</code> that the model we now publish
+forbids, so a consumer that <em>validates</em> a request against <code>GET /schema</code> will
+reject one we accept. That row is held as reference bytes, classified
+<code>EXPECTED-DIVERGENT</code>, and closing it is item 8. <code>GAP-22</code> at the sniff is the long
+form, and it separates this environment — which quotes the captured schema — from
+one that leans on the generator, which still cannot describe the tool actions it
+accepts.</p>
 <hr>
 <div class="kicker"><span class="k">§ 5 · Also ours rather than the protocol's</span><i></i></div>
 <h2 id="also-ours-rather-than-the-protocols">Also ours rather than the protocol's</h2>

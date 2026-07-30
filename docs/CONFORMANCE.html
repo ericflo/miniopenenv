@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="docs/CONFORMANCE.md, rendered from the miniopenenv repository.">
+<title>docs/CONFORMANCE.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/CONFORMANCE.md — miniopenenv">
+<meta property="og:description" content="docs/CONFORMANCE.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="CONFORMANCE.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/CONFORMANCE.md — miniopenenv">
+<meta name="twitter:description" content="docs/CONFORMANCE.md, rendered from the miniopenenv repository.">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">the&nbsp;wire</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">docs/CONFORMANCE.md → html</p>
+
+<main>
+<h1 id="the-conformance-ledger">The conformance ledger</h1>
+<p><code>build/conformance/expectations.json</code> is the machine-readable verdict for every
+exchange in the captured reference corpus — one entry per HTTP message and per
+WebSocket frame, each carrying the verdict <code>tests/t_replay.c</code> reached
+(<code>REPLAYED</code>, <code>REFUSED</code>, <code>UNREPRODUCIBLE</code>, or <code>NOT-YET</code>), the sentence explaining
+any divergence, and the normalisation to apply before comparing — closed by a
+<code>totals</code> block of the same subtotals the test asserts.</p>
+<p>Regenerate it from the repository root with <code>make conformance</code>, which sets
+<code>OE_CONFORMANCE_LEDGER=build/conformance/expectations.json</code> and replays the
+corpus through the pure functions; that variable gates the write, so an ordinary
+<code>make test</code> produces no ledger, while <code>make check</code> regenerates it and fails if
+its entry count ever drifts from the total the test asserts.</p>
+<p>A second-language implementer — writing the server in Go, Rust, or anything else
+— grades themselves from this file alone, never reading a line of C: replay each
+corpus request through their own code, apply the entry's named normalisation,
+and require the bytes to match the corpus response for every <code>REPLAYED</code> entry,
+while each <code>REFUSED</code>, <code>UNREPRODUCIBLE</code>, or <code>NOT-YET</code> entry marks a response they
+are free — or, for <code>UNREPRODUCIBLE</code>, unable — to answer differently, with the
+reason given in full.</p>
+<p>Their conformance score is then the fraction of <code>REPLAYED</code> entries their
+implementation reproduces byte for byte, read straight off the ledger with no
+interpreter, no corpus archaeology, and no C.</p>
+<nav class="rail"><p class="back"><a href="index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from docs/CONFORMANCE.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

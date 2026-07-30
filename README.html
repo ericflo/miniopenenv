@@ -12,6 +12,23 @@
 <meta name="description" content="README.md, rendered from the miniopenenv repository.">
 <title>README.md — miniopenenv</title>
 <link rel="stylesheet" href="site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="README.md — miniopenenv">
+<meta property="og:description" content="README.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="README.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="README.md — miniopenenv">
+<meta name="twitter:description" content="README.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -63,7 +80,7 @@ then take <a href="docs/TOUR.html">the tour</a>: sixteen steps, about an hour, a
 will know the protocol rather than a codebase.</li>
 <li><strong>You are implementing OpenEnv in another language</strong> — <a href="docs/PROTOCOL.html"><code>docs/PROTOCOL.md</code></a>
 (the numbered requirements), <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code> ↗</a>
-(87 byte-exact captured cases to test against), and <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a>
+(103 byte-exact captured cases to test against), and <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a>
 (where the protocol is underspecified and you will have to choose) are the spec that
 does not exist upstream.</li>
 <li><strong>You are debugging any OpenEnv setup, even a pure-Python one</strong> —
@@ -72,7 +89,7 @@ annotates every byte in both directions: the handshake, the frame headers, the r
 each field obeys. <code>make &amp;&amp; build/rel/bin/oe_probe http://your-server --episode</code>.</li>
 <li><strong>You want the smallest possible OpenEnv server</strong> — a complete conforming
 environment is <a href="#write-an-environment-45-statements">45 statements of C</a> and ships
-as a <a href="#the-container-contract-is-two-sentences">198 kB container</a>. The Python base
+as a <a href="#the-container-contract-is-two-sentences">211 kB container</a>. The Python base
 image is 467 MB.</li>
 <li><strong>You found a byte we got wrong</strong> — file it. A byte-level counterexample is the
 most valuable issue this project can receive, and <a href="docs/GAPS.html"><code>docs/GAPS.md</code></a> is
@@ -98,7 +115,7 @@ system: Linux, macOS, the BSDs. (Elsewhere, see <a href="docs/PORTING.html"><cod
 the port is one file.)</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> git clone https://github.com/ericflo/miniopenenv &amp;&amp; cd miniopenenv</span>
 <span class="cmd"><span class="sig">$</span> make</span>
-built: rel  lib=build/rel/libopenenv.a  programs=31
+built: rel  lib=build/rel/libopenenv.a  programs=34
 
 <span class="cmd"><span class="sig">$</span> ./build/rel/bin/echo --port 8010 &amp;</span>
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -128,7 +145,7 @@ machine had 8000 taken.)</p>
 │  ────────────────────────────────────────────────────────      │
 │  src/proto/                     THE PROTOCOL                   │
 │      16 routes · 7 message types · one 4-key envelope ·        │
-│      7 error codes — three pure functions: no socket,          │
+│      7 error codes — four pure functions: no socket,           │
 │      no clock, no global state                                 │
 │  ────────────────────────────────────────────────────────      │
 │  src/wire/                      plumbing (not OpenEnv)         │
@@ -138,7 +155,7 @@ machine had 8000 taken.)</p>
 │  make check fails the build if either boundary breaks          │
 └────────────────────────────────────────────────────────────────┘</code></pre>
 <p>That middle layer is the entire answer to "what is OpenEnv, exactly?" And because
-it is three pure functions, you can
+it is four pure functions, you can
 <a href="#embedding-it-and-shipping-it">embed it with no sockets at all</a>, and the test suite
 can replay recorded reference traffic through it byte-for-byte in about a millisecond.</p>
 <hr>
@@ -266,25 +283,38 @@ the closing handshake.</p>
 <hr>
 <div class="kicker"><span class="k">§ 4 · Does it actually interoperate?</span><i></i></div>
 <h2 id="does-it-actually-interoperate">Does it actually interoperate?</h2>
-<p>Eleven oracles grade this implementation: one recorded corpus and ten live checks,
+<p>Fifteen oracles grade this implementation: one recorded corpus and fourteen live checks,
 and <strong>the judge in every live one is somebody else's code.</strong></p>
-<p><strong>Oracle zero is the corpus</strong>: 91 cases — 106 exchanges — recorded off five real
-reference servers, checked in, and replayed through the three pure functions with no
+<p><strong>Oracle zero is the corpus</strong>: 103 cases — 118 exchanges — recorded off six real
+reference servers, checked in, and replayed through the four pure functions with no
 socket, no clock and no Python:</p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/tests/t_replay</span>
-  REPLAYED             92 exchanges, byte for byte
-  EXPECTED-DIVERGENT   14 exchanges
+  REPLAYED             103 exchanges, byte for byte
+  EXPECTED-DIVERGENT   15 exchanges
+    REFUSED           14  bytes we will not emit, on evidence
+    UNREPRODUCIBLE     1  a Python library's artefact, not ours to forge
+    NOT-YET            0  implementable, and not yet built
   OUT-OF-SCOPE          0 exchanges
-  91 cases -&gt; 106 exchanges: 77 replay whole, 13 do not, 1 split
-<span class="ok">ok</span>   t_replay: 377 checks, 0 failed</code></pre>
+  103 cases -&gt; 118 exchanges: 88 replay whole, 14 do not, 1 split
+<span class="ok">ok</span>   t_replay: 437 checks, 0 failed</code></pre>
 <p>Every non-replayed exchange is printed by name with its reason, and the test asserts
 all the counts, so an exchange the classifier ever quietly dropped is a failure rather
 than a shrinking number nobody watches. The verdict is per EXCHANGE and not per case,
-which is why one case is <em>split</em>: three of corpus case 74's four WebSocket frames
+which is why one case is <em>split</em>: three of corpus case <a href="corpus.html#case-74">74</a>'s four WebSocket frames
 replay byte for byte and the fourth prints the name of the Python dataclass it
-declines to be. (The eleven: two <code>/openapi.json</code> documents we deliberately answer
-minimally, three production-mode rows, and six MCP rows where the reference's answer
-is a library's serialisation rather than OpenEnv's — each naming the exact field.)</p>
+declines to be. (The nine: two <code>/openapi.json</code> documents we deliberately answer
+minimally — one of them the production-mode document, ten paths not thirteen —
+six MCP rows where the reference's answer is a library's serialisation rather
+than OpenEnv's, and one tool-door row — the undeclared keyword argument CPython
+refuses for a tool, which our agent door now refuses too but cannot spell in the
+interpreter's own words — each naming the exact field. The step door's extra key,
+the tool action model our <code>GET /schema</code> publishes, and the three production-mode
+404s all REPLAY now, as items 7, 8 and 9 landed.) Each also lands in one of three
+verdicts — refused on evidence, unreproducible without being a Python library, or
+not yet built — the three subtotals under the banner above. <strong>The not-yet count
+is now zero, and asserted so</strong>: the conformance arc that closed it means every
+divergence that remains is a decision on evidence or a Python library's own
+bytes, not a to-do parked where nobody watches it.</p>
 <p>But a corpus can only answer the questions it was asked at capture time. So we also
 ask live — <code>sh interop/setup.sh</code> once to build the reference peer, then:</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> make interop</span>
@@ -296,8 +326,12 @@ ask live — <code>sh interop/setup.sh</code> once to build the reference peer, 
 <span class="ok">ok</span>    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
 <span class="ok">ok</span>    oracle 3a: examples/oe_agent drove the real Python server to done
 <span class="ok">ok</span>    oracle 3b: same client, both servers — 5 replies identical byte for byte
+<span class="ok">ok</span>    oracle 3c: tour/03_client.c drove the real Python server to done — the hand-written client
+<span class="ok">ok</span>    oracle 3d: examples/oe_agent (library) and tour/03_client (wire) sent 3 identical client frames byte for byte
 <span class="ok">ok</span>    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
 <span class="ok">ok</span>    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors
+<span class="ok">ok</span>    oracle 6: verifiers's taskset predicate decides envs/echo_tools.c HAS tools
+<span class="ok">ok</span>    oracle 7: time-to-EOF 0.112 ms here / 0.313 ms at the reference (both sub-linger; ours was ~1001 ms before the half-close) — one socket carries one exchange here, a second at the reference (keep-alive): the lifetime divergence the corpus never captured
 
 interop.sh: every oracle passed</code></pre>
 <p>Oracle 1 is <code>openenv validate --url</code>, the reference project's own conformance suite:
@@ -328,7 +362,8 @@ reach for in six months, each caught by a different oracle:</p>
 <tr><td>Answer <code>/health</code> with <code>{"status":"ok"}</code></td><td>the reference validator</td><td><code>5/6, health_endpoint failed</code> — and <strong>every live client stayed green</strong></td></tr>
 </tbody></table></div>
 <p>The last two changes were each visible to exactly one oracle, and real clients felt
-neither. No single judge sees everything; that is why there are eleven.</p>
+neither. No single judge sees everything; that is why there are fourteen live oracles, and
+the corpus underneath them.</p>
 <hr>
 <div class="kicker"><span class="k">§ 5 · How big is it, really?</span><i></i></div>
 <h2 id="how-big-is-it-really">How big is it, really?</h2>
@@ -338,23 +373,26 @@ target actually prints:</p>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make lines</span>
 GROUP / DIRECTORY              CODE   TOTAL
 -----------------------------------------------
-proto  (THE PROTOCOL)          4516   10966
+proto  (THE PROTOCOL)          4516   10990
 -----------------------------------------------
 wire   (RFC plumbing)          4771    9681
 server (I/O)                   2777    5300
-client (I/O)                    910    1588
+client (I/O)                    944    1651
 -----------------------------------------------
 envs   (YOURS)                  294     756
-tour                            331     701
+tour                            815    1407
   of which: THE PROTOCOL         64
   of which: the socket          177
   of which: neither half         13
   the Python: PROTOCOL           78
   the Python: the socket         0*
+  03_client: THE PROTOCOL        73
+  03_client: the socket         391
+  03_client: neither half        20
   02_conformant: WHOLE FILE      77
-examples                       1631    2243
-tests                         15814   24772
-include (public API)            265    1189</code></pre>
+examples                       1651    2274
+tests                         16143   25273
+include (public API)            271    1219</code></pre>
 <p><strong>OpenEnv's own test suite contains the proof that OpenEnv is small.</strong> It is just
 hard to notice from inside 164,342 lines. The proof is the <code>tour</code> block above:
 <a href="https://github.com/ericflo/miniopenenv/blob/main/tour/01_minimal.c"><code>tour/01_minimal.c</code> ↗</a> serves a real episode to the genuine Python
@@ -371,6 +409,13 @@ HTTP/1.1, UTF-8): work that <code>import fastapi</code> hides, and none of it Op
 written <em>with</em> the library is 77 statements, <strong>more</strong> than the 64 hand-written ones.
 A library does not make the two-endpoint case smaller; it makes the other fourteen
 routes free.</p>
+<p><a href="https://github.com/ericflo/miniopenenv/blob/main/tour/03_client.c"><code>tour/03_client.c</code> ↗</a> measures the <strong>other chair</strong>. <code>01_minimal.c</code> is
+the protocol from the server's side; this is the client's — the twenty <code>8.B</code> MUSTs a
+program <em>driving</em> an environment must keep — hand-written with <code>wire/</code> and nothing from
+<code>src/proto/</code>, fenced and counted the same way: <strong>73 statements of client protocol</strong>
+beside the server's 64. It drives the genuine Python reference to <code>done</code> and sends
+byte-for-byte the same client frames the library client does (<code>make interop</code>
+oracles 3c and 3d). Now the boundary is measured from both chairs, not one.</p>
 <p>(Counting rules, for the wary: <code>CODE</code> excludes comments and blanks, <code>TOTAL</code> does not;
 a <code>*</code> marks a figure recorded rather than measured; on a fresh clone, before
 <code>sh interop/setup.sh</code> fetches the reference, both Python rows carry one.)</p>
@@ -380,9 +425,10 @@ a <code>*</code> marks a figure recorded rather than measured; on a fresh clone,
 <p>Half the lesson, and the half you cannot get from inside a Python API. Every claim
 below was established by reading captured traffic —
 <a href="docs/NOT-THE-PROTOCOL.html"><code>docs/NOT-THE-PROTOCOL.md</code></a> has the observed bytes for each.</p>
-<p>The strongest single piece of evidence is a header census: across all 62 captured
-HTTP responses, <strong>seven distinct header names appear, and that is the complete set</strong>:
-<code>allow</code>, <code>connection</code>, <code>content-length</code>, <code>content-type</code>, <code>date</code>, <code>location</code>, <code>server</code>.</p>
+<p>The strongest single piece of evidence is a header census: across all
+78 captured HTTP responses, <strong>seven distinct header names appear, and that is the
+complete set</strong>: <code>allow</code>, <code>connection</code>, <code>content-length</code>, <code>content-type</code>, <code>date</code>,
+<code>location</code>, <code>server</code>.</p>
 <ul>
 <li><strong>No authentication, no CORS, no TLS.</strong> Isolation is the container's job.</li>
 <li><strong>No protocol version on the wire.</strong> Nothing in any header or payload names one.</li>
@@ -502,14 +548,14 @@ then proves the contract against the running container:</p>
 <span class="ok">ok</span>    HEALTHCHECK reports healthy — the binary probed itself, no curl in the image
 <span class="ok">ok</span>    docker stop returned in 1s (the grace period is 10)
 
-  miniopenenv:counter                              198344 bytes
+  miniopenenv:counter                              210632 bytes
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes
   (base image e96f47a4f0b9, pulled July 2026)
-  ratio: 2358x</code></pre>
+  ratio: 2220x</code></pre>
 <p>The honest version of that comparison: <code>openenv-base</code> is a <em>base</em> image carrying
 CPython and every environment's shared dependencies, ours is a finished server with
 one environment compiled in. Nobody did anything wrong. The claim is only this:
-<strong>the smallest image that can answer <code>/health</code> and run an episode is 198 kB, and
+<strong>the smallest image that can answer <code>/health</code> and run an episode is 211 kB, and
 468 MB is where you start when the answer is written in Python.</strong></p>
 <hr>
 <div class="kicker"><span class="k">§ 9 · Limitations</span><i></i></div>
@@ -521,8 +567,11 @@ lesson twice.</p>
 <code>/health</code> with it. Why workers would make the server lie about itself on the wire is
 argued in <a href="src/server/index.html"><code>src/server/README.md</code></a>.</li>
 <li><strong>No TLS</strong>, server or client. It is refused loudly at the call that names
-<code>https://</code>, never silently downgraded. Put a reverse proxy in front, which is exactly what the
-reference's own Spaces provider does.</li>
+<code>https://</code>, never silently downgraded, and <code>oe_client_url_verdict</code> tells a caller
+"TLS unsupported" apart from "server down". Put a reverse proxy in front, which is exactly what
+the reference's own Spaces provider does: the two one-liners, a transcript of a whole episode
+crossing TLS, and the test that pins the seam are
+<a href="docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a> section 5.</li>
 <li><strong>MCP tool tables are implemented, one shape per door</strong>, and that is all they
 are: <code>name</code>, <code>description</code>, and an argument schema spelled <code>input_schema</code> on the
 trainer door and <code>inputSchema</code> on the agent door — the reference's own
@@ -535,8 +584,15 @@ refused key with the line that produces it.</li>
 or prompts. Neither is the reference: three genuine MCP clients — including
 fastmcp's own — cannot complete a handshake against it, both servers refuse
 them with the same sentence, and <code>interop/</code> has that as a test.</li>
-<li><strong>Production mode is not implemented</strong> (the mode that removes <code>/reset</code>, <code>/step</code>,
-<code>/state</code>). Nothing in the reference's shipped entry points can reach it either.</li>
+<li><strong>Production mode is served as a parameter; simulation is the default.</strong>
+<code>oe_serve_opts.production</code> (and the <code>production</code> argument of <code>oe_http_handle</code>)
+selects the reference's <code>ServerMode.PRODUCTION</code>, which removes <code>/reset</code>,
+<code>/step</code> and <code>/state</code> — a request to one is the generic 404, answered before the
+method check, and <code>/openapi.json</code> omits the three. It is a parameter and never
+a field on <code>oe_env</code> or a global, so two servers in one process may differ. WS
+<code>/ws</code> is untouched. Corpus cases <a href="corpus.html#case-43">43</a>-<a href="corpus.html#case-45">45</a> (port 8903) replay byte for byte in this
+mode; nothing in the reference's shipped entry points reaches it, but the
+behaviour is real when you ask for it.</li>
 <li><strong><code>GET /openapi.json</code> is deliberately minimal</strong> where the reference emits 17 kB of
 FastAPI prose; the validator accepts both.</li>
 <li><strong>Close-frame reason strings are our prose</strong>, not the reference's; close <em>codes</em>
@@ -545,8 +601,8 @@ observation, state and error payloads, never blanket.</li>
 <li><strong>A client reads at most 512 KiB per message.</strong> The cap is derived, not guessed: a
 parse tree is not the size of its source text, the worst measured JSON shape costs
 128.23 bytes of arena per byte of input, and three static assertions keep the
-constants from drifting apart. <code>atari_env</code>'s 403 kB observation arrives with a 23%
-margin. The full story, including how the first measurement was wrong, is in
+constants from drifting apart. <code>atari_env</code>'s 403 kB observation arrives with
+a 23% margin. The full story, including how the first measurement was wrong, is in
 <a href="docs/SECURITY.html"><code>docs/SECURITY.md</code></a> and beside the constants in
 <a href="https://github.com/ericflo/miniopenenv/blob/main/src/wire/limits.h"><code>src/wire/limits.h</code> ↗</a>.</li>
 <li><strong>A message's arena budget is a flat ceiling, not a function of the message.</strong> The
@@ -586,10 +642,11 @@ opens with a claim you can check.</p>
 <p>Build targets, each of which knows how to fail:</p>
 <div class="scroll plate"><table>
 <tbody>
-<tr><td><code>make</code> / <code>make test</code></td><td>library + 31 programs; 10,855 checks, run twice — as built, then under ASan+UBSan</td></tr>
-<tr><td><code>make check</code></td><td>35 structural rules: layer boundaries, banned functions, doc staleness, link rot</td></tr>
+<tr><td><code>make</code> / <code>make test</code></td><td>library + 34 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and <code>make test</code> asserts that number against this line</td></tr>
+<tr><td><code>make check</code></td><td>50 structural rules: layer boundaries, banned functions, doc staleness, link rot</td></tr>
 <tr><td><code>make demo-stateless</code></td><td>the four-curl lesson above, asserted</td></tr>
-<tr><td><code>make interop</code></td><td>the ten live oracles (<code>sh interop/setup.sh</code> first; skips loudly without it)</td></tr>
+<tr><td><code>make demo-two-readers</code></td><td>one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12)</td></tr>
+<tr><td><code>make interop</code></td><td>the fourteen live oracles (<code>sh interop/setup.sh</code> first; skips loudly without it)</td></tr>
 <tr><td><code>make lines</code> / <code>make docs</code></td><td>the size ledger; regenerate the three generated docs</td></tr>
 <tr><td><code>make fuzz-run</code> / <code>make autobahn</code></td><td>the fuzzers; 517 RFC 6455 conformance cases</td></tr>
 <tr><td><code>make install</code> / <code>make check-embed</code> / <code>make docker</code></td><td><a href="docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a></td></tr>
@@ -597,10 +654,14 @@ opens with a claim you can check.</p>
 <hr>
 <div class="kicker"><span class="k">§ 11 · Provenance</span><i></i></div>
 <h2 id="provenance">Provenance</h2>
-<p>This is a cleanroom implementation. <strong>No upstream code is vendored here.</strong> The eleven
-<code>.py</code> files under <a href="https://github.com/ericflo/miniopenenv/tree/main/interop/"><code>interop/</code> ↗</a> are ours, and they <em>import</em> the reference
-rather than copying it. The protocol was re-derived by booting the reference implementation
-and recording what came out of the socket: 87 byte-exact cases — every HTTP header,
+<p>This is a cleanroom implementation. <strong>No upstream code is vendored here.</strong>
+The sixteen <code>.py</code> files under <a href="https://github.com/ericflo/miniopenenv/tree/main/interop/"><code>interop/</code> ↗</a> are ours — ten <em>import</em>
+the reference rather than copying it, one imports the official <code>mcp</code> SDK, and
+five import nothing but the standard library — while <code>tools/site.py</code> and
+<code>tools/mutate.py</code>, which import neither, are the seventeenth and
+the eighteenth <code>.py</code> in the tree.
+The protocol was re-derived by booting the reference implementation
+and recording what came out of the socket: 103 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference
 revision <code>60ecc7b7</code> and checked in at
 <a href="https://github.com/ericflo/miniopenenv/blob/main/tests/fixtures/reference-corpus.json"><code>tests/fixtures/reference-corpus.json</code> ↗</a>, with

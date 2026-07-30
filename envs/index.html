@@ -12,6 +12,23 @@
 <meta name="description" content="envs/README.md, rendered from the miniopenenv repository.">
 <title>envs/README.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="envs/README.md — miniopenenv">
+<meta property="og:description" content="envs/README.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="index.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="envs/README.md — miniopenenv">
+<meta name="twitter:description" content="envs/README.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -38,7 +55,7 @@
 <nav class="contents"><span class="lbl">Contents</span><a href="#the-four-in-the-order-to-read-them">The four, in the order to read them</a> · <a href="#counterc-may-not-be-improved-and-that-is-not-a-style-rule"><code>counter.c</code> may not be improved, and that is not a style rule</a> · <a href="#rewardsc-exists-to-make-one-wart-visible-from-a-shell"><code>rewards.c</code> exists to make one wart visible from a shell</a> · <a href="#echo_toolsc-is-the-other-kind-of-environment-one-an-agent-drives"><code>echo_tools.c</code> is the other kind of environment: one an <em>agent</em> drives</a> · <a href="#the-memory-rule-in-the-one-sentence-an-author-needs">The memory rule, in the one sentence an author needs</a> · <a href="#what-the-field-table-is-and-what-it-is-not">What the field table is, and what it is not</a> · <a href="#not-here">Not here</a> · <a href="#see-also">See also</a></nav>
 <pre class="lang-sh plate"><code>grep -cE 'malloc|free|oe_arena|oe_err_name' envs/echo.c envs/echo_tools.c  # -&gt; 0, 0
 make check                                                # rule 10 enforces it
-wc -l envs/*.c                        # 180, 113, 288, 175 (counter, echo, echo_tools, rewards)</code></pre>
+wc -l envs/*.c                        # 180, 113, 368, 175 (counter, echo, echo_tools, rewards)</code></pre>
 <p>The first command prints <code>0</code> twice, and the second is why it will keep printing
 <code>0</code>. The second file is the interesting one: it declares a <strong>tool table</strong>, builds
 a JSON object as a tool result and reads an agent's arguments — the three places
@@ -104,7 +121,7 @@ A tool is a name, a sentence, an argument schema and a function. There is no
 capability negotiation, no <code>initialize</code>, no session, no cursor, no
 <code>outputSchema</code> and no annotations, and that absence is the lesson.</p>
 <p>It is a <strong>literal port</strong> of the reference's <code>envs/echo_env</code>, so the same rule
-<code>counter.c</code> lives under applies here: corpus case 74's four frames were captured
+<code>counter.c</code> lives under applies here: corpus case <a href="../corpus.html#case-74">74</a>'s four frames were captured
 from that server, and changing this file changes what they mean. Both tools
 publish their argument schema as a literal, because the captured schema is
 FastMCP's <em>pruned</em> one — property keys ordered <code>type, description</code>, no <code>title</code> —

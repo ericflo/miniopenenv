@@ -12,6 +12,23 @@
 <meta name="description" content="docs/PORTING.md, rendered from the miniopenenv repository.">
 <title>docs/PORTING.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/PORTING.md — miniopenenv">
+<meta property="og:description" content="docs/PORTING.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="PORTING.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/PORTING.md — miniopenenv">
+<meta name="twitter:description" content="docs/PORTING.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -160,7 +177,7 @@ useful consequence of the layering:</p>
 <div class="scroll"><table>
 <thead><tr><th class="nowrap">Test</th><th>Needs a socket?</th></tr></thead>
 <tbody>
-<tr><td><code>t_replay</code> — the whole 87-case reference corpus</td><td class="nowrap"><strong>no</strong></td></tr>
+<tr><td><code>t_replay</code> — the whole 103-case reference corpus</td><td class="nowrap"><strong>no</strong></td></tr>
 <tr><td><code>t_conn</code> — all five connection states, capacity refusal, handshake deadline</td><td class="nowrap"><strong>no</strong></td></tr>
 <tr><td><code>t_json_parse</code>, <code>t_json_write</code>, <code>t_ws</code>, <code>t_http</code>, <code>t_utf8</code>, <code>t_validate</code>, …</td><td class="nowrap"><strong>no</strong></td></tr>
 <tr><td><code>t_net</code></td><td>yes — this is the port's own test</td></tr>
@@ -168,9 +185,11 @@ useful consequence of the layering:</p>
 </tbody></table></div>
 <p>So the sequence for a new platform is: rewrite <code>net.c</code>, run <code>t_net</code>, then run
 everything else and expect it to have been passing already.</p>
-<p>The two supported targets today are <strong>Linux and macOS</strong>, both in CI, and the
-macOS leg is also what keeps <code>tools/</code> honest: every script here is POSIX <code>sh</code>
-with no <code>grep -P</code>, no <code>sed -i</code>, no <code>readlink -f</code> and no GNU-only <code>find</code>/<code>xargs</code>.</p>
+<p>The two supported targets today are <strong>Linux and macOS</strong>, and running <code>make check</code>
+on the second machine is also what keeps <code>tools/</code> honest: every script here is
+POSIX <code>sh</code> with no <code>grep -P</code>, no <code>sed -i</code>, no <code>readlink -f</code> and no GNU-only
+<code>find</code>/<code>xargs</code>. Nothing does that for you — this repository has no build service
+and asks for none, so a port is proved by somebody running these targets.</p>
 <hr>
 <div class="kicker"><span class="k">§ 6 · See also</span><i></i></div>
 <h2 id="see-also">See also</h2>

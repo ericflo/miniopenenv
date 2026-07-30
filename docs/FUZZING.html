@@ -12,6 +12,23 @@
 <meta name="description" content="docs/FUZZING.md, rendered from the miniopenenv repository.">
 <title>docs/FUZZING.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/FUZZING.md — miniopenenv">
+<meta property="og:description" content="docs/FUZZING.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="FUZZING.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/FUZZING.md — miniopenenv">
+<meta name="twitter:description" content="docs/FUZZING.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -38,12 +55,17 @@
 <nav class="contents"><span class="lbl">Contents</span><a href="#1-the-six-fuzz-targets">1. The six fuzz targets</a> · <a href="#what-is-not-fuzzed-named-rather-than-left-to-be-discovered" class="sub">What is NOT fuzzed, named rather than left to be discovered</a> · <a href="#2-two-engines-and-the-difference-is-not-cosmetic">2. Two engines, and the difference is not cosmetic</a> · <a href="#3-the-corpus-derived-plus-the-seeds-in-the-index">3. The corpus: derived, plus the seeds in the index</a> · <a href="#4-what-it-found">4. What it found</a> · <a href="#1-int64_t-d-on-an-out-of-range-double--reachable-in-one-request" class="sub">1. <code>(int64_t) d</code> on an out-of-range double — reachable in one request</a> · <a href="#2-oe_json_dup-refused-a-document-oe_json_parse-accepts" class="sub">2. <code>oe_json_dup</code> refused a document <code>oe_json_parse</code> accepts</a> · <a href="#3-the-bug-in-the-fuzzing-itself" class="sub">3. The bug in the fuzzing itself</a> · <a href="#4-three-places-the-oracle-was-wrong-and-the-code-was-right" class="sub">4. Three places the oracle was wrong and the code was right</a> · <a href="#5-autobahn">5. Autobahn</a> · <a href="#the-one-defect-the-suite-found" class="sub">The one defect the suite found</a> · <a href="#6-the-runs-these-numbers-came-from">6. The runs these numbers came from</a> · <a href="#7-what-was-actually-run-on-what">7. What was actually run, on what</a></nav>
 <p>Two programs point strangers' bytes at this library on purpose. They are
 separate targets because they answer different questions:</p>
-<pre class="lang-sh"><code>make fuzz-run             # replay 574 seeds through six entry points, 2.2 s
+<pre class="lang-sh"><code>make fuzz-run             # replay every seed through six targets, no mutation
 make fuzz-run SECONDS=60  # ... and then mutate for a minute per target
 make autobahn             # 517 RFC 6455 conformance cases, in docker, 12.3 s</code></pre>
-<p>Neither is part of <code>make check</code>, and both reasons are the same reason: a gate
-whose cost is a parameter, or which needs a container and a network, is a gate
-contributors learn to skip. <code>make check</code> stays hermetic and under two seconds.</p>
+<p>The deterministic replay — <code>make fuzz-run</code> with no <code>SECONDS</code> — <strong>is</strong> part of
+<code>make check</code>. It has no tunable cost and needs no network, so the property
+oracles and every committed regression seed run on every gate: <code>tools/check.sh</code>
+builds the six targets and replays each seed once, which adds about a second and
+a half here once the targets are built. What stays out of the gate is what a
+contributor would learn to skip — the mutation runs, whose cost is the <code>SECONDS</code>
+parameter, and <code>make autobahn</code>, which needs a container and a network. <code>make check</code> stays hermetic; with the fuzz replay and the two test legs it runs in
+about eight seconds on this machine.</p>
 <hr>
 <div class="kicker"><span class="k">§ 1 · The six fuzz targets</span><i></i></div>
 <h2 id="1-the-six-fuzz-targets">1. The six fuzz targets</h2>
@@ -179,8 +201,8 @@ second; §6 records what the rate actually is.</p>
 <pre><code>build/fuzz/corpus/&lt;target&gt;/     derived, build output, in .gitignore
 tests/fuzz/corpus/&lt;target&gt;/     hand-written and regression, in the index</code></pre>
 <p><code>tests/fuzz/mkseeds.c</code> reads <code>tests/fixtures/reference-corpus.json</code> — with this
-project's own JSON parser, which is the parser it is seeding — and writes 471
-files: every recorded HTTP request, every WebSocket handshake, every request
+project's own JSON parser, which is the parser it is seeding — and
+writes 523 files: every recorded HTTP request, every WebSocket handshake, every request
 body and frame payload in either direction, those payloads wrapped in real
 RFC 6455 frames with a fixed mask key, every server RESPONSE frame again as a
 <code>client</code> seed because that target reads the direction the others write, and
@@ -196,9 +218,9 @@ sentence because the obvious rule is wrong. "This document mentions
 the mutator outside that gate rather than inside it. The port is a fact the
 corpus records about each case, and it is the same fact <code>tests/t_replay.c</code> picks
 an environment with.</p>
-<p><code>tests/fuzz/corpus/</code> is the other half: 103 files a recording cannot contain,
+<p><code>tests/fuzz/corpus/</code> is the other half: 108 files a recording cannot contain,
 because no conforming client sends them — 19 JSON, 18 HTTP, 25 WebSocket, 20
-session, 8 client, 13 tool. Nesting at the depth cap and one past it; a lone
+session, 8 client, 18 tool. Nesting at the depth cap and one past it; a lone
 surrogate;
 overlong UTF-8; <code>Content-Length</code> twice; <code>Content-Length</code> and <code>Transfer-Encoding</code>
 together; a frame with the reserved bits set; a UTF-8 character split across a
@@ -466,7 +488,7 @@ values it exists for —
 a tool NAME reaching a <code>repr</code> and a length cap, and an <code>arguments</code> object
 reaching an environment author's handler — are exactly where a finding would be
 most interesting. The seed count is the smallest of the six because the corpus
-only holds tool traffic from two of its five servers; eighteen of the
+only holds tool traffic from two of its six servers; eighteen of the
 thirty-five are hand-written for the branches no recording reaches, which is a
 higher proportion than any other target and says where the coverage actually
 comes from. Five of those eighteen were added with the HTTP doors: the two
@@ -501,10 +523,10 @@ two files away has always passed <code>--user</code>; this recipe is the one doc
 invocation that is prose rather than script, which is exactly why it was the one
 nobody ran end to end. <strong><code>build/</code> must stay host-owned.</strong></p>
 <p>That is also how <code>cov: 52</code> was noticed, and therefore how the missing
-<code>-fsanitize=fuzzer-no-link</code> was found. On a CI runner clang is present and the
-<code>fuzz (libfuzzer)</code> job takes the coverage-guided path directly; the second leg
-hides clang from the probe so <code>standalone_main.c</code> is exercised too, because the
-fallback nobody runs is the fallback that rots.</p>
+<code>-fsanitize=fuzzer-no-link</code> was found. On a machine with clang installed the
+probe takes the coverage-guided path directly and <code>standalone_main.c</code> is never
+built, so the second run hides clang from the probe on purpose — the fallback
+nobody runs is the fallback that rots, and here nobody is running it for you.</p>
 <p><strong>Autobahn ran in its own container</strong>, <code>crossbario/autobahn-testsuite</code>
 <code>sha256:519915fb…</code>, over <code>--network host</code> against a <code>ws_echo</code> bound to
 127.0.0.1. The 517-case run takes twelve seconds wall clock and about ten

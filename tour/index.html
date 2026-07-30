@@ -12,6 +12,23 @@
 <meta name="description" content="tour/README.md, rendered from the miniopenenv repository.">
 <title>tour/README.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="tour/README.md — miniopenenv">
+<meta property="og:description" content="tour/README.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="index.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="tour/README.md — miniopenenv">
+<meta name="twitter:description" content="tour/README.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -34,17 +51,21 @@
 <p class="crumb">tour/README.md → html</p>
 
 <main>
-<h1 id="tour--the-same-environment-written-twice">tour/ — the same environment, written twice</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#01_minimalc--the-whole-protocol-and-the-comparison-it-exists-for"><code>01_minimal.c</code> — the whole protocol, and the comparison it exists for</a> · <a href="#it-is-not-hardened-and-says-so-in-a-mandatory-banner" class="sub">It is not hardened, and says so in a mandatory banner</a> · <a href="#02_conformantc--the-same-thing-with-the-protocol-factored-out"><code>02_conformant.c</code> — the same thing with the protocol factored out</a> · <a href="#note-what-the-number-does-not-say" class="sub">Note what the number does <em>not</em> say</a> · <a href="#where-these-two-sit-on-the-tour">Where these two sit on the tour</a> · <a href="#see-also">See also</a></nav>
+<h1 id="tour--the-protocol-hand-written-from-both-chairs">tour/ — the protocol, hand-written, from both chairs</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#01_minimalc--the-whole-protocol-and-the-comparison-it-exists-for"><code>01_minimal.c</code> — the whole protocol, and the comparison it exists for</a> · <a href="#it-is-not-hardened-and-says-so-in-a-mandatory-banner" class="sub">It is not hardened, and says so in a mandatory banner</a> · <a href="#02_conformantc--the-same-thing-with-the-protocol-factored-out"><code>02_conformant.c</code> — the same thing with the protocol factored out</a> · <a href="#note-what-the-number-does-not-say" class="sub">Note what the number does <em>not</em> say</a> · <a href="#03_clientc--the-other-chair-and-the-twenty-client-musts-made-small"><code>03_client.c</code> — the other chair, and the twenty client MUSTs made small</a> · <a href="#where-these-three-sit-on-the-tour">Where these three sit on the tour</a> · <a href="#see-also">See also</a></nav>
 <pre class="lang-sh"><code>make lines-tour</code></pre>
-<p>Two programs. Same counter environment, same five server frames, byte for byte
-identical on the wire. One of them contains the protocol; the other delegates
-it. <strong>That comparison is the sharpest thing this repository has, and these two
-files exist so that it is a measurement rather than a paragraph.</strong></p>
+<p>Three programs, one counter environment. Two are <strong>servers</strong> — <code>01_minimal.c</code>
+with the protocol hand-written as string literals, <code>02_conformant.c</code> with the
+library — and their five server frames are byte-for-byte identical on the wire.
+The third, <code>03_client.c</code>, is the <strong>client</strong> that drives the same environment to
+<code>done</code>, hand-written the same way. <strong>Those comparisons are the sharpest thing
+this repository has, and these files exist so that they are a measurement rather
+than a paragraph.</strong></p>
 <div class="scroll plate"><table>
 <thead><tr><th class="nowrap">File</th><th>What it is</th><th>Statements</th></tr></thead>
 <tbody>
-<tr><td><code>01_minimal.c</code></td><td>the protocol, hand-written, as string literals. Uses <code>src/wire/</code> and <strong>nothing</strong> from <code>src/proto/</code></td><td>64 of protocol + 177 of socket</td></tr>
+<tr><td><code>01_minimal.c</code></td><td>the SERVER protocol, hand-written as string literals. Uses <code>src/wire/</code> and <strong>nothing</strong> from <code>src/proto/</code></td><td>64 of protocol + 177 of socket</td></tr>
+<tr><td><code>03_client.c</code></td><td>the CLIENT protocol, hand-written the same way — the twenty <code>8.B</code> MUSTs, <code>src/wire/</code> only</td><td>73 of protocol + 391 of socket</td></tr>
 <tr><td><code>02_conformant.c</code></td><td>the same environment, written with the library the way you would ship it</td><td>77, whole file</td></tr>
 </tbody></table></div>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make lines-tour</span>
@@ -53,6 +74,9 @@ files exist so that it is a measurement rather than a paragraph.</strong></p>
   of which: neither half         13
   the Python: PROTOCOL           78
   the Python: the socket         0*
+  03_client: THE PROTOCOL        73
+  03_client: the socket         391
+  03_client: neither half        20
   02_conformant: WHOLE FILE      77</code></pre>
 <p>Statements only — comments and blank lines are excluded from every row, because
 comment density is not the comparison. The third row is the arithmetic closing:
@@ -123,19 +147,55 @@ file would be a category error: the Python file <em>contains</em> the protocol,
 swaps "the protocol is small" for "our API is small" — the exact conflation this
 project exists to end.</p>
 <hr>
-<div class="kicker"><span class="k">§ 3 · Where these two sit on the tour</span><i></i></div>
-<h2 id="where-these-two-sit-on-the-tour">Where these two sit on the tour</h2>
-<p>Step <strong>2</strong> and step <strong>8</strong> of <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a>. Steps 1–7 are
-the complete answer to "what <em>is</em> OpenEnv"; step 8 is the first one that is
-about this library rather than about the protocol, and the ordering is
-deliberate.</p>
-<div class="kicker"><span class="k">§ 4 · See also</span><i></i></div>
+<div class="kicker"><span class="k">§ 3 · 03_client.c — the other chair, and the twenty client MUSTs made small</span><i></i></div>
+<h2 id="03_clientc--the-other-chair-and-the-twenty-client-musts-made-small"><code>03_client.c</code> — the other chair, and the twenty client MUSTs made small</h2>
+<p><code>01_minimal.c</code> measures the protocol from the SERVER chair. <code>03_client.c</code>
+measures it from the CLIENT chair: it is the client half of the protocol —
+<code>docs/PROTOCOL.md</code>'s twenty <code>8.B</code> MUSTs — hand-written with <code>src/wire/</code> and
+<strong>nothing</strong> from <code>src/proto/</code> or <code>src/client/</code>, fenced the same way so the count
+is a measurement. <strong>73 statements of client protocol</strong>, against <code>01_minimal.c</code>'s
+64 of server protocol: both small, both under a hundred, both the whole of one
+chair.</p>
+<p>Its socket half — <strong>391 statements of socket</strong> — is <em>larger</em> than
+<code>01_minimal.c</code>'s 177, and that is a fact about the two roles, not about the code.
+A client <strong>initiates</strong> — it parses a URL, polls <code>GET /health</code> over HTTP, and
+drives the RFC 6455 handshake — where a server binds a port and answers. The
+transport a client pays for is the price of no <code>websockets</code> library, exactly as
+<code>01_minimal.c</code>'s 177 is the price of no uvicorn.</p>
+<p><strong>Two proofs it is the real protocol and not a mirror</strong>, both in
+<code>tools/interop.sh</code> and graded by a peer we did not write:</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> ./build/rel/bin/03_client http://127.0.0.1:8000</span>
+  reset   -&gt; {"type":"reset","data":{}}
+  step 1   &lt;- reward 1      (float) done=false
+  step 2   &lt;- reward 2      (float) done=false
+  step 3   &lt;- reward 3      (float) done=true
+  done after 3 steps.</code></pre>
+<ul>
+<li><strong>Oracle 3c</strong> drives it against the <em>genuine Python reference server</em> and it
+reaches <code>done</code> — the client-side mirror of oracle 2d, which does the same for
+the hand-written server.</li>
+<li><strong>Oracle 3d</strong> captures the frames it SENDS and the frames <code>examples/oe_agent</code>
+sends through the library for the same episode, and they are <strong>byte-for-byte
+identical</strong> — the client-side twin of <code>01_minimal</code> vs <code>02_conformant</code>. Masking
+makes the raw frames differ every run, so the comparison is on the unmasked
+payloads, which is the only one that means anything.</li>
+</ul>
+<hr>
+<div class="kicker"><span class="k">§ 4 · Where these three sit on the tour</span><i></i></div>
+<h2 id="where-these-three-sit-on-the-tour">Where these three sit on the tour</h2>
+<p>Steps <strong>2</strong>, <strong>8</strong> and <strong>8c</strong> of <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a>.
+<code>01_minimal.c</code> is step 2 (the server, hand-written); <code>02_conformant.c</code> is step 8
+(the same server with the library); <code>03_client.c</code> is step 8c, beside
+<code>src/proto/client_codec.c</code> (step 8b, the client codec) — where a reader first
+meets the client. Steps 1–7 are the complete answer to "what <em>is</em> OpenEnv"; the
+8-series is where this library, and the client that drives it, come in.</p>
+<div class="kicker"><span class="k">§ 5 · See also</span><i></i></div>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../envs/index.html"><code>../envs/README.md</code></a> — <code>echo.c</code>, <code>counter.c</code>, <code>rewards.c</code>: the same job with the protocol entirely out of sight</li>
-<li><a href="../docs/PROTOCOL.html"><code>../docs/PROTOCOL.md</code></a> — what <code>01_minimal.c</code> is a hand-written instance of</li>
-<li><a href="../src/wire/index.html"><code>../src/wire/README.md</code></a> — the layer <code>01_minimal.c</code> is built on, and none of which is OpenEnv</li>
-<li><a href="../examples/index.html"><code>../examples/README.md</code></a> — <code>oe_probe</code>, the program that produced the transcript above</li>
+<li><a href="../docs/PROTOCOL.html"><code>../docs/PROTOCOL.md</code></a> — what <code>01_minimal.c</code> and <code>03_client.c</code> are hand-written instances of, server and client</li>
+<li><a href="../src/wire/index.html"><code>../src/wire/README.md</code></a> — the layer both hand-written files are built on, and none of which is OpenEnv</li>
+<li><a href="../examples/index.html"><code>../examples/README.md</code></a> — <code>oe_probe</code>, the program that produced the transcript above, and <code>oe_agent</code>, the library client <code>03_client.c</code> is byte-diffed against</li>
 </ul>
 <nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
 </main>

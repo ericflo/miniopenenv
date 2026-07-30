@@ -12,6 +12,23 @@
 <meta name="description" content="src/proto/README.md, rendered from the miniopenenv repository.">
 <title>src/proto/README.md — miniopenenv</title>
 <link rel="stylesheet" href="../../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="src/proto/README.md — miniopenenv">
+<meta property="og:description" content="src/proto/README.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="index.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="src/proto/README.md — miniopenenv">
+<meta name="twitter:description" content="src/proto/README.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -53,7 +70,7 @@ frame. That is not a metaphor about the design; it is the reason
 <code>tests/t_replay.c</code> can push the entire captured reference corpus through this
 code in about a millisecond with no socket, no port, no Python and no
 network — measured, not estimated: a hundred consecutive replays of all
-ninety-one cases take 0.12 s of wall clock — and therefore why it runs on every commit for every contributor
+one hundred and three cases take 0.12 s of wall clock — and therefore why it runs on every commit for every contributor
 instead of ceremonially, once, before a release.</p>
 <p>The purity rule is also what makes the protocol <em>embeddable</em>. A caller who
 already owns a main loop, an event framework, or a transport we have never heard

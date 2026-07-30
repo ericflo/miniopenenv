@@ -12,6 +12,23 @@
 <meta name="description" content="docs/SECURITY.md, rendered from the miniopenenv repository.">
 <title>docs/SECURITY.md — miniopenenv</title>
 <link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="docs/SECURITY.md — miniopenenv">
+<meta property="og:description" content="docs/SECURITY.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="SECURITY.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="docs/SECURITY.md — miniopenenv">
+<meta name="twitter:description" content="docs/SECURITY.md, rendered from the miniopenenv repository.">
 </head>
 <body>
 
@@ -112,6 +129,20 @@ the index.</p>
 <tr><td><code>OE_CONN_LINGER_MS</code></td><td class="num nowrap">1000</td><td>closing a socket with unread bytes in its receive queue sends a reset, and a reset can discard data already written. Also bounds the closing handshake</td></tr>
 <tr><td><code>OE_SHUTDOWN_MS</code></td><td class="num nowrap">2000</td><td><code>docker stop</code> allows ten seconds before <code>SIGKILL</code>. Exiting in two is the difference between a clean stop and a container that is always killed</td></tr>
 </tbody></table></div>
+<p><strong>The 65th connection is accepted, then closed — deliberately.</strong> At the cap, a
+new connection that cannot be given a slot is taken off the kernel's accept queue
+and hung up on in the same iteration (<code>src/server/serve.c:723</code>), not left queued
+and not silently dropped. This is a security choice, not only a courtesy to the
+peer: <strong>refusing to <code>accept</code> would leave the listening socket readable and the
+poll loop spinning</strong> at the speed of the kernel's readiness reports — a
+self-inflicted busy-loop an attacker obtains for free by holding the table full.
+Accepting and closing <strong>drains the backlog</strong> so the loop goes back to sleep, and
+as a bonus the honest peer gets a clean EOF instead of a hang it must time out.
+The slot is unavailable only once all 64 are held by peers that have completed a
+request; a connection that opened and never spoke is evicted first (the
+slow-loris rule — an idle socket that has said nothing is the cheapest thing an
+attacker can hold, so it has no claim on a slot a talker wants). The behaviour a
+peer sees is written up in <a href="ERRORS.html#the-65th-connection-sees-a-clean-close-not-a-hang"><code>ERRORS.md</code></a>.</p>
 <h3 id="memory">Memory</h3>
 <p>Three arenas, strictly nested, <strong>each with a mandatory hard byte budget supplied
 at construction</strong>. That budget is the single choke point where an
@@ -242,7 +273,7 @@ whose absence is a vulnerability.</p>
 <tr><td><strong>Interior NUL.</strong> <code>{"cmd":"safe ; rm -rf /"}</code> — a <code>const char *</code> accessor shows <code>safe</code> while the validator saw the whole thing</td><td><code>oe_str</code> carries length end to end; <code>oe_as_str</code> returns the caller's fallback, <strong>never a truncated string</strong>. <code>GAP-11</code></td></tr>
 <tr><td><strong>Request smuggling.</strong> Duplicate or conflicting <code>Content-Length</code>; <code>Transfer-Encoding</code> ignored while <code>CL</code> is honoured; <code>-1</code>; overflow; obs-fold; NUL in a header</td><td>THE SMUGGLING RULES, the complete table, at the top of <code>src/wire/http.h</code>. <code>tests/t_http.c</code> is a smuggling corpus and <code>fuzz_http.c</code> seeds from it</td></tr>
 <tr><td><strong>Use-after-free from a growing reader buffer.</strong> Header slices dangle when the body read reallocates</td><td>Fixed-capacity-per-message invariant, stated at the top of <code>src/server/conn.h</code></td></tr>
-<tr><td><strong>Cross-arena retention.</strong> An environment stores a message-arena pointer in session state; the attacker controls the bytes it is refilled with</td><td>Generation tag asserted on every accessor in debug builds, ASan poisoning on reset, and <code>OE_ARENA_DEBUG_MALLOC=1</code> as a second full CI pass</td></tr>
+<tr><td><strong>Cross-arena retention.</strong> An environment stores a message-arena pointer in session state; the attacker controls the bytes it is refilled with</td><td>Generation tag asserted on every accessor in debug builds, ASan poisoning on reset, and <code>OE_ARENA_DEBUG_MALLOC=1</code> as a second full pass of <code>make test</code></td></tr>
 <tr><td><strong>Weak randomness.</strong> <code>rand()</code>/<code>time()</code> for the client's <code>Sec-WebSocket-Key</code> and mask keys</td><td>One <code>oe_net_random()</code> reading <code>/dev/urandom</code>, with a <strong>hard failure</strong> if unavailable — never a fallback. <code>rand</code>/<code>random</code>/<code>srand</code> are banned and <code>make check</code> enforces it</td></tr>
 <tr><td><strong><code>snprintf</code>-convention overread.</strong> A <code>size_t f(v, char *out, size_t cap)</code> returning the <em>needed</em> size invites <code>send(fd, buf, n)</code> with <code>n &gt; cap</code></td><td>No fixed-buffer serialiser exists in the public API. Serialisation writes into an <code>oe_buf</code>, which owns its growth</td></tr>
 <tr><td><strong>Malformed <code>json_default</code> literals.</strong> Copying an author's literal into the output as bytes and trusting it produces a <strong>200 with broken JSON</strong> at <code>GET /schema</code> — the worst failure shape available, because it looks like success</td><td>Every literal goes through our own parser and back out. A bad one is <code>OE_SCHEMA_FAULT_BAD_DEFAULT</code>, which carries the field name and the byte offset inside the literal. <strong>Checked at BIND time</strong>, in <code>check_schema</code> in <code>src/server/serve.c</code>, before the port is taken: <code>oe_server_new</code> builds the whole document into a throwaway arena, logs the fault and returns NULL. This row previously recorded the opposite as an honest limitation — the only caller was <code>do_schema</code>, so a typo survived startup and produced a 500 on every <code>GET /schema</code> while <code>GET /health</code> answered 200, which is the one failure shape a scheduler cannot see. Should the check ever be removed, the request-time answer is still WART-19's <code>500</code> and never a broken 200</td></tr>
@@ -301,7 +332,7 @@ whose tool shape we emit — with one difference in <em>our</em> direction: the 
 reaches its handler through <code>f(**arguments)</code>, so CPython refuses a non-mapping
 <code>arguments</code> and any keyword the tool does not declare. C has no such convention,
 so <strong>we accept four input classes a conforming server rejects</strong>. The four rows
-are measured and tabulated at GAP-21; corpus case 90 holds one of them.</p>
+are measured and tabulated at GAP-21; corpus case <a href="../corpus.html#case-90">90</a> holds one of them.</p>
 <p>What follows for an author: <code>arguments</code> is peer input, in full. Every getter in
 section 3 of <code>&lt;openenv/openenv.h&gt;</code> takes a fallback and answers for any node
 shape, so reading it is safe — but <em>believing</em> it is not.</p>
