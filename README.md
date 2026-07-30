@@ -41,7 +41,7 @@ bytes observed on a socket.
   each field obeys. `make && build/rel/bin/oe_probe http://your-server --episode`.
 - **You want the smallest possible OpenEnv server** — a complete conforming
   environment is [45 statements of C](#write-an-environment-45-statements) and ships
-  as a [198 kB container](#the-container-contract-is-two-sentences). The Python base
+  as a [211 kB container](#the-container-contract-is-two-sentences). The Python base
   image is 467 MB.
 - **You found a byte we got wrong** — file it. A byte-level counterexample is the
   most valuable issue this project can receive, and [`docs/GAPS.md`](docs/GAPS.md) is
@@ -106,7 +106,7 @@ The shape of what you just built:
 │  ────────────────────────────────────────────────────────      │
 │  src/proto/                     THE PROTOCOL                   │
 │      16 routes · 7 message types · one 4-key envelope ·        │
-│      7 error codes — three pure functions: no socket,          │
+│      7 error codes — four pure functions: no socket,           │
 │      no clock, no global state                                 │
 │  ────────────────────────────────────────────────────────      │
 │  src/wire/                      plumbing (not OpenEnv)         │
@@ -118,7 +118,7 @@ The shape of what you just built:
 ```
 
 That middle layer is the entire answer to "what is OpenEnv, exactly?" And because
-it is three pure functions, you can
+it is four pure functions, you can
 [embed it with no sockets at all](#embedding-it-and-shipping-it), and the test suite
 can replay recorded reference traffic through it byte-for-byte in about a millisecond.
 
@@ -291,7 +291,7 @@ Fifteen oracles grade this implementation: one recorded corpus and fourteen live
 and **the judge in every live one is somebody else's code.**
 
 **Oracle zero is the corpus**: 103 cases — 118 exchanges — recorded off six real
-reference servers, checked in, and replayed through the three pure functions with no
+reference servers, checked in, and replayed through the four pure functions with no
 socket, no clock and no Python:
 
 ```console
@@ -338,8 +338,12 @@ ok    oracle 2d: upstream EnvClient drove tour/01_minimal.c to done — the two-
 ok    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
 ok    oracle 3a: examples/oe_agent drove the real Python server to done
 ok    oracle 3b: same client, both servers — 5 replies identical byte for byte
+ok    oracle 3c: tour/03_client.c drove the real Python server to done — the hand-written client
+ok    oracle 3d: examples/oe_agent (library) and tour/03_client (wire) sent 3 identical client frames byte for byte
 ok    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
 ok    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors
+ok    oracle 6: verifiers's taskset predicate decides envs/echo_tools.c HAS tools
+ok    oracle 7: time-to-EOF 0.112 ms here / 0.313 ms at the reference (both sub-linger; ours was ~1001 ms before the half-close) — one socket carries one exchange here, a second at the reference (keep-alive): the lifetime divergence the corpus never captured
 
 interop.sh: every oracle passed
 ```
@@ -378,7 +382,7 @@ reach for in six months, each caught by a different oracle:
 | Answer `/health` with `{"status":"ok"}` | the reference validator | `5/6, health_endpoint failed` — and **every live client stayed green** |
 
 The last two changes were each visible to exactly one oracle, and real clients felt
-neither. No single judge sees everything; that is why there are eleven live ones, and
+neither. No single judge sees everything; that is why there are fourteen live oracles, and
 the corpus underneath them.
 
 ---
@@ -596,16 +600,16 @@ ok    GET /health answers from outside — so it bound 0.0.0.0, not loopback
 ok    HEALTHCHECK reports healthy — the binary probed itself, no curl in the image
 ok    docker stop returned in 1s (the grace period is 10)
 
-  miniopenenv:counter                              198344 bytes
+  miniopenenv:counter                              210632 bytes
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes
   (base image e96f47a4f0b9, pulled July 2026)
-  ratio: 2358x
+  ratio: 2220x
 ```
 
 The honest version of that comparison: `openenv-base` is a *base* image carrying
 CPython and every environment's shared dependencies, ours is a finished server with
 one environment compiled in. Nobody did anything wrong. The claim is only this:
-**the smallest image that can answer `/health` and run an episode is 198 kB, and
+**the smallest image that can answer `/health` and run an episode is 211 kB, and
 468 MB is where you start when the answer is written in Python.**
 
 ---
@@ -713,8 +717,9 @@ Build targets, each of which knows how to fail:
 This is a cleanroom implementation. **No upstream code is vendored here.**
 The sixteen `.py` files under [`interop/`](interop/) are ours — ten *import*
 the reference rather than copying it, one imports the official `mcp` SDK, and
-five import nothing but the standard library — while `tools/site.py`, which
-imports neither, is the seventeenth `.py` in the tree.
+five import nothing but the standard library — while `tools/site.py` and
+`tools/mutate.py`, which import neither, are the seventeenth and
+the eighteenth `.py` in the tree.
 The protocol was re-derived by booting the reference implementation
 and recording what came out of the socket: 103 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference

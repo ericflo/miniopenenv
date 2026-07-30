@@ -96,9 +96,9 @@ paragraph. And:
 which pushes all one hundred and three captured reference cases through the four
 pure functions in `include/openenv/embed.h` — no socket, no port, no Python,
 under a millisecond — and prints, by name and with its reason, every case it did
-**not** replay. Seventy-seven replay whole and one is split; the other thirteen
-are deliberate divergences, each named on stdout with the field that diverges
-and the Python type that produced it. Nothing is out of scope any more — that
+**not** replay. Eighty-eight replay whole and one is split; the
+other fourteen are deliberate divergences, each named on stdout with the field
+that diverges and the Python type that produced it. Nothing is out of scope any more — that
 bucket prints zero, which is a claim rather than an absence.
 
 ## Two more instruments, when you want them
@@ -110,7 +110,8 @@ make check-embed           # three third-party consumers, each really built and 
 make docker                # FROM scratch, then prove the container contract
 ```
 
-The first pushes 595 seed inputs through six targets — the entry points of
+The first pushes 631 seed inputs — 523 derived from the captured corpus plus
+108 committed regression inputs — through six targets — the entry points of
 `include/openenv/embed.h` and the two layers below them, plus the client codec,
 which is the only one that reads bytes a remote SERVER chose, plus the tool
 vocabulary, which is the only one whose input reaches an environment author's

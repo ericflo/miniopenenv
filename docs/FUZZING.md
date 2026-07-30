@@ -165,8 +165,8 @@ tests/fuzz/corpus/<target>/     hand-written and regression, in the index
 ```
 
 `tests/fuzz/mkseeds.c` reads `tests/fixtures/reference-corpus.json` — with this
-project's own JSON parser, which is the parser it is seeding — and writes 487
-files: every recorded HTTP request, every WebSocket handshake, every request
+project's own JSON parser, which is the parser it is seeding — and
+writes 523 files: every recorded HTTP request, every WebSocket handshake, every request
 body and frame payload in either direction, those payloads wrapped in real
 RFC 6455 frames with a fixed mask key, every server RESPONSE frame again as a
 `client` seed because that target reads the direction the others write, and

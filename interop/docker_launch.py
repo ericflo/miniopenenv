@@ -19,7 +19,7 @@ nowhere else in this repository:
                       close() are all reference code that only runs on the
                       from_docker_image path — the path a `docker build` and a
                       trainer's config actually take. This is what turns the
-                      "198 kB image" line in tools/docker.sh from a SIZE claim
+                      "211 kB image" line in tools/docker.sh from a SIZE claim
                       into a USABILITY claim: the small thing also RUNS the way
                       the ecosystem expects an environment to run.
 
@@ -36,7 +36,7 @@ WHAT THIS IS NOT  Part of `make check`, or runnable without a Docker daemon, the
                   image, and the reference venv. interop/docker_launch.sh is the
                   runner that supplies all three (building the image if it is not
                   already local) and SKIPS cleanly when any is missing, exactly
-                  as the ten oracles skip when the venv is absent.
+                  as the interop oracles skip when the venv is absent.
 
   cd reference/OpenEnv && PYTHONPATH=src \\
     .venv-oe/bin/python ../../interop/docker_launch.py miniopenenv:counter

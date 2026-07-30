@@ -8,20 +8,20 @@ reference implementation and recording what came out of the socket, and this
 file is the record of how.
 
 **And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.** `git ls-files '*.py'` returns **seventeen** `.py`
-files — sixteen under `interop/`, plus `tools/site.py` — of which **ten import
-the reference** (`import openenv`), one imports the official `mcp` SDK and
-nothing of the reference's, and six import nothing but the standard library.
-That is the whole population: 10 + 1 + 6 = 17. The string
+version was not quite true.** `git ls-files '*.py'` returns **eighteen** `.py`
+files — sixteen under `interop/`, plus `tools/site.py` and `tools/mutate.py` —
+of which **ten import the reference** (`import openenv`), one imports the
+official `mcp` SDK and nothing of the reference's, and seven import nothing but
+the standard library. That is the whole population: 10 + 1 + 7 = 18. The string
 `BSD-3-Clause` appears in exactly one file that is not prose about it. All
-sixteen are named below — an audit that summarised a directory would be the
+eighteen are named below — an audit that summarised a directory would be the
 slogan again:
 
 | What `git ls-files '*.py'` finds | What it is |
 |---|---|
 | `interop/interop_client.py`, `interop_rewards.py`, `interop_bigframe.py` | ours. Harnesses that **import** `openenv.core.env_client` and drive our server with it |
 | `interop/interop_tools.py` | ours. The same job on the agent door: **imports** `openenv.core.mcp_client` and drives `envs/echo_tools.c` with it |
-| `interop/probe_env.py`, `reward_env.py`, `mcp_srvonly_env.py` | ours. Environments defined against the reference's `Environment` base class, so the corpus is captured from a real reference server |
+| `interop/probe_env.py`, `reward_env.py`, `mcp_srvonly_env.py`, `task_env.py` | ours. Environments defined against the reference's `Environment` base class, so the corpus is captured from a real reference server — `task_env.py` the one declaring a `TaskProvider`, so the Task API's success shapes exist as observed bytes |
 | `interop/prod_env.py` | ours. `probe_env.CounterEnvironment` re-registered through the reference's `HTTPEnvServer.register_routes` in `ServerMode.PRODUCTION` — the six corpus cases captured on port 8903 |
 | `interop/docker_launch.py` | ours. The Docker-launcher oracle: **imports** `openenv.core.generic_client.GenericEnvClient` and drives `miniopenenv:counter` the way the launcher a trainer calls does |
 | `interop/interop_specmcp.py` | ours. Points the official `mcp` SDK — not the reference — at both servers in turn and asserts they refuse it with the same sentence |
@@ -30,7 +30,8 @@ slogan again:
 | `interop/mcp_minimal_server.py` | ours. The minimality twin. Standard library only: no `openenv`, no `fastapi`, no `fastmcp` |
 | `interop/recapture.py` | ours. The capture tool that produced `tests/fixtures/reference-corpus.json`. Standard library only — it speaks to the reference over a socket, never in-process |
 | `interop/interop_verifiers_schema.py` | ours. Oracle 6: runs `verifiers`' own tool-discovery predicate against our `GET /schema`. Standard library only — `ast`, `json`, `urllib` — importing neither the reference nor `mcp` |
-| `tools/site.py` | ours. The static-site generator, standard library only, and the one `.py` outside `interop/` |
+| `tools/site.py` | ours. The static-site generator, standard library only, and one of the two `.py` outside `interop/` |
+| `tools/mutate.py` | ours. The `make mutate` driver — plants one edit per rebuild and grades it on the SAN leg. Standard library only, and the other `.py` outside `interop/` |
 | `BSD-3-Clause` in `reference-corpus.json` | not source. It is inside the captured body of `GET /openapi.json` — recorded evidence, byte for byte, the same as every other case |
 
 The qualifier "that is not prose about it" is doing real work, and the reason is
@@ -120,7 +121,7 @@ nine of the one hundred and three cases, six of the fifteen exchanges `tests/t_r
 prints as divergent, and every byte of FastMCP's serialisation in the corpus.
 
 **How the corpus is used**, and this is the part that makes it more than a
-directory of `.json` files: `tests/t_replay.c` pushes every case through the two
+directory of `.json` files: `tests/t_replay.c` pushes every case through the four
 pure functions in [`../include/openenv/embed.h`](../include/openenv/embed.h) —
 no socket, no port, no Python, no clock — and diffs the bytes.
 
@@ -181,8 +182,9 @@ A corpus proves you still agree with what the reference *said*. It cannot prove
 you agree with what the reference *does*. So fourteen more oracles grade this
 implementation, and the judge in every one of them is somebody else's code:
 
-Ten, in five families — the count is `1 + 5 + 2 + 1 + 1`, because family 2
-drives four different servers with five scripts:
+Fourteen, in seven families — the count is `1 + 5 + 4 + 1 + 1 + 1 + 1`, because
+family 2 drives four different servers with five scripts and family 3 grades the
+client boundary from both chairs:
 
 | # | Oracle | What only it can prove |
 |---|---|---|
@@ -190,8 +192,11 @@ drives four different servers with five scripts:
 | 2a–2d | the genuine upstream Python `EnvClient` completing an episode against our server — against `envs/counter.c`, against `envs/rewards.c`, at the frame cap, and against **`tour/01_minimal.c`**, which links no protocol library at all | that a real client, with none of our code in it, gets what it expects |
 | 2e | the genuine upstream `MCPToolClient` — a *different* client, the reference's only consumer of a tool table — listing and calling two tools on `envs/echo_tools.c` | the agent half of the dual API boundary. It reads the table into a pydantic model with `extra="forbid"` and three fields, so a fourth key on the wire fails before any assertion of ours runs |
 | 3a, 3b | **our client completing an episode against the genuine upstream Python server**, and the same client's bytes diffed across both servers | the reverse direction. A client tested only against its own server is a mirror, not a measurement |
+| 3c, 3d | `tour/03_client.c` — the client protocol hand-written with `src/wire/` and nothing from `src/proto/` — driving the same genuine Python server to `done`, and its client frames diffed byte for byte against `examples/oe_agent`'s | that the counted client half (`make lines-tour`) is the real protocol and not a paraphrase: the hand-written chair and the library chair emit identical bytes, and a server we did not write accepts both |
 | 4 | the **official Model Context Protocol SDK** driven at the reference and at both of our servers, all three dying on `McpError: Method not found: initialize` | that "we are not an MCP server" is a *reproduction* and not a shortfall. Neither is the reference, and this is the byte-level proof of it |
 | 5 | `interop/mcp_minimal_server.py` — a stdlib-only Python server the same `MCPToolClient` completes against on both doors with identical tool tables | how small a tool surface can be and still be real. A C implementation cannot demonstrate that alone: a reader has no way to tell a small protocol from a large one implemented tersely |
+| 6 | `verifiers`' own OpenEnv taskset predicate — upstream's literal, read out of its source at run time — deciding from `GET /schema` alone that `envs/echo_tools.c` HAS tools | that the code a real trainer ships takes the tool branch against us. It reads one field, `action.title`, and our old generated title silently failed the test while every byte-diff stayed green |
+| 7 | a socket-level probe timing **time-to-EOF** and attempting **connection reuse** at both servers | the connection lifetime the corpus cannot see: its capture forced `Connection: close` on every exchange. Ours answers in sub-millisecond and closes (one exchange per connection, the GAP-23 posture); the reference keeps the socket alive — a real divergence, asserted rather than hidden |
 
 They are `make interop` rather than part of `make check`, because each needs a
 second implementation running. **`sh interop/setup.sh` is what builds that second
@@ -228,8 +233,12 @@ ok    oracle 2d: upstream EnvClient drove tour/01_minimal.c to done — the two-
 ok    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
 ok    oracle 3a: examples/oe_agent drove the real Python server to done
 ok    oracle 3b: same client, both servers — 5 replies identical byte for byte
+ok    oracle 3c: tour/03_client.c drove the real Python server to done — the hand-written client
+ok    oracle 3d: examples/oe_agent (library) and tour/03_client (wire) sent 3 identical client frames byte for byte
 ok    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
 ok    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors
+ok    oracle 6: verifiers's taskset predicate decides envs/echo_tools.c HAS tools
+ok    oracle 7: time-to-EOF 0.112 ms here / 0.313 ms at the reference (both sub-linger; ours was ~1001 ms before the half-close) — one socket carries one exchange here, a second at the reference (keep-alive): the lifetime divergence the corpus never captured
 
 interop.sh: every oracle passed
 ```

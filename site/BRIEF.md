@@ -105,7 +105,7 @@ nothing about a document the document does not say about itself.
 6. **Plate 2 — The stateless surprise**: the `make demo-stateless` HTTP pair
    (2, then 2 again) and the `oe_probe --episode` WS pair (2, then 4), in the
    `>>`/`<<`/`~` grammar, with `~` lines carrying the teaching.
-7. **Plate 3 — Proof**: the `make interop` seven-oracle transcript, then the
+7. **Plate 3 — Proof**: the `make interop` transcript, every oracle line, then the
    empty diff (`$ diff wire-python.txt wire-c.txt` / `$ echo $?` / `0`).
 8. **Plate 4 — Size**: the `make lines` ledger, verbatim.
 9. **Going deeper** — the README's table, links rewritten; it is the sitemap.

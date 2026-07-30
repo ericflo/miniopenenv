@@ -1704,7 +1704,28 @@ else
         fz_summary=$(sed -n \
             's/.*engine=\([^ ]*\).*[^0-9]\([0-9][0-9]*\) committed.*/\1 engine, \2 committed seeds/p' \
             "$TMPD/fuzz.log" | head -1)
-        ok "the fuzz oracles and committed seeds replay with no crash (${fz_summary:-replayed})"
+        # THE SEED COUNTS IN PROSE, pinned to the log the replay just wrote.
+        # docs/TOUR.md states the sum and both halves, docs/FUZZING.md states
+        # each half — and both sat unguarded at 595/487 while the corpus grew
+        # to 103 cases and the real counts moved to 631/523. Same producer,
+        # same run, no second opinion.
+        fz_der=$(sed -n 's/^fuzz: .*corpus=\([0-9][0-9]*\) in .*/\1/p' \
+                 "$TMPD/fuzz.log" | head -1)
+        fz_com=$(sed -n 's/^fuzz: .* \([0-9][0-9]*\) committed$/\1/p' \
+                 "$TMPD/fuzz.log" | head -1)
+        derive 'tools/fuzz.sh run 0: the seed corpus' \
+               "${fz_der:-?} derived + ${fz_com:-?} committed = $((${fz_der:-0} + ${fz_com:-0})) seed inputs"
+        pin_begin "the fuzz oracles and committed seeds replay with no crash (${fz_summary:-replayed})"
+        if [ -n "$fz_der" ] && [ -n "$fz_com" ]; then
+            pin "$((fz_der + fz_com))" "$NUM seed inputs" docs/TOUR.md
+            pin "$fz_der" "$NUM derived from the captured corpus" docs/TOUR.md
+            pin "$fz_com" "$NUM committed regression inputs" docs/TOUR.md
+            pin "$fz_der" "writes $NUM files" docs/FUZZING.md
+            pin "$fz_com" "$NUM files a recording cannot contain" docs/FUZZING.md
+        else
+            pin_note 'fuzz.sh printed no clean "corpus=N ... M committed" summary, so the seed counts in prose compare against nothing'
+        fi
+        pin_end 'the seed counts in prose are read off the same replay log that proves no seed crashes'
     elif grep -q 'A TARGET DIED' "$TMPD/fuzz.log"; then
         fail 'the fuzz oracles and committed seeds replay with no crash' \
              'a committed seed crashed a target or tripped a property oracle' \
@@ -1907,6 +1928,17 @@ else
     pin "$r_div" "$NUM divergences?" docs/PROVENANCE.md interop/requirements.txt
     pin "$r_div" "$NUM (that do not replay|are named individually)" \
         docs/PROVENANCE.md tests/README.md
+    # The tour restates the per-CASE split in words — `Eighty-eight replay
+    # whole and one is split; the other fourteen are deliberate divergences` —
+    # and said seventy-seven/thirteen from the 91-case era until v1.0.0's
+    # audit, because a spelled-out number is still this number. The producer
+    # is the same `cases ->` line the QUOTED block above verifies verbatim.
+    r_whole=$(sed -n 's/.*exchanges: \([0-9][0-9]*\) replay whole.*/\1/p' \
+              "$TMPD/replay" | head -1)
+    r_nwhole=$(sed -n 's/.*replay whole, \([0-9][0-9]*\) do not.*/\1/p' \
+               "$TMPD/replay" | head -1)
+    pin "$r_whole" "$NUM replay whole" docs/TOUR.md
+    pin "$r_nwhole" "other $NUM are deliberate divergences" docs/TOUR.md
     pin_end 'the counts are printed by the binary on every run; a document that quotes them differently is quoting nothing'
 fi
 
@@ -2025,7 +2057,14 @@ else
                | wc -l | tr -d ' ')
     derive "tools/interop.sh: distinct 'oracle N:' labels" "$n_oracle live, +1 corpus = $((n_oracle + 1))"
     pin_begin 'the oracle count in prose is the number of oracles interop.sh reports'
-    pin "$n_oracle" "$NUM live (oracles|checks)" README.md
+    # site/index.html is in the first list because the door page compresses
+    # the same claims into its own sentences — `fourteen live checks` in the
+    # opening, `fourteen live oracles` under the mutation table, `the other
+    # fourteen ask live` beside the transcript — and those said `ten` and
+    # `eight` for two growth spurts while the pinned phrases around them
+    # stayed green. A compression is still a count.
+    pin "$n_oracle" "$NUM live (oracles|checks)" README.md site/index.html
+    pin "$n_oracle" "other $NUM ask live" site/index.html
     pin "$n_oracle" "$NUM (live |more )?oracles" \
         docs/PROVENANCE.md docs/TOUR.md docs/PROTOCOL.md tests/README.md \
         examples/README.md docs/evidence/OBSERVED-WIRE.md \

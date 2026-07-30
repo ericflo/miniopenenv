@@ -321,10 +321,10 @@ ok    HEALTHCHECK reports healthy — the binary probed itself, with no curl in 
 ok    docker stop returned in 1s (the grace period is 10)
 
 --- size ---
-  miniopenenv:counter                              198344 bytes
+  miniopenenv:counter                              210632 bytes
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes
 
-  ratio: 2358x
+  ratio: 2220x
 
 docker: the container contract holds
 ```
@@ -350,13 +350,13 @@ Four assertions, in the order a runtime provider discovers them:
 ### The size, and what it is fair to compare
 
 ```
-  miniopenenv:counter                              198344 bytes    (198 kB)
+  miniopenenv:counter                              210632 bytes    (211 kB)
   ghcr.io/huggingface/openenv-base:latest       467705200 bytes    (468 MB)
 ```
 
 Both numbers are `docker image inspect --format '{{.Size}}'` on `linux/amd64`,
 on the same machine, on the same day: uncompressed on-disk size, measured the
-same way. The ratio is **2358×**.
+same way. The ratio is **2220×**.
 
 `docker history` says the image is one layer and that layer is the binary. The
 `CREATED` and `COMMENT` columns are cut for width and the metadata rows below
@@ -370,12 +370,12 @@ ca73ab97d739   ENTRYPOINT ["/openenv"]                         0B
 <missing>      STOPSIGNAL SIGTERM                              0B
 <missing>      USER 65532:65532                                0B
 <missing>      EXPOSE [8000/tcp]                               0B
-<missing>      COPY /openenv /openenv # buildkit               194kB
+<missing>      COPY /openenv /openenv # buildkit               211kB
 <missing>      LABEL org.opencontainers.image.licenses=Apac…   0B
 ...
 ```
 
-198,344 bytes is also, exactly, the size of the stripped static binary inside
+210,632 bytes is also, exactly, the size of the stripped static binary inside
 it — the image has no second file to account for.
 
 **What that ratio is not.** `openenv-base` is a *base* image: it carries CPython,
@@ -385,7 +385,7 @@ with one environment compiled in. So this compares a Python runtime with
 batteries to a static C binary — which is a real and useful thing to know when
 you are paying to pull it onto a hundred nodes, and is not a claim that anyone
 did anything wrong. The comparable statement is the narrow one: **the smallest
-image that can answer `GET /health` and run an episode is 194 kB, and 468 MB is
+image that can answer `GET /health` and run an episode is 211 kB, and 468 MB is
 what you start from if the answer is written in Python.**
 
 Both numbers were measured here. If `ghcr.io/huggingface/openenv-base` is not on

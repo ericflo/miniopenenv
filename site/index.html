@@ -86,7 +86,7 @@ it.</blockquote>
     <dd>a complete conforming environment is
     <a href="README.html#write-an-environment-45-statements">45 statements of
     C</a> and ships as a
-    <a href="README.html#the-container-contract-is-two-sentences">198 kB
+    <a href="README.html#the-container-contract-is-two-sentences">211 kB
     container</a>. The Python base image is 467 MB.</dd>
   </div>
 
@@ -164,7 +164,7 @@ port is 8000, the container contract; 8010 here only because this machine had
         <p class="name"><a href="src/proto/index.html">src/proto/</a><span
         class="role">THE PROTOCOL</span></p>
         <p class="body">16 routes · 7 message types · one 4-key envelope · 7
-        error codes — three pure functions: no socket, no clock, no global
+        error codes — four pure functions: no socket, no clock, no global
         state</p>
       </li>
 
@@ -192,7 +192,7 @@ check. <span class="from">— make check</span></figcaption>
 </figure>
 
 <p>That middle layer is the entire answer to "what is OpenEnv, exactly?" And
-because it is three pure functions, you can
+because it is four pure functions, you can
 <a href="README.html#the-protocol-with-no-sockets-in-the-binary">embed it with
 no sockets at all</a>, and the test suite can replay recorded reference traffic
 through it byte-for-byte in about a millisecond.</p>
@@ -319,8 +319,8 @@ demo-stateless</span></figcaption>
 <p>Fifteen oracles grade this implementation: one recorded corpus and fourteen live
 checks, and <strong>the judge in every live one is somebody else's
 code.</strong> Oracle zero is the corpus: 103 cases recorded off six real
-reference servers, checked in, and replayed through the three pure functions
-with no socket, no clock and no Python. The other ten ask live:</p>
+reference servers, checked in, and replayed through the four pure functions
+with no socket, no clock and no Python. The other fourteen ask live:</p>
 
 <figure>
 <pre class="console">
@@ -333,8 +333,12 @@ ok    oracle 2d: upstream EnvClient drove tour/01_minimal.c to done — the two-
 ok    oracle 2e: the genuine MCPToolClient listed and called two tools on envs/echo_tools.c
 ok    oracle 3a: examples/oe_agent drove the real Python server to done
 ok    oracle 3b: same client, both servers — 5 replies identical byte for byte
+ok    oracle 3c: tour/03_client.c drove the real Python server to done — the hand-written client
+ok    oracle 3d: examples/oe_agent (library) and tour/03_client (wire) sent 3 identical client frames byte for byte
 ok    oracle 4: the official mcp SDK dies the same way on all three servers — McpError: Method not found: initialize
 ok    oracle 5: 230 lines of stdlib Python satisfy the genuine MCPToolClient on both doors
+ok    oracle 6: verifiers's taskset predicate decides envs/echo_tools.c HAS tools
+ok    oracle 7: time-to-EOF 0.112 ms here / 0.313 ms at the reference (both sub-linger; ours was ~1001 ms before the half-close) — one socket carries one exchange here, a second at the reference (keep-alive): the lifetime divergence the corpus never captured
 </pre>
 <figcaption>Oracle 1 is <code>openenv validate --url</code>, the reference
 project's own conformance suite: the only judge here we did not write a line
@@ -381,7 +385,7 @@ maintainer would reach for in six months, each caught by a different oracle:</p>
 
 <p>The last two changes were each visible to exactly one oracle, and real
 clients felt neither. No single judge sees everything; that is why there are
-eight.</p>
+fourteen live oracles, and the corpus underneath them.</p>
 
 
 <div class="kicker"><span class="k">§ 6 · How big is it, really?</span><i></i></div>
@@ -428,9 +432,9 @@ measured. <span class="from">— make lines</span></figcaption>
 <div class="kicker"><span class="k">§ 7 · Going deeper</span><i></i></div>
 <h2 id="going-deeper">Going deeper</h2>
 
-<p>The <a href="docs/index.html">contents page</a> is all fifteen documents and
-all ten directory notes, grouped and described one line each. The shortest
-route to the right one:</p>
+<p>The <a href="docs/index.html">contents page</a> is every document and every
+directory note — it counts itself in its own standfirst — grouped and described
+one line each. The shortest route to the right one:</p>
 
 <div class="scroll plate"><table>
 <thead><tr><th>You want</th><th>Read</th></tr></thead>
