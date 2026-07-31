@@ -40,10 +40,24 @@
 #define SNAKE_START  3   /* segments at reset, head included */
 #define SNAKE_HUNGER 200 /* steps without food before the episode is called */
 
+/* THE WHOLE DECISION AS TEXT, COUNTED RATHER THAN GUESSED. The rules line is
+ * 111 bytes and the picture is SNAKE_CHARS, 155. The situation line is at most
+ * 91 — every number on it is two digits or three, and the food's -1 is two like
+ * any other — and the reply line is 83. Live is
+ * 111 + 1 + 155 + 1 + 91 + 1 + 83 = 443. Terminal drops the last two for one
+ * line of at most 82, so 111 + 1 + 155 + 1 + 82 = 350. The buffer is 480 and a
+ * NUL, and the pen below carries its ceiling anyway, because a bound you can
+ * see beats one you have to prove. */
+#define SNAKE_TEXT_MAX 480
+
 /* Heading 0 up, 1 right, 2 down, 3 left — clockwise, so a right turn is +1 and
  * a left turn is +3, which is the whole of the turn arithmetic below. */
 static const int SNAKE_DX[4] = { 0, 1, 0, -1 };
 static const int SNAKE_DY[4] = { -1, 0, 1, 0 };
+
+/* The same four headings in words. `dir` carries the digit and the text carries
+ * the word, because a reader of a prompt should not have to hold the key. */
+static const char *const SNAKE_HEADING[4] = { "up", "right", "down", "left" };
 
 /* clang-format off */
 static const oe_field SNAKE_ACTION[] = {
@@ -52,6 +66,9 @@ static const oe_field SNAKE_ACTION[] = {
 };
 
 static const oe_field SNAKE_OBS[] = {
+    { "input_text", OE_F_STR, "\"\"",
+      "The whole decision as text: the situation, the legal moves, and how to "
+      "answer. It carries nothing this observation does not also carry as a field." },
     { "grid",   OE_F_STR, "\"\"", "the board as twelve newline-joined rows" },
     { "head_x", OE_F_INT, "0",    "head column, 0 at the left" },
     { "head_y", OE_F_INT, "0",    "head row, 0 at the top" },
@@ -82,7 +99,51 @@ typedef struct {
     int64_t  score;
     int64_t  steps;
     bool     over;
+    char     text[SNAKE_TEXT_MAX];
 } snake;
+
+/* A cursor that carries its own ceiling, COPIED from arcade/dyna.c rather than
+ * shared, for the reason splitmix64 below is copied: no arcade file includes
+ * another, and twenty lines read in place beat an include. Every byte it writes
+ * is chosen in this file — sentences typed here, digits made below, and a
+ * picture drawn out of three characters by snake_render — so nothing off a
+ * socket reaches it. */
+typedef struct {
+    char *at;
+    char *end;                     /* the last index a NUL may land on */
+} snake_pen;
+
+#define SNAKE_PEN(buf) ((snake_pen){ (buf), (buf) + sizeof (buf) - 1 })
+
+static void snake_put(snake_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* -1 through 999 in digits. A column stops at 11, a length at 144 and a score
+ * at 141, and the -1 is the food's when a full board leaves nowhere to put it. */
+static void snake_num(snake_pen *w, int64_t v)
+{
+    char d[5];
+    int  n = 0;
+
+    if (v < 0) {
+        d[n++] = '-';
+        v      = -v;
+    }
+    if (v >= 100) {
+        d[n++] = (char) ('0' + v / 100);
+    }
+    if (v >= 10) {
+        d[n++] = (char) ('0' + v / 10 % 10);
+    }
+    d[n++] = (char) ('0' + v % 10);
+    d[n]   = '\0';
+    snake_put(w, d);
+}
 
 /* splitmix64. Six lines, no library, no state anywhere but the caller's, and
  * every seed including zero is a good one. Draws are bounded with `%`, which
@@ -185,12 +246,70 @@ static void snake_render(const snake *s, char *out)
     out[SNAKE_CHARS] = '\0';
 }
 
-static void snake_observe(const snake *s, oe_obs *out)
+/* The whole decision as text, so a language client reads one field and answers:
+ * what the game is, the board VERBATIM, where everything stands, and how to
+ * reply. The picture is repeated rather than referred to — "the board is in the
+ * `grid` field" would hand the per-env rendering back to the consumer, which is
+ * the job this field exists to take away — and it is repeated whole, because a
+ * summary is the thing arcade/train.c reads out of `grid` for itself.
+ *
+ * Once the game is over the last two lines become one that names the ending.
+ * The ending is READ BACK OFF THE STATE rather than remembered in a flag: a
+ * full board and a starved snake each latch a condition snake_step tests, and
+ * the crash path returns before either can move, so the crash is the case left
+ * over. */
+static void snake_write(snake *s, const char *grid)
+{
+    snake_pen p    = SNAKE_PEN(s->text);
+    int       head = s->cells[s->head];
+
+    snake_put(&p, "Snake, 12x12. 'O' head, 'o' body, '@' food, '.' empty. Eating "
+                  "grows you; a wall or your own body ends the game.\n");
+    snake_put(&p, grid);
+    if (s->over) {
+        snake_put(&p, "\nThe game is over: ");
+        if (s->len >= SNAKE_N) {
+            snake_put(&p, "the board is full");
+        } else if (s->hunger >= SNAKE_HUNGER) {
+            snake_put(&p, "200 steps without food");
+        } else {
+            snake_put(&p, "the snake ran into a wall or into itself");
+        }
+    } else {
+        snake_put(&p, "\nHead at column ");
+        snake_num(&p, head % SNAKE_W);
+        snake_put(&p, ", row ");
+        snake_num(&p, head / SNAKE_W);
+        snake_put(&p, ", heading ");
+        snake_put(&p, SNAKE_HEADING[s->dir]);
+        snake_put(&p, ". Food at column ");
+        snake_num(&p, (s->food >= 0) ? s->food % SNAKE_W : -1);
+        snake_put(&p, ", row ");
+        snake_num(&p, (s->food >= 0) ? s->food / SNAKE_W : -1);
+    }
+    snake_put(&p, ". Length ");
+    snake_num(&p, s->len);
+    snake_put(&p, ", score ");
+    snake_num(&p, s->score);
+    snake_put(&p, ".");
+    if (!s->over) {
+        snake_put(&p, "\nReply with one digit, a turn relative to your heading: "
+                      "0 left, 1 straight, 2 right.");
+    }
+}
+
+/* `input_text` goes first, where the task servers put theirs, so a reader
+ * comparing the arcade's schemas sees one shape. The picture is rendered ONCE
+ * and handed to both writers, so the board in the text and the board in `grid`
+ * cannot be two boards. */
+static void snake_observe(snake *s, oe_obs *out)
 {
     char grid[SNAKE_CHARS + 1];
     int  head = s->cells[s->head];
 
     snake_render(s, grid);
+    snake_write(s, grid);
+    oe_obj_set_str(out->fields, "input_text", s->text);
     oe_obj_set_str(out->fields, "grid", grid);
     oe_obj_set_int(out->fields, "head_x", head % SNAKE_W);
     oe_obj_set_int(out->fields, "head_y", head / SNAKE_W);

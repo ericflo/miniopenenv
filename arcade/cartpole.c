@@ -56,6 +56,18 @@
 #define CARTPOLE_START_MAX 0.05    /* every start value is drawn from +/- this  */
 /* clang-format on */
 
+/* THE WHOLE DECISION AS TEXT, COUNTED RATHER THAN GUESSED. The rules line is
+ * 74 bytes. The numbers line is at most 159, which is four copies of the clamp
+ * `-999999.999` the formatter below prints for anything past a million. The
+ * step line is at most 55 and the reply line 70, so live is
+ * 74 + 1 + 159 + 1 + 55 + 1 + 70 = 361. Terminal drops the last two for one
+ * line of at most 71, so 74 + 1 + 159 + 1 + 71 = 306. The buffer is 384 and a
+ * NUL, and the pen below carries its ceiling anyway, because a bound you can
+ * see beats one you have to prove. A real run is nowhere near this: the fence
+ * in cartpole_step ends the episode past 2.4 m and past 0.2095 rad, so the
+ * numbers line measures about 135. */
+#define CARTPOLE_TEXT_MAX 384
+
 /* splitmix64. The same six lines as examples/oe_agent.c, copied rather than
  * shared, because no arcade file includes another. Every seed including zero
  * is a good one, which matters for a generator asked for exactly four numbers
@@ -91,7 +103,80 @@ typedef struct {
     double   theta_dot;  /* rad/s                                            */
     int64_t  steps;
     bool     over;
+    char     text[CARTPOLE_TEXT_MAX];
 } cartpole;
+
+/* A cursor that carries its own ceiling, COPIED from arcade/dyna.c rather than
+ * shared, for the reason splitmix64 above is copied: no arcade file includes
+ * another, and twenty lines read in place beat an include. Every byte it writes
+ * is chosen in this file — sentences typed here and digits made below — so
+ * nothing off a socket reaches it. */
+typedef struct {
+    char *at;
+    char *end;                     /* the last index a NUL may land on */
+} cartpole_pen;
+
+#define CARTPOLE_PEN(buf) ((cartpole_pen){ (buf), (buf) + sizeof (buf) - 1 })
+
+static void cartpole_put(cartpole_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* 0 to 999,999 in digits, written back to front into a buffer that has room for
+ * every one of them. The two callers are a step number, which the fence caps at
+ * 500, and the whole part of a clamped magnitude. */
+static void cartpole_num(cartpole_pen *w, long v)
+{
+    char d[8];
+    int  n = (int) sizeof d;
+
+    d[--n] = '\0';
+    do {
+        d[--n] = (char) ('0' + v % 10);
+        v     /= 10;
+    } while (v > 0 && n > 0);
+    cartpole_put(w, d + n);
+}
+
+/* A double as `-1.234`: three decimals, half away from zero, no <stdio.h> and
+ * no sprintf. Three is enough to steer by and the four REAL fields carry the
+ * rest, which is what the text says out loud.
+ *
+ * THE MAGNITUDE TEST IS WRITTEN AS A REFUSED COMPARISON so that a NaN, which
+ * compares false against everything, takes the clamp rather than an undefined
+ * conversion. The physics cannot produce one — the denominator in
+ * cartpole_advance is bounded below by 0.5 * (4/3 - 0.1/1.1) — and a formatter
+ * that has to be argued about is not a formatter. */
+static void cartpole_real(cartpole_pen *w, double v)
+{
+    double m = (v < 0.0) ? -v : v;
+    long   scaled;
+    long   frac;
+    char   d[5];
+
+    if (!(m < 1000000.0)) {
+        cartpole_put(w, (v < 0.0) ? "-999999.999" : "999999.999");
+        return;
+    }
+    scaled = (long) (m * 1000.0 + 0.5);
+    frac   = scaled % 1000;
+    if (v < 0.0 && scaled != 0) {
+        /* A magnitude that rounds away to nothing prints unsigned: -0.0004 is
+         * `0.000` here and never `-0.000`, which reads as a direction. */
+        cartpole_put(w, "-");
+    }
+    cartpole_num(w, scaled / 1000);
+    d[0] = '.';
+    d[1] = (char) ('0' + frac / 100);
+    d[2] = (char) ('0' + frac / 10 % 10);
+    d[3] = (char) ('0' + frac % 10);
+    d[4] = '\0';
+    cartpole_put(w, d);
+}
 
 /* ONE EULER STEP OF THE 1983 CART-POLE.
  *
@@ -151,12 +236,62 @@ static void cartpole_place(cartpole *c, uint64_t seed)
     c->over  = false;
 }
 
+/* The whole decision as text, so a language client reads one field and answers:
+ * what the game is, where the cart and the pole are, which step this is, and
+ * how to reply. Once the episode is over the last two lines become one that
+ * names the ending — a prompt that keeps asking for a push nobody may make is
+ * the one thing this field could get actively wrong.
+ *
+ * The ending is READ BACK OFF THE STATE rather than remembered in a flag,
+ * because the three conditions are exactly the three cartpole_step tests and a
+ * second copy of them could disagree with the first. The order matters: at the
+ * step limit the cart is on the track and the pole is up, so that ending is the
+ * one left over. */
+static void cartpole_write(cartpole *c)
+{
+    cartpole_pen p = CARTPOLE_PEN(c->text);
+
+    cartpole_put(&p, "A pole stands on a cart that can only be pushed sideways. "
+                     "Keep it upright.\nCart ");
+    cartpole_real(&p, c->x);
+    cartpole_put(&p, " m, moving ");
+    cartpole_real(&p, c->x_dot);
+    cartpole_put(&p, " m/s. Pole ");
+    cartpole_real(&p, c->theta);
+    cartpole_put(&p, " rad, turning ");
+    cartpole_real(&p, c->theta_dot);
+    cartpole_put(&p, " rad/s. Positive is right; three decimals here, the fields "
+                     "carry the rest.");
+    if (!c->over) {
+        cartpole_put(&p, "\nStep ");
+        cartpole_num(&p, (long) c->steps + 1);
+        cartpole_put(&p, " of 500. Past 2.4 m or past 0.2095 rad ends it.\nReply "
+                         "with one digit: 0 push left, 1 push right. There is no "
+                         "coasting.");
+        return;
+    }
+    cartpole_put(&p, "\nThe episode is over after ");
+    cartpole_num(&p, (long) c->steps);
+    cartpole_put(&p, " steps: ");
+    if (c->x < -CARTPOLE_X_MAX || c->x > CARTPOLE_X_MAX) {
+        cartpole_put(&p, "the cart left the track.");
+    } else if (c->theta < -CARTPOLE_THETA_MAX || c->theta > CARTPOLE_THETA_MAX) {
+        cartpole_put(&p, "the pole passed 0.2095 rad.");
+    } else {
+        cartpole_put(&p, "the steps ran out with the pole still up.");
+    }
+}
+
 /* Written from one place so that a terminal observation and a live one cannot
  * drift apart. All four numbers are REAL, including the ones that happen to
  * land on an integer: src/wire/json_write.c forces the trailing `.0`, so a
- * cart at rest reads `0.0` and a Python client's float() has nothing to do. */
-static void cartpole_observe(const cartpole *c, oe_obs *out)
+ * cart at rest reads `0.0` and a Python client's float() has nothing to do.
+ * `input_text` goes first, where the task servers put theirs, so a reader
+ * comparing the arcade's schemas sees one shape. */
+static void cartpole_observe(cartpole *c, oe_obs *out)
 {
+    cartpole_write(c);
+    oe_obj_set_str(out->fields, "input_text", c->text);
     oe_obj_set_real(out->fields, "x", c->x);
     oe_obj_set_real(out->fields, "x_dot", c->x_dot);
     oe_obj_set_real(out->fields, "theta", c->theta);
@@ -254,6 +389,11 @@ static const oe_field CARTPOLE_ACTION[] = {
 };
 
 static const oe_field CARTPOLE_OBS[] = {
+    { "input_text", OE_F_STR, "\"\"",
+                                     "The whole decision as text: the situation, "
+                                     "the legal moves, and how to answer. It "
+                                     "carries nothing this observation does not "
+                                     "also carry as a field."                   },
     { "x",         OE_F_REAL, "0.0", "Cart position in metres from the centre; "
                                      "the episode ends beyond 2.4 either way."   },
     { "x_dot",     OE_F_REAL, "0.0", "Cart velocity in metres per second."       },

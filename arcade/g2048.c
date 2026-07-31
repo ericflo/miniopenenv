@@ -33,6 +33,17 @@
 #define G2048_W 4
 #define G2048_N (G2048_W * G2048_W)
 
+/* THE WHOLE DECISION AS TEXT, COUNTED RATHER THAN GUESSED. The rules line is
+ * 112 bytes. The picture is four rows of four cells right-aligned in five
+ * columns and three newlines, 83 — and at most 99 if every cell held the
+ * widest tile sixteen cells can build, 131072, which is one digit wider than
+ * its column. The situation line is at most 91 and the reply line 52, so live
+ * is 112 + 1 + 99 + 1 + 91 + 1 + 52 = 357. Terminal drops the last two for one
+ * line of at most 79, so 112 + 1 + 99 + 1 + 79 = 292. The buffer is 384 and a
+ * NUL, and the pen below carries its ceiling anyway, because a bound you can
+ * see beats one you have to prove. */
+#define G2048_TEXT_MAX 384
+
 /* clang-format off */
 static const oe_field G2048_ACTION[] = {
     { "dir", OE_F_INT, NULL, "0 up, 1 right, 2 down, 3 left. Required." },
@@ -40,6 +51,9 @@ static const oe_field G2048_ACTION[] = {
 };
 
 static const oe_field G2048_OBS[] = {
+    { "input_text", OE_F_STR, "\"\"",
+      "The whole decision as text: the situation, the legal moves, and how to "
+      "answer. It carries nothing this observation does not also carry as a field." },
     { "board",    OE_F_ARR,  "[]",    "sixteen tile values, row-major; 0 is empty" },
     { "score",    OE_F_INT,  "0",     "running total; a merge scores the tile it makes" },
     { "max_tile", OE_F_INT,  "0",     "the largest tile on the board" },
@@ -59,7 +73,58 @@ typedef struct {
     int64_t  steps;
     bool     moved;
     bool     over;
+    char     text[G2048_TEXT_MAX];
 } g2048;
+
+/* A cursor that carries its own ceiling, COPIED from arcade/dyna.c rather than
+ * shared, for the reason splitmix64 below is copied: no arcade file includes
+ * another, and twenty lines read in place beat an include. Every byte it writes
+ * is chosen in this file — sentences typed here and digits made below — so
+ * nothing off a socket reaches it. */
+typedef struct {
+    char *at;
+    char *end;                     /* the last index a NUL may land on */
+} g2048_pen;
+
+#define G2048_PEN(buf) ((g2048_pen){ (buf), (buf) + sizeof (buf) - 1 })
+
+static void g2048_put(g2048_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* Digits, written back to front into a buffer with room for every one of them.
+ * A tile stops at 131072 — sixteen cells cannot build a seventeenth doubling —
+ * and the score that builds one is under four million, so seven digits is the
+ * whole numeric range the text prints. */
+static void g2048_num(g2048_pen *w, int64_t v)
+{
+    char d[24];
+    int  n = (int) sizeof d;
+
+    d[--n] = '\0';
+    do {
+        d[--n] = (char) ('0' + v % 10);
+        v     /= 10;
+    } while (v > 0 && n > 0);
+    g2048_put(w, d + n);
+}
+
+/* How wide g2048_num will print this value, which is what the padding below
+ * needs and what the byte count above is derived from. */
+static int g2048_wide(int32_t v)
+{
+    int n = 1;
+
+    while (v >= 10) {
+        v /= 10;
+        n++;
+    }
+    return n;
+}
 
 /* splitmix64. Six lines, no library, no state anywhere but the caller's, and
  * every seed including zero is a good one. Draws are bounded with `%`, which
@@ -189,11 +254,70 @@ static int32_t g2048_max(const g2048 *g)
     return best;
 }
 
-static void g2048_observe(const g2048 *g, oe_obs *out)
+/* The board as four rows of four cells, each right-aligned in five columns and
+ * '.' where a cell is empty, so a transcript's columns line up the way a
+ * board's do. A tile of 131072 is six digits and overflows its column rather
+ * than being cut: a picture that lied about a tile would be worse than a ragged
+ * row, and the count above is taken at that width. */
+static void g2048_picture(g2048_pen *w, const g2048 *g)
 {
-    oe_json *board = oe_obj_set_arr(out->fields, "board");
+    int r, c, i;
+
+    for (r = 0; r < G2048_W; r++) {
+        g2048_put(w, (r > 0) ? "\n" : "");
+        for (c = 0; c < G2048_W; c++) {
+            int32_t v = g->board[r * G2048_W + c];
+
+            for (i = (v == 0) ? 1 : g2048_wide(v); i < 5; i++) {
+                g2048_put(w, " ");
+            }
+            if (v == 0) {
+                g2048_put(w, ".");
+            } else {
+                g2048_num(w, v);
+            }
+        }
+    }
+}
+
+/* The whole decision as text, so a language client reads one field and answers:
+ * what the game is, the board VERBATIM, where the score stands, and how to
+ * reply. The picture is repeated rather than referred to — "the board is in the
+ * `board` field" would hand the per-env rendering back to the consumer, which
+ * is the job this field exists to take away.
+ *
+ * Once no direction moves anything the last two lines become one that states
+ * the outcome: a prompt that keeps asking for a push nobody may make is the one
+ * thing this field could get actively wrong. */
+static void g2048_write(g2048 *g)
+{
+    g2048_pen p = G2048_PEN(g->text);
+
+    g2048_put(&p, "2048 on a 4x4 board, '.' empty. Equal neighbours merge once each "
+                  "per move, and a merge scores the tile it makes.\n");
+    g2048_picture(&p, g);
+    g2048_put(&p, g->over ? "\nThe game is over: no direction moves anything. Score "
+                          : "\nScore ");
+    g2048_num(&p, g->score);
+    g2048_put(&p, ", best tile ");
+    g2048_num(&p, g2048_max(g));
+    g2048_put(&p, ".");
+    if (!g->over) {
+        g2048_put(&p, " A direction that shifts nothing is legal and does nothing."
+                      "\nReply with one digit: 0 up, 1 right, 2 down, 3 left.");
+    }
+}
+
+/* `input_text` goes first, where the task servers put theirs, so a reader
+ * comparing the arcade's schemas sees one shape. */
+static void g2048_observe(g2048 *g, oe_obs *out)
+{
+    oe_json *board;
     int      i;
 
+    g2048_write(g);
+    oe_obj_set_str(out->fields, "input_text", g->text);
+    board = oe_obj_set_arr(out->fields, "board");
     for (i = 0; i < G2048_N; i++) {
         oe_arr_add_int(board, g->board[i]);
     }

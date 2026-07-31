@@ -5,6 +5,7 @@ make arcade            # sixteen binaries: ten games, four task servers, two cli
 make train-cartpole    # start it, train against it over a WebSocket, print the curve
 make task-dyna         # start one task server, mint tasks against it, print the sweep
 make record-arcade     # all fourteen, end to end, into arcade/recordings.txt
+make arcade-up         # all fourteen, left running, plus a manifest of where they are
 ```
 
 The second command runs 2000 episodes over a real WebSocket in a few seconds and
@@ -245,6 +246,40 @@ publishes one because its author had the same problem, not because a standard
 told either of us to. The protocol carries observations — what an observation
 *means* is the environment's business, and this is the clearest example of that
 line in the repository.
+
+**And `input_text` is not a protocol field either.** All fourteen publish one.
+It is the whole decision as text: the situation, the picture where there is one,
+and how to reply on the last line. It carries nothing the other fields do not
+carry, so a trainer can paste it into a prompt without auditing the environment
+for a hole card. That is the whole promise, and `CHARTER.md` §7a writes out all
+five clauses of it. `GET /schema` advertises the field exactly the way it
+advertises `grid`, and a client that has never heard of it reads the same
+observation it always did. What it buys is the one thing the training
+walkthroughs used to make a reader hand-write: a prompt per game. Now there is
+one prompt and the environment writes it.
+
+**The arcade also knows how to stay up.** Every other target here starts a server
+and stops it again. `make arcade-up` is the exception. It starts all fourteen on
+the pinned ports above, leaves them running, and writes `build/rel/arcade.json`:
+one object from a server's name to its base URL. That file carries the name and
+the URL and nothing else. The action field is on the wire at `GET /schema`, no
+conformant environment publishes its episode length, and the concurrency cap is
+the trainer's. The manifest is written last, after every server has answered, so
+its existence means the arcade is up. `make arcade-down` reads the pidfile it
+wrote, signals exactly those pids, and takes both files away. `build/` is
+gitignored, so the manifest is never a tracked file and `make clean` removes it.
+
+**`make adapters` is what reads that manifest.** Four legs of smoke tests drive
+[`../interop/openenv_text.py`](../interop/openenv_text.py) and the three shipped
+training adapters against the running arcade, with no GPU and no model weights.
+All fourteen are in reach of those adapters, the ten games included. An action
+field the schema calls `integer` is still answered in text, and the adapter takes
+the first run of digits out of the reply. One leg plays connect four end to end
+on nothing but the board render and a sentence naming a column. That target binds
+no port of its own, and it skips in writing when these binaries are absent — this
+directory is outside the proof boundary, and every target that touches it keeps
+that promise. [`../docs/TRAINING.md`](../docs/TRAINING.md) is the walkthrough,
+and it says which parts of it have been run and which have not.
 
 ## `train.c` — one client, ten learners
 

@@ -63,6 +63,15 @@
  * cannot run a seventh time. */
 #define WORDLE_HIST_MAX (WORDLE_TRIES * (2 * WORDLE_LEN + 2))
 
+/* THE WHOLE DECISION AS TEXT, COUNTED RATHER THAN GUESSED. The rules sentence
+ * is 301 bytes. `history` is at most six `crane XXXXX` lines and five joining
+ * newlines, 71 — but the sixth valid guess latches `over`, so the live form
+ * never sees more than five lines and four newlines, 59. Live is
+ * 301 + 1 + 59 + 1 + 13 + 1 + 49 = 425; terminal is 301 + 1 + 71 + 1 + 40 = 414.
+ * The buffer is 448 and a NUL, and the pen carries its ceiling anyway, because
+ * a bound you can see beats one you have to prove. */
+#define WORDLE_TEXT_MAX 448
+
 /* splitmix64, the arcade's generator, one copy per file rather than a shared
  * header: six lines are cheaper to read than an include, every seed including
  * zero is a good one, and nothing here wants a cryptographic stream. This
@@ -94,7 +103,39 @@ typedef struct {
     char   feedback[WORDLE_LEN + 1];
     char   history[WORDLE_HIST_MAX];
     size_t history_n;
+    char   text[WORDLE_TEXT_MAX];
 } wordle;
+
+/* A cursor that carries its own ceiling, COPIED from arcade/dyna.c rather than
+ * shared: `words.h` is still the one file an arcade file may include, and one
+ * caller does not buy a second exception. Its bytes are sentences typed here,
+ * rows of ARCADE_WORDS and colours out of wordle_judge — never the request,
+ * which is the argument wordle_remember makes about the history it appends. */
+typedef struct {
+    char *at;
+    char *end;                     /* the last index a NUL may land on */
+} wordle_pen;
+
+#define WORDLE_PEN(buf) ((wordle_pen){ (buf), (buf) + sizeof (buf) - 1 })
+
+static void wordle_put(wordle_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* One digit is the whole numeric range the text prints: a guess number and a
+ * guess count both live in 1..6, because the sixth valid guess latches `over`. */
+static void wordle_digit(wordle_pen *w, int v)
+{
+    char d[2];
+
+    d[0] = (char) ('0' + v);
+    d[1] = '\0';
+    wordle_put(w, d);
+}
 
 /* clang-format off */
 static const oe_field WORDLE_ACTION[] = {
@@ -105,6 +146,10 @@ static const oe_field WORDLE_ACTION[] = {
 };
 
 static const oe_field WORDLE_OBS[] = {
+    { "input_text", OE_F_STR, "\"\"",
+      "The whole decision as text: the situation, the legal moves, and how to "
+      "answer. It carries nothing this observation does not also carry as a "
+      "field." },
     { "feedback", OE_F_STR,  "\"\"",
       "Five of G (right place), Y (wrong place), X (absent). Empty after a "
       "reset or an off-list guess." },
@@ -227,12 +272,55 @@ static void wordle_remember(wordle *w, const char *word)
     w->history_n  = n;
 }
 
-/* Every observation this environment emits, in one place: the same six keys
+/* The whole decision as text, so a language client reads one field and answers:
+ * the rules, the board so far when there is one, which guess this is, and how
+ * to reply. Once the game is over the last two lines become one that states the
+ * outcome — a prompt that keeps asking for a move nobody may make is the one
+ * thing this field could get actively wrong.
+ *
+ * THE WORD MAY NOT APPEAR HERE ONE STEP EARLIER THAN IT APPEARS IN `answer`.
+ * The same `w->over` guards both reveals, and moving this one out from behind
+ * it turns the prompt into the answer key. arcade/ has no tests by charter, so
+ * this comment is the guard. */
+static void wordle_write(wordle *w)
+{
+    wordle_pen p = WORDLE_PEN(w->text);
+
+    wordle_put(&p, "Wordle: guess the hidden five-letter word in six tries. Each "
+                   "guess is scored letter by letter: G is the right letter in the "
+                   "right place, Y the right letter in the wrong place, X a letter "
+                   "the word does not have. A guess must be a word on the shared "
+                   "list; one that is not is scored and costs no attempt.");
+    if (w->history_n > 0) {
+        wordle_put(&p, "\n");
+        wordle_put(&p, w->history);
+    }
+    if (!w->over) {
+        wordle_put(&p, "\nGuess ");
+        wordle_digit(&p, w->guesses + 1);
+        wordle_put(&p, " of 6.\nReply with one five-letter word and nothing else.");
+        return;
+    }
+    if (w->solved) {
+        wordle_put(&p, "\nSolved in ");
+        wordle_digit(&p, w->guesses);
+        wordle_put(&p, " guesses. The word was ");
+    } else {
+        wordle_put(&p, "\nThe game is over. The word was ");
+    }
+    wordle_put(&p, ARCADE_WORDS[w->answer]);
+    wordle_put(&p, ".");
+}
+
+/* Every observation this environment emits, in one place: the same seven keys
  * after a reset, after a guess and after the game is over. A client that
  * branched on which keys arrived would be writing a branch for a wire that does
- * not vary. */
-static void wordle_observe(const wordle *w, oe_obs *out)
+ * not vary. `input_text` goes first, where the four task servers put theirs, so
+ * a reader comparing the arcade's schemas sees one shape. */
+static void wordle_observe(wordle *w, oe_obs *out)
 {
+    wordle_write(w);
+    oe_obj_set_str(out->fields, "input_text", w->text);
     oe_obj_set_str(out->fields, "feedback", w->feedback);
     oe_obj_set_bool(out->fields, "valid", w->valid);
     oe_obj_set_int(out->fields, "guesses", w->guesses);

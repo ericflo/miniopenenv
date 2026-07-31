@@ -31,6 +31,14 @@
 #define BJ_TARGET 21 /* over this and the hand is dead                   */
 #define BJ_STAND  17 /* the dealer draws below it and stands on or above */
 
+/* The longest `input_text` this file can write, counted rather than guessed.
+ * Line one is 46 bytes of prose, two digits of total, 19 more, two of up card,
+ * two, and the longer of the two ace clauses at 31: 102. Line two is 86. The
+ * reply line is 45 and the reveal that replaces it is 36, so the live form is
+ * the long one: 102 + 1 + 86 + 1 + 45 = 235. The buffer is 256 and a NUL, and
+ * the pen below carries its ceiling anyway. */
+#define BJ_TEXT_MAX 256
+
 /* clang-format off */
 static const oe_field BJ_ACTION[] = {
     { "hit", OE_F_INT, NULL, "1 to take a card, 0 to stand. Required." },
@@ -38,6 +46,9 @@ static const oe_field BJ_ACTION[] = {
 };
 
 static const oe_field BJ_OBS[] = {
+    { "input_text", OE_F_STR,  "\"\"",
+      "The whole decision as text: the situation, the legal moves, and how to "
+      "answer. It carries nothing this observation does not also carry as a field." },
     { "player_sum", OE_F_INT,  "0",     "your total, an ace counted 11 while that fits" },
     { "dealer_up",  OE_F_INT,  "0",     "the dealer's face-up card, 1 (ace) to 10" },
     { "usable_ace", OE_F_BOOL, "false", "true while one of your aces is worth 11" },
@@ -179,15 +190,84 @@ static int bj_settle(blackjack *b)
     return 0;
 }
 
+/* A cursor that carries its own ceiling, copied from arcade/dyna.c rather than
+ * shared: `words.h` is the one file an arcade file may include, and a bounded
+ * pen is twenty lines. Every byte it writes is chosen in this file — prose we
+ * typed and digits we made — so nothing off a socket reaches it. */
+typedef struct {
+    char *at;
+    char *end; /* the last index a NUL may land on */
+} bj_pen;
+
+static void bj_put(bj_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* 0..99, which covers every number this file prints: an up card is 1 to 10 and
+ * a hand that busts on a ten stops at 31. */
+static void bj_num(bj_pen *w, int v)
+{
+    char d[3];
+    int  n = 0;
+
+    if (v >= 10) {
+        d[n++] = (char) ('0' + v / 10);
+    }
+    d[n++] = (char) ('0' + v % 10);
+    d[n]   = '\0';
+    bj_put(w, d);
+}
+
+/* The whole decision as text, for a client that reads English and not a schema.
+ * `dealer` is the number the `dealer_sum` field publishes and is passed in
+ * rather than read off the hand, so the text CANNOT name the hole card a step
+ * before the field does: one guard, one value, both readings. arcade/ has no
+ * tests by charter, so that invariant is stated here and nowhere else. */
+static void bj_text(const blackjack *b, int dealer, char *out, size_t cap)
+{
+    bj_pen w = { out, out + cap - 1 };
+
+    bj_put(&w, "Blackjack from an infinite deck. Your hand is ");
+    bj_num(&w, bj_total(&b->player));
+    bj_put(&w, "; the dealer shows ");
+    bj_num(&w, b->up);
+    bj_put(&w, bj_usable(&b->player) ? ". An ace of yours is counting 11."
+                                     : ". You have no ace worth 11.");
+    bj_put(&w, "\nOver 21 loses at once. On a stand the dealer draws to 17 and "
+               "stands, soft 17 included.\n");
+    if (!b->over) {
+        bj_put(&w, "Reply with one digit: 0 stand, 1 take a card.");
+        return;
+    }
+    /* Done, so the last line states the outcome instead of asking for a move
+     * that no longer exists — the after-done rule hands this observation back
+     * for every later step, and a prompt still calling for a decision is the
+     * one thing this field could get actively wrong. */
+    bj_put(&w, "The hand is over: you ");
+    bj_num(&w, bj_total(&b->player));
+    bj_put(&w, ", dealer ");
+    bj_num(&w, dealer);
+    bj_put(&w, ".");
+}
+
 static void bj_observe(const blackjack *b, oe_obs *out)
 {
-    oe_obj_set_int(out->fields, "player_sum", bj_total(&b->player));
-    oe_obj_set_int(out->fields, "dealer_up", b->up);
-    oe_obj_set_bool(out->fields, "usable_ace", bj_usable(&b->player));
+    char text[BJ_TEXT_MAX];
     /* The hole card stays down until the hand is over — arcade/wordle.c's
      * `answer` rule, applied to a card. After a bust what is revealed is the
      * two cards it was dealt, because it never drew a third. */
-    oe_obj_set_int(out->fields, "dealer_sum", b->over ? bj_total(&b->dealer) : 0);
+    int  dealer = b->over ? bj_total(&b->dealer) : 0;
+
+    bj_text(b, dealer, text, sizeof text);
+    oe_obj_set_str(out->fields, "input_text", text);
+    oe_obj_set_int(out->fields, "player_sum", bj_total(&b->player));
+    oe_obj_set_int(out->fields, "dealer_up", b->up);
+    oe_obj_set_bool(out->fields, "usable_ace", bj_usable(&b->player));
+    oe_obj_set_int(out->fields, "dealer_sum", dealer);
 }
 
 /* A session that steps before it resets plays the seed-0 hand, rather than a

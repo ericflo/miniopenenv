@@ -16,7 +16,9 @@ on that wing made binding: the four generators re-cut where the audit found the 
 designs weak — §2d exactly — a battery of named cheap exploits added to the recorder that
 must sit near chance on ours while the real rows' scores print beside it for contrast, and
 one honest delta sentence per plate where the revised distribution deliberately leaves the
--50M sets.
+-50M sets. The wave-4 amendment adds no environment and no binary: §7 records the text
+profile all fourteen now publish, the schema decision the wing declined to take and why, and
+the launcher that hands a training run a manifest instead of a table typed into a document.
 
 ## 0. The marking
 
@@ -87,7 +89,17 @@ comments and stdout; wire bytes stay boring — snake_case fields, no jokes in J
   number. `make check`, `make test` and `make site` stay green after
   every merge. Size, soft: envs <= 300 lines (snake, g2048 and wordle may reach 360, and of
   wave 2 maze and connect4 may too — a carved world and a scripted opponent each buy the same
-  allowance), train.c <= 2800; words.h is excluded from counts. The first two ceilings
+  allowance), train.c <= 2800; words.h is excluded from counts.
+  **Wave 4 moves every game to 460, and states the synth lab's ceiling for the first time, at
+  760.** All ten games now publish `input_text` — the whole decision as text, so a language
+  client needs no hand-written rules — and that costs each of them a bounded pen, a builder
+  and their counted comments. The games ran 244 to 360 lines before it and run 332 to 454
+  after. The wing was not touched by wave 4 and has been over 300 since wave 3, at 467 to 751;
+  §2c never restated the ceiling and this clause is where that omission is closed. THE GAMES'
+  RAISE IS RECORDED AFTER THE CODE AND NOT BEFORE IT, which is the one thing this clause asks
+  a builder not to do — wave 2 raised train.c's ceiling before writing a policy and said so.
+  It is written down rather than left implicit, because a soft ceiling nobody restates has
+  stopped being a ceiling. The first two ceilings
   were 350 and 1200 and are raised here rather than quietly exceeded — the closer's
   amendments, and then the review's, spend most of their lines on comments that name what an
   earlier version got wrong (the tick, the baseline's own best tile, the bar scale), which is
@@ -100,8 +112,8 @@ comments and stdout; wire bytes stay boring — snake_case fields, no jokes in J
 
 ### arcade/bandit.c — the smallest complete RL loop
 name `BanditEnvironment` · binary/task `bandit` · port 8801
-action `arm` int required 0..9 · obs `pulls` int, `last_arm` int (-1 after reset),
-`last_payout` real · reward INT 0|1, Bernoulli(p[arm]) where p is the ladder
+action `arm` int required 0..9 · obs `input_text` str (§7), `pulls` int,
+`last_arm` int (-1 after reset), `last_payout` real · reward INT 0|1, Bernoulli(p[arm]) where p is the ladder
 .05,.15,...,.95 Fisher-Yates-shuffled by seed (the ladder is stated in the env description) ·
 done after 100 pulls; the seed decides where the .95 arm hides.
 trainer: epsilon-greedy sample-average, eps .10 fixed, 200 episodes, a FRESH player on a
@@ -115,7 +127,8 @@ average, .95 best`.
 
 ### arcade/cartpole.c — classic control, the standard equations
 name `CartPoleEnvironment` · `cartpole` · port 8802
-action `push` int required, 0=left 1=right · obs `x` `x_dot` `theta` `theta_dot` real ·
+action `push` int required, 0=left 1=right · obs `input_text` str (§7), `x` `x_dot` `theta`
+`theta_dot` real ·
 physics: Barto-Sutton-Anderson constants (g 9.8, cart 1.0, pole 0.1, half-length 0.5, force
 10.0, tau 0.02, Euler) · reward REAL 1.0 every step · done at |x| > 2.4, |theta| > 0.2095
 rad, or step 500 · seed draws the start state uniform in [-0.05, 0.05]^4.
@@ -126,9 +139,9 @@ steps toward 200+; it improves, it does not certify "solved".
 ### arcade/snake.c — the upstream twin (their snake_env, ours in fast C)
 name `SnakeEnvironment` · `snake` · port 8803 · 12x12, start length 3, centered heading
 right, food placed by the PRNG.
-action `turn` int, default "1" (0=left 1=straight 2=right) · obs `grid` str of 12 rows
-joined by `\n` ('.' empty, 'o' body, 'O' head, '@' food) plus `head_x` `head_y` `food_x`
-`food_y` `dir` `length` `score` int · reward REAL: +1.0 food, -1.0 wall or self, else
+action `turn` int, default "1" (0=left 1=straight 2=right) · obs `input_text` str (§7), `grid` str of 12
+rows joined by `\n` ('.' empty, 'o' body, 'O' head, '@' food) plus `head_x` `head_y`
+`food_x` `food_y` `dir` `length` `score` int · reward REAL: +1.0 food, -1.0 wall or self, else
 +/-0.01 as Manhattan distance to food shrinks or grows (a move always changes it by one) ·
 done on death, full board, or 200 steps without food.
 trainer: Q-learning, 288 states (3 danger bits parsed from `grid`, dir, sign(food dx),
@@ -138,8 +151,8 @@ episode. Claim: learns to chase food and dodge walls; does not plan around its o
 ### arcade/g2048.c — the upstream tutorial's training target, compiled
 name `Game2048Environment` · `g2048` · port 8804
 action `dir` int required (0=up 1=right 2=down 3=left); a move that shifts nothing is legal:
-board unchanged, `moved` false, reward 0 · obs `board` arr of 16 ints row-major (0 empty,
-tiles as values), `score` int, `max_tile` int, `moved` bool · merges: the real rules, one
+board unchanged, `moved` false, reward 0 · obs `input_text` str (§7), `board` arr of 16
+ints row-major (0 empty, tiles as values), `score` int, `max_tile` int, `moved` bool · merges: the real rules, one
 merge per tile per move, scored by the merged value; spawn 2 (90%) or 4 (10%) on a uniform
 empty cell, two at reset · reward INT, score gained this step · done when no direction moves.
 trainer: tabular Q over 200 coarse states x 4, eps .20->.02, alpha .02, gamma .95, 6000
@@ -162,7 +175,11 @@ shared include: the dictionary is public vocabulary, not env internals — a pla
 words; the secret is the answer.
 action `guess` str required, lowercased before judging · obs `feedback` str of five G/Y/X
 ("" after reset or invalid guess), `valid` bool, `guesses` int (valid only), `history` str
-(newline-joined "crane XYGXX" lines), `solved` bool, `answer` str ("" until done) ·
+(newline-joined "crane XYGXX" lines), `solved` bool, `answer` str ("" until done),
+`input_text` str — the whole decision as text, FIRST key, so a language client reads one
+field and answers: the rules, the history when there is one, which guess this is, and how to
+reply; the reveal line replaces the reply line when `done`, and the word appears in the text
+at the same step it appears in `answer` and never a step earlier (§7) ·
 feedback: the real two-pass rule, greens first, then yellows against remaining letter
 counts, so duplicates behave exactly as the game · reward REAL: greens*0.10 + yellows*0.05
 per valid guess, on solve +1.0 plus 0.50 for every attempt not needed, -0.20 for a non-list
@@ -192,9 +209,10 @@ medium. Each design below ends with its trainer and the claim that trainer is al
 
 ### arcade/blackjack.c — Sutton & Barto's Example 5.1, dealt over a socket
 name `BlackjackEnvironment` · binary/task `blackjack` · port 8806
-action `hit` int required, 1=take a card 0=stand · obs `player_sum` int, `dealer_up` int
-(1..10, the ace counts 1 here), `usable_ace` bool, `dealer_sum` int (0 until the hand is
-over, then the dealer's final total — wordle's `answer` rule, applied to a hole card) ·
+action `hit` int required, 1=take a card 0=stand · obs `input_text` str (§7), `player_sum` int,
+`dealer_up` int (1..10, the ace counts 1 here), `usable_ace` bool, `dealer_sum` int (0 until
+the hand is over, then the dealer's final total — wordle's `answer` rule, applied to a hole
+card) ·
 deck: infinite — every draw uniform over the thirteen ranks, faces count ten, an ace counts
 eleven while that does not bust ("usable") and one thereafter · THE DEALER'S POLICY, STATED:
 reveal the hole card, draw on every sum of sixteen or less, stand on every seventeen or
@@ -229,8 +247,8 @@ because a procedurally generated env that cannot promise a way out is a slot mac
 a maze costume.
 action `move` int required 0..3 (0=up 1=right 2=down 3=left); walking into a wall stays put
 and costs the step — a bump is how a blind walker finds the walls, not an error; only
-out-of-range is OE_EENV · obs `grid` str of 15 rows joined by `\n`, `x` `y` `goal_x`
-`goal_y` int · reward REAL: +1.0 stepping onto the goal, -0.01 every other step, bumps
+out-of-range is OE_EENV · obs `input_text` str (§7), `grid` str of 15 rows joined by
+`\n`, `x` `y` `goal_x` `goal_y` int · reward REAL: +1.0 stepping onto the goal, -0.01 every other step, bumps
 included — sparse on purpose, the signal lives at the end · done: the goal, or 250 steps ·
 state door headline: `manhattan`, |x-gx| + |y-gy|.
 trainer: tabular Q over the position and nothing else — state y*15+x, 225 of the shared
@@ -254,8 +272,8 @@ reflects vx and adds english, 0.04 x (offset / half-height), onto vy — where t
 the paddle changes where it goes, which is what makes placement worth learning · serve: the
 seed draws ball_y in [0.2, 0.8] and vy in [-0.03, 0.03]; the ball serves toward the paddle.
 action `paddle` int, default "1" (0=up 1=stay 2=down — wave 2's defaultable action, snake's
-rule) · obs `ball_x` `ball_y` `ball_vx` `ball_vy` `paddle_y` real, `rally` int (returns this
-episode) · reward REAL: +1.0 the step the paddle returns the ball, -1.0 the step it misses,
+rule) · obs `input_text` str (§7), `ball_x` `ball_y` `ball_vx` `ball_vy` `paddle_y` real,
+`rally` int (returns this episode) · reward REAL: +1.0 the step the paddle returns the ball, -1.0 the step it misses,
 0.0 otherwise · done: a miss, or 2000 steps — a rally that long has stopped being news ·
 state door headline: `rally`.
 trainer: tabular Q over 126 boxes — (ball_y - paddle_y) in 7 slices, ball_x in 3, sign of vx
@@ -273,9 +291,9 @@ move first every game — the first-move edge is real, and the recorded win rate
 action `col` int required 0..6 · a drop into a FULL column is in-range and still refused:
 last_error set, OE_EENV, the protocol's EXECUTION_ERROR frame — the arcade's first
 STATE-dependent error, which is exactly why this observation must carry the legal set · obs
-`board` str of 6 rows joined by `\n`, top row first ('.' empty, 'X' yours, 'O' the env's),
-`legal_actions` arr of int — the columns not yet full — and `last_env_col` int (-1 until the
-env has replied) · state door headline: `discs`.
+`input_text` str (§7), `board` str of 6 rows joined by `\n`, top row first ('.' empty, 'X'
+yours, 'O' the env's), `legal_actions` arr of int — the columns not yet full — and
+`last_env_col` int (-1 until the env has replied) · state door headline: `discs`.
 THE BOUNDARY NUGGET, WHICH THIS PLATE EXISTS TO CARRY: `legal_actions` is an ordinary
 observation field, invented by this env because its action space shrinks as columns fill. It
 is NOT protocol. The wire spec does not know the field exists; the schema advertises it like
@@ -323,10 +341,10 @@ one chip (1); bet-then-pass folds, pass-pass and called bets show down, the high
 takes the pot. Terminal pots are the classic ones: one chip won or lost on folds and
 pass-pass, two on a called bet.
 ONE SESSION PLAYS BOTH SEATS. The env is the dealer and the table; the observation always
-describes the seat to act — `to_act` int 0|1, `card` int 1..3 (THAT seat's card and never
-the other's: private information done properly on a public wire), `history` str of 'p' and
-'b', `pot` int, `deal` str ("" until done, then both cards seat 0 first — wordle's `answer`
-rule again) · action `bet` int required 0|1 · reward INT, seat 0's chips, terminal step
+describes the seat to act — `input_text` str (§7), `to_act` int 0|1, `card` int 1..3 (THAT
+seat's card and never the other's: private information done properly on a public wire),
+`history` str of 'p' and 'b', `pot` int, `deal` str ("" until done, then both cards seat 0
+first — wordle's `answer` rule again) · action `bet` int required 0|1 · reward INT, seat 0's chips, terminal step
 only; the game is zero-sum and the trainer flips the sign for seat 1 itself · done: a fold,
 pass-pass, or a called bet · seed: the deal — there are six — splitmix64 from reset's seed;
 the trainer resets with base + hand · state door headline: `pot`.
@@ -1438,3 +1456,187 @@ action is `action` with 0=noop/1=left/2=right over a numpy grid; ours is `turn` 
 server earns a VALIDATION_ERROR. "The same game, written for this protocol" is true and is the
 more interesting sentence; "their snake_env, in C" is not true and "drop-in" is not either.
 The transcripts are the medium; if a claim is exciting, it is because the recorded number is.
+
+## 7. Wave 4 — the text profile, the schema decision, and the launcher
+
+(§6 is the claim register at the end of §5, which the opening paragraph names and which
+never got a heading of its own. This section takes the next free number.)
+
+Nothing new is built here. Wave 4 gives what is already built one promise, records one
+decision it declined to take, and adds one target. The complaint behind all three is in
+`docs/TRAINING.md`: the three walkthroughs made a reader hand-write the same five things
+before they could train anything, and not one of the five was protocol. A table of ports and
+action fields. A hand-written Wordle prompt. Action-field discovery. A reset special case.
+An episode-return sum. Four of them are on the wire. The fifth is one line of arithmetic.
+
+### 7a. The text profile — the promise the envs now make
+
+All fourteen publish `input_text`, an ordinary observation field with a naming convention
+around it. Nothing announces it. `GET /schema` shows `observation.properties.input_text` on
+an environment that has one and does not on an environment that does not, and
+`"input_text" in obs` gives the same answer one reset later. That is the position
+`arcade/connect4.c` already took for `legal_actions`, applied unchanged: the wire spec has
+never heard of the field, the schema advertises it like any other, and what an observation
+MEANS is the environment's business.
+
+An environment that publishes it promises five things.
+
+1. **It is the whole decision.** The situation, the picture if there is one, and how to
+   reply. A consumer pastes it and adds nothing. A field that looked complete and was not
+   would be worse than no field at all.
+2. **It carries nothing the other fields do not carry.** This is the load-bearing clause,
+   and it is what lets a trainer put the field in a prompt without auditing the environment
+   for a hole card. Wordle's reveal is the case that tests it: `w->over` guards the word in
+   the text and in the `answer` field, and the same guard has to guard both.
+3. **Newline-separated plain ASCII**, no trailing newline, in this order: what this is and
+   what ends it; the picture, verbatim, if there is one; the situation; the reply, on the
+   last line, naming the token and nothing else.
+4. **When `done`, the last line states the outcome instead of asking for a move.** §1's
+   after-done rule returns the terminal observation repeatedly, and a prompt that keeps
+   asking for a move nobody may make is the one thing this field could get actively wrong.
+5. **The buffer is counted, not guessed**, in the register `arcade/dyna.c` uses, and the
+   count is written above the `#define`.
+
+The field's `description` — published by `GET /schema`, never on the wire — is the same
+sentence in every environment that has one: "The whole decision as text: the situation, the
+legal moves, and how to answer. It carries nothing this observation does not also carry as a
+field."
+
+**THE ASYMMETRY THIS LEAVES, STATED ONCE.** The four task servers end their text with `->`,
+the synthlm form, because `tools/synthlab_parity.py` parses it under one grammar per family
+and the trailing arrow is part of that grammar. Rewording it would break the wing's only
+parity claim to buy consistency of punctuation. The ten games end with a reply line in
+English. Both are complete, which is what clause 1 requires; neither is a template for the
+other.
+
+**THE PEN IS COPIED TEN TIMES AND NOT SHARED.** `words.h` is still the one file an arcade
+file may include, and a shared `arcade/text.h` would be a second exception to §1's first
+rule. `words.h` earned its exception by being a dictionary a player is allowed to know; a
+bounded-text cursor is not that. splitmix64 is copied ten times here on purpose and this is
+the same trade, priced the same way: twenty lines read in place beat an include.
+
+**THE BOARD IS REPEATED, NOT REFERRED TO.** Snake's text carries the grid and maze's carries
+the maze, verbatim, beside the `grid` field that already carried them. That is deliberate. A
+consumer pastes one field, so "the board is in the `grid` field" would reintroduce the
+per-env renderer this wave exists to delete, and summarising instead ("the food is four rows
+below") would be worse — that is exactly what `arcade/train.c` computes from `grid` itself,
+and the snake plate's caption boasts that it does. The price is the page: snake's and maze's
+recorded observation lines are now the two longest in `arcade/recordings.txt`, at about 806
+and 926 bytes against wave 3's 720, and both are picture-bound so trimming prose does not
+help. §5's plates carry it inside a `wrap` block and no caption changed.
+
+**WHAT IT DOES NOT MOVE, CHECKED.** No figure in `site/arcade.html`'s prose, because
+`_prose_of` strips `<pre>` before the figure scan and every byte this adds lands inside a
+transcript. No `.c` is added, so README.md's program count stands. No binary is added, so
+`make arcade`'s own echo stands. `arcade/train.c` reads wordle's `feedback` and snake's
+`grid`, never `input_text`, so no trainer and no curve moved — `make train-wordle` was run
+once before the re-record to confirm it.
+
+### 7b. The schema decision — `required` versus a default, and why nothing moved
+
+Recorded because the argument is worth keeping, not because a clause changed. §2c and §2d
+stand exactly as written, and `arcade/dyna.c`'s comment stands with them.
+
+**The case for changing it.** `verifiers`' OpenEnv taskset accepts a model reply with no
+JSON around it, but only when the action schema names exactly one `required` field. Wordle
+declares `required: ["guess"]`, so a bare `crane` works there. The four task servers declare
+no `required` key, because their one `answer` field carries a default of `""`, so the same
+reply raises. Four small edits would give the wing the same shortcut. And the second half of
+that case is true and worth writing down: an unparseable reply does not stop the run, it
+deletes the rollout, and the deletion shows only in an error rate nobody aborts on.
+
+Four reasons it was refused, in order of weight.
+
+**One. It would not work for two of the four it was meant to help.** `parse_action` calls
+`json.loads` on the reply FIRST and keeps the raw string only on a decode error, so a bare
+value arrives typed by JSON. `logic`'s entire answer alphabet is `{"0", "1"}` and both parse
+as integers; `POST /step {"action":{"answer":1}}` against `build/rel/bin/logic` returns HTTP
+422, measured. `dyna`'s element queries want an index in digits and do the same. The
+shortcut would advertise a bare path that is broken for every one of logic's answers.
+
+**Two. It cannot be expressed without diverging from the reference.** `required` is DERIVED
+in `src/proto/schema.c`, never declared: a field is required exactly when its `json_default`
+is `NULL`, which is how pydantic derives it, and the keyword is omitted entirely when the
+list would be empty. A field carrying both a default and a `required` entry is not a
+document this implementation can emit, and making it one is a change to the protocol layer
+to please one convenience path in one trainer.
+
+**Three. It establishes no rule.** Six environments are defaultable, not four: `snake.c` and
+`pong.c` carry `default "1"` on their integer actions, and §2b derives the wing's rule from
+snake's. Editing only the four would mark the environments that happen to appear in a
+walkthrough, and a schema edited to match a document is the tail wagging the dog.
+
+**Four. The comment it would overturn is right.** A string field is total: every string is a
+legal answer, so an absent one is the empty string and scores zero. An absent `col` in
+connect4 is not a wrong column — there is no such thing — and the 422 there is honest.
+
+**What was done instead.** The shipped adapters read the schema's SHAPE and not its
+`required` list. `interop/openenv_text.py`'s `action_of` sends a string field the raw text,
+always, so a bare `0` works for logic and prose scores zero rather than raising.
+
+### 7c. The launcher — `make arcade-up`, and the one fact the wire cannot carry
+
+Every other arcade target starts a server and stops it again, because a target that returns
+to the prompt with processes behind it has to be honest about them. These two are the
+exception and the manifest is why. `arcade-up` starts all fourteen on the pinned ports,
+leaves them running, and writes `$(OBJDIR)/arcade.json` — one object from a server's name to
+its base URL. `arcade-down` reads the pidfile it wrote, signals exactly those pids, and takes
+both files with it.
+
+**The manifest carries name and URL and nothing else.** Not the action field, not the
+episode length, not the concurrency cap. `GET /schema` carries the first, no conformant
+environment publishes the second, and the third is the trainer's. A file that guessed them
+would be the hand-typed table this wave exists to delete, one directory over and stale in a
+new way.
+
+**It carries all fourteen, not the five a walkthrough trains on.** Which servers a reader
+wants is a question the schemas answer. A manifest that pre-filtered would be a second
+opinion about the arcade with no way to correct it.
+
+**It is not a tracked file and must not become one.** It names ports and a host, both of
+which are a machine's business, and it is produced in about a second by a target that also
+proves every one of them answered. `build/` is gitignored, so it adds no file to any count
+and `make clean` takes it.
+
+**The pins do not move.** `up` reads the same `ARCADE_PORT_*` variables the recording, the
+plates and the `train-<game>` targets read, so the manifest cannot disagree with
+`arcade/recordings.txt` about where wordle is. `HOST=`, `MANIFEST=` and any single
+`ARCADE_PORT_*` override it, and the manifest is written from whatever the run actually
+used.
+
+**A partial start leaves nothing running.** An `up` on top of an `up` is refused by the
+pidfile's existence, every port is proved free before anything starts, and a server that
+fails to answer takes its already-started siblings down with it. The manifest is written
+LAST, so its existence is a fact about the arcade and not a hope.
+
+### 7d. What wave 4 adds outside `arcade/`
+
+`interop/openenv_text.py` — the framework-free core — three shipped adapters, and
+`make adapters`: four legs of smoke tests that drive them against the running arcade with no
+GPU and no model.
+
+**They live in `interop/`, not under `arcade/`.** tools/check.sh rule 19d `cmp`s §0's banner
+against every arcade source and its file set is `.c` and `.h`, so a `.py` here would be an
+unmarked file inside the directory whose whole point is that it is marked. These are
+consumers of the protocol, not environments, and §1's first rule is one file, one `oe_main`.
+
+**`make adapters` skips when the arcade is absent, in writing.** §0's narrowed promise is
+that deleting this directory changes no corpus case, oracle verdict or generated ledger, and
+`make interop`'s eighth oracle keeps it by skipping without `build/rel/bin/bandit`. The new
+target follows that pattern exactly: a missing binary is a SKIP and never a FAIL, and every
+skip names the missing thing and the command that supplies it. Its first leg reads source
+and needs nothing at all, so the target is never silent.
+
+**It is not an oracle and does not wear the label.** tools/check.sh rule 22f derives the live
+oracle count by grepping `oracle N:` in `tools/interop.sh` alone, and eleven documents
+restate that number. These legs test adapters we wrote against environments we wrote, which
+is a smoke test and not an independent judge. Calling it one to buy a number is the
+salesmanship §5's refusals list exists to prevent. One leg is different in substance and not
+in labelling: it puts upstream's own `MCPHarnessAdapter` in front of our session, over a
+real WebSocket, and asserts the episode return the harness reads back.
+
+**The target says in writing what it did not test**, on every run and not only on a skip: no
+optimizer step is taken, every reply is scripted, no prime-rl run is executed, and no
+tokenizer is exercised. A green run says the session halves work. It does not say a model
+learned anything, and the gap between those two sentences is where a reader's trust goes if
+nobody names it.

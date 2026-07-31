@@ -41,6 +41,22 @@
  * indexes with, `deal` a line a human reads. kuhn_init makes `- 1` safe. */
 static const char KUHN_RANKS[] = "JQK";
 
+/* The same three cards spelled out, for the one field a language client reads.
+ * Same index, same `- 1`, so a card cannot be named one thing as a letter and
+ * another as a word. */
+static const char *const KUHN_NAMES[KUHN_CARDS] = { "jack", "queen", "king" };
+
+/* The longest `input_text` this file can write, counted rather than guessed.
+ * The opening line is 133 bytes. The situation line is 58 of prose — a seat
+ * digit, the longest card name and a pot digit are inside that — plus the
+ * betting so far and a stop. A THIRD DECISION ALWAYS ENDS THE HAND, so the
+ * live path sees at most two of them, `pass, bet`, 9: line two is 68 live and
+ * 74 once `pass, bet, pass` is possible. The rules line is 112, the reply line
+ * is 45 and the reveal that replaces it is 33, so the live form is the long
+ * one: 133 + 1 + 68 + 1 + 112 + 1 + 45 = 361, against 355 terminal. The buffer
+ * is 384 and a NUL, and the pen below carries its ceiling anyway. */
+#define KUHN_TEXT_MAX 384
+
 /* splitmix64 — the arcade's generator, the same six lines as
  * examples/oe_agent.c, copied rather than shared because no arcade file
  * includes another. One draw per hand: which of the six deals it is, and after
@@ -89,6 +105,85 @@ static void kuhn_deal(kuhn *k, uint64_t seed)
     k->pot = 2 * KUHN_ANTE;
 }
 
+/* A cursor that carries its own ceiling, copied from arcade/dyna.c rather than
+ * shared: `words.h` is the one file an arcade file may include, and a bounded
+ * pen is twenty lines. Every byte it writes is chosen in this file — prose we
+ * typed, a seat and a pot in digits, and a card name off KUHN_NAMES — so
+ * nothing off a socket reaches it. */
+typedef struct {
+    char *at;
+    char *end; /* the last index a NUL may land on */
+} kuhn_pen;
+
+static void kuhn_put(kuhn_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* One digit. A seat is 0 or 1 and a pot is 2, 3 or 4; this file prints nothing
+ * else numeric. */
+static void kuhn_digit(kuhn_pen *w, int v)
+{
+    char d[2];
+
+    d[0] = (char) ('0' + v);
+    d[1] = '\0';
+    kuhn_put(w, d);
+}
+
+/* THE WHOLE DECISION AS TEXT, AND THE ONE PLACE IN THIS FILE WHERE A PROMPT
+ * COULD LEAK A HAND. Kuhn is imperfect information, so this text is written
+ * from the two values kuhn_observe is about to publish and from nothing else:
+ * `seat` is what `to_act` says, and `shown` is what `deal` says — empty while
+ * the hand is live, both cards once it cannot be played on. They are passed in
+ * rather than recomputed so that the field and the sentence CANNOT disagree,
+ * and `k->card` is indexed by `seat` alone. Read the other seat's card here,
+ * or spell `shown` out early, and the prompt hands over the hole card while it
+ * is still worth something. arcade/ has no tests by charter, so that invariant
+ * is stated here and nowhere else.
+ *
+ * The reveal is switched on `shown` being non-empty rather than on `over`, so
+ * there is no second condition that could come to disagree with the field's.
+ *
+ * The betting is the `history` field in words: `pb` reads `pass, bet`, and an
+ * unopened hand reads `nothing` rather than an empty tail. */
+static void kuhn_text(const kuhn *k, int seat, const char *shown, char *out, size_t cap)
+{
+    kuhn_pen w = { out, out + cap - 1 };
+    int      i;
+
+    kuhn_put(&w, "Kuhn poker, three cards: 1 jack, 2 queen, 3 king. One to each "
+                 "seat, one face down, a chip anted by both. You play both seats "
+                 "in turn.\nYou are seat ");
+    kuhn_digit(&w, seat);
+    kuhn_put(&w, " and hold the ");
+    kuhn_put(&w, KUHN_NAMES[k->card[seat] - 1]);
+    kuhn_put(&w, ". Pot ");
+    kuhn_digit(&w, k->pot);
+    kuhn_put(&w, ". Betting so far: ");
+    for (i = 0; i < k->moves; i++) {
+        kuhn_put(&w, i > 0 ? ", " : "");
+        kuhn_put(&w, k->history[i] == 'b' ? "bet" : "pass");
+    }
+    kuhn_put(&w, k->moves == 0 ? "nothing.\n" : ".\n");
+    kuhn_put(&w, "Facing a bet, 0 folds and 1 calls. Pass-pass or a call goes to "
+                 "showdown, and the higher card takes half the pot.\n");
+    if (shown[0] == '\0') {
+        kuhn_put(&w, "Reply with one digit: 0 pass, 1 bet one chip.");
+        return;
+    }
+    /* Done, so the last line states the outcome instead of asking for a move
+     * that no longer exists — and the reveal is `deal`'s own bytes, so the text
+     * names both cards on the same step the field does and never a step
+     * earlier. */
+    kuhn_put(&w, "The hand is over. Both cards: ");
+    kuhn_put(&w, shown);
+    kuhn_put(&w, ".");
+}
+
 /* Every observation this environment emits, written from one place so a live
  * one and a terminal one cannot drift apart.
  *
@@ -104,18 +199,23 @@ static void kuhn_observe(const kuhn *k, oe_obs *out)
 {
     int  seat = k->moves % 2;
     char deal[3];
+    char text[KUHN_TEXT_MAX];
+    /* Wordle's `answer` rule, applied to a hole card: empty while it could
+     * still be used, both cards the moment the hand cannot be played on. */
+    const char *shown;
 
     deal[0] = KUHN_RANKS[k->card[0] - 1];
     deal[1] = KUHN_RANKS[k->card[1] - 1];
     deal[2] = '\0';
+    shown   = k->over ? deal : "";
 
+    kuhn_text(k, seat, shown, text, sizeof text);
+    oe_obj_set_str(out->fields, "input_text", text);
     oe_obj_set_int(out->fields, "to_act", seat);
     oe_obj_set_int(out->fields, "card", k->card[seat]);
     oe_obj_set_str(out->fields, "history", k->history);
     oe_obj_set_int(out->fields, "pot", k->pot);
-    /* Wordle's `answer` rule, applied to a hole card: empty while it could
-     * still be used, both cards the moment the hand cannot be played on. */
-    oe_obj_set_str(out->fields, "deal", k->over ? deal : "");
+    oe_obj_set_str(out->fields, "deal", shown);
     out->done = k->over;
 }
 
@@ -252,6 +352,9 @@ static const oe_field KUHN_ACTION[] = {
 };
 
 static const oe_field KUHN_OBS[] = {
+    { "input_text", OE_F_STR, "\"\"",
+      "The whole decision as text: the situation, the legal moves, and how to "
+      "answer. It carries nothing this observation does not also carry as a field." },
     { "to_act",  OE_F_INT, "0",    "The seat to speak, 0 or 1; seat 0 opens." },
     { "card",    OE_F_INT, "1",
       "The card THAT seat holds: 1 jack, 2 queen, 3 king. Never the other's." },

@@ -394,7 +394,12 @@ here", says it once:
   whose rewards the servers compute (integer 1/0 exact match; wordle's shaped
   tenths). The ten games remain available to classical learners
   (`arcade/train.c`); bandit is the smoke test for any new harness, because
-  oracle 8 already trains it. Sampling over N servers at once is the "jointly"
+  oracle 8 already trains it.
+  (Superseded by wave 4: all fourteen servers publish `input_text` and all
+  fourteen are playable by the shipped adapters, integer actions included —
+  a digit is a string a model can emit. The worked subset in
+  `docs/TRAINING.md` is still these five, which is a choice about how much
+  one page should carry and no longer a statement about what can be trained.) Sampling over N servers at once is the "jointly"
   in the title: one policy, tasks interleaved per batch.
 - **The environment side, once.** `make arcade`; start the five servers on
   their pinned ports (8805, 8821–8824) exactly as the plates do; eight

@@ -8,17 +8,18 @@ reference — huggingface/OpenEnv, the Python original — and recording what ca
 out of the socket. This file is the record of how.
 
 **And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.** `git ls-files '*.py'` returns **twenty-two** `.py`
-files: nineteen under `interop/`, plus `tools/site.py`, `tools/mutate.py` and
+version was not quite true.** `git ls-files '*.py'` returns **twenty-seven** `.py`
+files: twenty-four under `interop/`, plus `tools/site.py`, `tools/mutate.py` and
 `tools/synthlab_parity.py`.
-Of the twenty-two, **twelve import the reference** (`import openenv`), one imports
-the official `mcp` SDK and nothing of the reference's, and nine import nothing of
-the reference's at all: eight of those import nothing but the standard library,
-and the ninth imports the owner's own task generator out of the gitignored
+Of the twenty-seven, **fourteen import the reference** (`import openenv`), one
+imports the official `mcp` SDK and nothing of the reference's, and twelve import
+nothing of the reference's at all: eleven of those import nothing but the
+standard library or a training framework, and the twelfth imports the owner's own
+task generator out of the gitignored
 `reference/synthlm`, which is a specification this repository grades itself
-against and is not upstream code. That is the whole population: 12 + 1 + 9 = 22.
+against and is not upstream code. That is the whole population: 14 + 1 + 12 = 27.
 The string `BSD-3-Clause` appears in exactly one file that is not prose about it.
-All twenty-two are named below — an audit that summarised a directory would be
+All twenty-seven are named below — an audit that summarised a directory would be
 the slogan again:
 
 | What `git ls-files '*.py'` finds | What it is |
@@ -36,6 +37,11 @@ the slogan again:
 | `interop/interop_verifiers_schema.py` | ours. Oracle 6: runs `verifiers`' own tool-discovery predicate against our `GET /schema`. Standard library only — `ast`, `json`, `urllib` — importing neither the reference nor `mcp` |
 | `interop/train_bandit.py` | ours. Oracle 8: **imports** `openenv.core.env_client` and runs epsilon-greedy against `arcade/bandit.c` — the oracle whose verdict is a learning curve rather than a diff |
 | `interop/bandit_env.py` | ours. `arcade/bandit.c` ported onto the reference's `Environment` base and `create_app`, so `make record-arcade` can time one game on two server implementations. **Imports** the reference; a port, never a copy — there is no upstream bandit to copy from |
+| `interop/openenv_text.py` | ours. The framework-free core the three training adapters share: it loads the manifest `make arcade-up` writes, describes each server off its own `GET /schema`, coerces a model's reply onto whichever action field that schema named, and plays one episode over an RFC 6455 client of its own. Standard library only — the same forty lines `recapture.py` carries, for the same reason |
+| `interop/train_trl.py` | ours. The TRL adapter: **imports** the reference (`openenv.GenericEnvClient` and `openenv.core.harness`) and hands one session factory to TRL's async-GRPO harness worker. `trl`, `datasets` and `transformers` are imported inside `main()`, so the session half loads with no trainer installed |
+| `interop/train_prime.py` | ours. The prime-rl config writer: it describes every manifest entry over the wire and prints a run config. Standard library only, and short, because prime-rl needs no adapter from us — the `verifiers` OpenEnv taskset already reads the schema itself |
+| `interop/train_tinker.py` | ours. The Tinker adapter: an `Env`, an `EnvGroupBuilder` and an `RLDataset` written against `tinker_cookbook`'s own protocol. Imports `chz`, `tinker` and `tinker_cookbook` — a training framework, and nothing of the reference's |
+| `interop/adapters_smoke.py` | ours. What `make adapters` runs: four legs that drive the four files above against the real arcade with no GPU and no model. Leg A **imports** the reference and puts upstream's own `MCPHarnessAdapter` in front of our session |
 | `interop/exploit_battery.py` | ours. The cheap-heuristic battery: named cheap solvers run over the four arcade task servers' fresh tasks over a real WebSocket, and over the saved control rows under the gitignored `reference/synthlm-rows`. Standard library only — its RFC 6455 client is the forty lines `recapture.py` carries, for the same reason |
 | `tools/site.py` | ours. The static-site generator, standard library only, and one of the three `.py` outside `interop/` |
 | `tools/mutate.py` | ours. The `make mutate` driver — plants one edit per rebuild and grades it on the SAN leg. Standard library only, and the second `.py` outside `interop/` |

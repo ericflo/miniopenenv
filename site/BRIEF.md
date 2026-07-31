@@ -69,14 +69,16 @@ evaluation, source separation — standing alone: no owner, no commission, no
 dataset links, and heuristic-resistance evidence framed as what each task
 resists.
 
-**docs/TRAINING.md — the one document about runs that happened elsewhere.** It
+**docs/TRAINING.md — the one document whose last step happened elsewhere.** It
 walks training a small language model on the arcade three ways (TRL, prime-rl,
 Tinker via SkyRL), and it is bound by one stated frame instead of per-line
-hedging: the environment side is verified (recordings, and `make interop`'s
-eighth oracle), every training config is illustrative — written from named
-files in the `reference/` clones at pinned revisions, never executed here —
-and no training-performance figure may appear in it. The arcade page and the
-README's *Going deeper* table link to it; the masthead does not.
+hedging. Two things on it are verified. The environment side is: the recordings,
+and `make interop`'s eighth oracle. The adapter layer is too, as far as a
+machine with no GPU can drive one, and `make adapters` is the target that does
+it. The trainers are the illustrative part — written from named files in the
+`reference/` clones at pinned revisions, never executed here — and no
+training-performance figure may appear in the document. The masthead, the arcade
+page and the README's *Going deeper* table all link to it.
 
 **docs/index.html — the contents page.** Added after the first draft of this
 brief, and it earns its exemption differently from the other two: it holds no

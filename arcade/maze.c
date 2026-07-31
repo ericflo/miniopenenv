@@ -52,6 +52,15 @@
 static const int MAZE_DX[4] = { 0, 1, 0, -1 };
 static const int MAZE_DY[4] = { -1, 0, 1, 0 };
 
+/* The longest `input_text` this file can write, counted rather than guessed.
+ * The opening line is 114 bytes, the picture is 239 — fifteen rows of fifteen
+ * and fourteen newlines — the situation line is at most 98 (two digits of
+ * column and row, twice, and three of step number), and the reply line is 52:
+ * 114 + 1 + 239 + 1 + 98 + 1 + 52 = 506. The terminal form replaces the last
+ * two lines with one of at most 56, for 411, so the live form is the long one.
+ * The buffer is 576 and a NUL, and the pen below carries its ceiling anyway. */
+#define MAZE_TEXT_MAX 576
+
 /* clang-format off */
 static const oe_field MAZE_ACTION[] = {
     { "move", OE_F_INT, NULL, "0 up, 1 right, 2 down, 3 left. Required." },
@@ -59,6 +68,9 @@ static const oe_field MAZE_ACTION[] = {
 };
 
 static const oe_field MAZE_OBS[] = {
+    { "input_text", OE_F_STR, "\"\"",
+      "The whole decision as text: the situation, the legal moves, and how to "
+      "answer. It carries nothing this observation does not also carry as a field." },
     { "grid",   OE_F_STR, "\"\"", "the maze as fifteen newline-joined rows" },
     { "x",      OE_F_INT, "1",    "your column, 0 at the left" },
     { "y",      OE_F_INT, "1",    "your row, 0 at the top" },
@@ -238,11 +250,93 @@ static void maze_render(const maze *m, char *out)
     out[MAZE_CHARS]                       = '\0';
 }
 
+/* A cursor that carries its own ceiling, copied from arcade/dyna.c rather than
+ * shared: `words.h` is the one file an arcade file may include, and a bounded
+ * pen is twenty lines. Every byte it writes is chosen in this file — prose we
+ * typed, digits we made, and a picture drawn from '#' and '.' — so nothing off
+ * a socket reaches it. */
+typedef struct {
+    char *at;
+    char *end; /* the last index a NUL may land on */
+} maze_pen;
+
+static void maze_put(maze_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* 0..999. A coordinate stops at 14 and the step cap at 250, so three digits is
+ * every number this file prints. */
+static void maze_num(maze_pen *w, int v)
+{
+    char d[4];
+    int  n = 0;
+
+    if (v >= 100) {
+        d[n++] = (char) ('0' + v / 100);
+    }
+    if (v >= 10) {
+        d[n++] = (char) ('0' + v / 10 % 10);
+    }
+    d[n++] = (char) ('0' + v % 10);
+    d[n]   = '\0';
+    maze_put(w, d);
+}
+
+/* The whole decision as text, for a client that reads English and not a schema.
+ * The picture goes in VERBATIM, the same bytes `grid` publishes, because a
+ * summary would be the per-environment renderer this field exists to delete.
+ * The step cap is printed from MAZE_STEPS rather than typed, so the sentence
+ * cannot outlive the number it describes. */
+static void maze_text(const maze *m, const char *grid, char *out, size_t cap)
+{
+    maze_pen w = { out, out + cap - 1 };
+
+    maze_put(&w, "A 15x15 maze. '#' wall, '.' floor, 'A' you, 'G' the goal. A "
+                 "wall absorbs the move: the step is spent and you stay.\n");
+    maze_put(&w, grid);
+    maze_put(&w, "\n");
+    if (m->over) {
+        /* Done, so the last line states the outcome instead of asking for a
+         * move that no longer exists. An episode ends at the goal or on the
+         * cap and on nothing else, so the two branches are exhaustive. */
+        if (m->x == MAZE_GOAL && m->y == MAZE_GOAL) {
+            maze_put(&w, "Reached the goal in ");
+            maze_num(&w, (int) m->steps);
+            maze_put(&w, " steps.");
+        } else {
+            maze_put(&w, "The maze is over. The goal was not reached in ");
+            maze_num(&w, MAZE_STEPS);
+            maze_put(&w, " steps.");
+        }
+        return;
+    }
+    maze_put(&w, "You are at column ");
+    maze_num(&w, m->x);
+    maze_put(&w, ", row ");
+    maze_num(&w, m->y);
+    maze_put(&w, "; row 0 is the top. The goal is at column ");
+    maze_num(&w, MAZE_GOAL);
+    maze_put(&w, ", row ");
+    maze_num(&w, MAZE_GOAL);
+    maze_put(&w, ". Step ");
+    maze_num(&w, (int) m->steps + 1);
+    maze_put(&w, " of ");
+    maze_num(&w, MAZE_STEPS);
+    maze_put(&w, ".\nReply with one digit: 0 up, 1 right, 2 down, 3 left.");
+}
+
 static void maze_observe(const maze *m, oe_obs *out)
 {
     char grid[MAZE_CHARS + 1];
+    char text[MAZE_TEXT_MAX];
 
     maze_render(m, grid);
+    maze_text(m, grid, text, sizeof text);
+    oe_obj_set_str(out->fields, "input_text", text);
     oe_obj_set_str(out->fields, "grid", grid);
     oe_obj_set_int(out->fields, "x", m->x);
     oe_obj_set_int(out->fields, "y", m->y);

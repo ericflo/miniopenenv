@@ -34,6 +34,14 @@
 #define BANDIT_ARMS  10
 #define BANDIT_PULLS 100
 
+/* THE WHOLE DECISION AS TEXT, COUNTED RATHER THAN GUESSED. The rules line is
+ * 117 bytes; the situation line is at most 40, which is `Pull 100 of 100. Arm 9
+ * paid 1 last time.`; the reply line is 46. Live is 117 + 1 + 40 + 1 + 46 =
+ * 205. Terminal drops both of those for one line of 45, so 117 + 1 + 45 = 163.
+ * The buffer is 224 and a NUL, and the pen below carries its ceiling anyway,
+ * because a bound you can see beats one you have to prove. */
+#define BANDIT_TEXT_MAX 224
+
 /* splitmix64. The same six lines as examples/oe_agent.c, copied rather than
  * shared, because no arcade file includes another. Every seed including zero
  * is a good one and every output bit is equally well mixed — which a shuffle
@@ -69,7 +77,79 @@ typedef struct {
     double   last_payout;
     int64_t  winnings;             /* the state door's headline number         */
     bool     over;
+    char     text[BANDIT_TEXT_MAX];
 } bandit;
+
+/* A cursor that carries its own ceiling, COPIED from arcade/dyna.c rather than
+ * shared, for the reason splitmix64 above is copied: no arcade file includes
+ * another, and twenty lines read in place beat an include. Every byte it writes
+ * is chosen in this file — sentences typed here and digits made below — so
+ * nothing off a socket reaches it. */
+typedef struct {
+    char *at;
+    char *end;                     /* the last index a NUL may land on */
+} bandit_pen;
+
+#define BANDIT_PEN(buf) ((bandit_pen){ (buf), (buf) + sizeof (buf) - 1 })
+
+static void bandit_put(bandit_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* 0 to 999 in digits. A pull number stops at 100, an arm at 9 and a payout at
+ * 1, so three digits is the whole numeric range the text below prints. */
+static void bandit_num(bandit_pen *w, int64_t v)
+{
+    char d[4];
+    int  n = 0;
+
+    if (v >= 100) {
+        d[n++] = (char) ('0' + v / 100);
+    }
+    if (v >= 10) {
+        d[n++] = (char) ('0' + v / 10 % 10);
+    }
+    d[n++] = (char) ('0' + v % 10);
+    d[n]   = '\0';
+    bandit_put(w, d);
+}
+
+/* The whole decision as text, so a language client reads one field and answers.
+ * Once the machine is out of pulls the situation and the reply become one line
+ * that states the outcome: a prompt that keeps asking for a pull nobody may
+ * take is the one thing this field could get actively wrong.
+ *
+ * `winnings` STAYS OUT OF IT, exactly as it stays out of the observation. A
+ * player has to remember what it has been paid; a text that added it up would
+ * be handing over the one thing this game asks you to keep track of. */
+static void bandit_write(bandit *b)
+{
+    bandit_pen p = BANDIT_PEN(b->text);
+
+    bandit_put(&p, "Ten arms, 0 to 9. Each pays 1 with its own fixed probability, "
+                   "else 0. The best arm pays 0.95; only its index changes.");
+    if (b->over) {
+        bandit_put(&p, "\nThe episode is over: all 100 pulls are spent.");
+        return;
+    }
+    bandit_put(&p, "\nPull ");
+    bandit_num(&p, b->pulls + 1);
+    bandit_put(&p, " of 100. ");
+    if (b->last_arm < 0) {
+        bandit_put(&p, "No arm pulled yet.");
+    } else {
+        bandit_put(&p, "Arm ");
+        bandit_num(&p, b->last_arm);
+        bandit_put(&p, " paid ");
+        bandit_put(&p, (b->last_payout != 0.0) ? "1" : "0");
+        bandit_put(&p, " last time.");
+    }
+    bandit_put(&p, "\nReply with one digit, the arm to pull: 0 to 9.");
+}
 
 /* Deal the ladder, then shuffle it: payout[i] starts at 0.05 + 0.10*i and
  * Fisher-Yates walks down from the top, swapping each slot with one at or
@@ -100,10 +180,14 @@ static void bandit_deal(bandit *b, uint64_t seed)
     b->over        = false;
 }
 
-/* The three observation fields, written from one place so that a terminal
- * observation and a live one cannot drift apart. */
-static void bandit_observe(const bandit *b, oe_obs *out)
+/* The four observation fields, written from one place so that a terminal
+ * observation and a live one cannot drift apart. `input_text` goes first,
+ * where the task servers put theirs, so a reader comparing the arcade's
+ * schemas sees one shape. */
+static void bandit_observe(bandit *b, oe_obs *out)
 {
+    bandit_write(b);
+    oe_obj_set_str(out->fields, "input_text", b->text);
     oe_obj_set_int(out->fields, "pulls", b->pulls);
     oe_obj_set_int(out->fields, "last_arm", b->last_arm);
     oe_obj_set_real(out->fields, "last_payout", b->last_payout);
@@ -207,6 +291,10 @@ static const oe_field BANDIT_ACTION[] = {
 };
 
 static const oe_field BANDIT_OBS[] = {
+    { "input_text",  OE_F_STR,  "\"\"",
+      "The whole decision as text: the situation, the legal moves, and how to "
+      "answer. It carries nothing this observation does not also carry as a "
+      "field." },
     { "pulls",       OE_F_INT,  "0",   "Pulls taken this episode, 0 through 100." },
     { "last_arm",    OE_F_INT,  "-1",  "The arm just pulled; -1 after a reset."   },
     { "last_payout", OE_F_REAL, "0.0", "What that pull paid, 0.0 or 1.0."         },

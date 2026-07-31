@@ -541,6 +541,9 @@ demo-two-readers: all
 #   make record-arcade       do that for all fourteen, plus one hand-driven
 #                            episode each (oe_probe, three steps), into
 #                            arcade/recordings.txt
+#   make arcade-up           start all fourteen and LEAVE them running, with a
+#                            manifest naming where each one is
+#   make arcade-down         stop exactly those, and nothing else
 #
 # THE PORTS ARE PINNED PER SERVER, one apart, because the recording runs all
 # fourteen in sequence and a port left in TIME_WAIT by the previous one is the
@@ -633,6 +636,68 @@ record-arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
 	 TASKS='$(ARCADE_TASKS)' \
 	 TASK_PORTS='$(foreach t,$(ARCADE_TASKS),$(ARCADE_PORT_$(t)))' \
 	 sh tools/arcade.sh record arcade/recordings.txt
+
+# --- The arcade, left running, for a training run -----------------------------
+# EVERY OTHER ARCADE TARGET STARTS A SERVER AND STOPS IT AGAIN, because a target
+# that returns to the prompt with processes still behind it is a target that has
+# to be honest about them. These two are the exception, and the manifest is why:
+# each of docs/TRAINING.md's three walkthroughs opens by hand-typing a table of
+# servers and ports, and a table typed into a document is a table that goes stale
+# in a document. `arcade-up` writes that table itself, from the pins below, as
+# $(OBJDIR)/arcade.json — one object from a server's name to its base URL — and
+# the shipped adapters read it. Everything else those adapters need is on the
+# wire at GET /schema; the address of the wire is the one thing that is not.
+#
+# THE MANIFEST IS NOT A TRACKED FILE AND MUST NOT BECOME ONE. It names ports and
+# a host, which are a machine's business, and it is produced in about a second by
+# a target that also proves every one of them answered. It lives under build/,
+# which is gitignored, so it adds no file to any count and `make clean` takes it.
+#
+# THE PINS ARE THE PINS. `up` reads the same ARCADE_PORT_* variables the
+# recording, the plates and the train-<game> targets read, so the manifest cannot
+# disagree with arcade/recordings.txt about where wordle is. Three overrides,
+# each of them the way the rest of this file already works:
+#
+#   make arcade-up ARCADE_PORT_wordle=9005    one server somewhere else
+#   make arcade-up HOST=0.0.0.0               bind wider than loopback
+#   make arcade-up MANIFEST=/tmp/arcade.json  write the manifest elsewhere
+#
+# The manifest is written from whatever host and ports the run actually used, so
+# an override needs no second edit — but MANIFEST= moves a path this Makefile
+# cannot remember, so pass the same MANIFEST= to `arcade-down`.
+#
+# NOTHING DEPENDS ON THESE, and nothing may. `make check` is hermetic and binds
+# no ports; these bind fourteen and leave them bound. They are run by a person
+# who is about to train something.
+.PHONY: arcade-up arcade-down
+arcade-up: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
+	@BIN='$(OBJDIR)/bin' \
+	 HOST='$(if $(HOST),$(HOST),127.0.0.1)' \
+	 MANIFEST='$(if $(MANIFEST),$(MANIFEST),$(OBJDIR)/arcade.json)' \
+	 NAMES='$(ARCADE_GAMES) $(ARCADE_TASKS)' \
+	 PORTS='$(foreach g,$(ARCADE_GAMES) $(ARCADE_TASKS),$(ARCADE_PORT_$(g)))' \
+	 sh tools/arcade.sh up
+
+# NO PREREQUISITE, DELIBERATELY. `arcade-down` must work after `make clean` has
+# removed the binaries out from under a running arcade — it reads a pidfile and
+# signals numbers, and rebuilding fourteen servers in order to stop them would be
+# the one way this target could fail when it is needed most.
+arcade-down:
+	@BIN='$(OBJDIR)/bin' \
+	 MANIFEST='$(if $(MANIFEST),$(MANIFEST),$(OBJDIR)/arcade.json)' \
+	 sh tools/arcade.sh down
+
+# THE SHIPPED ADAPTERS, AGAINST THE ARCADE THAT IS ALREADY RUNNING. It binds no
+# port of its own: `make arcade-up` did that, and this drives what it started.
+# Not a dependency of `make test` or `make check`, which are hermetic and stay
+# that way, and it skips in writing when the arcade is not built — arcade/ is
+# outside the proof boundary and everything that touches it has to keep that
+# promise.
+.PHONY: adapters
+adapters: $(ARCADE_BIN)
+	@BIN='$(OBJDIR)/bin' \
+	 MANIFEST='$(if $(MANIFEST),$(MANIFEST),$(OBJDIR)/arcade.json)' \
+	 sh tools/adapters.sh
 
 # --- The size ledger ---------------------------------------------------------
 # "The protocol is N lines; the RFC plumbing beneath it is M; your environment
@@ -1080,6 +1145,13 @@ help:
 	@echo '  record-arcade       all fourteen, plus one hand-driven episode each, into'
 	@echo '                      arcade/recordings.txt — the only source of the'
 	@echo '                      numbers on the arcade page of the site'
+	@echo '  arcade-up           all fourteen servers on their pinned ports, plus'
+	@echo '                      build/rel/arcade.json — the manifest the shipped'
+	@echo '                      training adapters read. HOST= MANIFEST= to move them'
+	@echo '  arcade-down         stop what arcade-up started'
+	@echo '  adapters            the shipped adapters against the running arcade, with no'
+	@echo '                      GPU and no model. Skips in writing when the arcade is not'
+	@echo '                      built'
 	@echo '  lines               the size ledger: CODE and TOTAL, tour/ split at its fences'
 	@echo "  docs                regenerate BOUNDARY.md, WARTS.md and GAPS.md from the tree"
 	@echo '  install             lib, headers, openenv.pc and openenv-* binaries under'

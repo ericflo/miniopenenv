@@ -47,12 +47,28 @@
 #define PONG_SERVE_VY  0.03   /* and vy in [-this, +this]                          */
 #define PONG_STEPS_MAX 2000
 
+/* The longest `input_text` this file can write, counted rather than guessed.
+ * The opening line is 127 bytes. The situation line is at most 160: 121 of
+ * prose, five values in `d.ddd` — two coordinates, the paddle centre and the
+ * two constants, none of which is ever negative — two rates in `-d.ddd`, and
+ * two digits of rally, which cannot pass forty because the ball crosses the
+ * court in twenty-five steps and the cap is 2000. The reply line is 43 and the
+ * longer of the two endings is 56, so the terminal form is the long one:
+ * 127 + 1 + 160 + 1 + 56 = 345. The buffer is 384 and a NUL, and the pen below
+ * carries its ceiling anyway. */
+#define PONG_TEXT_MAX  384
+
 static const oe_field PONG_ACTION[] = {
     { "paddle", OE_F_INT, "1", "0 up, 1 stay, 2 down. Defaults to staying put." },
     OE_FIELDS_END
 };
 
 static const oe_field PONG_OBS[] = {
+    { "input_text", OE_F_STR, "\"\"",
+                                    "The whole decision as text: the situation, the "
+                                    "legal moves, and how to answer. It carries "
+                                    "nothing this observation does not also carry "
+                                    "as a field."                                  },
     { "ball_x",   OE_F_REAL, "0.0", "0.0 at the paddle's wall, 1.0 at the far one" },
     { "ball_y",   OE_F_REAL, "0.0", "0.0 at the top of the court, 1.0 at the bottom" },
     { "ball_vx",  OE_F_REAL, "0.0", "negative while the ball is coming at you; "
@@ -75,6 +91,7 @@ typedef struct {
     double   paddle_y; /* the centre of the paddle, not its top edge */
     int64_t  rally;
     int64_t  steps;
+    bool     missed;   /* the ball got past, rather than the cap running out */
     bool     over;
 } pong;
 
@@ -122,11 +139,122 @@ static void pong_serve(pong *p, uint64_t seed)
     p->paddle_y = 0.5;
     p->rally    = 0;
     p->steps    = 0;
+    p->missed   = false;
     p->over     = false;
+}
+
+/* A cursor that carries its own ceiling, copied from arcade/dyna.c rather than
+ * shared: `words.h` is the one file an arcade file may include, and a bounded
+ * pen is twenty lines. Every byte it writes is chosen in this file — prose we
+ * typed and digits we made — so nothing off a socket reaches it. */
+typedef struct {
+    char *at;
+    char *end; /* the last index a NUL may land on */
+} pong_pen;
+
+static void pong_put(pong_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* 0..9999. The only number this file prints in digits is the rally, which
+ * cannot pass forty; four digits is the printer's ceiling, not the game's. */
+static void pong_num(pong_pen *w, int v)
+{
+    char d[5];
+    int  n = 0;
+    int  p = 1000;
+
+    while (p > 1 && v < p) {
+        p /= 10;
+    }
+    for (; p > 0; p /= 10) {
+        d[n++] = (char) ('0' + v / p % 10);
+    }
+    d[n] = '\0';
+    pong_put(w, d);
+}
+
+/* Three decimals, fixed point, because a wire that carries the doubles anyway
+ * needs only a readable rounding here. Every value reaching this is already
+ * inside [-1, 1] — positions are court coordinates, |vx| is 0.04 forever and
+ * |vy| is held to 0.06 — so one digit before the point is enough, and the
+ * clamp is kept regardless, because a range resting on a proof two functions
+ * away is not a range check and one digit is all `d[0]` has room for. THE SIGN
+ * IS TAKEN FROM THE SCALED NUMBER, so a vertical speed that rounds to nothing
+ * prints `0.000` and never `-0.000`. */
+static void pong_real(pong_pen *w, double v)
+{
+    char   d[6];
+    double c = pong_clamp(v, -1.0, 1.0);
+    int    n = (int) (c * 1000.0 + (c < 0.0 ? -0.5 : 0.5));
+
+    if (n < 0) {
+        pong_put(w, "-");
+        n = -n;
+    }
+    d[0] = (char) ('0' + n / 1000);
+    d[1] = '.';
+    d[2] = (char) ('0' + n / 100 % 10);
+    d[3] = (char) ('0' + n / 10 % 10);
+    d[4] = (char) ('0' + n % 10);
+    d[5] = '\0';
+    pong_put(w, d);
+}
+
+/* The whole decision as text, for a client that reads English and not a schema.
+ * The three constants a policy needs are printed from PONG_HALF, PONG_MOVE and
+ * PONG_STEPS_MAX rather than typed, so a court that changes shape cannot leave
+ * a sentence behind describing the old one. */
+static void pong_text(const pong *p, char *out, size_t cap)
+{
+    pong_pen w = { out, out + cap - 1 };
+
+    pong_put(&w, "Half a game of Pong: one paddle on the left wall of a square "
+                 "court, y = 0 at the top. Return the ball; a miss ends the "
+                 "episode.\nBall at x ");
+    pong_real(&w, p->ball_x);
+    pong_put(&w, ", y ");
+    pong_real(&w, p->ball_y);
+    pong_put(&w, ", moving ");
+    pong_real(&w, p->ball_vx);
+    pong_put(&w, " across and ");
+    pong_real(&w, p->ball_vy);
+    pong_put(&w, " down. Your paddle centre ");
+    pong_real(&w, p->paddle_y);
+    pong_put(&w, ", half-height ");
+    pong_real(&w, PONG_HALF);
+    pong_put(&w, ", travel ");
+    pong_real(&w, PONG_MOVE);
+    pong_put(&w, " a step. Rally ");
+    pong_num(&w, (int) p->rally);
+    pong_put(&w, ". Three decimals here.\n");
+    if (!p->over) {
+        pong_put(&w, "Reply with one digit: 0 up, 1 stay, 2 down.");
+        return;
+    }
+    /* Done, so the last line states the outcome instead of asking for a move
+     * that no longer exists. `missed` tells the two ends apart, because the
+     * alternative — reading the ball back off the plane — would rest on an
+     * equality between doubles. */
+    if (p->missed) {
+        pong_put(&w, "The ball is past you. The rally ended at ");
+    } else {
+        pong_put(&w, "The step cap is spent. The episode ends with ");
+    }
+    pong_num(&w, (int) p->rally);
+    pong_put(&w, " returns.");
 }
 
 static void pong_observe(const pong *p, oe_obs *out)
 {
+    char text[PONG_TEXT_MAX];
+
+    pong_text(p, text, sizeof text);
+    oe_obj_set_str(out->fields, "input_text", text);
     oe_obj_set_real(out->fields, "ball_x", p->ball_x);
     oe_obj_set_real(out->fields, "ball_y", p->ball_y);
     oe_obj_set_real(out->fields, "ball_vx", p->ball_vx);
@@ -225,6 +353,7 @@ static oe_err pong_step(void *self, const oe_json *action, oe_obs *out)
             out->reward = OE_REWARD_REAL(1.0);
         } else {
             p->ball_x   = 0.0;
+            p->missed   = true;
             p->over     = true;
             out->reward = OE_REWARD_REAL(-1.0);
         }

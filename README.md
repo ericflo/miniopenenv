@@ -53,7 +53,11 @@ bytes observed on a socket.
   match, which is the verifiable-reward shape a GRPO-style trainer consumes.
   `make train-cartpole` prints a learning curve of 2000 episodes over a real
   WebSocket in a few seconds; `make task-dyna` mints a thousand distinct tasks
-  and measures the rate.
+  and measures the rate. All fourteen also print the whole decision into one
+  `input_text` field, so a language model can play them with no prompt written
+  per game. `make arcade-up` starts them all and writes the manifest that three
+  shipped training adapters read, and `make adapters` drives those adapters
+  against the running servers with no GPU and no model weights.
 - **You found a byte we got wrong** — file it. A byte-level counterexample is the
   most valuable issue this project can receive. [`docs/GAPS.md`](docs/GAPS.md) is
   the roadmap of decisions most worth arguing with.
@@ -710,7 +714,7 @@ places the Autobahn oracle was wrong and the code was right.
 | install, vendor, embed, containerize | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 | porting off POSIX | [`docs/PORTING.md`](docs/PORTING.md) — rewrite one file |
 | fourteen servers to train and verify against | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
-| training a small model against them | [`docs/TRAINING.md`](docs/TRAINING.md) — three walkthroughs: TRL, prime-rl, Tinker |
+| training a small model against them | [`docs/TRAINING.md`](docs/TRAINING.md) — three walkthroughs: TRL, prime-rl, Tinker, each one an adapter this repository ships |
 
 The five-minute version: [`tour/01_minimal.c`](tour/01_minimal.c) →
 [`include/openenv/openenv.h`](include/openenv/openenv.h) → [`envs/echo.c`](envs/echo.c)
@@ -730,6 +734,7 @@ Build targets, each of which knows how to fail:
 | `make interop` | the fifteen live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
 | `make arcade` / `make train-snake` / `make task-dyna` | the fourteen environment servers — ten games and four task generators — and the two clients that drive them over a real WebSocket. `make record-arcade` re-runs all fourteen into `arcade/recordings.txt` |
+| `make arcade-up` / `make adapters` | start all fourteen and leave them running, with a manifest naming where each one is; then drive the shipped training adapters against them with no GPU and no model. `make arcade-down` stops exactly those |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 
@@ -738,11 +743,12 @@ Build targets, each of which knows how to fail:
 ## Provenance
 
 This is a cleanroom implementation. **No upstream code is vendored here.**
-The nineteen `.py` files under [`interop/`](interop/) are ours — twelve *import*
-the reference rather than copying it, one imports the official `mcp` SDK, and
-six import nothing but the standard library — while `tools/site.py`,
-`tools/mutate.py` and `tools/synthlab_parity.py`, which import neither, are the
-twentieth, the twenty-first and the twenty-second `.py` in the tree.
+The twenty-four `.py` files under [`interop/`](interop/) are ours. Fourteen
+*import* the reference rather than copying it, one imports the official `mcp`
+SDK, and nine import neither — eight of those nothing but the standard library,
+the ninth a training framework. `tools/mutate.py`, `tools/site.py` and
+`tools/synthlab_parity.py` import neither as well, and the last of the three is
+the twenty-seventh `.py` in the tree.
 The protocol was re-derived by booting the reference implementation
 and recording what came out of the socket: 103 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference

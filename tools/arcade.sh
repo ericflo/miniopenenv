@@ -10,7 +10,9 @@
 #                   instead of `train`. `record` does both for all fourteen,
 #                   plus one hand-driven episode each, and writes the whole
 #                   session to arcade/recordings.txt, the four judged sections
-#                   at the end included.
+#                   at the end included. `up` starts all fourteen and LEAVES
+#                   them running, with a manifest naming where each one is;
+#                   `down` stops exactly those and nothing else.
 #
 # WHY IT MATTERS    site/arcade.html quotes that file and nothing else, and
 #                   `make site` refuses to publish a transcript line the file
@@ -37,11 +39,17 @@
 #   BIN=build/rel/bin sh tools/arcade.sh play-task dyna 8821 [--tasks 300]
 #   BIN=... GAMES='bandit ...' PORTS='8801 ...' \
 #           TASKS='dyna ...' TASK_PORTS='8821 ...' sh tools/arcade.sh record OUT
+#   BIN=... NAMES='bandit ...' PORTS='8801 ...' [HOST=h] [MANIFEST=path] \
+#           sh tools/arcade.sh up
+#   BIN=... [MANIFEST=path] sh tools/arcade.sh down
 #
 # Exit status: 0 when every server ran, every client exited 0, and every
 # pre-registered bar in the battery section held. A failed bar exits 1 with the
 # recording written; a battery that cannot re-derive its own answers exits 1
-# with the recording left untouched.
+# with the recording left untouched. `up` exits 0 when all fourteen answered and
+# 1 otherwise, having stopped whatever it had already started; `down` exits 0
+# when everything it was told about is gone, a crash and a missing pidfile
+# included.
 # =============================================================================
 
 set -u
@@ -180,6 +188,13 @@ hand_flags() {
 
 PID=''
 TMPD=''
+# The pids `up` has started but not yet finished starting. It is NOT $PID:
+# $PID is the one server a block owns and stops on its way out, and `up`'s
+# whole point is to leave its servers running. This list exists so that a
+# start which fails halfway — or is interrupted — takes the servers it did
+# manage to start with it, because a partial arcade is worse than none: it
+# holds ports, and nothing names it.
+ROLLBACK=''
 
 cleanup() {
     if [ -n "$PID" ]; then
@@ -187,6 +202,11 @@ cleanup() {
         wait "$PID" 2>/dev/null
         PID=''
     fi
+    for _dead in $ROLLBACK; do
+        kill "$_dead" 2>/dev/null
+        wait "$_dead" 2>/dev/null
+    done
+    ROLLBACK=''
     [ -n "$TMPD" ] && rm -rf "$TMPD"
 }
 trap 'cleanup' EXIT HUP INT TERM
@@ -610,6 +630,330 @@ ref_block() {
     return 0
 }
 
+# --- the whole arcade at once, and the manifest that names it -----------------
+# `up` is the mode `play` is not: it starts all fourteen servers and LEAVES them
+# running, for a training run that happens in another terminal, in another
+# language, over hours. What makes that worth a mode rather than a paragraph of
+# instructions is the MANIFEST — an object from a server's name to its base URL,
+# written last — because that file is what deletes the hand-typed port table out
+# of every walkthrough in docs/TRAINING.md. Everything else a training adapter
+# needs is already on the wire at GET /schema. The one fact the wire cannot
+# carry is where the wire is.
+#
+# THE MANIFEST CARRIES NAME AND URL AND NOTHING ELSE. Not the action field, not
+# the episode length, not the concurrency cap. This script does not know any of
+# those — the action schema does, and the adapter reads it — and a file that
+# guessed them would be the same table again, one directory over and stale in a
+# new way.
+#
+# IT CARRIES ALL FOURTEEN, not the five a walkthrough happens to train on. Which
+# servers a reader wants is a question the schemas answer; a manifest that
+# pre-filtered would be a second opinion about the arcade with no way to correct
+# it.
+#
+# THREE FAILURE MODES ARE HANDLED DELIBERATELY HERE, because a target that
+# leaves processes behind it has no shell being careful on its behalf:
+#
+#   an up on top of an up   Refused by the pidfile's existence. It is a bug and
+#                           not a restart: the second up would orphan the first
+#                           fourteen with nothing left in the tree naming them.
+#   a port already taken    Refused BEFORE anything starts, naming the first
+#                           one. That is tools/interop.sh's require_free_port
+#                           lesson: a leftover server that answers GET /health
+#                           silently replaces the one we meant, and everything
+#                           downstream then grades a stranger.
+#   a partial start         Rolled back, by $ROLLBACK above. The manifest is
+#                           written last and only once every server has
+#                           answered, so its existence is a fact about the
+#                           arcade and not a hope.
+#
+# The one stale state a crash can still leave is a pidfile whose processes are
+# gone. `down` is the recovery: it finds every pid already gone, says how many,
+# and takes the pidfile and the manifest with it. So a machine rebooted under a
+# running arcade needs `make arcade-down && make arcade-up` and nothing else.
+
+# build/rel, the directory the binaries are in. The pidfile, the manifest and
+# the logs are bookkeeping ABOUT A BUILD TREE, so they live beside it rather
+# than in $TMPDIR: `make clean` must take them with it, and a pidfile that
+# outlived its binaries is a trap.
+RUNDIR=$(dirname "$BIN")
+PIDFILE=${PIDFILE:-$RUNDIR/arcade.pids}
+MANIFEST=${MANIFEST:-$RUNDIR/arcade.json}
+# Loopback by default, because these are development servers and the recording
+# says so in every printed command. HOST is passed through to --host and it is
+# also what the manifest publishes, so a wider bind needs no second edit
+# anywhere — and a client reading the manifest reaches the server at exactly
+# the address this run used.
+HOST=${HOST:-127.0.0.1}
+
+# The health poll, and it is a SECOND copy of the loop in start_game above
+# rather than a shared one. start_game owns the global $PID and exits the
+# script when a server does not come up; `up` can do neither — its servers
+# outlive it, and a failure has thirteen siblings to stop first. Sharing would
+# mean a callback or a flag, and this repository's answer to that trade is
+# already written down: splitmix64 is copied ten times under arcade/ on
+# purpose. A short thing read in place beats a parameter.
+#
+# It polls the URL THE MANIFEST WILL PUBLISH, not some equivalent of it. If
+# that URL does not answer, the manifest must not name it.
+#
+# AND A REPLY IS NOT ENOUGH: THE PROCESS WE STARTED HAS TO BE THE ONE THAT SENT
+# IT. This was a real bug in this file's first draft, caught on the first run.
+# Every server after the second was started on a port a sibling already held,
+# died of EADDRINUSE within a millisecond, and was declared healthy — because
+# the sibling answered. Fourteen lines of "ok" and two live servers, with a
+# manifest asserting all of it. `tools/interop.sh`'s header describes the same
+# imposter arriving from another session; it can also arrive from the loop
+# directly above. So the pid is proved alive on both sides of the probe.
+#
+# The variables carry a `_w_` prefix because sh has no locals and this function
+# is called from inside up_all's loop. That is not style: a shared `_i` is what
+# mispaired the ports that started the bug above.
+up_wait() {                               # up_wait NAME PORT PID LOG
+    _w_name=$1
+    _w_port=$2
+    _w_pid=$3
+    _w_log=$4
+
+    _w_i=0
+    while [ "$_w_i" -lt 100 ]; do
+        if ! kill -0 "$_w_pid" 2>/dev/null; then
+            printf 'arcade-up: %s exited before it listened on port %s:\n' \
+                "$_w_name" "$_w_port" >&2
+            cat "$_w_log" >&2
+            return 1
+        fi
+        if "$PROBE" "http://$HOST:$_w_port" --health >/dev/null 2>&1; then
+            kill -0 "$_w_pid" 2>/dev/null && return 0
+            printf 'arcade-up: %s exited on port %s, and something else answered:\n' \
+                "$_w_name" "$_w_port" >&2
+            cat "$_w_log" >&2
+            return 1
+        fi
+        _w_i=$((_w_i + 1))
+    done
+    printf 'arcade-up: %s never answered GET /health on port %s:\n' \
+        "$_w_name" "$_w_port" >&2
+    cat "$_w_log" >&2
+    return 1
+}
+
+up_all() {                                # up_all 'NAME ...' 'PORT ...'
+    _names=$1
+    _ports=$2
+    _count=$(printf '%s\n' $_names | grep -c .)
+
+    if [ -e "$PIDFILE" ]; then
+        printf 'arcade-up: %s already exists, so an arcade is already up.\n' \
+            "$PIDFILE" >&2
+        printf 'arcade-up: run `make arcade-down` first. An up on top of an up is a bug,\n' >&2
+        printf 'arcade-up: not a restart: it would leave the first fourteen unnamed.\n' >&2
+        return 1
+    fi
+
+    # Every port proved free before ANYTHING starts, so that a refusal costs
+    # nothing to recover from. Two squatters are possible and both are caught:
+    # one of ours, which answers this probe and is named here, and anything
+    # else, which the bind refuses — and then the server's own "cannot bind"
+    # comes out of up_wait's log instead.
+    #
+    # THE PAIRING IS POSITIONAL AND IT IS DONE WITH `set --`, not with an index
+    # into a list. An index is a variable, sh has no locals, and the first draft
+    # of this file shared one with the health poll: fourteen servers were told
+    # to bind two ports. Positional parameters cannot be reached from inside a
+    # function call, so this pairing cannot be got at the same way.
+    # shellcheck disable=SC2086
+    set -- $_ports
+    for _n in $_names; do
+        if [ $# -eq 0 ]; then
+            printf 'arcade-up: no port for %s (NAMES and PORTS must pair up)\n' "$_n" >&2
+            return 1
+        fi
+        _p=$1
+        shift
+        if "$PROBE" "http://$HOST:$_p" --health >/dev/null 2>&1; then
+            printf 'arcade-up: something already answers GET /health on port %s,\n' "$_p" >&2
+            printf 'arcade-up: which is where %s goes. Stop it, or move that one server:\n' "$_n" >&2
+            printf 'arcade-up:   make arcade-up ARCADE_PORT_%s=<a free port>\n' "$_n" >&2
+            return 1
+        fi
+    done
+    if [ $# -ne 0 ]; then
+        printf 'arcade-up: %s more ports than names (NAMES and PORTS must pair up)\n' "$#" >&2
+        return 1
+    fi
+
+    # The two files are accumulated line by line here and assembled below, so
+    # that neither exists until every server has answered.
+    : > "$TMPD/entries" || return 1
+    : > "$TMPD/pids" || return 1
+    # The loop above proved the two lists pair up exactly, both ways, so this
+    # one needs no guard: $1 is there for every name.
+    #
+    # nohup, so that a `make arcade-up` typed in one terminal survives that
+    # terminal closing. It execs, so $! is still the server's own pid and the
+    # pidfile stays true. Both output streams go to a log and stdin comes from
+    # /dev/null: THE SERVER IS NEVER IN THE TRANSCRIPT — the rule at the top of
+    # this file — and the log is printed only when a server fails to come up.
+    # shellcheck disable=SC2086
+    set -- $_ports
+    for _n in $_names; do
+        _p=$1
+        shift
+        _log=$RUNDIR/arcade-$_n.log
+        nohup "$BIN/$_n" --host "$HOST" --port "$_p" >"$_log" 2>&1 </dev/null &
+        _pid=$!
+        ROLLBACK="$ROLLBACK $_pid"
+        up_wait "$_n" "$_p" "$_pid" "$_log" || return 1
+        printf 'arcade-up: %-9s http://%s:%s\n' "$_n" "$HOST" "$_p"
+        printf '%s %s\n' "$_n" "$_pid" >> "$TMPD/pids"
+        printf '  "%s": "http://%s:%s",\n' "$_n" "$HOST" "$_p" >> "$TMPD/entries"
+    done
+
+    # Both files are built whole in $TMPD and moved into place, the way the
+    # recording is, so that a reader can never catch half of either. The
+    # trailing comma on the last entry is the one thing JSON will not forgive,
+    # so the lines are written with it and the last one is corrected here.
+    {
+        printf '{\n'
+        sed '$ s/,$//' "$TMPD/entries"
+        printf '}\n'
+    } > "$TMPD/arcade.json" || return 1
+
+    if ! mv "$TMPD/pids" "$PIDFILE"; then
+        printf 'arcade-up: cannot write %s\n' "$PIDFILE" >&2
+        return 1
+    fi
+    if ! mv "$TMPD/arcade.json" "$MANIFEST"; then
+        printf 'arcade-up: cannot write %s\n' "$MANIFEST" >&2
+        rm -f "$PIDFILE"
+        return 1
+    fi
+
+    # Past this line the servers are the pidfile's, not the trap's.
+    ROLLBACK=''
+    printf 'arcade-up: %s servers on %s, manifest %s\n' "$_count" "$HOST" "$MANIFEST"
+    printf '           make arcade-down stops them\n'
+    return 0
+}
+
+# PID REUSE IS THE ONE WAY A STOP CAN REACH SOMETHING IT DID NOT START. The
+# pidfile is minutes or days old by the time `down` reads it; a server that
+# died in between has left its number behind for the next process on the
+# machine, and `kill 30412` does not ask what 30412 is now. So the recorded
+# name is checked against the live one first. This is the same instinct that
+# keeps `down` from ever using a `pkill` pattern — that would reach a server
+# the user started by hand — arriving one level down.
+#
+# `ps -p N -o comm=` is POSIX. Some systems print a path there, so the
+# directories are trimmed. This narrows the window and does not close it — a
+# machine that recycled the number onto a program of the same name is
+# indistinguishable from here — but it turns the ordinary case, a reused pid
+# wearing any other name, into a line of output instead of a dead editor. With
+# no `ps` at all the check cannot be made and the pid alone is what is left.
+same_process() {                          # same_process NAME PID
+    _sp_want=$1
+    _sp_pid=$2
+    command -v ps >/dev/null 2>&1 || return 0
+    _sp_comm=$(ps -p "$_sp_pid" -o comm= 2>/dev/null | sed 's|.*/||; s/^ *//; s/ *$//')
+    [ -n "$_sp_comm" ] || return 1
+    [ "$_sp_comm" = "$_sp_want" ]
+}
+
+down_all() {
+    # A missing pidfile is not an error. `down` after a crash, after a reboot,
+    # or in a script that stops an arcade it is not sure it started must not
+    # fail — and there is nothing here to be wrong about: with no pidfile this
+    # script has no record of having started anything.
+    if [ ! -f "$PIDFILE" ]; then
+        printf 'arcade-down: nothing running\n'
+        return 0
+    fi
+
+    _stopped=0
+    _gone=0
+    _left=''
+    # Two fields, and everything past the second one lands in $_pid, where the
+    # digits-only case below refuses it. A pidfile this script did not write is
+    # a pidfile it declines to act on.
+    while read -r _name _pid; do
+        [ -n "${_name:-}" ] || continue
+        case "${_pid:-}" in
+        '' | *[!0-9]*)
+            printf 'arcade-down: %s has no pid in %s — skipping that line\n' \
+                "$_name" "$PIDFILE" >&2
+            continue
+            ;;
+        esac
+        if ! kill -0 "$_pid" 2>/dev/null; then
+            _gone=$((_gone + 1))
+            continue
+        fi
+        if ! same_process "$_name" "$_pid"; then
+            printf 'arcade-down: pid %s is not %s any more — leaving it alone\n' \
+                "$_pid" "$_name" >&2
+            _gone=$((_gone + 1))
+            continue
+        fi
+
+        # SIGTERM first, because these servers handle it: src/server/serve.c
+        # wakes the loop through a self-pipe and closes down cleanly, which is
+        # the same contract `docker stop` is graded on. SIGKILL only after that
+        # has visibly failed, for the same reason docker escalates — `down`
+        # promised to stop them.
+        kill -TERM "$_pid" 2>/dev/null
+        _i=0
+        while [ "$_i" -lt 30 ] && kill -0 "$_pid" 2>/dev/null; do
+            _i=$((_i + 1))
+            sleep 0.1
+        done
+        if kill -0 "$_pid" 2>/dev/null; then
+            kill -KILL "$_pid" 2>/dev/null
+            _i=0
+            while [ "$_i" -lt 10 ] && kill -0 "$_pid" 2>/dev/null; do
+                _i=$((_i + 1))
+                sleep 0.1
+            done
+        fi
+        if kill -0 "$_pid" 2>/dev/null; then
+            _left="$_left $_name($_pid)"
+        else
+            _stopped=$((_stopped + 1))
+        fi
+    done < "$PIDFILE"
+
+    # The pidfile is the only handle there is, so it outlives a stop that did
+    # not work. Removing it there would strand a live server on a pinned port
+    # with nothing left to name it, which is the state this whole mode exists
+    # to prevent.
+    if [ -n "$_left" ]; then
+        printf 'arcade-down: still running after SIGKILL:%s\n' "$_left" >&2
+        printf 'arcade-down: %s is left in place, because it is the only thing naming them\n' \
+            "$PIDFILE" >&2
+        return 1
+    fi
+
+    # What was really removed, not what was meant to be. A `down` after a crash
+    # commonly finds no manifest — `up` writes it last — and a line claiming to
+    # have removed one is the kind of small lie that teaches a reader to stop
+    # reading the output.
+    _had=no
+    [ -f "$MANIFEST" ] && _had=yes
+    rm -f "$PIDFILE"
+    rm -f "$MANIFEST"
+    if [ "$_gone" -gt 0 ]; then
+        printf 'arcade-down: stopped %s, %s had already exited\n' "$_stopped" "$_gone"
+    else
+        printf 'arcade-down: stopped %s servers\n' "$_stopped"
+    fi
+    if [ "$_had" = yes ]; then
+        printf '             removed %s and %s\n' "$PIDFILE" "$MANIFEST"
+    else
+        printf '             removed %s; there was no %s\n' "$PIDFILE" "$MANIFEST"
+    fi
+    return 0
+}
+
 # --- modes --------------------------------------------------------------------
 
 MODE=${1:-}
@@ -646,6 +990,27 @@ play-task)
     task_block "$GAME" "$PORT" "$@" || exit 1
     exit 0
     ;;
+up)
+    # The lists default to the pins for a reader running this by hand, and the
+    # Makefile passes both anyway — it is where the pins are written down, and
+    # `record` above takes its two lists the same way for the same reason. One
+    # list here and not two: `up` does not care which client would drive a
+    # server, only where it is.
+    NAMES=${NAMES:-'bandit cartpole snake g2048 wordle blackjack maze pong connect4 kuhn dyna inducto logic filtro'}
+    PORTS=${PORTS:-'8801 8802 8803 8804 8805 8806 8807 8808 8809 8810 8821 8822 8823 8824'}
+    need "$PROBE"
+    for g in $NAMES; do need "$BIN/$g"; done
+    TMPD=$(mktemp -d "${TMPDIR:-/tmp}/oearcade.XXXXXX") || exit 1
+    up_all "$NAMES" "$PORTS" || exit 1
+    exit 0
+    ;;
+down)
+    # Nothing is needed here — not the binaries, not oe_probe. `down` reads a
+    # file and signals numbers, and it has to keep working after a `make clean`
+    # took the binaries out from under a running arcade.
+    down_all || exit 1
+    exit 0
+    ;;
 record)
     OUT=${1:-arcade/recordings.txt}
     GAMES=${GAMES:-'bandit cartpole snake g2048 wordle blackjack maze pong connect4 kuhn'}
@@ -662,6 +1027,8 @@ record)
     printf 'usage: sh tools/arcade.sh play GAME PORT [args]\n' >&2
     printf '       sh tools/arcade.sh play-task TASK PORT [args]\n' >&2
     printf '       sh tools/arcade.sh record [OUT]\n' >&2
+    printf '       sh tools/arcade.sh up          (NAMES= PORTS= HOST= MANIFEST=)\n' >&2
+    printf '       sh tools/arcade.sh down        (MANIFEST=, the same one up used)\n' >&2
     exit 2
     ;;
 esac

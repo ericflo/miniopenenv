@@ -50,6 +50,16 @@ static const char C4_GLYPH[3] = { '.', 'X', 'O' };
 static const int  C4_DR[4]    = { 0, 1, 1, 1 };
 static const int  C4_DC[4]    = { 1, 0, 1, -1 };
 
+/* The longest `input_text` this file can write, counted rather than guessed.
+ * The opening line is 142 bytes, the column ruler is 7, the picture is 47 —
+ * six rows of seven and five newlines — the situation line is at most 58 (18
+ * of prose, a space and a digit for each of seven columns, and the longer of
+ * the two clauses about the opponent at 26), and the reply line is 46:
+ * 142 + 1 + 7 + 1 + 47 + 1 + 58 + 1 + 46 = 304. The terminal form replaces the
+ * last two lines with one of at most 54, for 253, so the live form is the long
+ * one. The buffer is 320 and a NUL, and the pen carries its ceiling anyway. */
+#define C4_TEXT_MAX 320
+
 /* clang-format off */
 static const oe_field C4_ACTION[] = {
     { "col", OE_F_INT, NULL, "the column to drop your disc into, 0 at the left "
@@ -59,6 +69,10 @@ static const oe_field C4_ACTION[] = {
 };
 
 static const oe_field C4_OBS[] = {
+    { "input_text",    OE_F_STR, "\"\"", "The whole decision as text: the situation, "
+                                         "the legal moves, and how to answer. It "
+                                         "carries nothing this observation does not "
+                                         "also carry as a field." },
     { "board",         OE_F_STR, "\"\"", "six newline-joined rows, top row first; "
                                          "'.' empty, 'X' yours, 'O' the env's" },
     { "legal_actions", OE_F_ARR, "[]",   "the columns that are not yet full, "
@@ -76,6 +90,7 @@ typedef struct {
     uint64_t rng;
     uint8_t  cells[C4_N]; /* row-major; cells[0] is the top-left cell */
     int      last_env_col;
+    int      outcome;     /* +1 your four, -1 its four, 0 a draw or unfinished */
     int      discs;
     int64_t  steps;
     bool     over;
@@ -195,9 +210,83 @@ static int c4_reply(c4 *g)
     return -1;
 }
 
+/* A cursor that carries its own ceiling, copied from arcade/dyna.c rather than
+ * shared: `words.h` is the one file an arcade file may include, and a bounded
+ * pen is twenty lines. Every byte it writes is chosen in this file — prose we
+ * typed, a column digit, and a picture drawn from C4_GLYPH — so nothing off a
+ * socket reaches it. */
+typedef struct {
+    char *at;
+    char *end; /* the last index a NUL may land on */
+} c4_pen;
+
+static void c4_put(c4_pen *w, const char *s)
+{
+    while (*s != '\0' && w->at < w->end) {
+        *w->at++ = *s++;
+    }
+    *w->at = '\0';
+}
+
+/* One digit. A column is 0 through 6 and this file prints no other number. */
+static void c4_digit(c4_pen *w, int v)
+{
+    char d[2];
+
+    d[0] = (char) ('0' + v);
+    d[1] = '\0';
+    c4_put(w, d);
+}
+
+/* The whole decision as text, for a client that reads English and not a schema.
+ * The picture goes in VERBATIM under a ruler of column numbers, so a column can
+ * be chosen from the text alone; summarising it would be the per-environment
+ * renderer this field exists to delete. The columns with room are the same set
+ * `legal_actions` publishes, walked the same way, because a text naming a
+ * column the array does not would be the field's second promise broken. */
+static void c4_text(const c4 *g, const char *board, char *out, size_t cap)
+{
+    c4_pen w = { out, out + cap - 1 };
+    int    col;
+
+    c4_put(&w, "Connect Four, seven columns by six rows. You are 'X' and move "
+               "first; the environment is 'O' and answers inside your step. Four "
+               "in a line wins.\n0123456\n");
+    c4_put(&w, board);
+    c4_put(&w, "\n");
+    if (g->over) {
+        /* Done, so the last line states the outcome instead of asking for a
+         * move that no longer exists — and it replaces the situation line too,
+         * because a finished game has no columns worth naming. */
+        c4_put(&w, g->outcome > 0   ? "You made four in a line. The game is over."
+                   : g->outcome < 0 ? "The environment made four in a line. The "
+                                      "game is over."
+                                    : "The board is full. The game is a draw.");
+        return;
+    }
+    /* At least one column has room here: a board with none latches `over` in
+     * c4_step, so the live text can never print an empty list. */
+    c4_put(&w, "Columns with room:");
+    for (col = 0; col < C4_W; col++) {
+        if (c4_land(g, col) >= 0) {
+            c4_put(&w, " ");
+            c4_digit(&w, col);
+        }
+    }
+    if (g->last_env_col < 0) {
+        c4_put(&w, ". It has not answered yet.");
+    } else {
+        c4_put(&w, ". It last played column ");
+        c4_digit(&w, g->last_env_col);
+        c4_put(&w, ".");
+    }
+    c4_put(&w, "\nReply with one digit, the column to drop into.");
+}
+
 static void c4_observe(const c4 *g, oe_obs *out)
 {
     char     board[C4_CHARS + 1];
+    char     text[C4_TEXT_MAX];
     oe_json *legal;
     int      i;
 
@@ -208,6 +297,8 @@ static void c4_observe(const c4 *g, oe_obs *out)
         board[i / C4_W * C4_ROW + i % C4_W] = C4_GLYPH[g->cells[i]];
     }
     board[C4_CHARS] = '\0';
+    c4_text(g, board, text, sizeof text);
+    oe_obj_set_str(out->fields, "input_text", text);
     oe_obj_set_str(out->fields, "board", board);
 
     /* Nothing about the loop below is special, and that IS the lesson: the
@@ -231,6 +322,7 @@ static void c4_begin(c4 *g, int64_t seed)
     }
     g->rng          = (uint64_t) seed;
     g->last_env_col = -1;
+    g->outcome      = 0;
     g->discs        = 0;
     g->steps        = 0;
     g->over         = false;
@@ -286,6 +378,7 @@ static oe_err c4_step(void *self, const oe_json *action, oe_obs *out)
 
     if (c4_drop(g, (int) col, C4_YOU, true)) {
         g->over     = true;
+        g->outcome  = 1;
         out->reward = OE_REWARD_INT(1);
     } else if (g->discs >= C4_N) {
         g->over = true; /* your disc filled the board: a draw, and it pays 0 */
@@ -297,6 +390,7 @@ static oe_err c4_step(void *self, const oe_json *action, oe_obs *out)
         g->last_env_col = reply;
         if (c4_drop(g, reply, C4_ENV, true)) {
             g->over     = true;
+            g->outcome  = -1;
             out->reward = OE_REWARD_INT(-1);
         } else if (g->discs >= C4_N) {
             g->over = true;
