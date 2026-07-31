@@ -53,14 +53,18 @@
 <p class="crumb">arcade/README.md → html</p>
 
 <main>
-<h1 id="arcade--fourteen-environment-servers-you-can-train-and-verify-against">arcade/ — fourteen environment servers you can train and verify against</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#the-ten-games-and-the-port-each-one-is-recorded-on">The ten games, and the port each one is recorded on</a> · <a href="#the-four-of-the-synth-lab-and-the-port-each-one-is-recorded-on">The four of the synth lab, and the port each one is recorded on</a> · <a href="#what-each-task-resists-and-the-battery-that-prices-it">What each task resists, and the battery that prices it</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</a> · <a href="#synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
-<pre class="lang-sh plate"><code><span class="tok-f">make</span> arcade            <span class="tok-c"># sixteen binaries: ten games, four task servers, two clients</span>
+<h1 id="arcade--games-synthesis-tasks-and-text-first-mathematics">arcade/ — games, synthesis tasks, and text-first mathematics</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-ten-games-and-the-port-each-one-is-recorded-on">The ten games, and the port each one is recorded on</a> · <a href="#the-four-of-the-synth-lab-and-the-port-each-one-is-recorded-on">The four of the synth lab, and the port each one is recorded on</a> · <a href="#the-eight-in-the-math-room">The eight in the math room</a> · <a href="#what-each-task-resists-and-the-battery-that-prices-it">What each task resists, and the battery that prices it</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</a> · <a href="#synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
+<pre class="lang-sh plate"><code><span class="tok-f">make</span> arcade            <span class="tok-c"># twenty-two servers and the three clients that drive them</span>
 <span class="tok-f">make</span> train-cartpole    <span class="tok-c"># start it, train against it over a WebSocket, print the curve</span>
 <span class="tok-f">make</span> task-dyna         <span class="tok-c"># start one task server, mint tasks against it, print the sweep</span>
-<span class="tok-f">make</span> record-arcade     <span class="tok-c"># all fourteen, end to end, into arcade/recordings.txt</span>
-<span class="tok-f">make</span> arcade-up         <span class="tok-c"># all fourteen, left running, plus a manifest of where they are</span></code></pre>
-<p>The second command runs 2000 episodes over a real WebSocket in a few seconds and
+<span class="tok-f">make</span> math-measure      <span class="tok-c"># independently solve and attack 300 generated math tasks</span>
+<span class="tok-f">make</span> record-arcade     <span class="tok-c"># the recorded fourteen-server gallery</span>
+<span class="tok-f">make</span> record-math       <span class="tok-c"># all eight math servers into arcade/math-recordings.txt</span></code></pre>
+<p>The recorded gallery has fourteen environment servers: ten games and four
+synthesis tasks. The <a href="MATH.html">math room</a> adds eight more, with its own client,
+recording, and launcher. The second command above runs 2000 episodes over a real
+WebSocket in a few seconds and
 prints a learning curve made of hashes. Nothing in this directory is mocked,
 stubbed or replayed: the trainer opens a real socket to a real server and plays
 until the numbers move. While it plays it says where it has got to, on stderr,
@@ -89,7 +93,7 @@ point here, both named by the line they print:</p>
 README links here twice and <a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> once, and a
 link to a directory that is gone is a dead link.</li>
 <li><em>the check sum is stated only where make test asserts it</em> — the root README
-states <code>50 programs</code>, and the producer behind that number counts <code>arcade/*.c</code>.</li>
+states <code>59 programs</code>, and the producer behind that number counts <code>arcade/*.c</code>.</li>
 </ul>
 <p><code>make site</code> stops too, because this file is a registered page and
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>recordings.txt</code> ↗</a> is the arcade page's quoted source. Remove
@@ -183,7 +187,36 @@ bets among them caps at 98.3% there. That residue is deliberate: it is the tie m
 <code>arcade/synthlab.c</code> learns to price, eleven of every twelve of those ties come
 from the one-shot draws, and <code>CHARTER.md</code> §2d records the pre-registered
 alternative — a 2-3 floor — and why it was not shipped.</p>
-<div class="kicker"><span class="k">§ 3 · What each task resists, and the battery that prices it</span><i></i></div>
+<div class="kicker"><span class="k">§ 3 · The eight in the math room</span><i></i></div>
+<h2 id="the-eight-in-the-math-room">The eight in the math room</h2>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">File</th><th>Environment</th><th class="num nowrap">Port</th><th>What the learner has to do</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/measure.c"><code>measure.c</code> ↗</a></td><td><code>MeasureEnvironment</code></td><td class="num nowrap">8831</td><td>keep quantities and units attached</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/algebra.c"><code>algebra.c</code> ↗</a></td><td><code>AlgebraEnvironment</code></td><td class="num nowrap">8832</td><td>return the complete solution set</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/change.c"><code>change.c</code> ↗</a></td><td><code>ChangeEnvironment</code></td><td class="num nowrap">8833</td><td>reason about a function on its stated domain</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/space.c"><code>space.c</code> ↗</a></td><td><code>SpaceEnvironment</code></td><td class="num nowrap">8834</td><td>follow coordinates and linear transformations</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/discrete.c"><code>discrete.c</code> ↗</a></td><td><code>DiscreteEnvironment</code></td><td class="num nowrap">8835</td><td>evaluate recurrences, paths, and finite counts</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/chance.c"><code>chance.c</code> ↗</a></td><td><code>ChanceEnvironment</code></td><td class="num nowrap">8836</td><td>build the right finite probability space</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/evidence.c"><code>evidence.c</code> ↗</a></td><td><code>EvidenceEnvironment</code></td><td class="num nowrap">8837</td><td>aggregate the rows using the named statistic</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/reason.c"><code>reason.c</code> ↗</a></td><td><code>ReasonEnvironment</code></td><td class="num nowrap">8838</td><td>submit a checked proof or a complete countermodel</td></tr>
+</tbody></table></div>
+<p>These are text environments for language-model training, but their reward is
+plain code. Every prompt includes approachable prose, a compact <code>Data:</code> line
+that makes its conventions explicit, and a bounded return grammar. Seven
+families use exact integers, fractions, sets, or coordinates. <code>reason</code> checks
+the submitted certificate step by step and accepts any proof or countermodel
+that satisfies the printed rules.</p>
+<p><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/mathlab.c"><code>mathlab.c</code> ↗</a> is the independent reader. It parses only
+<code>input_text</code>, computes the answer with a separate implementation, checks that a
+correct-looking near miss earns zero, repeats the seed, and steps past <code>done</code>.
+It also probes the schema with a wrong JSON type and sends a long bounded-input
+attack before the sweep.
+<code>make math-&lt;name&gt;</code> runs those checks against one server; <code>make record-math</code>
+runs all eight. <a href="MATH.html">The math-room guide</a> explains the task design,
+difficulty presets, grading boundary, deferred scope, and what a real learning
+experiment still needs to measure.</p>
+<div class="kicker"><span class="k">§ 4 · What each task resists, and the battery that prices it</span><i></i></div>
 <h2 id="what-each-task-resists-and-the-battery-that-prices-it">What each task resists, and the battery that prices it</h2>
 <p>A task is only as good as the worst shortcut that solves it, so each generator
 carries evidence that the cheap shortcuts pay chance.
@@ -245,7 +278,7 @@ difficulty 3.</li>
 which is why a constant guess of that shape is worth more than one rule's draw
 mass. Dropping either name would have been dodging the task rather than
 hardening it.</p>
-<div class="kicker"><span class="k">§ 4 · Every one of them obeys the same five rules</span><i></i></div>
+<div class="kicker"><span class="k">§ 5 · Every one of them obeys the same five rules</span><i></i></div>
 <h2 id="every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</h2>
 <ol>
 <li><strong>One file, one <code>oe_main</code>.</strong> No arcade file includes another, except
@@ -286,7 +319,8 @@ publishes one because its author had the same problem, not because a standard
 told either of us to. The protocol carries observations — what an observation
 <em>means</em> is the environment's business, and this is the clearest example of that
 line in the repository.</p>
-<p><strong>And <code>input_text</code> is not a protocol field either.</strong> All fourteen publish one.
+<p><strong>And <code>input_text</code> is not a protocol field either.</strong> Every server in all three
+wings publishes one.
 It is the whole decision as text: the situation, the picture where there is one,
 and how to reply on the last line. It carries nothing the other fields do not
 carry, so a trainer can paste it into a prompt without auditing the environment
@@ -306,6 +340,9 @@ the trainer's. The manifest is written last, after every server has answered, so
 its existence means the arcade is up. <code>make arcade-down</code> reads the pidfile it
 wrote, signals exactly those pids, and takes both files away. <code>build/</code> is
 gitignored, so the manifest is never a tracked file and <code>make clean</code> removes it.</p>
+<p>The math room has the parallel <code>make math-up</code> and <code>make math-down</code> pair. It
+writes <code>build/rel/math.json</code> and uses a separate pidfile, so stopping one wing
+cannot stop the other.</p>
 <p><strong><code>make adapters</code> is what reads that manifest.</strong> Four legs of smoke tests drive
 <a href="https://github.com/ericflo/miniopenenv/blob/main/interop/openenv_text.py"><code>../interop/openenv_text.py</code> ↗</a> and the three shipped
 training adapters against the running arcade, with no GPU and no model weights.
@@ -317,7 +354,7 @@ no port of its own, and it skips in writing when these binaries are absent — t
 directory is outside the proof boundary, and every target that touches it keeps
 that promise. <a href="../docs/TRAINING.html"><code>../docs/TRAINING.md</code></a> is the walkthrough,
 and it says which parts of it have been run and which have not.</p>
-<div class="kicker"><span class="k">§ 5 · train.c — one client, ten learners</span><i></i></div>
+<div class="kicker"><span class="k">§ 6 · train.c — one client, ten learners</span><i></i></div>
 <h2 id="trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</h2>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/train --help</span></code></pre>
 <p>One binary, ten subcommands, one curve printer, one clock. It speaks
@@ -352,7 +389,7 @@ plates read tall as best. That game declares its value falls; its bars fill
 toward the run's own best bucket and its header writes the span top-first,
 <code>(bars span 0.13 down to 0.02)</code>. Forty hashes keeps one meaning everywhere —
 the best this run reached — and the words <code>down to</code> name the direction.</p>
-<div class="kicker"><span class="k">§ 6 · synthlab.c — the other client, and why it is not a subcommand of the first</span><i></i></div>
+<div class="kicker"><span class="k">§ 7 · synthlab.c — the other client, and why it is not a subcommand of the first</span><i></i></div>
 <h2 id="synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</h2>
 <pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/synthlab --help</span></code></pre>
 <p><code>train.c</code> stands at its own ceiling and the wing is a different algorithm
@@ -403,7 +440,7 @@ preset never draws, which fit a short example list anyway and lose, priced at
 0.19 — and the <em>ratio</em>, that a complexity-3 survivor is the better bet. The oracles never touch the learner;
 they read the revealed answer only to score, which is the same licence the maze
 trainer's shortest-path line has.</p>
-<div class="kicker"><span class="k">§ 7 · The recording</span><i></i></div>
+<div class="kicker"><span class="k">§ 8 · The recording</span><i></i></div>
 <h2 id="the-recording">The recording</h2>
 <p><code>make record-arcade</code> starts each of the fourteen servers on its pinned port,
 drives one episode by hand with <code>oe_probe</code>, runs a client against it (<code>train</code>
@@ -440,7 +477,7 @@ under uvicorn — so the same trainer at the same seed can be pointed at two
 implementations of one game. Both must print the same curve before a throughput
 ratio is printed at all; the recorder diffs them and says so either way. All
 four sections skip, in writing, when what they need is absent.</p>
-<div class="kicker"><span class="k">§ 8 · What this directory is not</span><i></i></div>
+<div class="kicker"><span class="k">§ 9 · What this directory is not</span><i></i></div>
 <h2 id="what-this-directory-is-not">What this directory is not</h2>
 <p>It is not a benchmark suite. There is exactly one comparison in the recording
 and it is between two implementations of one game, on one machine, with one
@@ -457,9 +494,11 @@ in every file here, and 19e reads back the shape of <code>words.h</code>.</p>
 which trains <code>bandit.c</code> with upstream's own Python client — and that oracle
 SKIPS when the binary is absent, which is why no verdict in this repository
 depends on the arcade being present.</p>
-<div class="kicker"><span class="k">§ 9 · See also</span><i></i></div>
+<div class="kicker"><span class="k">§ 10 · See also</span><i></i></div>
 <h2 id="see-also">See also</h2>
 <ul>
+<li><a href="MATH.html"><code>MATH.md</code></a> — the approachable guide to the eight math environments and their verifier</li>
+<li><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/math-recordings.txt"><code>math-recordings.txt</code> ↗</a> — generated hand episodes and independent checks</li>
 <li><a href="../envs/index.html"><code>../envs/README.md</code></a> — the other side of the boundary: what an environment author writes when the corpus is watching</li>
 <li><a href="../docs/TOUR.html"><code>../docs/TOUR.md</code></a> — how any of this works, in sixteen steps</li>
 <li><a href="../examples/index.html"><code>../examples/README.md</code></a> — <code>oe_probe</code>, which drives the hand episode in the recording, and <code>oe_agent</code>, which plays any environment from its schema alone</li>

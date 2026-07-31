@@ -1,0 +1,264 @@
+<!doctype html>
+<!-- rendered from site/template.html by tools/site.py — every link below is
+     relative, so this page works from file:// and from /miniopenenv/ alike -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- the description is a sentence the page itself says: the door page's is
+     README.md's standfirst, the wire page's is its own, and a rendered
+     document's names the file it was rendered from -->
+<meta name="description" content="arcade/MATH.md, rendered from the miniopenenv repository.">
+<title>arcade/MATH.md — miniopenenv</title>
+<link rel="stylesheet" href="../site.css">
+<!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
+     Inline like every other pixel this site draws, so the tab icon is not an
+     external request either. The one http:// in it is the SVG XML namespace,
+     which is an identifier and is never fetched. BRIEF §3.9. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Ctext%20x='8'%20y='13'%20font-family='Charter,Georgia,serif'%20font-size='14'%20text-anchor='middle'%20fill='%232F5A8C'%3Em%3C/text%3E%3C/svg%3E">
+<!-- Link-preview metadata, bounded to what the page already says (BRIEF §3.9):
+     og/twitter title and description repeat the two tags above; og:url is the
+     page's own basename, so a crawler resolves it against the page it found and
+     no host is ever named — it works from file:// and /miniopenenv/ alike; and
+     there is no og:image, because the brief refuses external pixels. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="arcade/MATH.md — miniopenenv">
+<meta property="og:description" content="arcade/MATH.md, rendered from the miniopenenv repository.">
+<meta property="og:url" content="MATH.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="arcade/MATH.md — miniopenenv">
+<meta name="twitter:description" content="arcade/MATH.md, rendered from the miniopenenv repository.">
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="../index.html">miniopenenv</a>
+  <nav>
+    <!-- the separator is glued to the item before it and a real space follows,
+         so a narrow window breaks the nav between items and never inside one -->
+    <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
+    <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
+    <a href="../arcade.html">arcade</a><span class="sep">·</span>
+    <a href="../docs/TRAINING.html">train&nbsp;an&nbsp;LM</a><span class="sep">·</span>
+    <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
+    <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
+    <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
+    <a href="../docs/index.html">all&nbsp;docs</a><span class="sep">·</span>
+    <a href="../README.html">README</a><span class="sep">·</span>
+    <a href="https://github.com/ericflo/miniopenenv">GitHub&#8239;&#8599;</a>
+  </nav>
+</header>
+
+<p class="crumb">arcade/MATH.md → html</p>
+
+<main>
+<h1 id="the-math-room">The math room</h1>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-shape-of-a-task">The shape of a task</a> · <a href="#the-eight-environments">The eight environments</a> · <a href="#difficulty-without-theater">Difficulty without theater</a> · <a href="#where-entropy-belongs">Where entropy belongs</a> · <a href="#grading-without-wishful-thinking">Grading without wishful thinking</a> · <a href="#mathlab-the-reader-on-the-other-side"><code>mathlab</code>: the reader on the other side</a> · <a href="#leaving-them-up-for-a-training-run">Leaving them up for a training run</a> · <a href="#what-to-measure-in-a-real-learning-experiment">What to measure in a real learning experiment</a></nav>
+<p>Eight small environments turn mathematics into ordinary text, then grade the
+answer with ordinary code.</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make math</span>
+<span class="cmd"><span class="sig">$</span> make math-measure</span></code></pre>
+<p>The second command starts <code>measure</code>, opens a real WebSocket, and runs 300 tasks
+through an independent reader. For every task that reader:</p>
+<ul>
+<li>solves only what appeared in <code>input_text</code>;</li>
+<li>submits the computed answer and expects reward 1;</li>
+<li>resets the same seed and expects the same text, byte for byte;</li>
+<li>adds junk to an otherwise correct answer and expects reward 0;</li>
+<li>steps once after <code>done</code> and expects the terminal observation to stay frozen.</li>
+</ul>
+<p>Before the sweep it also sends a wrong JSON type and a 511-byte string. The
+first must be a recoverable protocol error; the second must safely score zero.
+Nothing in that list asks another model whether an answer looks convincing.</p>
+<div class="kicker"><span class="k">§ 1 · The shape of a task</span><i></i></div>
+<h2 id="the-shape-of-a-task">The shape of a task</h2>
+<p>Here is a complete <code>measure</code> prompt:</p>
+<pre class="lang-text"><code>MEASURE — convert the clock before using the rate.
+A cyclist travels at 40 kilometers per hour for 1 hour and 15 minutes,
+including a 15-minute pause. How far does the cyclist travel?
+Data: kind=conversion; speed=40 km/h; hours=1; minutes=15; pause=15 min
+Return exactly: FINAL: &lt;integer&gt; km</code></pre>
+<p>The opening prose is how a person meets the problem. The <code>Data:</code> line says the
+same thing compactly, so a unit, convention, or domain cannot hide in an
+author's phrasing. The final line gives the answer grammar.</p>
+<p>The action is always one string:</p>
+<pre class="lang-json"><code>{<span class="tok-t">"answer"</span>:<span class="tok-s">"FINAL: 40 km"</span>}</code></pre>
+<p>A correct answer pays integer <code>1</code>. Any other string pays <code>0</code> and ends the
+episode. The answer is revealed only then, when it can no longer be used to
+earn reward.</p>
+<p>This is intentionally less permissive than a chat interface. The environment
+is a source of training signal, so the boundary must be unambiguous. Free-form
+working can be produced or logged, but it is not passed to a second language
+model for grading.</p>
+<div class="kicker"><span class="k">§ 2 · The eight environments</span><i></i></div>
+<h2 id="the-eight-environments">The eight environments</h2>
+<div class="scroll plate"><table>
+<thead><tr><th>Environment</th><th class="right nowrap">Port</th><th>What it practices</th><th>First-release tasks</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/measure.c"><code>measure.c</code> ↗</a></td><td class="right nowrap">8831</td><td>quantities, units, rates, and practical models</td><td>production rates, recipe scaling, time conversion</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/algebra.c"><code>algebra.c</code> ↗</a></td><td class="right nowrap">8832</td><td>expressions and complete solution sets</td><td>linear equations, two-variable systems, integer-root quadratics</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/change.c"><code>change.c</code> ↗</a></td><td class="right nowrap">8833</td><td>functions and how they vary</td><td>derivatives at a point, definite integrals, global maxima</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/space.c"><code>space.c</code> ↗</a></td><td class="right nowrap">8834</td><td>coordinates and transformations</td><td>squared distance, matrix-vector images, transformed area</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/discrete.c"><code>discrete.c</code> ↗</a></td><td class="right nowrap">8835</td><td>deterministic finite reasoning</td><td>recurrences, shortest paths, combinations</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/chance.c"><code>chance.c</code> ↗</a></td><td class="right nowrap">8836</td><td>finite uncertainty</td><td>draws, dependence, conditioning</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/evidence.c"><code>evidence.c</code> ↗</a></td><td class="right nowrap">8837</td><td>reading data and computing evidence</td><td>aggregate rates, weighted means, medians with missing data</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/reason.c"><code>reason.c</code> ↗</a></td><td class="right nowrap">8838</td><td>proof and refutation</td><td>checked rule sequences or complete countermodels</td></tr>
+</tbody></table></div>
+<p>They are divided by the object a learner must reason about:</p>
+<ul>
+<li><code>measure</code> has a graph of quantities with units;</li>
+<li><code>algebra</code> has a complete solution set;</li>
+<li><code>change</code> has a function and a domain;</li>
+<li><code>space</code> has points and transformations;</li>
+<li><code>discrete</code> has a recurrence, graph, or constrained finite selection;</li>
+<li><code>chance</code> has a known random process;</li>
+<li><code>evidence</code> has observed rows and a named statistic;</li>
+<li><code>reason</code> has a claim and a proof state.</li>
+</ul>
+<p>This is why probability and statistics are separate. In <code>chance</code>, the process
+that produces outcomes is known. In <code>evidence</code>, the rows have already happened
+and the task is to summarize them correctly. It is also why counting lives in
+<code>discrete</code>: choosing a committee is deterministic mathematics until a random
+selection rule is introduced.</p>
+<div class="kicker"><span class="k">§ 3 · Difficulty without theater</span><i></i></div>
+<h2 id="difficulty-without-theater">Difficulty without theater</h2>
+<p>Every reset accepts:</p>
+<pre class="lang-json"><code>{<span class="tok-t">"seed"</span>:<span class="tok-n">7</span>,<span class="tok-t">"difficulty"</span>:<span class="tok-n">2</span>}</code></pre>
+<p>There are three presets. Higher presets introduce a different reasoning
+structure, not just wider integers. Level 2 samples both its new family and
+level 1's; level 3 samples all three. Seeing <code>difficulty: 3</code> therefore does not
+tell a learner which operation to perform.</p>
+<p>The knob is useful for curriculum sampling, but it is not an oracle of human
+difficulty. A short modeling problem can be harder than a long calculation.
+Real curricula should measure success by subfamily and keep a mixture of
+comfortable, frontier, and stretch tasks.</p>
+<p>The current levels are:</p>
+<div class="scroll plate"><table>
+<thead><tr><th>Environment</th><th>Level 1</th><th>Added at level 2</th><th>Added at level 3</th></tr></thead>
+<tbody>
+<tr><td>measure</td><td>one rate</td><td>proportional scaling</td><td>clock conversion and an optional pause</td></tr>
+<tr><td>algebra</td><td>linear equation</td><td>unique system</td><td>complete quadratic root set</td></tr>
+<tr><td class="nowrap">change</td><td>derivative at a point</td><td>definite integral</td><td>global maximum on a closed interval</td></tr>
+<tr><td class="nowrap">space</td><td>squared distance</td><td>matrix image</td><td>area under a linear map</td></tr>
+<tr><td>discrete</td><td>recurrence</td><td>shortest path</td><td>constrained unordered labeled selection</td></tr>
+<tr><td class="nowrap">chance</td><td>one draw</td><td>dependent draws</td><td>conditioning</td></tr>
+<tr><td>evidence</td><td>aggregate rates</td><td>weighted mean</td><td>a stated missing-value rule</td></tr>
+<tr><td class="nowrap">reason</td><td>two-step chain</td><td>three-step chain</td><td>four-step chain</td></tr>
+</tbody></table></div>
+<p>These are foundations, not claims to contain whole university courses.
+General symbolic integration, arbitrary limits, affine-unit uncertainty,
+synthetic geometry proofs, eigenstructure, inferential statistics, and
+induction are named future work. Each needs a precise answer representation
+and verifier before it becomes a reward source.</p>
+<div class="kicker"><span class="k">§ 4 · Where entropy belongs</span><i></i></div>
+<h2 id="where-entropy-belongs">Where entropy belongs</h2>
+<p>Not every token should be surprising. Stable instructions and stable return
+grammars make the task easier to learn and the reward easier to audit. Swapping
+<code>calculate</code>, <code>determine</code>, and <code>work out</code> at random would spend entropy on prose
+without creating new mathematics.</p>
+<p>The changing tokens should alter the decision: coefficients and quantities,
+expression shapes, graph edges, table rows, conditioning events, and proof
+dependencies. Most environments have three structural families; <code>reason</code>
+varies the certificate side and dependency length instead. All eight use broad
+value or structure ranges within those choices. <code>mathlab</code> also hashes every
+complete prompt inside a preset; more than one repeat in ten fails the run.</p>
+<p>That collision check is a warning light, not a complete diversity metric. A
+thousand different integers can still teach one shortcut. Real evaluation
+should hold out renderer templates and mathematical structures, then include
+human-written problems. This separates “the generator produced new bytes” from
+“the learner met a genuinely new decision.”</p>
+<div class="kicker"><span class="k">§ 5 · Grading without wishful thinking</span><i></i></div>
+<h2 id="grading-without-wishful-thinking">Grading without wishful thinking</h2>
+<p>Seven environments use a canonical bounded answer. <code>reason</code> accepts multiple
+certificates and checks their meaning.</p>
+<p>A proof looks like:</p>
+<pre class="lang-text"><code>PROOF: r3,r1,r4</code></pre>
+<p>The server starts from the printed facts. Each named rule must be applicable at
+that moment, and the final derived facts must contain the claim.</p>
+<p>A refutation looks like:</p>
+<pre class="lang-text"><code>COUNTERMODEL: A=1,B=0,C=1,D=0,E=0</code></pre>
+<p>The server requires an assignment for every atom, checks every stated fact and
+implication, and requires the claim to be false. A bare <code>false</code> earns nothing.</p>
+<p>The other graders are intentionally modest:</p>
+<ul>
+<li>integers and reduced fractions use exact arithmetic;</li>
+<li>units are part of the answer, not decoration;</li>
+<li>roots are complete canonical sets;</li>
+<li>coordinate pairs have a declared order;</li>
+<li>probability states replacement and ordering;</li>
+<li>statistics states weighting and missing-value behavior.</li>
+</ul>
+<p>There is no executable expression parser, no <code>eval</code>, no NaN-tolerant float
+comparison, no unrestricted computer algebra system, and no learned judge.</p>
+<div class="kicker"><span class="k">§ 6 · mathlab: the reader on the other side</span><i></i></div>
+<h2 id="mathlab-the-reader-on-the-other-side"><code>mathlab</code>: the reader on the other side</h2>
+<p><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/mathlab.c"><code>mathlab.c</code> ↗</a> links no environment. It asks the server what it is,
+resets it, copies <code>input_text</code> before the next network call invalidates the
+observation, and solves the printed task with a separate implementation.</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/measure --host 127.0.0.1 --port 8831 &amp;</span>
+<span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab measure http://127.0.0.1:8831 --tasks 300</span></code></pre>
+<p>The report has one row per preset:</p>
+<pre class="lang-text"><code>preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         1</code></pre>
+<p><code>exact</code> must equal <code>tasks</code>; disagreement is a defect, not an interesting model
+result. <code>wrong accepted</code> must be zero. <code>repeats</code> counts equal 64-bit hashes of
+<code>input_text</code> within a preset. It is reported rather than hidden, and the run
+fails if more than one prompt in ten repeats within any preset. A few exact
+collisions can genuinely occur; a dense cluster means the generator needs more
+semantic variety.</p>
+<p>Run every family and regenerate the committed evidence with:</p>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make record-math</span></code></pre>
+<p>The result is <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/math-recordings.txt"><code>math-recordings.txt</code> ↗</a>. It contains a hand
+episode and the real <code>mathlab</code> report for each server.</p>
+<div class="kicker"><span class="k">§ 7 · Leaving them up for a training run</span><i></i></div>
+<h2 id="leaving-them-up-for-a-training-run">Leaving them up for a training run</h2>
+<pre class="lang-console"><code><span class="cmd"><span class="sig">$</span> make math-up</span>
+math-up: measure   http://127.0.0.1:8831
+...
+math-up: 8 servers on 127.0.0.1, manifest build/rel/math.json
+
+<span class="cmd"><span class="sig">$</span> cat build/rel/math.json</span>
+{
+  "measure": "http://127.0.0.1:8831",
+  "algebra": "http://127.0.0.1:8832",
+  ...
+}
+
+<span class="cmd"><span class="sig">$</span> make math-down</span></code></pre>
+<p>The manifest contains only names and URLs. Action and observation shapes come
+from each server's <code>/schema</code>; the manifest does not try to duplicate them.
+<code>math-up</code> has its own pidfile, so <code>math-down</code> cannot stop games started by
+<code>arcade-up</code>.</p>
+<div class="kicker"><span class="k">§ 8 · What to measure in a real learning experiment</span><i></i></div>
+<h2 id="what-to-measure-in-a-real-learning-experiment">What to measure in a real learning experiment</h2>
+<p>Exact-match accuracy is necessary but not enough. A serious run should also
+report:</p>
+<ul>
+<li>accuracy per environment and per task kind;</li>
+<li>the worst subfamily, not only the average;</li>
+<li>consistency when the same mathematics is reworded;</li>
+<li>performance on unseen structural templates;</li>
+<li>performance on human-written or human-edited transfer tasks;</li>
+<li>cheap baselines such as last-number, unitless, greedy-edge, unconditional
+probability, averaging averages, and bare true/false.</li>
+</ul>
+<p>Seeds create new values. They do not by themselves create a strong test split.
+Renderer families, graph shapes, expression shapes, and combinations of skills
+must also be held out.</p>
+<p>The committed environments establish the part that can be proved locally:
+deterministic generation, sufficient text, exact verification, live negative
+rewards, and terminal behavior. Whether a model learns and transfers is a
+separate experiment, and deserves separate evidence.</p>
+<nav class="rail"><p class="back"><a href="../docs/index.html">every document, described one line each</a></p></nav>
+</main>
+
+<footer>
+rendered from arcade/MATH.md by tools/site.py<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
+</footer>
+
+</body>
+</html>

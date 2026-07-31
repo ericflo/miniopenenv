@@ -95,7 +95,7 @@ environment is <a href="#write-an-environment-45-statements">45 statements of C<
 as a <a href="#the-container-contract-is-two-sentences">211 kB container</a>. The Python base
 image is 467 MB.</li>
 <li><strong>You want to train something against it, today</strong> — <a href="arcade/index.html"><code>arcade/</code></a>
-is fourteen environment servers built on this protocol. Ten are games — a
+has a recorded gallery of fourteen environment servers built on this protocol. Ten are games — a
 bandit, cart-pole, snake, 2048, Wordle, blackjack, a maze, pong, connect four
 and Kuhn poker — and one trainer learns to play them over a real WebSocket.
 Four are task generators: reset one with a seed and a difficulty and it mints
@@ -105,7 +105,12 @@ match, which is the verifiable-reward shape a GRPO-style trainer consumes.
 WebSocket in a few seconds; <code>make task-dyna</code> mints a thousand distinct tasks
 and measures the rate. All fourteen also print the whole decision into one
 <code>input_text</code> field, so a language model can play them with no prompt written
-per game. <code>make arcade-up</code> starts them all and writes the manifest that three
+per game. Beside them, <a href="arcade/MATH.html">the math room</a> adds eight text-first
+environments for quantities, algebra, functions, transformations, discrete
+structures, probability, data, and checked reasoning. <code>make math-measure</code>
+independently solves and attacks 300 generated tasks; <code>make math-up</code> leaves
+all eight ready for a training run. <code>make arcade-up</code> starts the recorded
+fourteen and writes the manifest that three
 shipped training adapters read, and <code>make adapters</code> drives those adapters
 against the running servers with no GPU and no model weights.</li>
 <li><strong>You found a byte we got wrong</strong> — file it. A byte-level counterexample is the
@@ -132,7 +137,7 @@ system: Linux, macOS, the BSDs. (Elsewhere, see <a href="docs/PORTING.html"><cod
 the port is one file.)</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> git clone https://github.com/ericflo/miniopenenv &amp;&amp; cd miniopenenv</span>
 <span class="cmd"><span class="sig">$</span> make</span>
-built: rel  lib=build/rel/libopenenv.a  programs=50
+built: rel  lib=build/rel/libopenenv.a  programs=59
 
 <span class="cmd"><span class="sig">$</span> ./build/rel/bin/echo --port 8010 &amp;</span>
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -656,7 +661,7 @@ places the Autobahn oracle was wrong and the code was right.</p>
 <tr><td>threat model and every cap</td><td><a href="docs/SECURITY.html"><code>docs/SECURITY.md</code></a></td></tr>
 <tr><td>install, vendor, embed, containerize</td><td><a href="docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a></td></tr>
 <tr><td>porting off POSIX</td><td><a href="docs/PORTING.html"><code>docs/PORTING.md</code></a> — rewrite one file</td></tr>
-<tr><td>fourteen servers to train and verify against</td><td><a href="arcade/index.html"><code>arcade/README.md</code></a> — built <em>on</em> the protocol, not part of the teaching core</td></tr>
+<tr><td>games, synthesis tasks, and eight math environments</td><td><a href="arcade/index.html"><code>arcade/README.md</code></a> — built <em>on</em> the protocol, not part of the teaching core</td></tr>
 <tr><td>training a small model against them</td><td><a href="docs/TRAINING.html"><code>docs/TRAINING.md</code></a> — three walkthroughs: TRL, prime-rl, Tinker, each one an adapter this repository ships</td></tr>
 </tbody></table></div>
 <p>The five-minute version: <a href="https://github.com/ericflo/miniopenenv/blob/main/tour/01_minimal.c"><code>tour/01_minimal.c</code> ↗</a> →
@@ -668,14 +673,16 @@ opens with a claim you can check.</p>
 <p>Build targets, each of which knows how to fail:</p>
 <div class="scroll plate"><table>
 <tbody>
-<tr><td><code>make</code> / <code>make test</code></td><td>library + 50 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and <code>make test</code> asserts that number against this line</td></tr>
+<tr><td><code>make</code> / <code>make test</code></td><td>library + 59 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and <code>make test</code> asserts that number against this line</td></tr>
 <tr><td><code>make check</code></td><td>52 structural rules: layer boundaries, banned functions, doc staleness, link rot</td></tr>
 <tr><td><code>make demo-stateless</code></td><td>the four-curl lesson above, asserted</td></tr>
 <tr><td><code>make demo-two-readers</code></td><td>one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12)</td></tr>
 <tr><td><code>make interop</code></td><td>the fifteen live oracles (<code>sh interop/setup.sh</code> first; skips loudly without it)</td></tr>
 <tr><td><code>make lines</code> / <code>make docs</code></td><td>the size ledger; regenerate the three generated docs</td></tr>
-<tr><td><code>make arcade</code> / <code>make train-snake</code> / <code>make task-dyna</code></td><td>the fourteen environment servers — ten games and four task generators — and the two clients that drive them over a real WebSocket. <code>make record-arcade</code> re-runs all fourteen into <code>arcade/recordings.txt</code></td></tr>
+<tr><td><code>make arcade</code> / <code>make train-snake</code> / <code>make task-dyna</code></td><td>all twenty-two arcade servers and their three clients; the <code>train-</code> and <code>task-</code> targets drive the recorded fourteen-server gallery over a real WebSocket. <code>make record-arcade</code> re-runs that gallery into <code>arcade/recordings.txt</code></td></tr>
 <tr><td><code>make arcade-up</code> / <code>make adapters</code></td><td>start all fourteen and leave them running, with a manifest naming where each one is; then drive the shipped training adapters against them with no GPU and no model. <code>make arcade-down</code> stops exactly those</td></tr>
+<tr><td><code>make math</code> / <code>make math-measure</code> / <code>make record-math</code></td><td>eight text-first math servers and <code>mathlab</code>, the independent client that solves from the prompt, rejects a wrong answer, repeats the seed, and checks terminal freezing</td></tr>
+<tr><td><code>make math-up</code> / <code>make math-down</code></td><td>leave the eight math servers running with their own manifest and pidfile, or stop exactly that group</td></tr>
 <tr><td><code>make fuzz-run</code> / <code>make autobahn</code></td><td>the fuzzers; 517 RFC 6455 conformance cases</td></tr>
 <tr><td><code>make install</code> / <code>make check-embed</code> / <code>make docker</code></td><td><a href="docs/PACKAGING.html"><code>docs/PACKAGING.md</code></a></td></tr>
 </tbody></table></div>

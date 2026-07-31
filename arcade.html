@@ -9,7 +9,7 @@
 <!-- the description is a sentence the page itself says: the door page's is
      README.md's standfirst, the wire page's is its own, and a rendered
      document's names the file it was rendered from -->
-<meta name="description" content="Fourteen small environment servers built on the OpenEnv protocol: ten games a trainer learns to play over a real WebSocket, and four task generators that mint a fresh problem per seed and grade the answer themselves. Every transcript and every number on this page is the recorded output of programs in arcade/.">
+<meta name="description" content="The original recorded arcade gallery: fourteen small environment servers built on the OpenEnv protocol, including ten games and four task generators. A text-first wing adds eight math environments with their own recording and independent verifier.">
 <title>the arcade — miniopenenv</title>
 <link rel="stylesheet" href="site.css">
 <!-- A data: URI favicon — the wordmark's `m` in serif, in the link colour.
@@ -24,11 +24,11 @@
      there is no og:image, because the brief refuses external pixels. -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="the arcade — miniopenenv">
-<meta property="og:description" content="Fourteen small environment servers built on the OpenEnv protocol: ten games a trainer learns to play over a real WebSocket, and four task generators that mint a fresh problem per seed and grade the answer themselves. Every transcript and every number on this page is the recorded output of programs in arcade/.">
+<meta property="og:description" content="The original recorded arcade gallery: fourteen small environment servers built on the OpenEnv protocol, including ten games and four task generators. A text-first wing adds eight math environments with their own recording and independent verifier.">
 <meta property="og:url" content="arcade.html">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="the arcade — miniopenenv">
-<meta name="twitter:description" content="Fourteen small environment servers built on the OpenEnv protocol: ten games a trainer learns to play over a real WebSocket, and four task generators that mint a fresh problem per seed and grade the answer themselves. Every transcript and every number on this page is the recorded output of programs in arcade/.">
+<meta name="twitter:description" content="The original recorded arcade gallery: fourteen small environment servers built on the OpenEnv protocol, including ten games and four task generators. A text-first wing adds eight math environments with their own recording and independent verifier.">
 </head>
 <body>
 
@@ -60,12 +60,21 @@
 <p class="standfirst"><strong>Fourteen small environment servers built on the
 OpenEnv protocol: ten games a trainer learns to play over a real WebSocket,
 and four task generators that mint a fresh problem per seed and grade the
-answer themselves. Every transcript and every number on this page is the
-recorded output of programs in <code>arcade/</code>.</strong></p>
+answer themselves. A third wing adds eight text-first math environments.
+Every transcript and every number on this page is recorded output from
+programs in <code>arcade/</code>.</strong></p>
 
 <p class="byline">built on the protocol · not part of the teaching core · Apache-2.0</p>
 
-<p>The arcade is fourteen servers in
+<p>The math room covers quantities, algebra, functions, transformations,
+discrete structures, probability, data, and checked reasoning. Its
+approachable guide, exact answer grammars, independent solver, and adversarial
+checks live in
+<a href="arcade/MATH.html"><code>arcade/MATH.md</code></a>.
+The eight plates are on this page too, with their recorded checks beside
+them.</p>
+
+<p>The original gallery is fourteen servers in
 <a href="https://github.com/ericflo/miniopenenv/tree/main/arcade"><code>arcade/</code>&#8239;&#8599;</a>.
 Ten of them are games: a ten-armed bandit, a cart-pole, snake, 2048, Wordle,
 blackjack, a maze, pong, connect four and Kuhn poker. Four of them are the
@@ -76,7 +85,9 @@ file you can read in a sitting. Beside them are two clients:
 which opens a WebSocket to whichever game is running and learns to play it,
 and
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/synthlab.c"><code>arcade/synthlab.c</code>&#8239;&#8599;</a>,
-which reads the task servers' text and answers it.</p>
+which reads the task servers' text and answers it. The math room has a third
+client, <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/mathlab.c"><code>mathlab.c</code>&#8239;&#8599;</a>,
+which independently parses, solves, and attacks every math family.</p>
 
 <p>OpenEnv is Hugging Face's standard for running reinforcement-learning
 environments as services. A client resets an environment, then steps it with
@@ -91,9 +102,11 @@ server on a pinned port, drives one episode by hand with
 <a href="https://github.com/ericflo/miniopenenv/blob/main/examples/oe_probe.c"><code>oe_probe</code>&#8239;&#8599;</a>,
 runs a client against it, and writes the session to
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code>&#8239;&#8599;</a>.
-This page quotes that file and may quote nothing else: <code>make site</code>
-exits nonzero on a transcript line the recording does not contain, and on a
-figure in this prose the recording never printed.</p>
+The math room repeats that process with <code>make record-math</code> and
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/math-recordings.txt"><code>arcade/math-recordings.txt</code>&#8239;&#8599;</a>.
+This page may quote only those files: <code>make site</code> exits nonzero on a
+transcript line they do not contain, and on a figure in this prose neither
+recording printed.</p>
 
 
 <div class="kicker"><span class="k">INDEX</span><i></i></div>
@@ -119,6 +132,17 @@ figure in this prose the recording never printed.</p>
     <li><a href="#inducto">inducto</a> — rule induction: when examples tie, only a bet answers</li>
     <li><a href="#logic">logic</a> — circuit evaluation: one queried gate, one bit</li>
     <li><a href="#filtro">filtro</a> — source separation: walk one graph, ignore the other</li>
+  </ul>
+  <span class="lbl">The math room · plates 15-22</span>
+  <ul>
+    <li><a href="#measure">measure</a> — quantities keep their units</li>
+    <li><a href="#algebra">algebra</a> — solve for the whole set</li>
+    <li><a href="#change">change</a> — read how a function varies</li>
+    <li><a href="#space">space</a> — coordinates replace the sketch</li>
+    <li><a href="#discrete">discrete</a> — advance one exact state at a time</li>
+    <li><a href="#chance">chance</a> — begin with the sample space</li>
+    <li><a href="#evidence">evidence</a> — aggregate before comparing</li>
+    <li><a href="#reason">reason</a> — prove the claim or build a counterexample</li>
   </ul>
   <p class="also">and: <a href="#run-one">three commands</a> ·
      <a href="#graded">judges that are not ours</a> ·
@@ -146,7 +170,8 @@ arcade: 16 binaries in build/rel/bin — bandit blackjack cartpole connect4 dyna
 <code>make train-snake</code> is the same three commands in one,
 <code>make task-dyna</code> is the same three for a synth-lab server with
 <code>synthlab</code> as the client, and <code>make record-arcade</code> is all
-fourteen end to end. The server binds
+fourteen end to end. <code>make math-measure</code> and
+<code>make record-math</code> are the matching commands for the math room. The server binds
 loopback because these are development servers; the seed makes the run
 repeatable, and it is the client's own default. A <code>...</code> line is
 this page saying it cut something: the three commands are recorded in three
@@ -1395,6 +1420,246 @@ until <code>done</code></td></tr>
 </table>
 
 
+<div class="kicker"><span class="k">THE MATH ROOM · PLATES 15-22</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="math-room">Eight kinds of mathematical work</h2>
+
+<p>The math room turns a problem into ordinary text and asks for one bounded
+answer. It spans practical quantities, symbolic structure, change, space,
+finite systems, uncertainty, observed data, and proof. Those are different
+objects to reason about, not eight skins over the same arithmetic.</p>
+
+<p>Every task states its conventions and return grammar inside
+<code>input_text</code>. The environment grades with exact arithmetic or a
+small certificate checker, then reveals the answer only after the step has
+ended. The independent <code>mathlab</code> client solves from the prompt,
+tries a wrong answer, repeats the seed, checks oversized input, and makes sure
+a finished episode stays frozen. The full design, including the curriculum
+table and the limits of this first release, is in
+<a href="arcade/MATH.html">the math-room guide</a>.</p>
+
+<table>
+<tr><th>shared contract</th><th>shape</th></tr>
+<tr><td>reset</td><td><code>{"seed": N, "difficulty": 1|2|3}</code> —
+later presets mix in new reasoning structures without removing the earlier
+ones</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, a task-family label,
+small public size fields, and an empty <code>answer</code></td></tr>
+<tr><td>action</td><td><code>{"answer": "..."}</code> — the exact grammar is
+the final line of the prompt</td></tr>
+<tr><td>reward</td><td>integer 1 when the bounded grader accepts the answer,
+integer 0 otherwise; no model judges another model</td></tr>
+</table>
+
+
+<div class="kicker"><span class="k">PLATE 15 · MEASURE</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="measure">Keep the unit attached to the number</h2>
+
+<p><code>measure</code> begins with one rate, then adds proportional scaling
+and clock conversion with an optional pause. Units are part of the canonical
+answer, so a bare number cannot earn credit by accident.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab measure http://127.0.0.1:8831 --seed 7</span>
+mathlab measure — quantities, units, and practical models
+server    http://127.0.0.1:8831 — MeasureEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         1
+300 tasks · 300/300 exact · 0 wrong answers accepted · 1 repeated prompts within a preset</code></pre><figcaption><span class="lead">A practical model with a hard
+boundary.</span> The prompt must decide which time actually counts before
+multiplication begins. The verifier recomputes the result from that text, while
+the server owns only generation and grading.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">PLATE 16 · ALGEBRA</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="algebra">Solve for the whole answer, not one convenient root</h2>
+
+<p><code>algebra</code> moves from a linear equation to a unique system and
+then an integer-root quadratic. Its quadratic answer is a complete ordered
+set, which closes the common shortcut of returning only one valid root.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab algebra http://127.0.0.1:8832 --seed 7</span>
+mathlab algebra — expressions and complete solution sets
+server    http://127.0.0.1:8832 — AlgebraEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset</code></pre><figcaption><span class="lead">Completeness is gradeable.</span>
+Coefficients and equation shapes vary, but the answer boundary stays small.
+Exact sets make partial credit impossible to win through formatting tricks.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">PLATE 17 · CHANGE</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="change">Read a function as a rule for variation</h2>
+
+<p><code>change</code> asks for a derivative at a point, a definite integral,
+or a global maximum on a closed interval. The harder presets change what must
+be reasoned about; they do not merely widen the coefficients.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab change http://127.0.0.1:8833 --seed 7</span>
+mathlab change — functions, rates, accumulation, and extrema
+server    http://127.0.0.1:8833 — ChangeEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset</code></pre><figcaption><span class="lead">Three meanings of change.</span> A
+learner has to identify the requested object before calculating it. Mixing
+earlier families into later presets keeps the difficulty label from naming the
+operation.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">PLATE 18 · SPACE</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="space">Let coordinates replace an unreliable sketch</h2>
+
+<p><code>space</code> begins with squared distance, then applies a matrix to a
+vector and finally tracks area through a linear map. Exact integer answers
+keep the geometry legible and avoid a hidden floating-point tolerance.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab space http://127.0.0.1:8834 --seed 7</span>
+mathlab space — coordinates and linear transformations
+server    http://127.0.0.1:8834 — SpaceEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset</code></pre><figcaption><span class="lead">The representation does useful
+work.</span> Coordinates make every premise textual and every transformation
+checkable. No image parser or learned visual judge sits between the answer and
+the reward.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">PLATE 19 · DISCRETE</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="discrete">Advance one exact state at a time</h2>
+
+<p><code>discrete</code> covers recurrences, shortest paths, and constrained
+unordered selection. The changing tokens alter transitions, graph edges, or
+constraints, so diversity changes the decision rather than decorating it.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab discrete http://127.0.0.1:8835 --seed 7</span>
+mathlab discrete — recurrences, finite structures, and counts
+server    http://127.0.0.1:8835 — DiscreteEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset</code></pre><figcaption><span class="lead">Finite does not mean
+one-dimensional.</span> State evolution, graph search, and counting demand
+different intermediate representations while sharing exact, inexpensive
+graders.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">PLATE 20 · CHANCE</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="chance">Begin with the sample space the process uses</h2>
+
+<p><code>chance</code> moves from one draw to dependent draws and
+conditioning. Replacement and ordering are stated in the prompt, and every
+probability is returned as a reduced fraction rather than an approximate
+decimal.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab chance http://127.0.0.1:8836 --seed 7</span>
+mathlab chance — finite probability and conditioning
+server    http://127.0.0.1:8836 — ChanceEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         1
+     3    100     100                0         0
+300 tasks · 300/300 exact · 0 wrong answers accepted · 1 repeated prompts within a preset</code></pre><figcaption><span class="lead">Uncertainty, exact reward.</span> The
+random process is part of the text, but the grader is deterministic. A reduced
+fraction gives one canonical boundary for equivalent probabilities.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">PLATE 21 · EVIDENCE</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="evidence">Aggregate the rows before comparing the groups</h2>
+
+<p><code>evidence</code> presents tables that call for aggregate rates,
+weighted means, or medians under a stated missing-value rule. It stays
+separate from probability because these rows have already happened; the job
+is to summarize observed data.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab evidence http://127.0.0.1:8837 --seed 7</span>
+mathlab evidence — tables, aggregation, and statistics
+server    http://127.0.0.1:8837 — EvidenceEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset</code></pre><figcaption><span class="lead">Close to everyday mathematical
+work.</span> The learner must read a table, choose the declared statistic, and
+keep numerator and denominator aligned. Exact arithmetic makes that workflow
+cheap to grade at scale.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
+<div class="kicker"><span class="k">PLATE 22 · REASON</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="reason">Prove the claim or exhibit a countermodel</h2>
+
+<p><code>reason</code> does not compare one hidden answer string. It accepts a
+valid sequence of applicable rules or a complete assignment that satisfies
+the facts and rules while making the claim false. Both are checked for
+meaning, so alternate valid certificates can earn the same reward.</p>
+
+<figure>
+<pre class="lang-console wrap plate"><code><span class="cmd"><span class="sig">$</span> build/rel/bin/mathlab reason http://127.0.0.1:8838 --seed 7</span>
+mathlab reason — checked proof or countermodel certificates
+server    http://127.0.0.1:8838 — ReasonEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+preflight integer answer rejected · 511-byte answer safely scored 0
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         2
+     2    100     100                0         0
+     3    100     100                0         0
+300 tasks · 300/300 exact · 0 wrong answers accepted · 2 repeated prompts within a preset</code></pre><figcaption><span class="lead">The work is the
+certificate.</span> A bare verdict earns nothing. The grader replays every
+proof step or checks every truth assignment, which makes the reward both
+flexible and auditable.
+<span class="from">— make record-math; site-check refuses any line
+arcade/math-recordings.txt does not contain.</span></figcaption>
+</figure>
+
+
 <div class="kicker"><span class="k">GRADED BY SOMEBODY ELSE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="graded">Judges that are not ours</h2>
 
@@ -1589,7 +1854,7 @@ with the same public API any stranger gets:
 <code>&lt;openenv/openenv.h&gt;</code>, <code>oe_main</code>, and nothing
 else.</blockquote>
 
-<p>That is the useful half of the marking. All fourteen get the whole library —
+<p>That is the useful half of the marking. Every server gets the whole library —
 sixteen routes, <code>GET /schema</code>, WebSocket sessions, request
 validation, the production flag — from the same public header a consumer
 installs, and they get it without being allowed to touch the evidence.</p>
@@ -1607,17 +1872,17 @@ absent. The directory's own note is
 <div class="kicker"><span class="k">BRING A REAL LEARNER</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="bring-a-real-learner">What these are for</h2>
 
-<p>The clients on this page are deliberately small: ten short algorithms in one
-file and four in another, so that the loop is legible and the numbers are its
-own. Nine of the ten keep a table of values and one keeps a table of regrets;
-of the four, three keep nothing at all and one keeps twenty-six running
-averages, and none of them is a network. The environments are not small in the
-same way. Ten are the fast twins of material the upstream project already
+<p>The clients on this page are deliberately small. The game client holds ten
+short algorithms; the synth client holds four exact readers; the math client
+parses and independently solves eight task families. None is a network, so the
+loop and the source of reward remain legible. The environments are not small
+in the same way. Ten are the fast twins of material the upstream project already
 teaches with —
 <a href="https://github.com/huggingface/OpenEnv">huggingface/OpenEnv&#8239;&#8599;</a>
 ships a snake environment, a 2048 training tutorial and a Wordle task for GRPO,
 plus a blackjack example, a maze, a grid world and a connect four environment —
-and four are task generators with a verifiable reward, which is what a
+four are task generators with a verifiable reward, and the math room adds
+eight more. That is what a
 GRPO-style trainer wants and what
 <a href="docs/NOT-THE-PROTOCOL.html">the boundary note</a> means when it points
 at <code>GRPOTrainer</code>. They
@@ -1628,20 +1893,21 @@ gets a validation error rather than a game.</p>
 
 <p>Each server holds eight sessions at once by default, so eight rollout
 workers can share one process, and every one of them gets its own environment
-instance. Nothing here needs a GPU, a container or a Python runtime; the whole
-arcade is sixteen binaries and no dependencies. If your learner is slower than
-these numbers — and a learner that reads a board and computes a gradient will
-be — then the environment is not your bottleneck, which is the only claim this
-page is making.</p>
+instance. Nothing here needs a GPU, a container or a Python runtime. If your
+learner is slower than the recorded server loops — and a learner that reads a
+board and computes a gradient will be — then the environment is not your
+bottleneck, which is the only claim this page is making.</p>
 
 <p>These servers are also built to be trained against by a language model, and
 that is three steps rather than a project. <code>make arcade-up</code> starts
 all fourteen and writes <code>build/rel/arcade.json</code>, an object from each
-server's name to its base URL. The adapters this repository ships read that
-file, ask each server <code>GET /schema</code> what its action field is called,
-and take the prompt out of <code>input_text</code>. So there is no table of
-ports to type and no prompt to write per game. <code>make adapters</code> drives
-those adapters against the running arcade with no GPU and no model weights.
+server's name to its base URL; <code>make math-up</code> does the same for the
+math room in <code>build/rel/math.json</code>. The adapters this repository
+ships read those manifests, ask each server <code>GET /schema</code> what its
+action field is called, and take the prompt out of <code>input_text</code>. So
+there is no table of ports to type and no prompt to write per environment.
+<code>make adapters</code> drives those adapters against the running arcade
+with no GPU and no model weights.
 Three walkthroughs — TRL, prime-rl, and the Tinker API via SkyRL — are in
 <a href="docs/TRAINING.html">docs/TRAINING.md</a>, which says which parts of
 them have been run here and which have not.</p>
@@ -1657,7 +1923,7 @@ written down.</p>
 </main>
 
 <footer>
-every transcript line quoted from arcade/recordings.txt<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
+every transcript line quoted from arcade/recordings.txt or arcade/math-recordings.txt<br>corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
 OpenEnv is a project of Hugging Face; this repository is independent and unaffiliated.
 </footer>
 
