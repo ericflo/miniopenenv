@@ -164,6 +164,16 @@ step quietly removed is a transcript whose own <code>step_count</code>
 contradicts it; where a plate abridges, it prints a <code>...</code> line and
 you can see the cut.</p>
 
+<p>One field is in every observation on this page, and it is the newest thing
+here. <code>input_text</code> is the whole decision as text: the situation, the
+picture where there is one, and how to reply on the last line. It carries
+nothing the other fields do not carry. So a trainer can paste it into a prompt
+without auditing the environment for a hole card. The protocol has never heard
+of it — like <code>legal_actions</code> on plate 9, it is an ordinary field with
+a naming convention around it. It is here so a language model can play these
+servers with no prompt hand-written per game, which is what the
+<a href="docs/TRAINING.html">training walkthroughs</a> now rely on.</p>
+
 
 <div class="kicker"><span class="k">THE GAMES · PLATES 1-10</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="games">Ten games, one trainer</h2>
@@ -192,13 +202,13 @@ that exists.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8801 --episode --steps 3 --action '{"arm":3}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"pulls":0,"last_arm":-1,"last_payout":0.0},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ten arms, 0 to 9. Each pays 1 with its own fixed probability, else 0. The best arm pays 0.95; only its index changes.\nPull 1 of 100. No arm pulled yet.\nReply with one digit, the arm to pull: 0 to 9.","pulls":0,"last_arm":-1,"last_payout":0.0},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"arm":3}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"pulls":1,"last_arm":3,"last_payout":0.0},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ten arms, 0 to 9. Each pays 1 with its own fixed probability, else 0. The best arm pays 0.95; only its index changes.\nPull 2 of 100. Arm 3 paid 0 last time.\nReply with one digit, the arm to pull: 0 to 9.","pulls":1,"last_arm":3,"last_payout":0.0},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"arm":3}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"pulls":2,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ten arms, 0 to 9. Each pays 1 with its own fixed probability, else 0. The best arm pays 0.95; only its index changes.\nPull 3 of 100. Arm 3 paid 1 last time.\nReply with one digit, the arm to pull: 0 to 9.","pulls":2,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"arm":3}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"pulls":3,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ten arms, 0 to 9. Each pays 1 with its own fixed probability, else 0. The best arm pays 0.95; only its index changes.\nPull 4 of 100. Arm 3 paid 1 last time.\nReply with one digit, the arm to pull: 0 to 9.","pulls":3,"last_arm":3,"last_payout":1.0},"reward":1,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"winnings":2}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -221,7 +231,7 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.2 s · 96462 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.2 s · 85710 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best</code></pre>
 <figcaption><span class="lead">Plate 1.</span> The oldest plot in the
 subject, drawn in a fifth of a second. Read the x axis: it is pull number, not
@@ -243,8 +253,8 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"arm": 0..9}</code> — required; anything else is an
 <code>EXECUTION_ERROR</code> frame</td></tr>
-<tr><td>observation</td><td><code>pulls</code>, <code>last_arm</code>,
-<code>last_payout</code></td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>pulls</code>,
+<code>last_arm</code>, <code>last_payout</code></td></tr>
 <tr><td>reward</td><td>integer 0 or 1, drawn at that arm's probability</td></tr>
 <tr><td>done</td><td>after a hundred pulls</td></tr>
 </table>
@@ -264,13 +274,13 @@ when the pole tips, so the return <em>is</em> how long it stayed up.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8802 --episode --steps 3 --action '{"push":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"x":0.038331080821364265,"x_dot":-0.006847200295149004,"theta":-0.04735662284074023,"theta_dot":0.04708819781538285},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A pole stands on a cart that can only be pushed sideways. Keep it upright.\nCart 0.038 m, moving -0.007 m/s. Pole -0.047 rad, turning 0.047 rad/s. Positive is right; three decimals here, the fields carry the rest.\nStep 1 of 500. Past 2.4 m or past 0.2095 rad ends it.\nReply with one digit: 0 push left, 1 push right. There is no coasting.","x":0.038331080821364265,"x_dot":-0.006847200295149004,"theta":-0.04735662284074023,"theta_dot":0.04708819781538285},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"push":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"x":0.038194136815461285,"x_dot":0.18892069604837716,"theta":-0.04641485888443257,"theta_dot":-0.2601520728061378},"reward":1.0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A pole stands on a cart that can only be pushed sideways. Keep it upright.\nCart 0.038 m, moving 0.189 m/s. Pole -0.046 rad, turning -0.260 rad/s. Positive is right; three decimals here, the fields carry the rest.\nStep 2 of 500. Past 2.4 m or past 0.2095 rad ends it.\nReply with one digit: 0 push left, 1 push right. There is no coasting.","x":0.038194136815461285,"x_dot":0.18892069604837716,"theta":-0.04641485888443257,"theta_dot":-0.2601520728061378},"reward":1.0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"push":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"x":0.04197255073642883,"x_dot":0.3846734497997366,"theta":-0.05161790034055533,"theta_dot":-0.5671060412153819},"reward":1.0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A pole stands on a cart that can only be pushed sideways. Keep it upright.\nCart 0.042 m, moving 0.385 m/s. Pole -0.052 rad, turning -0.567 rad/s. Positive is right; three decimals here, the fields carry the rest.\nStep 3 of 500. Past 2.4 m or past 0.2095 rad ends it.\nReply with one digit: 0 push left, 1 push right. There is no coasting.","x":0.04197255073642883,"x_dot":0.3846734497997366,"theta":-0.05161790034055533,"theta_dot":-0.5671060412153819},"reward":1.0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"push":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"x":0.049666019732423565,"x_dot":0.5804800344054798,"theta":-0.06296002116486296,"theta_dot":-0.875593648147289},"reward":1.0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A pole stands on a cart that can only be pushed sideways. Keep it upright.\nCart 0.050 m, moving 0.580 m/s. Pole -0.063 rad, turning -0.876 rad/s. Positive is right; three decimals here, the fields carry the rest.\nStep 4 of 500. Past 2.4 m or past 0.2095 rad ends it.\nReply with one digit: 0 push left, 1 push right. There is no coasting.","x":0.049666019732423565,"x_dot":0.5804800344054798,"theta":-0.06296002116486296,"theta_dot":-0.875593648147289},"reward":1.0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"theta":-0.06296002116486296}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -293,7 +303,7 @@ episodes          avg return   curve  (bars span 23.47 to 124.91)
 1601-1800             110.38   ##################################
 1801-2000             124.91   ########################################
 
-2000 episodes · 121572 steps · 2.7 s · 44907 steps/s · final avg 124.91
+2000 episodes · 121572 steps · 2.9 s · 41252 steps/s · final avg 124.91
 best episode 500 steps · 103 of 162 boxes visited</code></pre>
 <figcaption><span class="lead">Plate 2.</span> This is the plate to read if
 you read one. A table of 162 boxes, nothing else — no network, no gradient,
@@ -314,8 +324,9 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"push": 0}</code> left or <code>{"push": 1}</code>
 right — required</td></tr>
-<tr><td>observation</td><td><code>x</code>, <code>x_dot</code>,
-<code>theta</code>, <code>theta_dot</code> — four reals, no more</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, then <code>x</code>,
+<code>x_dot</code>, <code>theta</code>, <code>theta_dot</code> — four reals, which
+the text rounds to three places and the fields carry whole</td></tr>
 <tr><td>reward</td><td><code>1.0</code> for every step the pole is still
 up</td></tr>
 <tr><td>done</td><td>the cart leaves the track, the pole passes twelve degrees,
@@ -339,13 +350,13 @@ gets a validation error, which is the server behaving correctly.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8803 --episode --steps 3 --action '{"turn":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n....ooO.....\n............\n............\n............\n............\n............","head_x":6,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Snake, 12x12. 'O' head, 'o' body, '@' food, '.' empty. Eating grows you; a wall or your own body ends the game.\n............\n............\n............\n.......@....\n............\n............\n....ooO.....\n............\n............\n............\n............\n............\nHead at column 6, row 6, heading right. Food at column 7, row 3. Length 3, score 0.\nReply with one digit, a turn relative to your heading: 0 left, 1 straight, 2 right.","grid":"............\n............\n............\n.......@....\n............\n............\n....ooO.....\n............\n............\n............\n............\n............","head_x":6,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"turn":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n.....ooO....\n............\n............\n............\n............\n............","head_x":7,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":0.01,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Snake, 12x12. 'O' head, 'o' body, '@' food, '.' empty. Eating grows you; a wall or your own body ends the game.\n............\n............\n............\n.......@....\n............\n............\n.....ooO....\n............\n............\n............\n............\n............\nHead at column 7, row 6, heading right. Food at column 7, row 3. Length 3, score 0.\nReply with one digit, a turn relative to your heading: 0 left, 1 straight, 2 right.","grid":"............\n............\n............\n.......@....\n............\n............\n.....ooO....\n............\n............\n............\n............\n............","head_x":7,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":0.01,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"turn":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n......ooO...\n............\n............\n............\n............\n............","head_x":8,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Snake, 12x12. 'O' head, 'o' body, '@' food, '.' empty. Eating grows you; a wall or your own body ends the game.\n............\n............\n............\n.......@....\n............\n............\n......ooO...\n............\n............\n............\n............\n............\nHead at column 8, row 6, heading right. Food at column 7, row 3. Length 3, score 0.\nReply with one digit, a turn relative to your heading: 0 left, 1 straight, 2 right.","grid":"............\n............\n............\n.......@....\n............\n............\n......ooO...\n............\n............\n............\n............\n............","head_x":8,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"turn":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"............\n............\n............\n.......@....\n............\n............\n.......ooO..\n............\n............\n............\n............\n............","head_x":9,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Snake, 12x12. 'O' head, 'o' body, '@' food, '.' empty. Eating grows you; a wall or your own body ends the game.\n............\n............\n............\n.......@....\n............\n............\n.......ooO..\n............\n............\n............\n............\n............\nHead at column 9, row 6, heading right. Food at column 7, row 3. Length 3, score 0.\nReply with one digit, a turn relative to your heading: 0 left, 1 straight, 2 right.","grid":"............\n............\n............\n.......@....\n............\n............\n.......ooO..\n............\n............\n............\n............\n............","head_x":9,"head_y":6,"food_x":7,"food_y":3,"dir":1,"length":3,"score":0},"reward":-0.01,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"score":0}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -368,7 +379,7 @@ episodes          avg return   curve  (bars span -0.76 to 8.05)
 4001-4500               4.87   ##########################
 4501-5000               8.05   ########################################
 
-5000 episodes · 216327 steps · 2.8 s · 76934 steps/s · final avg 8.05
+5000 episodes · 216327 steps · 3.4 s · 63723 steps/s · final avg 8.05
 last bucket avg score 8.45 · best score 25 · 254 of 288 states visited</code></pre>
 <figcaption><span class="lead">Plate 3.</span> The curve everybody wants: from
 losing (-0.76, a snake walking into walls) to 8.05, with the last five hundred
@@ -387,8 +398,8 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"turn": 0|1|2}</code> — left, straight, right;
 defaults to straight</td></tr>
-<tr><td>observation</td><td><code>grid</code> as text rows, plus
-<code>head_x</code>, <code>head_y</code>, <code>food_x</code>,
+<tr><td>observation</td><td><code>input_text</code>, <code>grid</code> as text
+rows, plus <code>head_x</code>, <code>head_y</code>, <code>food_x</code>,
 <code>food_y</code>, <code>dir</code>, <code>length</code>,
 <code>score</code></td></tr>
 <tr><td>reward</td><td><code>1.0</code> for food, <code>-1.0</code> for dying,
@@ -412,13 +423,13 @@ turned out to be a lesson about features rather than about 2048.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8804 --episode --steps 3 --action '{"dir":0}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":[0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,4],"score":0,"max_tile":4,"moved":false},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"2048 on a 4x4 board, '.' empty. Equal neighbours merge once each per move, and a merge scores the tile it makes.\n    .    .    .    .\n    2    .    .    .\n    .    .    .    .\n    .    .    .    4\nScore 0, best tile 4. A direction that shifts nothing is legal and does nothing.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","board":[0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,4],"score":0,"max_tile":4,"moved":false},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"dir":0}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,0,4,0,0,0,0,0,0,0,4,0,0,0,0],"score":0,"max_tile":4,"moved":true},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"2048 on a 4x4 board, '.' empty. Equal neighbours merge once each per move, and a merge scores the tile it makes.\n    2    .    .    4\n    .    .    .    .\n    .    .    .    4\n    .    .    .    .\nScore 0, best tile 4. A direction that shifts nothing is legal and does nothing.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","board":[2,0,0,4,0,0,0,0,0,0,0,4,0,0,0,0],"score":0,"max_tile":4,"moved":true},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"dir":0}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":true},"reward":8,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"2048 on a 4x4 board, '.' empty. Equal neighbours merge once each per move, and a merge scores the tile it makes.\n    2    .    4    8\n    .    .    .    .\n    .    .    .    .\n    .    .    .    .\nScore 8, best tile 8. A direction that shifts nothing is legal and does nothing.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":true},"reward":8,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"dir":0}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":false},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"2048 on a 4x4 board, '.' empty. Equal neighbours merge once each per move, and a merge scores the tile it makes.\n    2    .    4    8\n    .    .    .    .\n    .    .    .    .\n    .    .    .    .\nScore 8, best tile 8. A direction that shifts nothing is legal and does nothing.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","board":[2,0,4,8,0,0,0,0,0,0,0,0,0,0,0,0],"score":8,"max_tile":8,"moved":false},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"score":8}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -441,7 +452,7 @@ episodes          avg return   curve  (bars span 1376.39 to 1875.63)
 4801-5400            1869.58   ########################################
 5401-6000            1790.95   #################################
 
-6000 episodes · 1056853 steps · 12.2 s · 86766 steps/s · final avg 1790.95
+6000 episodes · 1056853 steps · 14.6 s · 72151 steps/s · final avg 1790.95
 random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512</code></pre>
 <figcaption><span class="lead">Plate 4.</span> The trainer measures random
 play first — 979 a game, and in two hundred games of it the board never got
@@ -472,9 +483,10 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"dir": 0|1|2|3}</code> — up, right, down, left;
 required, and a move that shifts nothing is legal</td></tr>
-<tr><td>observation</td><td><code>board</code>, sixteen integers row-major, plus
-<code>score</code>, <code>max_tile</code>, <code>moved</code> — and
-<code>moved</code> is the field the trainer needed</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>board</code> as
+sixteen integers row-major, plus <code>score</code>, <code>max_tile</code>,
+<code>moved</code> — and <code>moved</code> is the field the trainer
+needed</td></tr>
 <tr><td>reward</td><td>integer: the score gained by this move</td></tr>
 <tr><td>done</td><td>no direction moves anything</td></tr>
 </table>
@@ -494,13 +506,13 @@ language models against.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8805 --episode --steps 3 --action '{"guess":"crane"}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"feedback":"","valid":false,"guesses":0,"history":"","solved":false,"answer":""},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Wordle: guess the hidden five-letter word in six tries. Each guess is scored letter by letter: G is the right letter in the right place, Y the right letter in the wrong place, X a letter the word does not have. A guess must be a word on the shared list; one that is not is scored and costs no attempt.\nGuess 1 of 6.\nReply with one five-letter word and nothing else.","feedback":"","valid":false,"guesses":0,"history":"","solved":false,"answer":""},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"guess":"crane"}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":1,"history":"crane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Wordle: guess the hidden five-letter word in six tries. Each guess is scored letter by letter: G is the right letter in the right place, Y the right letter in the wrong place, X a letter the word does not have. A guess must be a word on the shared list; one that is not is scored and costs no attempt.\ncrane XXXYY\nGuess 2 of 6.\nReply with one five-letter word and nothing else.","feedback":"XXXYY","valid":true,"guesses":1,"history":"crane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"guess":"crane"}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":2,"history":"crane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Wordle: guess the hidden five-letter word in six tries. Each guess is scored letter by letter: G is the right letter in the right place, Y the right letter in the wrong place, X a letter the word does not have. A guess must be a word on the shared list; one that is not is scored and costs no attempt.\ncrane XXXYY\ncrane XXXYY\nGuess 3 of 6.\nReply with one five-letter word and nothing else.","feedback":"XXXYY","valid":true,"guesses":2,"history":"crane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"guess":"crane"}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"feedback":"XXXYY","valid":true,"guesses":3,"history":"crane XXXYY\ncrane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Wordle: guess the hidden five-letter word in six tries. Each guess is scored letter by letter: G is the right letter in the right place, Y the right letter in the wrong place, X a letter the word does not have. A guess must be a word on the shared list; one that is not is scored and costs no attempt.\ncrane XXXYY\ncrane XXXYY\ncrane XXXYY\nGuess 4 of 6.\nReply with one five-letter word and nothing else.","feedback":"XXXYY","valid":true,"guesses":3,"history":"crane XXXYY\ncrane XXXYY\ncrane XXXYY","solved":false,"answer":""},"reward":0.1,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"guesses":3}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -523,7 +535,7 @@ episodes          avg return   curve  (bars span 3.06 to 3.16)
  8001- 9000             3.15   ####################################
  9001-10000             3.16   ########################################
 
-10000 episodes · 37843 steps · 0.8 s · 49723 steps/s · final avg 3.16
+10000 episodes · 37843 steps · 0.9 s · 41457 steps/s · final avg 3.16
 solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19</code></pre>
 <figcaption><span class="lead">Plate 5.</span> The deduction — filter the
 list by every piece of feedback so far, guess something still possible — is
@@ -554,9 +566,9 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"guess": "crane"}</code> — required, lowercased
 before it is judged</td></tr>
-<tr><td>observation</td><td><code>feedback</code> as five of G, Y and X, plus
-<code>valid</code>, <code>guesses</code>, <code>history</code>,
-<code>solved</code>, <code>answer</code></td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>feedback</code> as
+five of G, Y and X, plus <code>valid</code>, <code>guesses</code>,
+<code>history</code>, <code>solved</code>, <code>answer</code></td></tr>
 <tr><td>reward</td><td>a tenth per green and a twentieth per yellow, one more
 for solving plus half an attempt's worth for every guess it did not need, a
 fifth back for a word not in the list</td></tr>
@@ -577,13 +589,13 @@ stops below zero.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8806 --episode --steps 3 --action '{"hit":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":12,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Blackjack from an infinite deck. Your hand is 12; the dealer shows 1. You have no ace worth 11.\nOver 21 loses at once. On a stand the dealer draws to 17 and stands, soft 17 included.\nReply with one digit: 0 stand, 1 take a card.","player_sum":12,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"hit":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":17,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Blackjack from an infinite deck. Your hand is 17; the dealer shows 1. You have no ace worth 11.\nOver 21 loses at once. On a stand the dealer draws to 17 and stands, soft 17 included.\nReply with one digit: 0 stand, 1 take a card.","player_sum":17,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"hit":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":21,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Blackjack from an infinite deck. Your hand is 21; the dealer shows 1. You have no ace worth 11.\nOver 21 loses at once. On a stand the dealer draws to 17 and stands, soft 17 included.\nReply with one digit: 0 stand, 1 take a card.","player_sum":21,"dealer_up":1,"usable_ace":false,"dealer_sum":0},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"hit":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"player_sum":31,"dealer_up":1,"usable_ace":false,"dealer_sum":21},"reward":-1,"done":true}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Blackjack from an infinite deck. Your hand is 31; the dealer shows 1. You have no ace worth 11.\nOver 21 loses at once. On a stand the dealer draws to 17 and stands, soft 17 included.\nThe hand is over: you 31, dealer 21.","player_sum":31,"dealer_up":1,"usable_ace":false,"dealer_sum":21},"reward":-1,"done":true}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"player_sum":31}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -606,7 +618,7 @@ hands             avg return   curve  (bars span -0.39 to -0.08)
 32001-36000            -0.11   ####################################
 36001-40000            -0.08   ########################################
 
-40000 hands · 58170 steps · 1.0 s · 57079 steps/s · final avg -0.08
+40000 hands · 58170 steps · 1.2 s · 49238 steps/s · final avg -0.08
 won 42.0% · pushed 7.7% · lost 50.3% over the last bucket · the dealer stands on every 17</code></pre>
 <figcaption><span class="lead">Plate 6.</span> Every other curve on this
 page ends higher than it started and means it. This one ends higher than it
@@ -631,9 +643,9 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"hit": 1}</code> take a card, <code>{"hit": 0}</code>
 stand — required</td></tr>
-<tr><td>observation</td><td><code>player_sum</code>, <code>dealer_up</code>,
-<code>usable_ace</code>, and <code>dealer_sum</code>, which is 0 until the hand
-is over and the dealer's final total after</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>player_sum</code>,
+<code>dealer_up</code>, <code>usable_ace</code>, and <code>dealer_sum</code>,
+which is 0 until the hand is over and the dealer's final total after</td></tr>
 <tr><td>reward</td><td>integer +1, 0 or -1, on the terminal step only; a
 non-terminal hit pays nothing</td></tr>
 <tr><td>done</td><td>a bust, or the dealer finishing once you stand</td></tr>
@@ -653,13 +665,13 @@ it was asked for.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8807 --episode --steps 3 --action '{"move":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#A..........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":1,"y":1,"goal_x":13,"goal_y":13},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A 15x15 maze. '#' wall, '.' floor, 'A' you, 'G' the goal. A wall absorbs the move: the step is spent and you stay.\n###############\n#A..........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############\nYou are at column 1, row 1; row 0 is the top. The goal is at column 13, row 13. Step 1 of 250.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","grid":"###############\n#A..........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":1,"y":1,"goal_x":13,"goal_y":13},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"move":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#.A.........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":2,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A 15x15 maze. '#' wall, '.' floor, 'A' you, 'G' the goal. A wall absorbs the move: the step is spent and you stay.\n###############\n#.A.........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############\nYou are at column 2, row 1; row 0 is the top. The goal is at column 13, row 13. Step 2 of 250.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","grid":"###############\n#.A.........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":2,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"move":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#..A........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":3,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A 15x15 maze. '#' wall, '.' floor, 'A' you, 'G' the goal. A wall absorbs the move: the step is spent and you stay.\n###############\n#..A........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############\nYou are at column 3, row 1; row 0 is the top. The goal is at column 13, row 13. Step 3 of 250.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","grid":"###############\n#..A........#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":3,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"move":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"grid":"###############\n#...A.......#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":4,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"A 15x15 maze. '#' wall, '.' floor, 'A' you, 'G' the goal. A wall absorbs the move: the step is spent and you stay.\n###############\n#...A.......#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############\nYou are at column 4, row 1; row 0 is the top. The goal is at column 13, row 13. Step 4 of 250.\nReply with one digit: 0 up, 1 right, 2 down, 3 left.","grid":"###############\n#...A.......#.#\n#.#########.#.#\n#.#.#.......#.#\n#.#.#.#######.#\n#.#.#.#.......#\n#.#.#####.###.#\n#.#.......#...#\n#.###.#####.###\n#.#...#...#...#\n#.#.###.#.###.#\n#.#.#.#.#.....#\n#.#.#.#.#######\n#...#........G#\n###############","x":4,"y":1,"goal_x":13,"goal_y":13},"reward":-0.01,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"manhattan":21}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -682,7 +694,7 @@ episodes          avg return   curve  (bars span -2.45 to 0.70)
 1601-1800               0.66   ########################################
 1801-2000               0.70   ########################################
 
-2000 episodes · 187862 steps · 2.4 s · 78942 steps/s · final avg 0.70
+2000 episodes · 187862 steps · 3.0 s · 63405 steps/s · final avg 0.70
 shortest path 28 steps · best walk 28 · first bucket averaged 248 steps to done, last 31</code></pre>
 <figcaption><span class="lead">Plate 7.</span> The carve is an iterative
 depth-first backtracker, driven entirely by the reset seed. That there is a way
@@ -708,8 +720,9 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><td>action</td><td><code>{"move": 0..3}</code> — up, right, down, left;
 required. Walking into a wall stays put and costs the step: a bump is how a
 blind walker finds a wall, not an error</td></tr>
-<tr><td>observation</td><td><code>grid</code> as text rows, plus <code>x</code>,
-<code>y</code>, <code>goal_x</code>, <code>goal_y</code></td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>grid</code> as text
+rows, plus <code>x</code>, <code>y</code>, <code>goal_x</code>,
+<code>goal_y</code></td></tr>
 <tr><td>reward</td><td><code>1.0</code> for stepping onto the goal,
 <code>-0.01</code> for every other step, bumps included — sparse on purpose,
 because the signal lives at the end</td></tr>
@@ -730,13 +743,13 @@ itself.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8808 --episode --steps 3 --action '{"paddle":1}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.5,"ball_y":0.7299864849281856,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Half a game of Pong: one paddle on the left wall of a square court, y = 0 at the top. Return the ball; a miss ends the episode.\nBall at x 0.500, y 0.730, moving -0.040 across and -0.004 down. Your paddle centre 0.500, half-height 0.080, travel 0.050 a step. Rally 0. Three decimals here.\nReply with one digit: 0 up, 1 stay, 2 down.","ball_x":0.5,"ball_y":0.7299864849281856,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"paddle":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.46,"ball_y":0.7258781647510962,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Half a game of Pong: one paddle on the left wall of a square court, y = 0 at the top. Return the ball; a miss ends the episode.\nBall at x 0.460, y 0.726, moving -0.040 across and -0.004 down. Your paddle centre 0.500, half-height 0.080, travel 0.050 a step. Rally 0. Three decimals here.\nReply with one digit: 0 up, 1 stay, 2 down.","ball_x":0.46,"ball_y":0.7258781647510962,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"paddle":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.42000000000000004,"ball_y":0.7217698445740068,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Half a game of Pong: one paddle on the left wall of a square court, y = 0 at the top. Return the ball; a miss ends the episode.\nBall at x 0.420, y 0.722, moving -0.040 across and -0.004 down. Your paddle centre 0.500, half-height 0.080, travel 0.050 a step. Rally 0. Three decimals here.\nReply with one digit: 0 up, 1 stay, 2 down.","ball_x":0.42000000000000004,"ball_y":0.7217698445740068,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"paddle":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"ball_x":0.38000000000000006,"ball_y":0.7176615243969174,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Half a game of Pong: one paddle on the left wall of a square court, y = 0 at the top. Return the ball; a miss ends the episode.\nBall at x 0.380, y 0.718, moving -0.040 across and -0.004 down. Your paddle centre 0.500, half-height 0.080, travel 0.050 a step. Rally 0. Three decimals here.\nReply with one digit: 0 up, 1 stay, 2 down.","ball_x":0.38000000000000006,"ball_y":0.7176615243969174,"ball_vx":-0.04,"ball_vy":-0.004108320177089402,"paddle_y":0.5,"rally":0},"reward":0.0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"rally":0}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -759,7 +772,7 @@ episodes          avg return   curve  (bars span -0.77 to 4.13)
 2001-2250               2.77   #############################
 2251-2500               4.13   ########################################
 
-2500 episodes · 230050 steps · 4.4 s · 51792 steps/s · final avg 4.13
+2500 episodes · 230050 steps · 4.9 s · 46729 steps/s · final avg 4.13
 longest rally 29 returns · first bucket averaged -0.8, last 4.1 · 84 of 126 boxes visited</code></pre>
 <figcaption><span class="lead">Plate 8.</span> There is no second number
 on this plate, and that is the point of it. The reward is +1.0 on the step the
@@ -780,9 +793,10 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"paddle": 0|1|2}</code> — up, stay, down;
 defaults to stay</td></tr>
-<tr><td>observation</td><td><code>ball_x</code>, <code>ball_y</code>,
-<code>ball_vx</code>, <code>ball_vy</code>, <code>paddle_y</code>, and
-<code>rally</code>, the returns so far this episode</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>ball_x</code>,
+<code>ball_y</code>, <code>ball_vx</code>, <code>ball_vy</code>,
+<code>paddle_y</code>, and <code>rally</code>, the returns so far this
+episode</td></tr>
 <tr><td>reward</td><td><code>1.0</code> the step it returns the ball,
 <code>-1.0</code> the step it misses, <code>0.0</code> otherwise</td></tr>
 <tr><td>done</td><td>a miss, or the step cap</td></tr>
@@ -802,13 +816,13 @@ discovering that stopping a four is worth about as much as taking one.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8809 --episode --steps 3 --action '{"col":3}' | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n.......\n.......","legal_actions":[0,1,2,3,4,5,6],"last_env_col":-1},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Connect Four, seven columns by six rows. You are 'X' and move first; the environment is 'O' and answers inside your step. Four in a line wins.\n0123456\n.......\n.......\n.......\n.......\n.......\n.......\nColumns with room: 0 1 2 3 4 5 6. It has not answered yet.\nReply with one digit, the column to drop into.","board":".......\n.......\n.......\n.......\n.......\n.......","legal_actions":[0,1,2,3,4,5,6],"last_env_col":-1},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"col":3}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n.......\n..OX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":2},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Connect Four, seven columns by six rows. You are 'X' and move first; the environment is 'O' and answers inside your step. Four in a line wins.\n0123456\n.......\n.......\n.......\n.......\n.......\n..OX...\nColumns with room: 0 1 2 3 4 5 6. It last played column 2.\nReply with one digit, the column to drop into.","board":".......\n.......\n.......\n.......\n.......\n..OX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":2},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"col":3}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n.......\n.......\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":1},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Connect Four, seven columns by six rows. You are 'X' and move first; the environment is 'O' and answers inside your step. Four in a line wins.\n0123456\n.......\n.......\n.......\n.......\n...X...\n.OOX...\nColumns with room: 0 1 2 3 4 5 6. It last played column 1.\nReply with one digit, the column to drop into.","board":".......\n.......\n.......\n.......\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":1},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"col":3}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"board":".......\n.......\n...O...\n...X...\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":3},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Connect Four, seven columns by six rows. You are 'X' and move first; the environment is 'O' and answers inside your step. Four in a line wins.\n0123456\n.......\n.......\n...O...\n...X...\n...X...\n.OOX...\nColumns with room: 0 1 2 3 4 5 6. It last played column 3.\nReply with one digit, the column to drop into.","board":".......\n.......\n...O...\n...X...\n...X...\n.OOX...","legal_actions":[0,1,2,3,4,5,6],"last_env_col":3},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":3,"discs":6}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -831,7 +845,7 @@ episodes          avg return   curve  (bars span -0.85 to -0.03)
 4001-4500              -0.09   #####################################
 4501-5000              -0.03   ########################################
 
-5000 episodes · 56020 steps · 1.0 s · 54373 steps/s · final avg -0.03
+5000 episodes · 56020 steps · 1.1 s · 49172 steps/s · final avg -0.03
 won 45.6% · lost 48.8% · drew 5.6% over the last bucket · blocked 76.4% of the threats it was shown</code></pre>
 <figcaption><span class="lead">Plate 9.</span> Read the observation again:
 <code>legal_actions</code>. The protocol has never heard of that field. This
@@ -859,9 +873,9 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"col": 0..6}</code> — required. A full column is
 in range and still refused, with an <code>EXECUTION_ERROR</code> frame</td></tr>
-<tr><td>observation</td><td><code>board</code> as six text rows, top row first,
-plus <code>legal_actions</code> — the columns not yet full — and
-<code>last_env_col</code>, where the env just played</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>board</code> as six
+text rows, top row first, plus <code>legal_actions</code> — the columns not yet
+full — and <code>last_env_col</code>, where the env just played</td></tr>
 <tr><td>reward</td><td>integer on the terminal step: +1 your four, -1 its four,
 0 a full board</td></tr>
 <tr><td>done</td><td>either four, or the board fills</td></tr>
@@ -881,13 +895,13 @@ the hand is over.</p>
 
 <span class="cmd"><span class="sig">$</span> build/rel/bin/oe_probe http://127.0.0.1:8810 --episode --steps 3 --action '{"bet":1}' --past-done | grep '^[&lt;&gt;][&lt;&gt;] {'</span>
 <span class="tx">&gt;&gt; {"type":"reset","data":{}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"","pot":2,"deal":""},"reward":null,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Kuhn poker, three cards: 1 jack, 2 queen, 3 king. One to each seat, one face down, a chip anted by both. You play both seats in turn.\nYou are seat 0 and hold the jack. Pot 2. Betting so far: nothing.\nFacing a bet, 0 folds and 1 calls. Pass-pass or a call goes to showdown, and the higher card takes half the pot.\nReply with one digit: 0 pass, 1 bet one chip.","to_act":0,"card":1,"history":"","pot":2,"deal":""},"reward":null,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"bet":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":1,"card":3,"history":"b","pot":3,"deal":""},"reward":0,"done":false}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Kuhn poker, three cards: 1 jack, 2 queen, 3 king. One to each seat, one face down, a chip anted by both. You play both seats in turn.\nYou are seat 1 and hold the king. Pot 3. Betting so far: bet.\nFacing a bet, 0 folds and 1 calls. Pass-pass or a call goes to showdown, and the higher card takes half the pot.\nReply with one digit: 0 pass, 1 bet one chip.","to_act":1,"card":3,"history":"b","pot":3,"deal":""},"reward":0,"done":false}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"bet":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":-2,"done":true}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Kuhn poker, three cards: 1 jack, 2 queen, 3 king. One to each seat, one face down, a chip anted by both. You play both seats in turn.\nYou are seat 0 and hold the jack. Pot 4. Betting so far: bet, bet.\nFacing a bet, 0 folds and 1 calls. Pass-pass or a call goes to showdown, and the higher card takes half the pot.\nThe hand is over. Both cards: JK.","to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":-2,"done":true}}</span>
 <span class="tx">&gt;&gt; {"type":"step","data":{"bet":1}}</span>
-<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":null,"done":true}}</span>
+<span class="rx">&lt;&lt; {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Kuhn poker, three cards: 1 jack, 2 queen, 3 king. One to each seat, one face down, a chip anted by both. You play both seats in turn.\nYou are seat 0 and hold the jack. Pot 4. Betting so far: bet, bet.\nFacing a bet, 0 folds and 1 calls. Pass-pass or a call goes to showdown, and the higher card takes half the pot.\nThe hand is over. Both cards: JK.","to_act":0,"card":1,"history":"bb","pot":4,"deal":"JK"},"reward":null,"done":true}}</span>
 <span class="tx">&gt;&gt; {"type":"state"}</span>
 <span class="rx">&lt;&lt; {"type":"state","data":{"episode_id":null,"step_count":2,"pot":4}}</span>
 <span class="tx">&gt;&gt; {"type":"close"}</span></code></pre>
@@ -910,7 +924,7 @@ hands             exploitability   curve  (bars span 0.13 down to 0.02)
 48001-54000             0.06   ###########################
 54001-60000             0.04   #################################
 
-60000 hands · 143480 steps · 2.1 s · 66953 steps/s · final avg 0.04
+60000 hands · 143480 steps · 2.6 s · 54924 steps/s · final avg 0.04
 exploitability 0.041 chips a hand · seat 0 averaged -0.060 (the equilibrium pays -1/18) · bluffs a jack 15% · bets a king 41% · calls a bet with the queen 35% (one in three at equilibrium)</code></pre>
 <figcaption><span class="lead">Plate 10.</span> Every other chart here
 reads a tall bar as a good one. This one measures <em>exploitability</em>: how
@@ -943,9 +957,10 @@ arcade/recordings.txt does not contain.</span></figcaption>
 <tr><th>the contract</th><th>shape</th></tr>
 <tr><td>action</td><td><code>{"bet": 0}</code> pass or <code>{"bet": 1}</code>
 bet a chip — required</td></tr>
-<tr><td>observation</td><td><code>to_act</code>, <code>card</code> — that
-seat's card and never the other's — <code>history</code> as a string of p and
-b, <code>pot</code>, and <code>deal</code>, empty until the hand is over</td></tr>
+<tr><td>observation</td><td><code>input_text</code>, <code>to_act</code>,
+<code>card</code> — that seat's card and never the other's —
+<code>history</code> as a string of p and b, <code>pot</code>, and
+<code>deal</code>, empty until the hand is over</td></tr>
 <tr><td>reward</td><td>integer, seat 0's chips, on the terminal step; the game
 is zero-sum and the trainer flips the sign for seat 1 itself</td></tr>
 <tr><td>done</td><td>a fold, pass-pass, or a called bet</td></tr>
@@ -1028,14 +1043,14 @@ run       1500 solver episodes · 1500 chance episodes · seed 7 · 500 per pres
 
 demo      1000 seeds -&gt; 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -&gt; byte-identical
-          61669 tasks/s over the WebSocket
+          62171 tasks/s over the WebSocket
 
 preset  knobs                                         exact match   chance answers/s
-     1  state 5-7, ops 20-30                            1500/1500 252/1500     53764
-     2  state 8-12, ops 25-40                           1500/1500 165/1500     52588
-     3  state 13-20, ops 40-60                          1500/1500  97/1500     44664
+     1  state 5-7, ops 20-30                            1500/1500 252/1500     55313
+     2  state 8-12, ops 25-40                           1500/1500 165/1500     52369
+     3  state 13-20, ops 40-60                          1500/1500  97/1500     44577
 
-3000 tasks · 9000 steps · 0.2 s · 45842 steps/s
+3000 tasks · 9000 steps · 0.2 s · 46154 steps/s
 answered 4500/4500 · chance 514/4500 · two implementations agreed on every query</code></pre>
 <figcaption><span class="lead">Plate 11.</span> Read the three
 <code>demo</code> lines before the table, because they are the whole reason
@@ -1128,7 +1143,7 @@ run       60000 tasks · seed 7 · difficulty 3 · eps 1.00-&gt;0.05 · 52 sampl
 
 demo      1000 seeds -&gt; 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -&gt; byte-identical
-          81944 tasks/s over the WebSocket
+          71847 tasks/s over the WebSocket
 
 ties              exact match   curve  (bars span 41.27 to 64.02)
    1- 189              41.27
@@ -1142,7 +1157,7 @@ ties              exact match   curve  (bars span 41.27 to 64.02)
 1513-1701              62.43   #####################################
 1702-1890              64.02   ########################################
 
-60000 tasks · 60000 steps · 1.5 s · 39444 steps/s · answered 59145/60000
+60000 tasks · 60000 steps · 1.5 s · 39520 steps/s · answered 59145/60000
 1890 ties · 3.1% of tasks (consistent rules disagreed on the query) · first bucket 41.3% · last 64.0% · complexity-1 rules priced at 0.19 over 286 bets
 tie oracles · uniform draw 45.3% · plurality 46.1% · draw-weighted 68.0%, the Bayes ceiling (difficulty 3 mixes a 12-rule and a 20-rule pool half and half, so a complexity-3 survivor is 5/3 the bet a complexity-2 one is)</code></pre>
 <figcaption><span class="lead">Plate 12.</span> This is the wing's one learning
@@ -1231,14 +1246,14 @@ run       1500 solver episodes · 1500 chance episodes · seed 7 · 500 per pres
 
 demo      1000 seeds -&gt; 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -&gt; byte-identical
-          55330 tasks/s over the WebSocket
+          61898 tasks/s over the WebSocket
 
 preset  knobs                                         exact match   chance answers/s
-     1  inputs 3-4, cone 4-6, depth 2-3, xor .10          500/500  248/500     32297
-     2  inputs 4-5, cone 7-10, depth 3-5, xor .30         500/500  234/500     33419
-     3  inputs 5-6, cone 12-16, depth 5-8, xor .50        500/500  235/500     34830
+     1  inputs 3-4, cone 4-6, depth 2-3, xor .10          500/500  248/500     39258
+     2  inputs 4-5, cone 7-10, depth 3-5, xor .30         500/500  234/500     36891
+     3  inputs 5-6, cone 12-16, depth 5-8, xor .50        500/500  235/500     32624
 
-3000 tasks · 3000 steps · 0.1 s · 27832 steps/s
+3000 tasks · 3000 steps · 0.1 s · 30155 steps/s
 answered 1500/1500 · chance 717/1500 · two implementations agreed on every task</code></pre>
 <figcaption><span class="lead">Plate 13.</span> The environment evaluates its
 circuit when it mints it; the client evaluates the same circuit from
@@ -1323,14 +1338,14 @@ run       1500 solver episodes · 1500 chance episodes · seed 7 · 500 per pres
 
 demo      1000 seeds -&gt; 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -&gt; byte-identical
-          67684 tasks/s over the WebSocket
+          66308 tasks/s over the WebSocket
 
 preset  knobs                                         exact match   chance answers/s
-     1  nodes 5-8, hops 1..n-1, alternating               500/500   92/500     35089
-     2  nodes 8-12, hops 1..n-1, alternating/random       500/500   44/500     38125
-     3  nodes 10-15, hops 1..n-1, random/blocked          500/500   43/500     35055
+     1  nodes 5-8, hops 1..n-1, alternating               500/500   92/500     39583
+     2  nodes 8-12, hops 1..n-1, alternating/random       500/500   44/500     37826
+     3  nodes 10-15, hops 1..n-1, random/blocked          500/500   43/500     35716
 
-3000 tasks · 3000 steps · 0.1 s · 30574 steps/s
+3000 tasks · 3000 steps · 0.1 s · 31622 steps/s
 answered 1500/1500 · chance 179/1500 · two implementations agreed on every task</code></pre>
 <figcaption><span class="lead">Plate 14.</span> Read the edge list above
 before the table, because the order of it is the plate.
@@ -1606,7 +1621,7 @@ and four are task generators with a verifiable reward, which is what a
 GRPO-style trainer wants and what
 <a href="docs/NOT-THE-PROTOCOL.html">the boundary note</a> means when it points
 at <code>GRPOTrainer</code>. They
-answer between 27832 and 96462 steps a second on one core, round trip, over a
+answer between 30155 and 85710 steps a second on one core, round trip, over a
 real WebSocket. The ten are not those upstream environments and do not pretend
 to be: the action names here are ours, so a client written for upstream's snake
 gets a validation error rather than a game.</p>
@@ -1617,9 +1632,19 @@ instance. Nothing here needs a GPU, a container or a Python runtime; the whole
 arcade is sixteen binaries and no dependencies. If your learner is slower than
 these numbers — and a learner that reads a board and computes a gradient will
 be — then the environment is not your bottleneck, which is the only claim this
-page is making. Three walkthroughs for training a small language model on
-these servers jointly — TRL, prime-rl, and the Tinker API — are in
-<a href="docs/TRAINING.html">docs/TRAINING.md</a>.</p>
+page is making.</p>
+
+<p>These servers are also built to be trained against by a language model, and
+that is three steps rather than a project. <code>make arcade-up</code> starts
+all fourteen and writes <code>build/rel/arcade.json</code>, an object from each
+server's name to its base URL. The adapters this repository ships read that
+file, ask each server <code>GET /schema</code> what its action field is called,
+and take the prompt out of <code>input_text</code>. So there is no table of
+ports to type and no prompt to write per game. <code>make adapters</code> drives
+those adapters against the running arcade with no GPU and no model weights.
+Three walkthroughs — TRL, prime-rl, and the Tinker API via SkyRL — are in
+<a href="docs/TRAINING.html">docs/TRAINING.md</a>, which says which parts of
+them have been run here and which have not.</p>
 
 <p>Read next:
 <a href="docs/TOUR.html">the tour</a>, which is how these were written;

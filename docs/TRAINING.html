@@ -54,7 +54,7 @@
 
 <main>
 <h1 id="training-a-small-model-on-the-arcade-three-ways">Training a small model on the arcade, three ways</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#one-policy-several-servers">One policy, several servers</a> · <a href="#verified-here-and-illustrative-here">Verified here, and illustrative here</a> · <a href="#the-task-set">The task set</a> · <a href="#the-environment-side-once">The environment side, once</a> · <a href="#trl">TRL</a> · <a href="#trl-the-adapter" class="sub">TRL: the adapter</a> · <a href="#trl-the-run" class="sub">TRL: the run</a> · <a href="#prime-rl">prime-rl</a> · <a href="#prime-rl-the-taskset" class="sub">prime-rl: the taskset</a> · <a href="#prime-rl-the-run" class="sub">prime-rl: the run</a> · <a href="#tinker-via-skyrl">Tinker, via SkyRL</a> · <a href="#tinker-the-environment" class="sub">Tinker: the environment</a> · <a href="#tinker-the-run" class="sub">Tinker: the run</a> · <a href="#what-to-expect">What to expect</a></nav>
+<nav class="contents"><span class="lbl">Contents</span><a href="#one-policy-several-servers">One policy, several servers</a> · <a href="#nothing-to-hand-write">Nothing to hand-write</a> · <a href="#verified-here-and-illustrative-here">Verified here, and illustrative here</a> · <a href="#the-task-set">The task set</a> · <a href="#a-reply-the-environment-cannot-use">A reply the environment cannot use</a> · <a href="#the-environment-side-once">The environment side, once</a> · <a href="#trl">TRL</a> · <a href="#trl-the-run" class="sub">TRL: the run</a> · <a href="#trl-what-the-file-does" class="sub">TRL: what the file does</a> · <a href="#prime-rl">prime-rl</a> · <a href="#prime-rl-the-taskset" class="sub">prime-rl: the taskset</a> · <a href="#prime-rl-the-run" class="sub">prime-rl: the run</a> · <a href="#tinker-via-skyrl">Tinker, via SkyRL</a> · <a href="#tinker-the-run" class="sub">Tinker: the run</a> · <a href="#tinker-what-the-file-does" class="sub">Tinker: what the file does</a> · <a href="#what-none-of-the-three-removes">What none of the three removes</a> · <a href="#what-to-expect">What to expect</a></nav>
 <p>This page shows how to train a small language model on the arcade's environments
 jointly, with rewards the environments themselves compute. The same recipe is
 walked through three times — in TRL, in prime-rl, and against the Tinker API via
@@ -64,11 +64,14 @@ in <a href="../arcade/index.html"><code>arcade/README.md</code></a>. Ten are gam
 generators, and every one of them speaks the same JSON over the same socket. No
 framework below is asked to learn a new protocol: each already speaks OpenEnv,
 and these servers answer it.</p>
+<p>Each walkthrough is the same three steps. Start the servers with <code>make arcade-up</code>. Point the adapter this repository ships at the manifest that target
+wrote. Train.</p>
 <div class="kicker"><span class="k">§ 1 · One policy, several servers</span><i></i></div>
 <h2 id="one-policy-several-servers">One policy, several servers</h2>
 <p>Joint training here means one model, several environments, and one update. A
-batch of episodes is drawn from all five servers at once, each episode is scored
-by the server that minted it, and the model is updated from the mixed batch.</p>
+batch of episodes is drawn from every server in the manifest at once, each
+episode is scored by the server that minted it, and the model is updated from
+the mixed batch.</p>
 <p>Four terms, defined once. An <em>episode</em> is one run of the loop: a reset, then
 steps, until <code>done</code>. A <em>rollout</em> is one episode played by the model being
 trained. A <em>verifiable reward</em> is a number a program computed from the answer,
@@ -77,47 +80,110 @@ they are handed against the one they computed at reset, and pay 1 or 0. <em>GRPO
 is group-relative policy optimisation: sample several rollouts of the same task,
 score them all, and push the model toward the ones that beat the group's own
 mean. All three walkthroughs below run GRPO or a close relative.</p>
-<p>The reason a language model fits at all is that the interface is text. The four
-task servers print the whole problem into one observation field, <code>input_text</code>,
-and read the answer back out of a one-field action, <code>{"answer": "..."}</code>. Wordle
-reads <code>{"guess": "crane"}</code>. So the model needs no action head, no image encoder
-and no tokenizer surgery — it needs to emit a string, which is what a chat model
-already does.</p>
-<div class="kicker"><span class="k">§ 2 · Verified here, and illustrative here</span><i></i></div>
+<p>The reason a language model fits at all is that the interface is text. Every one
+of the fourteen arcade servers prints the whole decision into one observation
+field, <code>input_text</code> — the situation, the board where there is one, and how to
+reply on the last line. It carries nothing the other fields do not carry, so a
+prompt is a paste and never a rewrite;
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/CHARTER.md"><code>arcade/CHARTER.md</code> ↗</a> §7a writes out all five clauses of
+that promise. Every server reads the answer back out of a one-field action:
+<code>{"answer": "..."}</code> for the task servers, <code>{"guess": "crane"}</code> for wordle,
+<code>{"col": 3}</code> for connect four. So the model needs no action head, no image
+encoder and no tokenizer surgery — it needs to emit text, which is what a chat
+model already does. Where the field is a number, the adapter takes the first run
+of digits out of the reply; the declared type says how the environment reads an
+answer, not who can write one.</p>
+<div class="kicker"><span class="k">§ 2 · Nothing to hand-write</span><i></i></div>
+<h2 id="nothing-to-hand-write">Nothing to hand-write</h2>
+<p>An earlier draft of this page asked a reader to type five things before they
+could train anything. A table of ports and action fields. A prompt for wordle,
+whose observation carried no readable task text. Action-field discovery. A reset
+special case, because wordle took a seed and the task servers took a difficulty
+too. And an episode-return sum, because a framework that reads one number off a
+finished episode reads the last step's reward.</p>
+<p>None of the five is protocol. Four are on the wire, and the fifth is one line of
+arithmetic. So all five moved out of the walkthrough:</p>
+<div class="scroll plate"><table>
+<thead><tr><th>What a reader used to write</th><th>Where it lives now</th></tr></thead>
+<tbody>
+<tr><td>the table of ports</td><td><code>build/rel/arcade.json</code>, which <code>make arcade-up</code> writes</td></tr>
+<tr><td>the wordle prompt</td><td><code>input_text</code>, which all fourteen servers publish</td></tr>
+<tr><td>action-field discovery</td><td>the one action property that is not <code>metadata</code>, off <code>GET /schema</code></td></tr>
+<tr><td>the reset special case</td><td><code>{"seed": N, "difficulty": D}</code>, sent to every server</td></tr>
+<tr><td>the episode-return sum</td><td><code>Session.total</code>, over the rewards the server paid</td></tr>
+</tbody></table></div>
+<p><a href="https://github.com/ericflo/miniopenenv/blob/main/interop/openenv_text.py"><code>interop/openenv_text.py</code> ↗</a> is that whole column. It
+reads the manifest, describes each server off its own schema, coerces a model's
+reply onto whichever field that schema named, and plays one episode over a
+WebSocket. It imports nothing but the standard library, and no branch in it
+names an environment. The three files below are the framework halves.</p>
+<div class="kicker"><span class="k">§ 3 · Verified here, and illustrative here</span><i></i></div>
 <h2 id="verified-here-and-illustrative-here">Verified here, and illustrative here</h2>
-<p><strong>Verified: everything on the environment side.</strong> The servers, the recorded
-episodes and the reward channel are
-<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code> ↗</a>, quoted.
+<p><strong>Verified: the environment side.</strong> The servers, the recorded episodes and the
+reward channel are <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code> ↗</a>, quoted.
 <code>make record-arcade</code> writes that file by running the real binaries, and
 <code>make site</code> refuses any transcript line the arcade page cannot find in it. The
-wire has
-already trained a learner from the outside, too. <code>make interop</code>'s eighth oracle
-runs epsilon-greedy inside upstream's own <code>EnvClient</code>
+wire has already trained a learner from the outside, too. <code>make interop</code>'s
+eighth oracle runs epsilon-greedy inside upstream's own <code>EnvClient</code>
 (<a href="https://github.com/ericflo/miniopenenv/blob/main/interop/train_bandit.py"><code>interop/train_bandit.py</code> ↗</a>) against
 <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/bandit.c"><code>arcade/bandit.c</code> ↗</a>, and fails the suite unless the run
 improved. An <em>oracle</em> here is an independent judge, usually upstream's own code.</p>
-<p>Three smaller facts below were measured the same way, by reading a running
-arcade binary rather than trusting a schema by eye. Which action field each
-server names. Which of them declare that field <code>required</code>. And what a server
-does with a reset key it was not expecting. Where the text says the binaries
-were read, they were.</p>
-<p><strong>Illustrative: every training config and code block below.</strong> Each is written
-from the named files of the frameworks' own sources, cloned under <code>reference/</code>
-at pinned revisions: trl <code>c285dc1</code>, prime-rl <code>f50ec5c</code>, verifiers <code>8233c84</code>,
-SkyRL <code>b5fdfd0</code>, tinker-cookbook <code>4973dc0</code>. The reference is pinned too, at
-<code>60ecc7b7</code> — the TRL walkthrough builds on its <code>openenv.core.harness</code>. None of
-them was executed as a training run in this repository. No GPU ran here. There
-is no learning curve to show, and no training-performance figure appears
-anywhere on this page.</p>
+<p><strong>Verified: the adapter layer, leg by leg.</strong> <code>make adapters</code> drives the shipped
+files against a running arcade, with no GPU and no model weights. It is four
+legs, and they are deliberately unequal: what a CPU can test differs per
+framework, and the table says which is which. Wherever a model would be, a
+script stands in — six real Wordle words, or a bare <code>1</code>.</p>
+<div class="scroll plate"><table>
+<thead><tr><th class="nowrap">Leg</th><th>What it asserts</th><th>What it needs</th></tr></thead>
+<tbody>
+<tr><td class="nowrap">S</td><td>the five shipped <code>.py</code> files parse; <code>train_trl.py</code> imports <code>trl</code>, <code>datasets</code> and <code>transformers</code> inside <code>main()</code>; two of the five import nothing beyond the standard library and their sibling</td><td>nothing</td></tr>
+<tr><td class="nowrap">0</td><td>each of the fourteen servers names exactly one action property that is not <code>metadata</code>, with a declared type; all fourteen publish <code>input_text</code> with an action field there is a coercion rule for; every server that declares the field returns a non-empty one; every server accepts <code>{seed, difficulty, episode_id}</code>, and the preset is read where it means something and ignored where it does not; <code>Session.total</code> is the sum of what the server paid; dyna ends in three steps and wordle inside six; six real words score above zero on wordle, and a constant <code>1</code> over sixty-four seeds of logic has a mean between 0.3 and 0.7; connect four is played to the end by a scripted answerer writing a sentence per column, and both forfeits score zero without raising</td><td>the arcade binaries, and a manifest</td></tr>
+<tr><td class="nowrap">A</td><td>upstream's own <code>MCPHarnessAdapter</code> drives our TRL session over a real WebSocket; the first user turn is the server's <code>input_text</code>, pasted whole; <code>verify().env_reward</code> is the episode return, and it is the sum of what the server paid rather than its last step; connect four plays to the end on that path too, and both forfeits come back as a scored result rather than an exception</td><td>the venv <code>sh interop/setup.sh</code> builds, for <code>openenv</code></td></tr>
+<tr><td class="nowrap">D</td><td>both Tinker builders survive a pickle round trip, which is what a rollout worker does to them</td><td><code>chz</code> and <code>tinker_cookbook</code></td></tr>
+</tbody></table></div>
+<p>Leg A is the one that drives production code nobody here wrote. Leg D skips on
+a machine without the cookbook, which is most machines. A skip names the missing
+thing and the command that supplies it, and a skip is never a failure: <code>arcade/</code>
+is outside this repository's proof boundary, and every target that touches it
+keeps that promise.</p>
+<p><code>make adapters</code> is not an oracle and does not claim to be one. One leg of the
+four runs somebody else's code; the other three hold what this repository wrote
+against what this repository wrote. That is a smoke test rather than an
+independent judge, so the target wears no oracle label and the live oracle count
+does not move.</p>
+<p><strong>Illustrative: the training runs.</strong> No GPU ran here. No optimizer step was
+taken, no model weights were loaded, and every reply in every leg was scripted.
+<code>make adapters</code> prints its own list of what it did not test at the end of every
+run, passed or skipped: the trainers, the model, the prime-rl run, the renderer.
+Each config and flag below is written from the named files of the frameworks'
+own sources, cloned under <code>reference/</code> at pinned revisions: trl <code>c285dc1</code>,
+prime-rl <code>f50ec5c</code>, verifiers <code>8233c84</code>, SkyRL <code>b5fdfd0</code>, tinker-cookbook
+<code>4973dc0</code>. The reference is pinned too, at <code>60ecc7b7</code> — the TRL walkthrough
+builds on its <code>openenv.core.harness</code>. There is no learning curve to show, and no
+training-performance figure appears anywhere on this page.</p>
+<p>The three claims are not levelled up to the strongest one. TRL's session half is
+driven end to end here. prime-rl's config is written by a program that reads
+each server's schema at generation time, and <code>make adapters</code> reads that
+program's source without running it. The Tinker adapter has one assertion
+against it, and that assertion is about pickling.</p>
 <p>That is the whole hedge. The walkthroughs below are written in the indicative,
 and nothing after this section claims a run that did not happen.</p>
-<div class="kicker"><span class="k">§ 3 · The task set</span><i></i></div>
+<div class="kicker"><span class="k">§ 4 · The task set</span><i></i></div>
 <h2 id="the-task-set">The task set</h2>
-<p>The worked subset is five servers: the synth lab's four task generators, and
-wordle. They were chosen because their actions are strings, their rewards are
-computed by the server, and their tasks are minted fresh from the reset seed. A
-training run therefore never sees the same problem twice, and never needs a
-dataset file.</p>
+<p>The adapters keep all fourteen servers. Nothing picks them by name.
+<code>describe_all</code> keeps a server on two clauses, both read off <code>GET /schema</code>. Its
+observation schema must declare <code>input_text</code>, and its action field must be a
+declared type there is a coercion rule for. There are two such types, a string
+and an integer, and every arcade server passes. Five answer with a string; the
+other nine are the games, which answer with a small integer the adapter reads
+out of the reply.</p>
+<p>The five walked through below are a worked subset and not a filter. They are
+here because their rewards are the simplest to read: a task server pays 1 or 0
+on exact match, and there is nothing to argue about. Point an adapter at the
+whole manifest and it plays the games too; <code>--envs</code> narrows it to these five.
+The games also keep the classical learners in
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/train.c"><code>arcade/train.c</code> ↗</a>, which is a different thing from what this
+page does and remains the fastest way to check a game works.</p>
 <div class="scroll plate"><table>
 <thead><tr><th class="nowrap">Server</th><th class="num nowrap">Port</th><th class="nowrap">Action</th><th>The skill it pays for</th><th class="nowrap">Reward</th></tr></thead>
 <tbody>
@@ -127,33 +193,90 @@ dataset file.</p>
 <tr><td><code>logic</code></td><td class="num nowrap">8823</td><td><code>{"answer": "1"}</code></td><td>circuit evaluation</td><td>1 or 0, exact match</td></tr>
 <tr><td><code>filtro</code></td><td class="num nowrap">8824</td><td><code>{"answer": "alpha"}</code></td><td>source separation</td><td>1 or 0, exact match</td></tr>
 </tbody></table></div>
-<p>The four task servers take a difficulty preset as well as a seed:
-<code>{"seed": N, "difficulty": 1|2|3}</code>, and the knob moves the real generator
-parameters. Their episodes are one step long, except dyna's, which asks three
-questions of one arrangement and grades each on its own step.</p>
-<p>The ten games are still there, and they are still worth training against — but
-their actions are small integers and their learners are the classical ones in
-<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/train.c"><code>arcade/train.c</code> ↗</a>. Bandit is the smoke test to run first
-against any new harness, because oracle 8 already trains it: if a harness cannot
-learn the bandit, the harness is what is broken.</p>
-<div class="kicker"><span class="k">§ 4 · The environment side, once</span><i></i></div>
+<p>The Action column is the shape of the wire, and it is here because a reader
+wants it. No adapter reads it from here. Each one asks the server what its
+action field is called, and gets the answer in the same request that carries
+that field's own description.</p>
+<p>These five earn their place: their rewards are computed by the server, and their
+tasks are minted fresh from the reset seed. A training run therefore never sees
+the same problem twice, and never needs a dataset file. The four task servers
+take a difficulty preset as well as a seed: <code>{"seed": N, "difficulty": 1|2|3}</code>,
+and the knob moves the real generator parameters. Their episodes are one step
+long, except dyna's, which asks three questions of one arrangement and grades
+each on its own step.</p>
+<p>The ten games are in reach of the same adapters, and they are worth training
+against. Connect four is the one to read first. Its observation renders the
+board, lists the columns with room, and ends <code>Reply with one digit, the column to drop into</code>. That is a whole decision in text. The answer happens to land on
+a field the schema calls an integer, which is the environment's business and
+not the model's. <code>make adapters</code> plays it end to end, and that leg is where the
+integer path is proved. Bandit is the smoke test to run
+first against any new harness, because oracle 8 already trains it: if a harness
+cannot learn the bandit, the harness is what is broken.</p>
+<div class="kicker"><span class="k">§ 5 · A reply the environment cannot use</span><i></i></div>
+<h2 id="a-reply-the-environment-cannot-use">A reply the environment cannot use</h2>
+<p>Two things a model can send end an episode without earning anything, and the two
+adapters this repository ships as code treat both the same way. <strong>A forfeited
+step scores zero and ends that rollout.</strong> It is never an exception a trainer has
+to catch.</p>
+<p>The first is a reply there is nothing in to put on the action field: no digits
+at all, where the field is a number. <code>openenv_text.action_of</code> refuses to invent
+one, and nothing reaches the socket. The second is an action the environment ran
+and would not take — a full connect four column, a snake turn outside 0..2. The
+server answers an <code>EXECUTION_ERROR</code> frame, the episode does not advance, and the
+socket survives.</p>
+<p>Two things follow, and both are deliberate.</p>
+<p><strong>Nothing is substituted for the model's own reply.</strong> Not the field's declared
+default. Snake's <code>turn</code> defaults to 1, which is a legal move that could score
+well by luck. A reward the reply did not earn would teach the model that a shrug
+is an answer, so zero is the only number a forfeited step can honestly be worth.</p>
+<p><strong>Only the model's own failure is scored.</strong> A <code>CAPACITY_REACHED</code> frame means the
+trainer asked for more concurrent sessions than <code>--max-sessions</code> allows. A run
+that scored that zero would train on a flat line instead of saying so. That
+frame still raises, and so does every other one.</p>
+<p>prime-rl is the exception, and it is one this page cannot fix. That route runs
+no code of ours at rollout time, so a reply its parser cannot place raises
+inside <code>OpenEnvEnv.run</code> rather than scoring zero. The generated config says so
+in its own header.</p>
+<div class="kicker"><span class="k">§ 6 · The environment side, once</span><i></i></div>
 <h2 id="the-environment-side-once">The environment side, once</h2>
-<p>Build the arcade, then start the five servers on the ports the recordings pin
-them to. This is the same launch every walkthrough below assumes, and these lines
-are quoted from <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code> ↗</a> rather than
-retyped:</p>
+<p>Build the arcade, then start it. One target starts all fourteen servers on the
+ports the recordings pin them to, and writes the manifest every adapter below
+reads:</p>
 <pre class="lang-console plate"><code><span class="cmd"><span class="sig">$</span> make arcade</span>
 arcade: 16 binaries in build/rel/bin — bandit blackjack cartpole connect4 dyna filtro g2048 inducto kuhn logic maze pong snake synthlab train wordle
         plus oe_probe for poking them by hand
         try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &amp;)
 
-<span class="cmd"><span class="sig">$</span> build/rel/bin/wordle --host 127.0.0.1 --port 8805 &amp;</span>
-<span class="cmd"><span class="sig">$</span> build/rel/bin/dyna --host 127.0.0.1 --port 8821 &amp;</span>
-<span class="cmd"><span class="sig">$</span> build/rel/bin/inducto --host 127.0.0.1 --port 8822 &amp;</span>
-<span class="cmd"><span class="sig">$</span> build/rel/bin/logic --host 127.0.0.1 --port 8823 &amp;</span>
-<span class="cmd"><span class="sig">$</span> build/rel/bin/filtro --host 127.0.0.1 --port 8824 &amp;</span></code></pre>
-<p>Four things about that launch decide how the rest goes.</p>
+<span class="cmd"><span class="sig">$</span> make arcade-up</span>
+arcade-up: bandit    http://127.0.0.1:8801
+arcade-up: cartpole  http://127.0.0.1:8802
+arcade-up: snake     http://127.0.0.1:8803
+arcade-up: g2048     http://127.0.0.1:8804
+arcade-up: wordle    http://127.0.0.1:8805
+arcade-up: blackjack http://127.0.0.1:8806
+arcade-up: maze      http://127.0.0.1:8807
+arcade-up: pong      http://127.0.0.1:8808
+arcade-up: connect4  http://127.0.0.1:8809
+arcade-up: kuhn      http://127.0.0.1:8810
+arcade-up: dyna      http://127.0.0.1:8821
+arcade-up: inducto   http://127.0.0.1:8822
+arcade-up: logic     http://127.0.0.1:8823
+arcade-up: filtro    http://127.0.0.1:8824
+arcade-up: 14 servers on 127.0.0.1, manifest build/rel/arcade.json
+           make arcade-down stops them</code></pre>
+<p>The <code>make arcade</code> echo is a line of
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code> ↗</a>, which <code>make site</code> holds the
+arcade page to. The <code>arcade-up</code> block is that target's own output, copied from a
+run. Nothing machine-checks the second block, so it is checked by hand.</p>
+<p>Five things about that launch decide how the rest goes.</p>
 <ul>
+<li><strong>The manifest is an address book and nothing else.</strong>
+<code>build/rel/arcade.json</code> maps a server's name to its base URL. Not the action
+field, not the episode length, not the concurrency cap: <code>GET /schema</code> carries
+the first, no conformant environment publishes the second, and the third is
+the trainer's. It is written last, after every server has answered, so its
+existence means the arcade is up. <code>build/</code> is gitignored and <code>make arcade-down</code>
+removes the file, so it cannot go stale in a checkout.</li>
 <li><strong>Concurrency is a flag.</strong> Each server accepts eight WebSocket sessions at
 once by default, and <code>--max-sessions N</code> moves it. Size it at or above the
 number of rollouts a trainer keeps in flight, or the surplus clients are
@@ -164,231 +287,66 @@ seed and the batch is the sample.</li>
 <li><strong>The episode is the unit.</strong> Reset, step until <code>done</code>, then reset again. After
 <code>done</code> a server returns the terminal observation unchanged with reward <code>null</code>,
 so a trainer bug shows up as a flat line rather than a haunted curve.</li>
-<li><strong>Drive the WebSocket.</strong> Every client below opens <code>/ws</code> and stays on it for the
-episode, which is what dyna's three steps and wordle's six guesses need.</li>
+<li><strong>Drive the WebSocket.</strong> <code>POST /reset</code> is stateless by design, so an episode
+needs <code>/ws</code>. Every adapter below opens it and stays on it, which is what
+dyna's three steps and wordle's six guesses need.</li>
 </ul>
-<p>Everything above this line is verified. Everything below it is written from
-sources and was not run here.</p>
-<div class="kicker"><span class="k">§ 5 · TRL</span><i></i></div>
+<p>Everything above this line is the environment side, and it runs here. Below,
+each walkthrough's adapter is exercised by <code>make adapters</code>. None of the three
+trainers is.</p>
+<div class="kicker"><span class="k">§ 7 · TRL</span><i></i></div>
 <h2 id="trl">TRL</h2>
 <p>TRL is Hugging Face's post-training library, and it ships a real OpenEnv
 integration rather than an example that has to be maintained by hand.</p>
 <p><strong>Prerequisites.</strong> One CUDA GPU upward — two is more comfortable, one for vLLM
 and one for the trainer. <code>trl</code> with its vLLM extras, <code>openenv-core</code>, and a small
-instruction-tuned model in the Qwen3 class. The five servers must be reachable
-from the trainer host. Nothing here is CPU-viable except a dry run with a tiny
-model.</p>
-<h3 id="trl-the-adapter">TRL: the adapter</h3>
+instruction-tuned model in the Qwen3 class. The arcade must be reachable from
+the trainer host. Nothing here is CPU-viable except a dry run with a tiny model.</p>
+<h3 id="trl-the-run">TRL: the run</h3>
+<pre class="lang-sh"><code><span class="tok-f">make</span> arcade-up
+<span class="tok-f">trl</span> vllm-serve --model Qwen/Qwen3-1.<span class="tok-n">7</span>B --port <span class="tok-n">8000</span>
+<span class="tok-f">python</span> interop/train_trl.py --manifest build/rel/arcade.json \
+    --model Qwen/Qwen3-1.<span class="tok-n">7</span>B --vllm-url http://localhost:<span class="tok-n">8000</span></code></pre>
+<p>That is the walkthrough. <a href="https://github.com/ericflo/miniopenenv/blob/main/interop/train_trl.py"><code>interop/train_trl.py</code> ↗</a> is
+one session factory and one <code>main()</code>, and it holds no table.</p>
+<p>Flags, with their defaults: <code>--manifest build/rel/arcade.json</code>, <code>--model</code>,
+<code>--vllm-url http://localhost:8000</code>, <code>--envs</code> (empty means every text-profiled
+entry), <code>--difficulty 2</code>, <code>--steps 500</code>, <code>--generations 8</code>, <code>--inflight 8</code>,
+<code>--max-turns 6</code>. <code>--inflight</code> is how many sessions are open at once, so it is
+the number to match with <code>--max-sessions</code> on each server.</p>
+<h3 id="trl-what-the-file-does">TRL: what the file does</h3>
 <p>TRL's OpenEnv harness lives in <code>trl/experimental/async_grpo/openenv_harness.py</code>.
 It drives an OpenEnv <code>ResourceSessionFactory</code>: one isolated session per rollout,
 the session exposes MCP-style tools, and the reward the trainer uses is the one
 the session's <code>verify()</code> hands back. OpenEnv ships the bridge from a step/reset
-server to that interface, <code>openenv.core.harness.StepEnvSessionAdapter</code>, so the
-adapter here is a table and a factory.</p>
-<pre class="lang-python plate"><code><span class="tok-c"># arcade_harness.py</span>
-<span class="tok-k">from</span> functools <span class="tok-k">import</span> partial
-<span class="tok-k">from</span> typing <span class="tok-k">import</span> <span class="tok-t">Any</span>
-
-<span class="tok-k">from</span> openenv <span class="tok-k">import</span> GenericEnvClient
-<span class="tok-k">from</span> openenv.core.env_server.mcp_types <span class="tok-k">import</span> Tool
-<span class="tok-k">from</span> openenv.core.harness <span class="tok-k">import</span> (
-    ResourceSessionFactory,
-    StepEnvSessionAdapter,
-    ToolResult,
-    VerifyResult,
-)
-
-<span class="tok-c"># One row per server: the port the recordings pin it to, the field its action</span>
-<span class="tok-c"># schema requires, and the sentence the model reads as the tool description.</span>
-ARCADE = {
-    <span class="tok-s">"wordle"</span>: (<span class="tok-n">8805</span>, <span class="tok-s">"guess"</span>, <span class="tok-s">"Guess a five-letter word."</span>),
-    <span class="tok-s">"dyna"</span>: (<span class="tok-n">8821</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Answer the query about the final arrangement."</span>),
-    <span class="tok-s">"inducto"</span>: (<span class="tok-n">8822</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Apply the hidden rule to the query sequence."</span>),
-    <span class="tok-s">"logic"</span>: (<span class="tok-n">8823</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Evaluate the circuit; answer 0 or 1."</span>),
-    <span class="tok-s">"filtro"</span>: (<span class="tok-n">8824</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Walk stream A only; name the node you land on."</span>),
-}
-
-WORDLE_RULES = (
-    <span class="tok-s">"Play Wordle. Guess a five-letter word each turn. The reply scores your "</span>
-    <span class="tok-s">"guess letter by letter: G right letter in the right place, Y right letter "</span>
-    <span class="tok-s">"in the wrong place, X not in the word."</span>
-)
-
-
-<span class="tok-k">def</span> <span class="tok-f">arcade_tool</span>(task: <span class="tok-t">str</span>) -&gt; Tool:
-    <span class="tok-s">"""The one tool a session exposes: the environment's own action, as MCP."""</span>
-    _, field, what = ARCADE[task]
-    <span class="tok-k">return</span> <span class="tok-f">Tool</span>(
-        name=field,
-        description=what,
-        input_schema={
-            <span class="tok-s">"type"</span>: <span class="tok-s">"object"</span>,
-            <span class="tok-s">"properties"</span>: {field: {<span class="tok-s">"type"</span>: <span class="tok-s">"string"</span>}},
-            <span class="tok-s">"required"</span>: [field],
-        },
-    )
-
-
-<span class="tok-k">def</span> <span class="tok-f">_action</span>(field: <span class="tok-t">str</span>, name: <span class="tok-t">str</span>, arguments: <span class="tok-t">dict</span>[<span class="tok-t">str</span>, <span class="tok-t">Any</span>]) -&gt; <span class="tok-t">dict</span>[<span class="tok-t">str</span>, <span class="tok-t">Any</span>]:
-    <span class="tok-k">return</span> {field: <span class="tok-t">str</span>(arguments.<span class="tok-f">get</span>(field, <span class="tok-s">""</span>))}
-
-
-<span class="tok-k">def</span> <span class="tok-f">_prompt</span>(result, task: <span class="tok-t">str</span>) -&gt; <span class="tok-t">list</span>[<span class="tok-t">dict</span>[<span class="tok-t">str</span>, <span class="tok-t">Any</span>]]:
-    <span class="tok-s">"""The first user turn: the task server's own text, or wordle's rules."""</span>
-    text = result.observation.<span class="tok-f">get</span>(<span class="tok-s">"input_text"</span>) <span class="tok-k">or</span> WORDLE_RULES
-    <span class="tok-k">return</span> [{<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: text}]
-
-
-<span class="tok-k">class</span> EpisodeReturn:
-    <span class="tok-s">"""Sums the environment's per-step rewards for one session.</span>
-
-<span class="tok-s">    The default `verify` forwards the LAST step's reward. Dyna scores three</span>
-<span class="tok-s">    queries and wordle pays per guess, so the number that should train is the</span>
-<span class="tok-s">    episode's return. No reward is synthesized here: the only arithmetic is a</span>
-<span class="tok-s">    sum over rewards the server computed.</span>
-<span class="tok-s">    """</span>
-
-    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self) -&gt; <span class="tok-k">None</span>:
-        self.total = <span class="tok-n">0.0</span>
-
-    <span class="tok-k">def</span> <span class="tok-f">tool_result</span>(self, name, arguments, result, state) -&gt; ToolResult:
-        self.total += <span class="tok-t">float</span>(result.reward <span class="tok-k">or</span> <span class="tok-n">0.0</span>)
-        <span class="tok-k">return</span> <span class="tok-f">ToolResult</span>(
-            data={<span class="tok-s">"observation"</span>: result.observation, <span class="tok-s">"reward"</span>: result.reward},
-            done=<span class="tok-t">bool</span>(result.done),
-            metadata={<span class="tok-s">"reward"</span>: result.reward},
-        )
-
-    <span class="tok-k">def</span> <span class="tok-f">verify</span>(self, transcript, final_state, last_result, state) -&gt; VerifyResult:
-        <span class="tok-k">return</span> <span class="tok-f">VerifyResult</span>(
-            env_reward=self.total,
-            done=<span class="tok-t">bool</span>(last_result <span class="tok-k">is</span> <span class="tok-k">not</span> <span class="tok-k">None</span> <span class="tok-k">and</span> last_result.done),
-        )
-
-
-<span class="tok-k">class</span> <span class="tok-f">ArcadeSessionFactory</span>(ResourceSessionFactory):
-    <span class="tok-s">"""One session per rollout; the seed picks which server it plays.</span>
-
-<span class="tok-s">    `_HarnessRolloutLoop._run_session` passes the GRPO group id as the seed, so</span>
-<span class="tok-s">    every generation in a group meets the same task at the same seed, which is</span>
-<span class="tok-s">    what makes a group's rewards comparable. Across groups the seed rotates</span>
-<span class="tok-s">    through the task list, and that rotation is the joint training.</span>
-<span class="tok-s">    """</span>
-
-    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, tasks: <span class="tok-t">list</span>[<span class="tok-t">str</span>], host: <span class="tok-t">str</span> = <span class="tok-s">"127.0.0.1"</span>,
-                 difficulty: <span class="tok-t">int</span> = <span class="tok-n">2</span>) -&gt; <span class="tok-k">None</span>:
-        self.tasks = <span class="tok-t">list</span>(tasks)
-        self.host = host
-        self.difficulty = difficulty
-
-    <span class="tok-k">def</span> <span class="tok-f">create</span>(self, task: <span class="tok-t">Any</span>, seed: <span class="tok-t">int</span> | <span class="tok-k">None</span> = <span class="tok-k">None</span>,
-               episode_id: <span class="tok-t">str</span> | <span class="tok-k">None</span> = <span class="tok-k">None</span>) -&gt; StepEnvSessionAdapter:
-        name = self.tasks[(seed <span class="tok-k">or</span> <span class="tok-n">0</span>) % <span class="tok-t">len</span>(self.tasks)]
-        port, field, _ = ARCADE[name]
-        totals = <span class="tok-f">EpisodeReturn</span>()
-        <span class="tok-k">return</span> <span class="tok-f">StepEnvSessionAdapter</span>(
-            <span class="tok-f">GenericEnvClient</span>(base_url=<span class="tok-s">"http://%s:%d"</span> % (self.host, port)),
-            task=name,
-            seed=seed,
-            episode_id=episode_id,
-            tool_specs=[<span class="tok-f">arcade_tool</span>(name)],
-            action_builder=<span class="tok-f">partial</span>(_action, field),
-            initial_messages_builder=_prompt,
-            tool_result_builder=totals.tool_result,
-            verify_builder=totals.verify,
-            <span class="tok-c"># Wordle takes a seed only; the four task servers take a preset too.</span>
-            reset_kwargs={} <span class="tok-k">if</span> name == <span class="tok-s">"wordle"</span> <span class="tok-k">else</span> {<span class="tok-s">"difficulty"</span>: self.difficulty},
-        )</code></pre>
-<p>The factory is picklable, which is not decoration: <code>AsyncRolloutWorker</code> forwards
-every constructor argument to a spawned child process and raises a <code>TypeError</code>
-up front if any of them is a lambda or a closure. The factory holds three plain
-fields, and the per-session callables are built inside <code>create</code>.</p>
-<p>Two details make that adapter work, and both were checked against the running
-binaries rather than assumed. <code>StepEnvSessionAdapter</code> folds <code>seed</code> and
-<code>episode_id</code> into the reset payload, so the arcade sees
-<code>{"seed": N, "difficulty": D, "episode_id": "…"}</code> — one key more than its schema
-names. The servers accept the surplus key and return the same observation
-without it, so the rollout is unaffected. And summing in <code>verify</code> is safe on
-<em>this</em> path because TRL calls <code>session.verify()</code> itself and reads <code>env_reward</code>
-straight off the result. OpenEnv's own collection helpers take a different
-route: they call <code>_resolve_env_reward</code>, which raises if <code>verify.env_reward</code>
+server to that interface, <code>openenv.core.harness.StepEnvSessionAdapter</code>.
+<code>ManifestSessionFactory</code> is what fills it in.</p>
+<p><code>__init__</code> reads <code>GET /schema</code> once per manifest entry and keeps what it learned.
+It drops the entries a text model cannot play and names them on stderr, because
+a filtered-out environment is the thing a reader is most likely to think they
+are training on. <code>create</code> then opens a client, builds one tool from the schema,
+and hands both to the adapter.</p>
+<p><strong>The seed is the task.</strong> <code>_HarnessRolloutLoop._run_session</code> passes the GRPO
+group id as the seed, so every generation in a group meets the same server at
+the same seed. That is what makes a group's rewards comparable. Across groups
+the seed rotates through the survivors, and that rotation is the joint training.</p>
+<p><strong>The tool is called <code>act</code>, not the field it fills.</strong> <code>RESERVED_TOOL_NAMES</code> is
+<code>{"reset", "step", "state", "close"}</code>, so a field-named tool would break on an
+environment whose action field was called <code>step</code>. The model puts its answer in
+<code>value</code> instead, and the adapter moves it onto whatever the schema said the
+field was. The tool's description is the schema's own description of that field,
+which is the prose a hand-written table used to supply.</p>
+<p><strong>Summing in <code>verify</code> is safe on this path and not on every path</strong>, and the file
+says so at the method that does it. TRL calls <code>session.verify()</code> itself and
+reads <code>env_reward</code> straight off the result. OpenEnv's own collection helpers
+take a different route: <code>_resolve_env_reward</code> raises if <code>verify.env_reward</code>
 disagrees with the last tool result's reward. A summing <code>verify</code> is for the
 trainer that reads it directly.</p>
-<h3 id="trl-the-run">TRL: the run</h3>
-<p><code>HarnessRolloutWorker</code> is the rollout worker, and <code>AsyncGRPOTrainer</code> takes it
-through <code>rollout_worker=</code>. Passing an adapter selects the white-box path: TRL
-samples every turn itself, executes the tool call against the arcade server, and
-feeds the observation back as a tool message. <code>MCPHarnessAdapter</code> is that
-adapter, and it is the right path here, because the environment <em>is</em> the loop.
-The alternative, <code>harness_adapter=None</code>, is for an agent that owns its own loop
-and hands TRL a proxy trace afterwards.</p>
-<pre class="lang-python plate"><code><span class="tok-c"># train_arcade.py</span>
-<span class="tok-k">from</span> datasets <span class="tok-k">import</span> Dataset
-<span class="tok-k">from</span> transformers <span class="tok-k">import</span> AutoTokenizer
-
-<span class="tok-k">from</span> openenv.core.harness <span class="tok-k">import</span> MCPHarnessAdapter
-
-<span class="tok-k">from</span> arcade_harness <span class="tok-k">import</span> ArcadeSessionFactory
-<span class="tok-k">from</span> trl.experimental.async_grpo <span class="tok-k">import</span> AsyncGRPOConfig, AsyncGRPOTrainer
-<span class="tok-k">from</span> trl.experimental.async_grpo.openenv_harness <span class="tok-k">import</span> HarnessRolloutWorker
-
-MODEL = <span class="tok-s">"Qwen/Qwen3-1.7B"</span>
-VLLM_URL = <span class="tok-s">"http://localhost:8000"</span>
-TASKS = [<span class="tok-s">"wordle"</span>, <span class="tok-s">"dyna"</span>, <span class="tok-s">"inducto"</span>, <span class="tok-s">"logic"</span>, <span class="tok-s">"filtro"</span>]
-
-tokenizer = AutoTokenizer.<span class="tok-f">from_pretrained</span>(MODEL)
-
-<span class="tok-c"># The prompt column is unused — the session builds the prompt from the</span>
-<span class="tok-c"># environment's own observation — so the dataset only has to supply rows.</span>
-dataset = Dataset.<span class="tok-f">from_dict</span>({<span class="tok-s">"prompt"</span>: [[{<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: <span class="tok-s">""</span>}]] * <span class="tok-n">4096</span>})
-
-config = <span class="tok-f">AsyncGRPOConfig</span>(
-    output_dir=<span class="tok-s">"runs/arcade"</span>,
-    save_strategy=<span class="tok-s">"no"</span>,
-    per_device_train_batch_size=<span class="tok-n">4</span>,
-    num_generations=<span class="tok-n">8</span>,
-    max_completion_length=<span class="tok-n">256</span>,
-    learning_rate=<span class="tok-n">1e-6</span>,
-    temperature=<span class="tok-n">1.0</span>,
-    max_staleness=<span class="tok-n">1</span>,
-    vllm_server_base_url=VLLM_URL,
-    max_steps=<span class="tok-n">500</span>,
-    log_completions=<span class="tok-k">True</span>,
-)
-
-worker = <span class="tok-f">HarnessRolloutWorker</span>(
-    harness_session_factory=<span class="tok-f">ArcadeSessionFactory</span>(TASKS),
-    harness_adapter=<span class="tok-f">MCPHarnessAdapter</span>(),  <span class="tok-c"># white-box: TRL samples every turn</span>
-    model_name=MODEL,
-    dataset=dataset,
-    reward_funcs=[],  <span class="tok-c"># the reward is the environment's, through verify()</span>
-    processing_class=tokenizer,
-    num_generations=<span class="tok-n">8</span>,
-    max_inflight_tasks=<span class="tok-n">8</span>,
-    vllm_server_url=VLLM_URL,
-    max_tokens=<span class="tok-n">256</span>,
-    temperature=<span class="tok-n">1.0</span>,
-    max_tool_calling_iterations=<span class="tok-n">6</span>,  <span class="tok-c"># wordle's six guesses; the rest end in one</span>
-    log_completions=<span class="tok-k">True</span>,
-)
-
-trainer = <span class="tok-f">AsyncGRPOTrainer</span>(
-    model=MODEL,
-    args=config,
-    train_dataset=dataset,
-    processing_class=tokenizer,
-    rollout_worker=worker,
-)
-trainer.<span class="tok-f">train</span>()</code></pre>
-<p><code>max_inflight_tasks</code> is the number of sessions open at once, so it is the number
-to match with <code>--max-sessions</code> on each server. <code>reward_funcs=[]</code> is deliberate:
-the only reward is the environment's. <code>rollout_reward_fn</code>, the hook that turns
-a finished rollout into a scalar, is left unset so the raw <code>env_reward</code> trains.</p>
-<pre class="lang-sh"><code><span class="tok-c"># terminal 1 — the arcade, as above, then vLLM</span>
-<span class="tok-f">trl</span> vllm-serve --model Qwen/Qwen3-1.<span class="tok-n">7</span>B --port <span class="tok-n">8000</span>
-
-<span class="tok-c"># terminal 2 — the trainer</span>
-<span class="tok-f">python</span> train_arcade.py</code></pre>
+<p>The factory is picklable, which is not decoration. <code>AsyncRolloutWorker</code> forwards
+every constructor argument to a spawned child process, and raises a <code>TypeError</code>
+up front if any of them is a lambda or a closure. So the factory holds a path,
+a comma-joined list and two ints, and the per-session callables are built inside
+<code>create</code>, which runs in the child.</p>
 <p><strong>The simpler wiring.</strong> If rollouts do not need to leave the trainer process,
 <code>trl.GRPOTrainer</code> takes an <code>environment_factory</code> instead. It has two forms, and
 they are worth telling apart. Pass a <strong>dict</strong> of factories and every example must
@@ -411,14 +369,14 @@ the rollout loop and blocks on the first generation. Then completions in the
 log, and one reward column named for the harness. A GRPO group in which every
 rollout scored the same produces no gradient, and early on that is most of
 them.</p>
-<div class="kicker"><span class="k">§ 6 · prime-rl</span><i></i></div>
+<div class="kicker"><span class="k">§ 8 · prime-rl</span><i></i></div>
 <h2 id="prime-rl">prime-rl</h2>
 <p>prime-rl is Prime Intellect's RL trainer, and its environments are verifiers
 environments. That is the useful fact here: verifiers already ships an OpenEnv
 taskset, so the arcade needs a config rather than an adapter.</p>
 <p><strong>Prerequisites.</strong> The prime-rl uv workspace, a trainer GPU and an inference GPU
 (its own basic configs assume two), <code>verifiers</code> with its openenv extra, and the
-five servers reachable from the orchestrator host.</p>
+arcade reachable from the orchestrator host.</p>
 <h3 id="prime-rl-the-taskset">prime-rl: the taskset</h3>
 <p><code>verifiers/v1/tasksets/openenv/taskset.py</code> defines <code>OpenEnvTaskset</code>,
 <code>OpenEnvConfig</code> and <code>OpenEnvEnv</code>. The config takes either an OpenEnv environment
@@ -426,7 +384,7 @@ id to launch, or a <code>base_url</code> of a server already running. The arcade
 second. Its <code>resets</code> field is a list of keyword sets, one finite task per entry,
 passed straight to the environment's <code>reset</code>. So a difficulty sweep over seeds
 is a list literal:</p>
-<pre class="lang-toml"><code><span class="tok-c"># arcade-logic.toml — one task family</span>
+<pre class="lang-toml"><code><span class="tok-c"># one task family, and the shape the generator below emits</span>
 <span class="tok-t">[env.taskset]</span>
 <span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>
 <span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8823"</span>
@@ -438,78 +396,74 @@ is a list literal:</p>
 <p><code>OpenEnvEnv.run</code> is the loop, and it is worth reading before trusting it. It
 fetches <code>GET /schema</code> over HTTP, then opens the player's interaction and sends
 the observation and that action schema as JSON. It parses each reply with
-<code>parse_action</code>, which takes bare JSON, fenced JSON, or — only when the schema
-names exactly one <code>required</code> field — a raw value with no JSON around it. It then
-steps the client and sums the per-step rewards onto the trace as
-<code>openenv_reward</code>.</p>
-<p><strong>The bare-value fallback covers one arcade server, not five.</strong> The schemas were
-read off the running binaries here. Wordle declares <code>required: ["guess"]</code>; dyna,
-inducto, logic and filtro declare no <code>required</code> key at all, because their one
-field carries a default. So <code>parse_action</code> accepts a bare <code>crane</code> for wordle,
-and for the other four it raises <code>non-object actions require exactly one required field</code> unless the reply is a JSON object. Prompt for <code>{"answer": "…"}</code>
-and the question does not arise. Prompt for the bare answer and four servers out
-of five fail — as a raised exception, not as a zero reward.</p>
+<code>parse_action</code>, steps the client, and sums the per-step rewards onto the trace
+as <code>openenv_reward</code>. So prime-rl is the framework that needs no adapter from us:
+four of the five pieces of boilerplate are already off the wire, and the fifth
+is the sum it already does.</p>
+<p><strong>The reply that works everywhere is a JSON object.</strong> <code>parse_action</code> calls
+<code>json.loads</code> on the reply first, and keeps the raw string only on a decode
+error. A bare value is wrapped only when the action schema names exactly one
+<code>required</code> field. Wordle declares <code>required: ["guess"]</code>, so a bare <code>crane</code> works
+there. The four task servers declare no <code>required</code> key, because their one field
+carries a default, so the same reply raises rather than scoring zero.</p>
+<p><strong>And widening that shortcut to them would not help.</strong> A bare value keeps
+whatever JSON type it parsed as. <code>logic</code>'s whole answer alphabet is <code>{"0", "1"}</code>
+and both parse as integers, and a string field answers an integer with HTTP 422
+— measured against <code>build/rel/bin/logic</code>. So the shortcut would advertise a path
+that is broken for every one of that environment's answers.
+<a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/CHARTER.md"><code>arcade/CHARTER.md</code> ↗</a> §7b records the schema change that
+was proposed here and the four reasons it was refused.</p>
+<p>One JSON object naming the field works everywhere, with its value typed the way
+the schema types the field. The action schema the taskset ships to the model on
+every turn names that field, so the model has what it needs to write the object.
+<code>parse_action</code> is upstream's parser and its behaviour is upstream's decision, so
+it is named here rather than patched. The shipped adapters take the other
+route. They read the schema's shape rather than its <code>required</code> list, send a
+string field the raw text, and take the first run of digits for an integer
+field. A wrong answer then scores zero instead of killing the episode.</p>
+<p><strong>And a reply this route cannot place ends the run rather than the episode.</strong>
+That is the one thing prime-rl does not get from the section above. <code>parse_action</code>
+raises where the schema names no single required field, and an action the
+environment refuses comes back as an error frame the client raises on. Both are
+upstream's, both are on the far side of a config file, and there is nothing a
+generated TOML can do about either. The generated header says so where a reader
+of that file will meet it.</p>
 <p>One more thing that schema decides. <code>run</code> switches to an MCP <code>list_tools</code> path
 when the action schema's <code>title</code> is <code>Action</code>, <code>CallToolAction</code> or
 <code>ListToolsAction</code>. The arcade's titles are <code>WordleAction</code>, <code>DynaAction</code>,
-<code>InductoAction</code>, <code>LogicAction</code> and <code>FiltroAction</code>, so that branch is not taken
-and the ordinary step path runs.</p>
+<code>Connect4Action</code> and eleven more of the same shape, so that branch is not taken
+and the ordinary step path runs. The generator below reads each title and says
+so on stderr if one of those three ever turns up.</p>
 <h3 id="prime-rl-the-run">prime-rl: the run</h3>
-<p>Joint training is several <code>[[orchestrator.train.env]]</code> blocks in one run config.
-Each block names its own taskset, gets its own sampling and group size, and
-carries a <code>ratio</code> that weights how often the buffer draws from it. The shape
-below follows <code>configs/basic/wordle/rl.toml</code>, which is prime-rl's own two-GPU
-example, extended to five environments:</p>
-<pre class="lang-toml"><code><span class="tok-c"># arcade-rl.toml</span>
-<span class="tok-t">max_steps</span> = <span class="tok-n">500</span>
-<span class="tok-t">seq_len</span> = <span class="tok-n">4096</span>
-
-<span class="tok-t">[deployment]</span>
-<span class="tok-t">num_train_gpus</span> = <span class="tok-n">1</span>
-<span class="tok-t">num_infer_gpus</span> = <span class="tok-n">1</span>
-
-<span class="tok-t">[model]</span>
-<span class="tok-t">name</span> = <span class="tok-s">"Qwen/Qwen3-1.7B"</span>
-
-<span class="tok-t">[orchestrator]</span>
-<span class="tok-t">batch_size</span> = <span class="tok-n">128</span>
-<span class="tok-t">group_size</span> = <span class="tok-n">8</span>
-
-<span class="tok-t">[orchestrator.algo]</span>
-<span class="tok-t">type</span> = <span class="tok-s">"grpo"</span>
-
-<span class="tok-t">[orchestrator.train.sampling]</span>
-<span class="tok-t">max_completion_tokens</span> = <span class="tok-n">256</span>
-
-<span class="tok-t">[[orchestrator.train.env]]</span>
-<span class="tok-t">name</span> = <span class="tok-s">"wordle"</span>
-<span class="tok-t">env.taskset</span> = { <span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>, <span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8805"</span> }
-<span class="tok-t">env.player.harness</span> = { <span class="tok-t">id</span> = <span class="tok-s">"null"</span> }
-<span class="tok-t">env.player.runtime</span> = { <span class="tok-t">type</span> = <span class="tok-s">"subprocess"</span> }
-
-<span class="tok-t">[[orchestrator.train.env]]</span>
-<span class="tok-t">name</span> = <span class="tok-s">"dyna"</span>
-<span class="tok-t">env.taskset</span> = { <span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>, <span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8821"</span> }
-<span class="tok-t">env.player.harness</span> = { <span class="tok-t">id</span> = <span class="tok-s">"null"</span> }
-<span class="tok-t">env.player.runtime</span> = { <span class="tok-t">type</span> = <span class="tok-s">"subprocess"</span> }
-
-<span class="tok-t">[[orchestrator.train.env]]</span>
-<span class="tok-t">name</span> = <span class="tok-s">"logic"</span>
-<span class="tok-t">env.taskset</span> = { <span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>, <span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8823"</span> }
-<span class="tok-t">env.player.harness</span> = { <span class="tok-t">id</span> = <span class="tok-s">"null"</span> }
-<span class="tok-t">env.player.runtime</span> = { <span class="tok-t">type</span> = <span class="tok-s">"subprocess"</span> }
-
-<span class="tok-t">[trainer]</span>
-
-<span class="tok-t">[inference]</span></code></pre>
-<p>Two blocks are elided for length; inducto on 8822 and filtro on 8824 are the same
-four lines with their own name and port. The <code>null</code> harness is the one to use:
-the arcade needs no agent scaffolding, only a model that answers. Every env name
-must be unique — the orchestrator raises on a duplicate, and reserves the name
-<code>agg</code> for its cross-environment metric rollup.</p>
-<pre class="lang-sh"><code><span class="tok-f">uv</span> run rl @ arcade-rl.toml</code></pre>
-<p>That entry point is <code>prime_rl.entrypoints.rl:main</code>, and it launches the trainer,
-the orchestrator and the inference server together. Under the hood
+<pre class="lang-sh"><code><span class="tok-f">make</span> arcade-up
+<span class="tok-f">python</span> interop/train_prime.py --manifest build/rel/arcade.json \
+    --model Qwen/Qwen3-1.<span class="tok-n">7</span>B --seeds <span class="tok-n">64</span> --difficulties <span class="tok-n">1</span>,<span class="tok-n">2</span>,<span class="tok-n">3</span> &gt; arcade-rl.toml
+<span class="tok-f">uv</span> run rl @ arcade-rl.toml</code></pre>
+<p><a href="https://github.com/ericflo/miniopenenv/blob/main/interop/train_prime.py"><code>interop/train_prime.py</code> ↗</a> is not a trainer. It is a
+config writer, and it imports nothing but the standard library. Joint training
+in prime-rl is several <code>[[orchestrator.train.env]]</code> blocks in one run config.
+Each block names its own taskset, and each may carry a <code>ratio</code> that weights how
+often the buffer draws from it. The generator emits one block per surviving
+manifest entry, in a run config whose shape follows
+<code>configs/basic/wordle/rl.toml</code>, prime-rl's own two-GPU example.</p>
+<p>Two things a hand-typed config cannot promise.</p>
+<p><strong>It cannot be wrong about the environment.</strong> Every entry is described from its
+own <code>GET /schema</code> at generation time. An entry whose observation declares no
+<code>input_text</code>, or whose action field is a declared type there is no coercion rule
+for, gets no block, and what was dropped is named on stderr.</p>
+<p><strong>It ships the <code>resets</code> list.</strong> <code>OpenEnvConfig.resets</code> defaults to <code>[{}]</code>, which
+is one task at the environment's own default seed, forever. A finite <code>resets</code>
+list is what bounds the taskset, so the generator emits seeds crossed with
+difficulties, per environment.</p>
+<p>The GPU counts and <code>seq_len</code> are emitted as a skeleton, under a comment saying
+they are the reader's. The batch size and the group size are flags with
+defaults. No environment publishes any of those numbers and no manifest can
+supply them. The <code>null</code> harness is pinned on every block: the arcade needs no
+agent scaffolding, only a model that answers. Every env name must be unique, and
+the orchestrator reserves <code>agg</code> for its cross-environment metric rollup, so the
+generator refuses a manifest key by that name.</p>
+<p><code>uv run rl @ arcade-rl.toml</code> is <code>prime_rl.entrypoints.rl:main</code>, and it launches
+the trainer, the orchestrator and the inference server together. Under the hood
 <code>prime_rl/orchestrator/envs.py</code> builds a <code>TrainEnv</code> per block and spawns a
 verifiers env server for each. The orchestrator owns the taskset: tasks are
 loaded on its side, once, and each dispatched rollout ships its task's data on
@@ -520,7 +474,7 @@ task count. Per-environment reward metrics from then on, keyed by the <code>name
 each block. That is the point of naming them: a mixture whose metrics are pooled
 tells you the average moved, not which task moved it. A finite <code>resets</code> list is
 a finite taskset, so bound the run by <code>max_steps</code> or supply enough seeds.</p>
-<div class="kicker"><span class="k">§ 7 · Tinker, via SkyRL</span><i></i></div>
+<div class="kicker"><span class="k">§ 9 · Tinker, via SkyRL</span><i></i></div>
 <h2 id="tinker-via-skyrl">Tinker, via SkyRL</h2>
 <p>Tinker is Thinking Machines' training API: the loop runs on your machine, and
 sampling, forward-backward and the optimizer step are calls. SkyRL implements the
@@ -528,235 +482,50 @@ same API on your own GPUs, so the same script runs against either — one
 <code>base_url</code> apart.</p>
 <p><strong>Prerequisites.</strong> Either a Tinker API key, or SkyRL installed with its tinker
 and fsdp extras on a machine with GPUs. <code>tinker-cookbook</code> for the RL loop and the
-renderers. The five arcade servers must be reachable from wherever the loop runs,
-which is the local machine, not the service.</p>
-<h3 id="tinker-the-environment">Tinker: the environment</h3>
-<p>tinker-cookbook's RL types are in <code>tinker_cookbook/rl/types.py</code>. There are
-three: an <code>Env</code> with async <code>initial_observation</code> and <code>step</code>, an
-<code>EnvGroupBuilder</code> that makes the group GRPO centres rewards across, and an
-<code>RLDataset</code> that hands the training loop a batch of those builders. One <code>Env</code>
-is one episode against one arcade server.</p>
-<pre class="lang-python plate"><code><span class="tok-c"># arcade_tinker.py</span>
-<span class="tok-k">from</span> collections.abc <span class="tok-k">import</span> <span class="tok-t">Sequence</span>
-
-<span class="tok-k">import</span> chz
-<span class="tok-k">import</span> numpy <span class="tok-k">as</span> np
-<span class="tok-k">import</span> tinker
-<span class="tok-k">from</span> openenv <span class="tok-k">import</span> GenericEnvClient
-
-<span class="tok-k">from</span> tinker_cookbook <span class="tok-k">import</span> renderers
-<span class="tok-k">from</span> tinker_cookbook.completers <span class="tok-k">import</span> StopCondition
-<span class="tok-k">from</span> tinker_cookbook.rl.types <span class="tok-k">import</span> (
-    Action, ActionExtra, Env, EnvGroupBuilder, Observation, RLDataset,
-    RLDatasetBuilder, StepResult,
-)
-<span class="tok-k">from</span> tinker_cookbook.tokenizer_utils <span class="tok-k">import</span> get_tokenizer
-
-ARCADE = {
-    <span class="tok-s">"wordle"</span>: (<span class="tok-n">8805</span>, <span class="tok-s">"guess"</span>),
-    <span class="tok-s">"dyna"</span>: (<span class="tok-n">8821</span>, <span class="tok-s">"answer"</span>),
-    <span class="tok-s">"inducto"</span>: (<span class="tok-n">8822</span>, <span class="tok-s">"answer"</span>),
-    <span class="tok-s">"logic"</span>: (<span class="tok-n">8823</span>, <span class="tok-s">"answer"</span>),
-    <span class="tok-s">"filtro"</span>: (<span class="tok-n">8824</span>, <span class="tok-s">"answer"</span>),
-}
-
-WORDLE_RULES = (
-    <span class="tok-s">"Play Wordle. Guess a five-letter word. The reply scores your guess letter "</span>
-    <span class="tok-s">"by letter: G right letter in the right place, Y right letter in the wrong "</span>
-    <span class="tok-s">"place, X not in the word."</span>
-)
-
-
-<span class="tok-k">class</span> <span class="tok-f">ArcadeEnv</span>(Env):
-    <span class="tok-s">"""One episode against one arcade server. Single-use, as `Env` requires."""</span>
-
-    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, task: <span class="tok-t">str</span>, seed: <span class="tok-t">int</span>, renderer: renderers.Renderer,
-                 difficulty: <span class="tok-t">int</span> = <span class="tok-n">2</span>, host: <span class="tok-t">str</span> = <span class="tok-s">"127.0.0.1"</span>):
-        port, self.field = ARCADE[task]
-        self.task, self.seed, self.difficulty = task, seed, difficulty
-        self.base_url = <span class="tok-s">"http://%s:%d"</span> % (host, port)
-        self.renderer = renderer
-        self.client: GenericEnvClient | <span class="tok-k">None</span> = <span class="tok-k">None</span>
-        self.messages: <span class="tok-t">list</span>[renderers.Message] = []
-
-    <span class="tok-p">@property</span>
-    <span class="tok-k">def</span> <span class="tok-f">stop_condition</span>(self) -&gt; StopCondition:
-        <span class="tok-k">return</span> self.renderer.<span class="tok-f">get_stop_sequences</span>()
-
-    <span class="tok-k">def</span> <span class="tok-f">_question</span>(self, result) -&gt; <span class="tok-t">str</span>:
-        <span class="tok-s">"""The user turn: the server's own task text, or wordle's feedback."""</span>
-        obs = result.observation
-        <span class="tok-k">if</span> self.task != <span class="tok-s">"wordle"</span>:
-            <span class="tok-k">return</span> obs[<span class="tok-s">"input_text"</span>]
-        <span class="tok-k">if</span> <span class="tok-k">not</span> obs.<span class="tok-f">get</span>(<span class="tok-s">"history"</span>):
-            <span class="tok-k">return</span> WORDLE_RULES
-        <span class="tok-k">return</span> <span class="tok-s">"Scored: %s. Guess again."</span> % obs[<span class="tok-s">"history"</span>].<span class="tok-f">splitlines</span>()[-<span class="tok-n">1</span>]
-
-    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">initial_observation</span>(self) -&gt; <span class="tok-t">tuple</span>[Observation, StopCondition]:
-        self.client = <span class="tok-f">GenericEnvClient</span>(base_url=self.base_url)
-        reset = {<span class="tok-s">"seed"</span>: self.seed}
-        <span class="tok-k">if</span> self.task != <span class="tok-s">"wordle"</span>:
-            reset[<span class="tok-s">"difficulty"</span>] = self.difficulty
-        result = <span class="tok-k">await</span> self.client.<span class="tok-f">reset</span>(**reset)
-        self.messages = [{<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: self.<span class="tok-f">_question</span>(result)}]
-        <span class="tok-k">return</span> self.renderer.<span class="tok-f">build_generation_prompt</span>(self.messages), self.stop_condition
-
-    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">step</span>(self, action: Action, *, extra: ActionExtra | <span class="tok-k">None</span> = <span class="tok-k">None</span>) -&gt; StepResult:
-        message, _termination = self.renderer.<span class="tok-f">parse_response</span>(action)
-        reply = renderers.<span class="tok-f">get_text_content</span>(message).<span class="tok-f">strip</span>()
-        result = <span class="tok-k">await</span> self.client.<span class="tok-f">step</span>({self.field: reply})
-        reward = <span class="tok-t">float</span>(result.reward <span class="tok-k">or</span> <span class="tok-n">0.0</span>)
-        <span class="tok-k">if</span> result.done:
-            <span class="tok-k">await</span> self.client.<span class="tok-f">close</span>()
-            <span class="tok-k">return</span> <span class="tok-f">StepResult</span>(
-                reward=reward,
-                episode_done=<span class="tok-k">True</span>,
-                next_observation=tinker.ModelInput.<span class="tok-f">empty</span>(),
-                next_stop_condition=self.stop_condition,
-                <span class="tok-c"># Wordle publishes `solved`; the task servers pay 1 on a match.</span>
-                metrics={<span class="tok-s">"solved"</span>: <span class="tok-t">float</span>(result.observation.<span class="tok-f">get</span>(<span class="tok-s">"solved"</span>, reward &gt; <span class="tok-n">0.0</span>))},
-            )
-        self.messages += [message, {<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: self.<span class="tok-f">_question</span>(result)}]
-        <span class="tok-k">return</span> <span class="tok-f">StepResult</span>(
-            reward=reward,
-            episode_done=<span class="tok-k">False</span>,
-            next_observation=self.renderer.<span class="tok-f">build_generation_prompt</span>(self.messages),
-            next_stop_condition=self.stop_condition,
-        )
-
-
-<span class="tok-k">class</span> <span class="tok-f">ArcadeGroupBuilder</span>(EnvGroupBuilder):
-    <span class="tok-s">"""`group_size` rollouts of ONE task at ONE seed — the group GRPO centres.</span>
-
-<span class="tok-s">    Every member meets the same problem, so the spread inside the group is the</span>
-<span class="tok-s">    model's and not the sampler's. Builders are pickled out to rollout workers,</span>
-<span class="tok-s">    so this holds strings and builds clients in `make_envs`.</span>
-<span class="tok-s">    """</span>
-
-    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, task: <span class="tok-t">str</span>, seed: <span class="tok-t">int</span>, difficulty: <span class="tok-t">int</span>, group_size: <span class="tok-t">int</span>,
-                 renderer_name: <span class="tok-t">str</span>, model_name: <span class="tok-t">str</span>):
-        self.task, self.seed, self.difficulty = task, seed, difficulty
-        self.group_size = group_size
-        self.renderer_name, self.model_name = renderer_name, model_name
-
-    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">make_envs</span>(self) -&gt; <span class="tok-t">Sequence</span>[Env]:
-        renderer = renderers.<span class="tok-f">get_renderer</span>(
-            self.renderer_name, tokenizer=<span class="tok-f">get_tokenizer</span>(self.model_name)
-        )
-        <span class="tok-k">return</span> [
-            <span class="tok-f">ArcadeEnv</span>(self.task, self.seed, renderer, self.difficulty)
-            <span class="tok-k">for</span> _ <span class="tok-k">in</span> <span class="tok-t">range</span>(self.group_size)
-        ]
-
-    <span class="tok-k">def</span> <span class="tok-f">logging_tags</span>(self) -&gt; <span class="tok-t">list</span>[<span class="tok-t">str</span>]:
-        <span class="tok-k">return</span> [self.task, <span class="tok-s">"arcade"</span>]
-
-
-<span class="tok-k">class</span> <span class="tok-f">ArcadeDataset</span>(RLDataset):
-    <span class="tok-s">"""A batch is `batch_size` groups, their tasks drawn from the mixture."""</span>
-
-    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, tasks: <span class="tok-t">list</span>[<span class="tok-t">str</span>], batch_size: <span class="tok-t">int</span>, group_size: <span class="tok-t">int</span>,
-                 renderer_name: <span class="tok-t">str</span>, model_name: <span class="tok-t">str</span>, n_batches: <span class="tok-t">int</span> = <span class="tok-n">500</span>):
-        self.tasks, self.batch_size, self.group_size = tasks, batch_size, group_size
-        self.renderer_name, self.model_name = renderer_name, model_name
-        self.n_batches = n_batches
-        self._rng = np.random.<span class="tok-f">RandomState</span>(<span class="tok-k">None</span>)
-
-    <span class="tok-k">def</span> <span class="tok-f">get_batch</span>(self, index: <span class="tok-t">int</span>) -&gt; <span class="tok-t">Sequence</span>[EnvGroupBuilder]:
-        self._rng.<span class="tok-f">seed</span>(index)
-        out = []
-        <span class="tok-k">for</span> i <span class="tok-k">in</span> <span class="tok-t">range</span>(self.batch_size):
-            task = self.tasks[self._rng.<span class="tok-f">randint</span>(<span class="tok-t">len</span>(self.tasks))]
-            out.<span class="tok-f">append</span>(<span class="tok-f">ArcadeGroupBuilder</span>(
-                task=task,
-                seed=<span class="tok-t">int</span>(self._rng.<span class="tok-f">randint</span>(<span class="tok-n">1</span> &lt;&lt; <span class="tok-n">30</span>)),
-                difficulty=<span class="tok-t">int</span>(self._rng.<span class="tok-f">randint</span>(<span class="tok-n">1</span>, <span class="tok-n">4</span>)),
-                group_size=self.group_size,
-                renderer_name=self.renderer_name,
-                model_name=self.model_name,
-            ))
-        <span class="tok-k">return</span> out
-
-    <span class="tok-k">def</span> <span class="tok-f">__len__</span>(self) -&gt; <span class="tok-t">int</span>:
-        <span class="tok-k">return</span> self.n_batches
-
-
-<span class="tok-p">@chz.chz</span>
-<span class="tok-k">class</span> <span class="tok-f">ArcadeDatasetBuilder</span>(RLDatasetBuilder):
-    batch_size: <span class="tok-t">int</span>
-    group_size: <span class="tok-t">int</span>
-    renderer_name: <span class="tok-t">str</span>
-    model_name_for_tokenizer: <span class="tok-t">str</span>
-    tasks: <span class="tok-t">list</span>[<span class="tok-t">str</span>]
-
-    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">__call__</span>(self) -&gt; <span class="tok-t">tuple</span>[ArcadeDataset, <span class="tok-k">None</span>]:
-        <span class="tok-k">return</span> <span class="tok-f">ArcadeDataset</span>(
-            tasks=self.tasks,
-            batch_size=self.batch_size,
-            group_size=self.group_size,
-            renderer_name=self.renderer_name,
-            model_name=self.model_name_for_tokenizer,
-        ), <span class="tok-k">None</span></code></pre>
-<p>The seed and the difficulty are drawn per group, so a batch is a mixture over
-five tasks and three presets at once. Both are reseeded from the batch index,
-which makes a run replayable.</p>
+renderers. The arcade must be reachable from wherever the loop runs, which is
+the local machine and not the service.</p>
 <h3 id="tinker-the-run">Tinker: the run</h3>
-<p><code>tinker_cookbook/rl/train.py</code> holds the training loop and its <code>Config</code>. Point it
-at the dataset builder and give it a <code>base_url</code>. <code>lora_rank</code> selects LoRA, which
-trains a small set of extra weights instead of all of them; <code>lora_rank=0</code> asks
-for full fine-tuning instead.</p>
-<pre class="lang-python"><code><span class="tok-c"># train_arcade_tinker.py</span>
-<span class="tok-k">import</span> asyncio
-<span class="tok-k">import</span> sys
-
-<span class="tok-k">import</span> chz
-
-<span class="tok-k">from</span> arcade_tinker <span class="tok-k">import</span> ArcadeDatasetBuilder
-<span class="tok-k">from</span> tinker_cookbook <span class="tok-k">import</span> cli_utils, model_info
-<span class="tok-k">from</span> tinker_cookbook.rl <span class="tok-k">import</span> train
-
-MODEL = <span class="tok-s">"Qwen/Qwen3-1.7B"</span>
-TASKS = [<span class="tok-s">"wordle"</span>, <span class="tok-s">"dyna"</span>, <span class="tok-s">"inducto"</span>, <span class="tok-s">"logic"</span>, <span class="tok-s">"filtro"</span>]
-
-
-<span class="tok-k">def</span> <span class="tok-f">build</span>() -&gt; chz.Blueprint[train.Config]:
-    renderer_name = model_info.<span class="tok-f">get_recommended_renderer_name</span>(MODEL)
-    builder = <span class="tok-f">ArcadeDatasetBuilder</span>(
-        batch_size=<span class="tok-n">64</span>,
-        group_size=<span class="tok-n">8</span>,
-        renderer_name=renderer_name,
-        model_name_for_tokenizer=MODEL,
-        tasks=TASKS,
-    )
-    <span class="tok-k">return</span> chz.<span class="tok-f">Blueprint</span>(train.Config).<span class="tok-f">apply</span>({
-        <span class="tok-s">"model_name"</span>: MODEL,
-        <span class="tok-s">"recipe_name"</span>: <span class="tok-s">"arcade_joint"</span>,
-        <span class="tok-s">"renderer_name"</span>: renderer_name,
-        <span class="tok-s">"log_path"</span>: <span class="tok-s">"/tmp/tinker-arcade"</span>,
-        <span class="tok-s">"dataset_builder"</span>: builder,
-        <span class="tok-s">"learning_rate"</span>: <span class="tok-n">4e-5</span>,
-        <span class="tok-s">"max_tokens"</span>: <span class="tok-n">256</span>,
-        <span class="tok-s">"lora_rank"</span>: <span class="tok-n">32</span>,
-        <span class="tok-s">"eval_every"</span>: <span class="tok-n">0</span>,
-    })
-
-
-<span class="tok-k">if</span> __name__ == <span class="tok-s">"__main__"</span>:
-    blueprint = <span class="tok-f">build</span>()
-    blueprint.<span class="tok-f">make_from_argv</span>(sys.argv[<span class="tok-n">1</span>:])  <span class="tok-c"># base_url=... and friends</span>
-    config = blueprint.<span class="tok-f">make</span>()
-    cli_utils.<span class="tok-f">check_log_dir</span>(config.log_path, behavior_if_exists=<span class="tok-s">"ask"</span>)
-    asyncio.<span class="tok-f">run</span>(train.<span class="tok-f">main</span>(config))</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">make</span> arcade-up
+<span class="tok-f">uv</span> run --extra tinker --extra fsdp -m skyrl.tinker.api \
+    --base-model <span class="tok-s">"Qwen/Qwen3-1.7B"</span> --backend fsdp
+<span class="tok-v">TINKER_API_KEY</span>=tml-dummy python interop/train_tinker.py \
+    <span class="tok-v">manifest</span>=build/rel/arcade.json <span class="tok-v">model_name</span>=Qwen/Qwen3-1.<span class="tok-n">7</span>B \
+    <span class="tok-v">base_url</span>=http://localhost:<span class="tok-n">8000</span></code></pre>
 <p>Against Thinking Machines' hosted service, set <code>TINKER_API_KEY</code> and leave
 <code>base_url</code> unset. Against SkyRL, start its Tinker API server first and point the
 script at it — SkyRL's own quickstart says no code changes are needed beyond the
-URL:</p>
-<pre class="lang-sh plate"><code><span class="tok-c"># terminal 1 — SkyRL serving the Tinker API on your GPUs</span>
-<span class="tok-f">uv</span> run --extra tinker --extra fsdp -m skyrl.tinker.api \
-    --base-model <span class="tok-s">"Qwen/Qwen3-1.7B"</span> --backend fsdp
-
-<span class="tok-c"># terminal 2 — the loop, the arcade servers, and the model</span>
-<span class="tok-v">TINKER_API_KEY</span>=tml-dummy python train_arcade_tinker.py <span class="tok-v">base_url</span>=http://localhost:<span class="tok-n">8000</span></code></pre>
+URL. <code>base_url</code> is a real field of <code>tinker_cookbook.rl.train.Config</code>, and not an
+invention of this page.</p>
+<h3 id="tinker-what-the-file-does">Tinker: what the file does</h3>
+<p>tinker-cookbook's RL types are in <code>tinker_cookbook/rl/types.py</code>. There are
+three: an <code>Env</code> with async <code>initial_observation</code> and <code>step</code>, an
+<code>EnvGroupBuilder</code> that makes the group GRPO centres rewards across, and an
+<code>RLDataset</code> that hands the training loop a batch of those builders.
+<a href="https://github.com/ericflo/miniopenenv/blob/main/interop/train_tinker.py"><code>interop/train_tinker.py</code> ↗</a> writes all three
+generically, and adds the <code>@chz.chz</code> config and <code>chz.entrypoint</code> the cookbook's
+own recipes use.</p>
+<p><strong>The renderer cannot be removed, only hidden.</strong> A Tinker observation is a
+<code>tinker.ModelInput</code> and not a string, so something has to turn the environment's
+text into tokens and the sampled tokens back into a reply. That is one class,
+<code>Seam</code>, and it is the only thing in the file that knows what a tokenizer is.
+<code>ManifestGroupBuilder.make_seams</code> is the one method to override to frame the
+environment's text some other way: a system turn, a few-shot prefix, a renderer
+of your own. Nothing that speaks to a server has to move.</p>
+<p><strong>The mixture is a lattice, not a draw.</strong> Member <code>j</code> of batch <code>i</code> is slot
+<code>i * batch_size + j</code>, and the slot alone picks the server, the seed and the
+difficulty. Two things follow. Any batch index replays exactly, with no
+generator state to carry. And every server-and-difficulty pair comes up the same
+number of times, so the mixture is balanced by construction.</p>
+<p><strong>Nothing sums.</strong> <code>TrajectoryGroup.get_total_rewards</code> already adds the
+per-transition rewards, so <code>step</code> returns each step's reward as the environment
+paid it. The episode's running total appears once, in a log line, and never as a
+reward.</p>
+<p><strong>The builders pickle, and that is a requirement rather than a preference.</strong>
+<code>rl/types.py</code> says so, because a builder is serialized out to rollout workers.
+So the builder holds the manifest path, a comma-joined env list, ints, and the
+<code>Spec</code> read off <code>GET /schema</code> at startup. Every socket, the renderer and the
+tokenizer are built on the far side of that boundary. <code>make adapters</code> leg D is
+the assertion, and the cookbook ships a pickle test of its own as the precedent.</p>
 <p>SkyRL's <code>skyrl/tinker/api.py</code> is a FastAPI server that records each request and
 returns a future. A background engine batches those requests onto the backend in
 <code>skyrl/backends/</code>, which is where <code>forward_backward</code>, <code>forward</code> and <code>optim_step</code>
@@ -767,11 +536,33 @@ inference engine settings live there.</p>
 the gap between them. A batch spends most of its wall clock in sampling, and the
 arcade servers are not the queue. If the loop looks idle, check the Tinker
 service, not the environments.</p>
-<div class="kicker"><span class="k">§ 8 · What to expect</span><i></i></div>
+<div class="kicker"><span class="k">§ 10 · What none of the three removes</span><i></i></div>
+<h2 id="what-none-of-the-three-removes">What none of the three removes</h2>
+<p>These are the things a shipped adapter cannot take off a reader's hands, and a
+reader deserves to know which they are.</p>
+<ul>
+<li><strong>TRL needs a script either way.</strong> Its CLI registers <code>grpo</code>, and that
+subcommand runs <code>trl/scripts/grpo.py</code> with the ordinary <code>GRPOTrainer</code>. There
+is no entry point that takes a rollout worker. We ship the script so the
+reader writes none; somebody still wrote one.</li>
+<li><strong>TRL needs a dummy dataset.</strong> <code>Trainer</code> derives its step count from the
+dataset unless <code>max_steps</code> is set, so the empty rows are a load-bearing wart.
+They are inside the shipped file, which is the most that can be done to them.</li>
+<li><strong>prime-rl needs a run config.</strong> GPU counts, batch size, group size. No
+manifest can supply those, and the generator writes them as a skeleton to edit.</li>
+<li><strong>Tinker needs the renderer and the tokenizer.</strong> Both belong to the model, not
+to the environment.</li>
+<li><strong>All three need concurrency sized by hand.</strong> <code>--max-sessions N</code> on each server
+has to match the trainer's in-flight number, and that number is the trainer's.</li>
+<li><strong>All three need a turn cap.</strong> A conformant environment does not publish its
+episode length, so nothing can discover it. Wordle wants six; a one-step task
+server ends before any cap does.</li>
+</ul>
+<div class="kicker"><span class="k">§ 11 · What to expect</span><i></i></div>
 <h2 id="what-to-expect">What to expect</h2>
 <p>The environments answer faster than any learner will ask them to. The recorded
-runs of the five servers here span 27832 steps/s for logic to 49723 steps/s for
-wordle, on one core with no GPU — measured by <code>make record-arcade</code> and printed
+runs of the five servers here span 30155 steps/s for logic to 46154 steps/s for
+dyna, on one core with no GPU — measured by <code>make record-arcade</code> and printed
 into <a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/recordings.txt"><code>arcade/recordings.txt</code> ↗</a>. A model that generates
 a few hundred tokens per action is several orders of magnitude slower than that.
 The environment will not be the bottleneck, and if a run stalls the environment
@@ -781,14 +572,20 @@ narrow, honest signal with no partial credit to drift on: a rollout either
 answered the question the server asked or it did not. It also means early
 batches are mostly zeros, and a GRPO group in which every member scored zero
 contributes no gradient at all. Expect the first visible change to be format
-compliance: the model learning to emit the bare answer the schema wants, and
-nothing else. Expect difficulty 1 to move before difficulty 3. Difficulty 1 is a
+compliance: the model learning to answer in the shape its harness asks for, and
+to add nothing else. Expect difficulty 1 to move before difficulty 3. Difficulty 1 is a
 shorter circuit, a smaller graph, more examples of the hidden rule; difficulty 3
 is the same task with the slack taken out.</p>
-<p>One last line, repeated because it is the only hedge on this page. The
-environment side of every walkthrough above is verified and re-runnable here;
-the training side is written from named files in pinned sources. Nothing here
-claims a run that did not happen.</p>
+<p>A run that includes the games has one more thing in its early batches:
+forfeits. A game names its legal moves in its own prompt, and a model that has
+not yet learned to read them will answer outside the range. Those rollouts score
+zero and end, so they look exactly like a wrong answer in the reward column,
+which is what they are.</p>
+<p>One last line, repeated because it is the hedge this page runs on. The
+environment side runs here. So does each adapter above, as far as a machine with
+no GPU can drive one, and <code>make adapters</code> names in writing whatever it had to
+skip. The trainers are the part that did not run. Nothing here claims a run that
+did not happen.</p>
 <nav class="rail"><p class="back"><a href="index.html">every document, described one line each</a></p></nav>
 </main>
 

@@ -61,17 +61,18 @@ everything else here worth reading. The protocol was re-derived by running the
 reference — huggingface/OpenEnv, the Python original — and recording what came
 out of the socket. This file is the record of how.</p>
 <p><strong>And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.</strong> <code>git ls-files '*.py'</code> returns <strong>twenty-two</strong> <code>.py</code>
-files: nineteen under <code>interop/</code>, plus <code>tools/site.py</code>, <code>tools/mutate.py</code> and
+version was not quite true.</strong> <code>git ls-files '*.py'</code> returns <strong>twenty-seven</strong> <code>.py</code>
+files: twenty-four under <code>interop/</code>, plus <code>tools/site.py</code>, <code>tools/mutate.py</code> and
 <code>tools/synthlab_parity.py</code>.
-Of the twenty-two, <strong>twelve import the reference</strong> (<code>import openenv</code>), one imports
-the official <code>mcp</code> SDK and nothing of the reference's, and nine import nothing of
-the reference's at all: eight of those import nothing but the standard library,
-and the ninth imports the owner's own task generator out of the gitignored
+Of the twenty-seven, <strong>fourteen import the reference</strong> (<code>import openenv</code>), one
+imports the official <code>mcp</code> SDK and nothing of the reference's, and twelve import
+nothing of the reference's at all: eleven of those import nothing but the
+standard library or a training framework, and the twelfth imports the owner's own
+task generator out of the gitignored
 <code>reference/synthlm</code>, which is a specification this repository grades itself
-against and is not upstream code. That is the whole population: 12 + 1 + 9 = 22.
+against and is not upstream code. That is the whole population: 14 + 1 + 12 = 27.
 The string <code>BSD-3-Clause</code> appears in exactly one file that is not prose about it.
-All twenty-two are named below — an audit that summarised a directory would be
+All twenty-seven are named below — an audit that summarised a directory would be
 the slogan again:</p>
 <div class="scroll plate"><table>
 <thead><tr><th>What <code>git ls-files '*.py'</code> finds</th><th>What it is</th></tr></thead>
@@ -89,6 +90,11 @@ the slogan again:</p>
 <tr><td><code>interop/interop_verifiers_schema.py</code></td><td>ours. Oracle 6: runs <code>verifiers</code>' own tool-discovery predicate against our <code>GET /schema</code>. Standard library only — <code>ast</code>, <code>json</code>, <code>urllib</code> — importing neither the reference nor <code>mcp</code></td></tr>
 <tr><td><code>interop/train_bandit.py</code></td><td>ours. Oracle 8: <strong>imports</strong> <code>openenv.core.env_client</code> and runs epsilon-greedy against <code>arcade/bandit.c</code> — the oracle whose verdict is a learning curve rather than a diff</td></tr>
 <tr><td><code>interop/bandit_env.py</code></td><td>ours. <code>arcade/bandit.c</code> ported onto the reference's <code>Environment</code> base and <code>create_app</code>, so <code>make record-arcade</code> can time one game on two server implementations. <strong>Imports</strong> the reference; a port, never a copy — there is no upstream bandit to copy from</td></tr>
+<tr><td><code>interop/openenv_text.py</code></td><td>ours. The framework-free core the three training adapters share: it loads the manifest <code>make arcade-up</code> writes, describes each server off its own <code>GET /schema</code>, coerces a model's reply onto whichever action field that schema named, and plays one episode over an RFC 6455 client of its own. Standard library only — the same forty lines <code>recapture.py</code> carries, for the same reason</td></tr>
+<tr><td><code>interop/train_trl.py</code></td><td>ours. The TRL adapter: <strong>imports</strong> the reference (<code>openenv.GenericEnvClient</code> and <code>openenv.core.harness</code>) and hands one session factory to TRL's async-GRPO harness worker. <code>trl</code>, <code>datasets</code> and <code>transformers</code> are imported inside <code>main()</code>, so the session half loads with no trainer installed</td></tr>
+<tr><td><code>interop/train_prime.py</code></td><td>ours. The prime-rl config writer: it describes every manifest entry over the wire and prints a run config. Standard library only, and short, because prime-rl needs no adapter from us — the <code>verifiers</code> OpenEnv taskset already reads the schema itself</td></tr>
+<tr><td><code>interop/train_tinker.py</code></td><td>ours. The Tinker adapter: an <code>Env</code>, an <code>EnvGroupBuilder</code> and an <code>RLDataset</code> written against <code>tinker_cookbook</code>'s own protocol. Imports <code>chz</code>, <code>tinker</code> and <code>tinker_cookbook</code> — a training framework, and nothing of the reference's</td></tr>
+<tr><td><code>interop/adapters_smoke.py</code></td><td>ours. What <code>make adapters</code> runs: four legs that drive the four files above against the real arcade with no GPU and no model. Leg A <strong>imports</strong> the reference and puts upstream's own <code>MCPHarnessAdapter</code> in front of our session</td></tr>
 <tr><td><code>interop/exploit_battery.py</code></td><td>ours. The cheap-heuristic battery: named cheap solvers run over the four arcade task servers' fresh tasks over a real WebSocket, and over the saved control rows under the gitignored <code>reference/synthlm-rows</code>. Standard library only — its RFC 6455 client is the forty lines <code>recapture.py</code> carries, for the same reason</td></tr>
 <tr><td><code>tools/site.py</code></td><td>ours. The static-site generator, standard library only, and one of the three <code>.py</code> outside <code>interop/</code></td></tr>
 <tr><td><code>tools/mutate.py</code></td><td>ours. The <code>make mutate</code> driver — plants one edit per rebuild and grades it on the SAN leg. Standard library only, and the second <code>.py</code> outside <code>interop/</code></td></tr>
