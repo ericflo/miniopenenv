@@ -121,6 +121,9 @@ INDEX = [
         ("docs/FUZZING.md",
          "the six fuzz targets, their invariant oracles, and Autobahn case by "
          "case"),
+        ("docs/TRAINING.md",
+         "how to train a small language model on the arcade's environments "
+         "jointly, with rewards the environments themselves compute"),
     ]),
     ("The evidence", [
         ("docs/PROVENANCE.md",
@@ -602,7 +605,8 @@ def rewrite(target, ctx):
 # mean `for` and `while`; there is no tokenizer here and there will not be one.
 # =============================================================================
 
-FENCE_LANGS = ("", "text", "console", "sh", "c", "json", "jsonc", "make", "dockerfile")
+FENCE_LANGS = ("", "text", "console", "sh", "c", "json", "jsonc", "make",
+               "dockerfile", "python", "toml")
 
 
 def console_line(raw):

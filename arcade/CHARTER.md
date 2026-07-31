@@ -1254,6 +1254,10 @@ which is what licenses the page to print it — site-check's whole-block rule, u
 
 ## 5. The page — site/arcade.html
 
+(Structure superseded: the page's section order, index map, grouped plates and owner-free
+synth-lab framing are now specified by `site/ARCADE-IA.md`; the page decisions below stand
+as the record of how the plates and their anatomy were arrived at.)
+
 Registered in `tools/site.py` HAND_WRITTEN as `("site/arcade.html", "arcade.html",
 "arcade/recordings.txt", False, <standfirst>)` — `ours=False`: the page may not put a word
 in the trainer's mouth. The masthead gains `arcade` after `annotated episode`, every page.

@@ -710,6 +710,7 @@ places the Autobahn oracle was wrong and the code was right.
 | install, vendor, embed, containerize | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 | porting off POSIX | [`docs/PORTING.md`](docs/PORTING.md) — rewrite one file |
 | fourteen servers to train and verify against | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
+| training a small model against them | [`docs/TRAINING.md`](docs/TRAINING.md) — three walkthroughs: TRL, prime-rl, Tinker |
 
 The five-minute version: [`tour/01_minimal.c`](tour/01_minimal.c) →
 [`include/openenv/openenv.h`](include/openenv/openenv.h) → [`envs/echo.c`](envs/echo.c)
@@ -737,11 +738,11 @@ Build targets, each of which knows how to fail:
 ## Provenance
 
 This is a cleanroom implementation. **No upstream code is vendored here.**
-The eighteen `.py` files under [`interop/`](interop/) are ours — twelve *import*
+The nineteen `.py` files under [`interop/`](interop/) are ours — twelve *import*
 the reference rather than copying it, one imports the official `mcp` SDK, and
-five import nothing but the standard library — while `tools/site.py`,
+six import nothing but the standard library — while `tools/site.py`,
 `tools/mutate.py` and `tools/synthlab_parity.py`, which import neither, are the
-nineteenth, the twentieth and the twenty-first `.py` in the tree.
+twentieth, the twenty-first and the twenty-second `.py` in the tree.
 The protocol was re-derived by booting the reference implementation
 and recording what came out of the socket: 103 byte-exact cases — every HTTP header,
 every WebSocket frame, the handshake included — captured in July 2026 at reference

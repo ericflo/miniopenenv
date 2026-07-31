@@ -1,7 +1,7 @@
 <!-- title: the arcade — miniopenenv -->
 <!--
   site/arcade.html — the fourteen arcade servers and the two clients that
-  drive them.
+  drive them. Structure: site/ARCADE-IA.md; tokens: site/BRIEF.md.
 
   Every <pre> below is a verbatim slice of arcade/recordings.txt, which
   `make record-arcade` writes by running the real binaries: each server on its
@@ -14,16 +14,20 @@
   If the recording is re-made, the numbers move: re-cut every plate. The
   quickest way to find what drifted is `make site`, which names each line.
 
-  FOURTEEN PLATES, ONE PAGE (arcade/CHARTER.md §5). The plate anatomy is fixed
-  — two sentences, the hand episode, the run, one caption, one contract table —
-  and each caption spends itself on ONE lesson. Wave 1's captions taught the
-  bar scale, the x axis, the state door and the whole-block rule; wave 2's and
-  wave 3's may point at those and may not re-teach them.
+  FOURTEEN PLATES, ONE PAGE. In order: the intro, the index map (#index), the
+  three commands, the games (plates 1-10), the synth lab (plates 11-14), the
+  outside judges, the boundary essay, the closer. Every plate renders open —
+  the index does the navigating, and every kicker after the index carries the
+  mono `index` return link. The plate anatomy is fixed — two sentences, the
+  hand episode, the run, one caption, one contract table — and each caption
+  spends itself on ONE lesson.
 
-  THE SYNTH LAB (plates 11-14) is the wing that is not games, and its own
-  refusals bind here: "learns" is never said of a programmed solver, the word
-  "infinite" appears once and only beside the measured distinct-count, and
-  nothing on this page says or implies that a seed reproduces a dataset row.
+  THE SYNTH LAB (plates 11-14) is the wing that is not games, and it stands
+  alone: each plate presents its task as a skill — state tracking, rule
+  induction, circuit evaluation, source separation — with what the task
+  resists, priced by the battery. Its refusals bind here: "learns" is never
+  said of a programmed solver, and nothing on this page says or implies that
+  a seed reproduces any frozen row.
 -->
 
 <h1 id="the-arcade">The arcade</h1>
@@ -67,52 +71,39 @@ exits nonzero on a transcript line the recording does not contain, and on a
 figure in this prose the recording never printed.</p>
 
 
-<div class="kicker"><span class="k">THE BOUNDARY</span><i></i></div>
-<h2 id="the-boundary">Which side of the line this is</h2>
+<div class="kicker"><span class="k">INDEX</span><i></i></div>
+<h2 id="index">The plates, one click each</h2>
 
-<p>This repository has two directories of environments and they are not the
-same kind of thing.
-<a href="envs/index.html"><code>envs/</code></a> teaches the protocol: those
-files are corpus-coupled, their bytes are diffed against captured recordings,
-and they may not change. <code>arcade/</code> is built <em>on</em> the
-protocol and is free — it is what a stranger writes after reading the tour.
-Every file under it opens with the same seven lines, and a rule in
-<code>tools/check.sh</code> reads them back: it takes the seven out of
-<code>arcade/CHARTER.md</code> and compares them, byte for byte, against the
-head of every arcade source, so the marking cannot drift one file at a
-time.</p>
-
-<blockquote>ARCADE — built ON the OpenEnv protocol, not part of the teaching
-core. <code>envs/</code> is the other side of this boundary: corpus-coupled
-oracles that may not change, because tests diff their bytes against
-recordings. Delete this directory and no corpus case, oracle verdict or
-generated ledger in this repository changes: the one oracle that names a file
-here skips without it. These are ordinary downstream environments, written
-with the same public API any stranger gets:
-<code>&lt;openenv/openenv.h&gt;</code>, <code>oe_main</code>, and nothing
-else.</blockquote>
-
-<p>That is the useful half of the marking. All fourteen get the whole library —
-sixteen routes, <code>GET /schema</code>, WebSocket sessions, request
-validation, the production flag — from the same public header a consumer
-installs, and they get it without being allowed to touch the evidence.</p>
-
-<p>The word in that banner is <em>proof</em>, and it is narrow because the
-experiment has been run. Move <code>arcade/</code> aside and
-<code>sh tools/check.sh</code> fails two of its rules — and neither one is a
-proof. The first is the citation rule: the root README and the tour link to
-this directory's own note, and a link to a file that is gone is a dead link.
-The second is the count of programs the build produces, which counts these.
-<code>make site</code> stops as well, because this page quotes a recording
-that would have left with the directory. What does not move is everything the
-repository actually asserts: no corpus case, no oracle verdict, no conformance
-figure. The one place the arcade appears in a suite is
-<code>make interop</code>'s eighth oracle, and it skips when the binary is
-absent. The directory's own note is
-<a href="arcade/index.html"><code>arcade/README.md</code></a>.</p>
+<nav class="contents map" aria-label="every plate">
+  <span class="lbl">The games · plates 1-10</span>
+  <ul>
+    <li><a href="#bandit">bandit</a> — the smallest complete learning loop</li>
+    <li><a href="#cartpole">cartpole</a> — a table of boxes learns to balance a pole</li>
+    <li><a href="#snake">snake</a> — features read out of a text grid</li>
+    <li><a href="#g2048">g2048</a> — the state that could not see a direction</li>
+    <li><a href="#wordle">wordle</a> — a string action, and a curve worth a tenth</li>
+    <li><a href="#blackjack">blackjack</a> — a curve that climbs and stops below zero</li>
+    <li><a href="#maze">maze</a> — the world is carved from the seed</li>
+    <li><a href="#pong">pong</a> — the metric is the game itself</li>
+    <li><a href="#connect4">connect4</a> — the opponent lives inside the env</li>
+    <li><a href="#kuhn">kuhn</a> — regret matching, winning downward</li>
+  </ul>
+  <span class="lbl">The synth lab · plates 11-14</span>
+  <ul>
+    <li><a href="#dyna">dyna</a> — state tracking: replay the ops, or no answer exists</li>
+    <li><a href="#inducto">inducto</a> — rule induction: when examples tie, only a bet answers</li>
+    <li><a href="#logic">logic</a> — circuit evaluation: one queried gate, one bit</li>
+    <li><a href="#filtro">filtro</a> — source separation: walk one graph, ignore the other</li>
+  </ul>
+  <p class="also">and: <a href="#run-one">three commands</a> ·
+     <a href="#graded">judges that are not ours</a> ·
+     <a href="#the-boundary">the boundary</a> ·
+     <a href="#bring-a-real-learner">what these are for</a> ·
+     <a href="docs/TRAINING.html">training walkthroughs</a></p>
+</nav>
 
 
-<div class="kicker"><span class="k">RUN ONE</span><i></i></div>
+<div class="kicker"><span class="k">RUN ONE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="run-one">Three commands</h2>
 
 <p>These servers are ordinary targets of the ordinary build, so there is nothing
@@ -141,30 +132,8 @@ different places and the output between them is below, plate by plate.
 arcade/recordings.txt does not contain, and any block that reorders one.</span></figcaption>
 </figure>
 
-<p>Fourteen servers, fourteen ports, two clients — ten games first, then the
-four of the synth lab. This index is the page's own, not the recording's — the
-plates below are in the order the recording made them, which is the order the
-ports ascend:</p>
-
-<table>
-<tr><th>server</th><th>port</th><th>action</th><th>what its plate shows</th></tr>
-<tr><td><a href="#bandit">bandit</a></td><td>8801</td><td><code>{"arm": 0..9}</code></td><td>the smallest complete learning loop there is</td></tr>
-<tr><td><a href="#cartpole">cartpole</a></td><td>8802</td><td><code>{"push": 0/1}</code></td><td>a table of boxes learning to balance a pole</td></tr>
-<tr><td><a href="#snake">snake</a></td><td>8803</td><td><code>{"turn": 0/1/2}</code></td><td>features read out of a text grid by the client</td></tr>
-<tr><td><a href="#g2048">g2048</a></td><td>8804</td><td><code>{"dir": 0..3}</code></td><td>a state that could not see a direction, and its repair</td></tr>
-<tr><td><a href="#wordle">wordle</a></td><td>8805</td><td><code>{"guess": "crane"}</code></td><td>a string action, and a curve worth a tenth of a point</td></tr>
-<tr><td><a href="#blackjack">blackjack</a></td><td>8806</td><td><code>{"hit": 0/1}</code></td><td>a curve that climbs and stops below zero</td></tr>
-<tr><td><a href="#maze">maze</a></td><td>8807</td><td><code>{"move": 0..3}</code></td><td>a world carved out of the reset seed</td></tr>
-<tr><td><a href="#pong">pong</a></td><td>8808</td><td><code>{"paddle": 0/1/2}</code></td><td>a metric that is the game itself</td></tr>
-<tr><td><a href="#connect4">connect4</a></td><td>8809</td><td><code>{"col": 0..6}</code></td><td>an opponent inside the env, and <code>legal_actions</code></td></tr>
-<tr><td><a href="#kuhn">kuhn</a></td><td>8810</td><td><code>{"bet": 0/1}</code></td><td>regret matching, and a curve that wins downward</td></tr>
-<tr><td><a href="#dyna">dyna</a></td><td>8821</td><td><code>{"answer": "B"}</code></td><td>reset as a generator, measured</td></tr>
-<tr><td><a href="#inducto">inducto</a></td><td>8822</td><td><code>{"answer": "A B C"}</code></td><td>a programmed filter, and one learned bet</td></tr>
-<tr><td><a href="#logic">logic</a></td><td>8823</td><td><code>{"answer": "1"}</code></td><td>a reward you can re-derive with a pencil</td></tr>
-<tr><td><a href="#filtro">filtro</a></td><td>8824</td><td><code>{"answer": "alpha"}</code></td><td>half the context is adversarial noise</td></tr>
-</table>
-
-<p>What follows is one plate per server. Each shows an episode driven by hand —
+<p>What follows is one plate per server, in the order the recording made them,
+which is the order the ports ascend. Each shows an episode driven by hand —
 so you can see the shape of an observation before anything learns — and then
 the client run. Both blocks are in the order the
 recording has them, from the reset to the close, because a transcript with a
@@ -173,7 +142,20 @@ contradicts it; where a plate abridges, it prints a <code>...</code> line and
 you can see the cut.</p>
 
 
-<div class="kicker"><span class="k">PLATE 1 · BANDIT</span><i></i></div>
+<div class="kicker"><span class="k">THE GAMES · PLATES 1-10</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="games">Ten games, one trainer</h2>
+
+<p>Ten games, and one trainer that plays them all.
+<code>arcade/train.c</code> opens a WebSocket to whichever server is running,
+and every feature it uses arrived as JSON on that socket. The ten are not ten
+of one kind. One has an opponent living inside the environment, moving between
+your action and your observation. One carves its world out of the reset seed.
+One pays a reward that can only be sampled, and stops below zero. One measures
+a metric that is the game itself. And the last is not estimating a value at
+all — its chart wins by falling.</p>
+
+
+<div class="kicker"><span class="k">PLATE 1 · BANDIT</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="bandit">Ten arms, and the smallest complete loop there is</h2>
 
 <p>Ten slot machines in a row, each paying one or nothing at its own fixed
@@ -249,7 +231,7 @@ arcade/recordings.txt does not contain.</span></figcaption>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 2 · CARTPOLE</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 2 · CARTPOLE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="cartpole">A pole that falls over unless you keep moving</h2>
 
 <p>The classic control problem, with the Barto-Sutton-Anderson equations
@@ -326,7 +308,7 @@ or the step cap</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 3 · SNAKE</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 3 · SNAKE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="snake">The one everybody already knows</h2>
 
 <p>A snake on a small grid, a piece of food, and three choices at every step:
@@ -404,7 +386,7 @@ and a hundredth either way for closing on the food or drifting off it</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 4 · G2048</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 4 · G2048</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="g2048">2048, and the state that could not see a direction</h2>
 
 <p>The tile game, with the real merge rules: one merge per tile per move, a
@@ -491,7 +473,7 @@ required, and a move that shifts nothing is legal</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 5 · WORDLE</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 5 · WORDLE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="wordle">Strings in, colours back</h2>
 
 <p>The word game, with the real two-pass rule: greens first, then yellows
@@ -579,19 +561,7 @@ fifth back for a word not in the list</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">WAVE 2</span><i></i></div>
-<h2 id="wave-2">Five more, and not five more of the same</h2>
-
-<p>The five plates that follow arrived as a second wave, and each carries
-something the first five did not. One has an opponent living inside the
-environment, moving between your action and your observation. One grows its
-world out of the reset seed; one pays a reward you can only sample, and stops
-below zero; one measures a metric that is the game itself. The last is not
-estimating a value at all, and its chart wins by falling — and the same trainer
-plays all of them, over the same wire, every game still one file.</p>
-
-
-<div class="kicker"><span class="k">PLATE 6 · BLACKJACK</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 6 · BLACKJACK</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="blackjack">The textbook's own game, dealt over a socket</h2>
 
 <p>Sutton and Barto's Example 5.1, dealt over a socket: a deck that never runs
@@ -671,7 +641,7 @@ non-terminal hit pays nothing</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 7 · MAZE</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 7 · MAZE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="maze">The world is the seed</h2>
 
 <p>A maze of 225 squares, drawn as text, with you at the top left and the goal
@@ -752,7 +722,7 @@ because the signal lives at the end</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 8 · PONG</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 8 · PONG</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="pong">The most famous rally in computing, one paddle of it</h2>
 
 <p>A ball on a unit court, a paddle on the left wall, and three choices: up,
@@ -828,7 +798,7 @@ defaults to stay</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 9 · CONNECT4</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 9 · CONNECT4</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="connect4">The opponent lives in the env, and legal_actions is just a field</h2>
 
 <p>Seven columns, six rows, and an opponent that is part of the environment:
@@ -911,7 +881,7 @@ plus <code>legal_actions</code> — the columns not yet full — and
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 10 · KUHN</span><i></i></div>
+<div class="kicker"><span class="k">PLATE 10 · KUHN</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="kuhn">The smallest real poker, and a chart that wins downward</h2>
 
 <p>Three cards, one chip each in the pot, and one decision per player: pass,
@@ -999,64 +969,55 @@ is zero-sum and the trainer flips the sign for seat 1 itself</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">THE SYNTH LAB</span><i></i></div>
-<h2 id="synth-lab">Four that are not games: a dataset, turned back into its distribution</h2>
+<div class="kicker"><span class="k">THE SYNTH LAB · PLATES 11-14</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="synth-lab">Four tasks that are not games</h2>
 
-<p>The four plates that follow are the environment versions of four
-synthetic-pretraining datasets published by this repository's owner —
-<a href="https://huggingface.co/datasets/ericflo/dyna-50M">dyna-50M&#8239;&#8599;</a>,
-<a href="https://huggingface.co/datasets/ericflo/inducto-50M">inducto-50M&#8239;&#8599;</a>,
-<a href="https://huggingface.co/datasets/ericflo/logic-50M">logic-50M&#8239;&#8599;</a>
-and
-<a href="https://huggingface.co/datasets/ericflo/filtro-50M">filtro-50M&#8239;&#8599;</a>,
-fifty million rows apiece, generated by
-<a href="https://github.com/ericflo/synthlm">synthlm&#8239;&#8599;</a> — and the
-commission for them was one sentence: <em>I don't like the idea that it's a
-dataset instead of an environment where we could generate infinite data.</em>
-A dataset is a frozen sample and can be exhausted, memorised and contaminated
-against; an environment is the distribution the sample came from, and reset is
-the generator. The runs below open with the measurement of exactly that: a
-thousand seeds, a thousand distinct tasks, no repeats, at tens of thousands of
-tasks a second over the wire. Each server also computes its own answer in the
-same call that mints the task and pays <code>reward</code> 1 for an exact match
-and 0 for anything else — a prompt, a completion and a reward the environment
-can defend, which is the verifiable-reward shape a GRPO-style trainer such as
+<p>The four plates that follow are not games. Each server mints a problem as
+text, computes its own answer in the same call, and pays <code>reward</code> 1
+for an exact match and 0 for anything else. Four tasks, four skills:
+<a href="#dyna">dyna</a> is state tracking, <a href="#inducto">inducto</a> is
+rule induction, <a href="#logic">logic</a> is circuit evaluation, and
+<a href="#filtro">filtro</a> is source separation.</p>
+
+<p>Reset is a generator, and every reset mints a fresh task from its seed. The
+runs below open with the measurement: a thousand seeds, a thousand distinct
+tasks, no repeats, at tens of thousands of tasks a second over the wire. The
+same seed twice is byte-identical. Difficulty is a knob on reset (1, 2
+or 3). Dyna, logic and filtro sweep all three and print a row apiece, so the
+table names what the knob moves. Inducto holds it at 3 and spends its run on a
+learning curve instead.</p>
+
+<p>Each task is a prompt, an answer, and a reward the environment can defend —
+the verifiable-reward shape a GRPO-style trainer consumes. (GRPO: sample
+several answers per prompt, score each, push the model toward the ones the
+reward preferred;
 <a href="https://github.com/huggingface/trl">TRL&#8239;&#8599;</a>'s
-<code>GRPOTrainer</code> consumes. What is rebuilt here is the grammar, not the
-files: no seed reproduces a dataset row, nothing in this repository replays the
-generator's random-number stream, and the four servers are original C written
-from the task specifications rather than ported from them.</p>
+<code>GRPOTrainer</code> is one.) Each generator was measured against a
+battery of cheap readers — answer by position, by output length, by one token,
+by the previous answer — and cut until those shortcuts price at chance. Each
+caption below names what its task resists, and
+<a href="#graded">the battery</a> prints the ledger. To train a language model
+against them, start at <a href="docs/TRAINING.html">docs/TRAINING.md</a>.</p>
 
 <p>Three of the four runs below print <code>learns    nothing</code> on their
-own second line, because these tasks were built to pretrain a language model
-and not to be learned by a table of values: the client parses the text and
-computes the answer, which proves the reward channel end to end and prices what
+own second line. That is because these are text-in, text-out tasks for a
+language model, not value-table games. The client parses the text and computes
+the answer. That proves the reward channel end to end, and prices what
 guessing pays beside it. Only <code>inducto</code> has a decision buried in it,
 and only <code>inducto</code> gets a curve.</p>
 
-<p>And these four are not faithful copies. Each was measured against the
-published rows by a battery of cheap solvers, and where the original design
-handed those solvers free points the generator here was re-cut rather than
-reproduced: shuffled emission order in filtro, a circuit grown outward from the
-gate that was asked about in logic, an inventory with no singleton output
-lengths in inducto, and dyna's three questions asked one at a time instead of
-answered inline. Every plate below carries one sentence saying where its
-distribution deliberately leaves the dataset's, with the measurement that made
-the case beside it — and
-<a href="#graded">the battery section</a> prints both populations' columns
-together, because a number about ours with no number about theirs beside it is
-an opinion.</p>
 
+<div class="kicker"><span class="k">PLATE 11 · DYNA · STATE TRACKING</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="dyna">State tracking: the answer exists only after the replay</h2>
 
-<div class="kicker"><span class="k">PLATE 11 · DYNA</span><i></i></div>
-<h2 id="dyna">Reset is the generator, and here is the rate</h2>
-
-<p>A list of symbols is shuffled, then a run of operations is applied to it —
+<p>State tracking is holding a changing arrangement in your head, and this
+server grades exactly that. A list of symbols is shuffled, then a run of
+operations is applied to it —
 swap two, rotate left, rotate right, reverse a segment — and three questions
 are asked about the arrangement that comes out: what is standing at this
 position, or where did this element end up. The answers are nowhere in the
 text. They exist only after somebody replays every operation in order, which is
-why this family is a state-tracking task and not a lookup.</p>
+what makes this state tracking and not a lookup.</p>
 
 <figure>
 <pre class="console wrap">
@@ -1104,8 +1065,7 @@ this wing exists. A thousand resets produced a thousand distinct
 judge, <code>distinct by 64-bit FNV-1a over input_text</code>, because a hash
 equality is the check that actually ran. Reset the same seed twice and the two
 texts are byte-identical, so the distribution is a faucet and not a slot
-machine. The published file for this family holds fifty million rows and ends;
-the server holds none and does not. The episode is three steps long and the
+machine. The episode is three steps long and the
 hand-driven exchange above is why: one arrangement, three questions, a step
 each — <code>query_index</code> counts 1, 2, 3 while <code>STATE</code> and
 <code>OPS</code> hold the same bytes and only the <code>QUERY</code> tail moves
@@ -1114,22 +1074,18 @@ each — <code>query_index</code> counts 1, 2, 3 while <code>STATE</code> and
 the sweep's columns count answers: a programmed replay took all
 <strong>4500</strong>, and a guess of the right shape — a uniform element or a
 uniform index, to match whichever kind of question was asked — took 514.
-<em>Two deltas.</em> The -50M training rows ask the same three queries and print
-every answer inline, which an environment may not do; this one asks them one at
-a time with no answer in any prompt, and no two of the three name the same place
-in the final arrangement — so <code>copy-previous-answer</code> scores 7.5% on
-the real rows and 0.0% here. That zero is bought, not free: the guesser that
+<em>What this task resists is answer reuse.</em> No two of the three queries
+name the same place in the final arrangement, so copying the previous answer
+scores 0.0% here. That zero is bought, not free: the guesser that
 inverts it, crossing the previous answers off and picking uniformly, is paid
 +0.9 points at difficulty 1 for it, and the battery prints that row
 (<code>uniform-minus-previous</code>) beside the zero rather than resting on the
-zero alone. The second delta is the operation counts: the published rows draw
-5-30 operations whatever their label says, and a reader that sums the rotations
-and ignores <code>SWAP</code> and <code>REVERSE</code> outright — no list
-tracking at all — takes 16.0% of the published rows where chance is 12.1%, and
-took nearly twice chance at the specification's own difficulty 1. A short run of
-permutations does not mix, so this env draws 20-30, 25-40 and 40-60 operations,
-and that reader is inside half a point of chance at every level: 16.4%, 9.8%
-and 6.3% against 17.0%, 10.2% and 6.2%.
+zero alone. It resists skimming the operations too. A reader that sums the
+rotations and ignores <code>SWAP</code> and <code>REVERSE</code> — no
+list tracking at all — is inside half a point of chance at every level: 16.4%,
+9.8% and 6.3% against 17.0%, 10.2% and 6.2%. A short run of
+permutations does not mix, which is why the presets draw 20-30, 25-40 and
+40-60 operations.
 <span class="from">— make record-arcade; site-check refuses any line
 arcade/recordings.txt does not contain.</span></figcaption>
 </figure>
@@ -1159,14 +1115,15 @@ time</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 12 · INDUCTO</span><i></i></div>
-<h2 id="inducto">The filter is programmed; only the bet is learned</h2>
+<div class="kicker"><span class="k">PLATE 12 · INDUCTO · RULE INDUCTION</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="inducto">Rule induction: the filter is programmed; only the bet is learned</h2>
 
-<p>A hidden rule is drawn from a fixed inventory — reverse, rotate, drop,
-interleave, sort, mirror, a Caesar shift, and composites of those — applied to
-a few short sequences of letters, which you are shown before being handed one
-more sequence to transform. The shots do not always pin the rule down. That gap
-is the task.</p>
+<p>Rule induction is naming a hidden transformation from worked examples of
+it. Here the hidden rule is drawn from a fixed inventory — reverse, rotate,
+drop, interleave, sort, mirror, a Caesar shift, and composites of those —
+applied to a few short sequences of letters, which you are shown before being
+handed one more sequence to transform. The shots do not always pin the rule
+down. That gap is the task.</p>
 
 <figure>
 <pre class="console wrap">
@@ -1226,24 +1183,23 @@ the draw-weighted one — the Bayes ceiling, because difficulty 3 draws a
 complexity-3 rule five times for every three complexity-2 rules — pays 68.0%.
 The curve is climbing toward that and has not reached it. Bucket size is 189
 ties, and a bucket that small still swings ten points, which is why the shape
-matters and no single bucket does. <em>The delta:</em> the datasets' inventory
-is twenty-six rules, and their output lengths pin the rule outright on 16.0% of
-real rows — one shot's length is enough when a length class has one member.
-This env declares fifty-two: every published rule kept, and one more added for
-each, placed so that every output length in every pool has at least two
-producers — the tightest class in any pool holds exactly two. The battery scores the same reader on both populations —
-identification by length alone, 16.0% on the real rows and 0.0% here — and the
-tie rate the twins create, 3.1% of tasks at difficulty 3, is what this curve is
+matters and no single bucket does. <em>What this task resists is naming the
+rule by output length alone.</em> The inventory declares fifty-two rules,
+placed so that every output length in every pool has at least two
+producers — the tightest class in any pool holds exactly two. So length alone
+identifies the rule on 0.0% of tasks, and the ties that closure creates — 3.1%
+of tasks at difficulty 3 — are what this curve is
 drawn from. What the closure does <em>not</em> buy is worth saying in the same
 breath, because a closed inventory of fifty-two is only about 5.7 bits: keep
 each output's length and the letter at each end and the rule is still named on
 79.9% of difficulty-3 tasks; keep every letter but throw the order away and it
-is named on 10.2%. Length alone names nothing, which was the exploit; the rest
-is evidence a solver is supposed to use. And the shot range is the
-specification's own 1-3 here, so this is the only population that prints a
-one-shot prompt — 33.6% of difficulty-3 tasks — and eleven of every twelve of
+is named on 10.2%. Length alone names nothing, which was the shortcut to
+close; the rest is evidence a solver is supposed to use. And the shot range
+runs 1-3 at the hardest difficulty, so a one-shot prompt is real
+— 33.6% of difficulty-3 tasks — and eleven of every twelve of
 the ties this curve is drawn from come from exactly those draws. Raising the
-floor was pre-registered and then declined in writing, because it would have
+floor was pre-registered in <code>arcade/CHARTER.md</code> and then declined
+in writing, because it would have
 deleted the only decision this plate ever plots.
 <span class="from">— make record-arcade; site-check refuses any line
 arcade/recordings.txt does not contain.</span></figcaption>
@@ -1266,10 +1222,11 @@ from</td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 13 · LOGIC</span><i></i></div>
-<h2 id="logic">Two implementations of one specification, agreeing</h2>
+<div class="kicker"><span class="k">PLATE 13 · LOGIC · CIRCUIT EVALUATION</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="logic">Circuit evaluation: two implementations of one specification, agreeing</h2>
 
-<p>A small boolean circuit is printed as text: input bits, then gates —
+<p>Circuit evaluation is running a printed circuit in your head, gate by gate.
+A small boolean circuit is printed as text: input bits, then gates —
 <code>AND</code>, <code>OR</code>, <code>XOR</code>, <code>NAND</code>,
 <code>NOR</code>, <code>NOT</code> — each reading inputs or earlier gates, and
 one gate is queried. The answer is one bit, which makes a coin worth exactly
@@ -1319,24 +1276,26 @@ agreed on all fifteen hundred, and the coin beside them took 717 — which is
 what a one-bit answer pays and is the reason this plate has a sweep and not a
 curve. That agreement is the plate's whole point: a reward is only worth
 training against when two implementations of the specification produce the same
-number, and here the number is 1500/1500 with a coin at half. <em>Two deltas.</em>
-The first is the answer bit. A gate's truth table is lopsided —
+number, and here the number is 1500/1500 with a coin at half.
+<em>What this task resists is answering from the queried operator's bias.</em>
+A gate's truth table is lopsided —
 <code>AND</code> answers 1 on one row in four, <code>OR</code> on three — so a
-circuit whose input bits are drawn before its answer hands the queried gate its
-operator's bias, and a reader that reads exactly one token, the operator name of
-the gate the <code>QUERY</code> names, is paid <strong>66.0%</strong> against a
-coin on the published rows. Here that bit is a fair coin flipped before the
+circuit that drew its inputs first would hand the queried gate its
+operator's bias. Here the answer bit is a fair coin flipped before the
 circuit exists, and the inputs are drawn last from the assignments that produce
-it; the same reader is paid <strong>51.4%</strong>, <strong>49.9%</strong> and
-<strong>48.7%</strong>, and every one of the seven other readers in the battery
-is inside two points of even too. The gate that no input can move — 17.0% of
-published rows, where a coin cannot be forced — is redrawn here to 0.0%.
-The second delta is padding: a circuit can carry gates the queried gate never
-reads, and the -50M rows are 41.4% padding by that measure. This generator draws
-the queried gate's cone FIRST and pads outward to a cap, so the printed circuit
-is at least 70% cone at every difficulty; the battery reads it back as 73.8% at
-difficulty 3 against the published rows' 55.7% at difficulty 3, 58.6% across all
-of them. Difficulty now buys depth and XOR density rather than decoration: the
+it. So the reader that reads exactly one token — the operator name of
+the gate the <code>QUERY</code> names — is paid <strong>51.4%</strong>,
+<strong>49.9%</strong> and
+<strong>48.7%</strong>, a coin's wage. Every one of the seven other readers
+in the battery
+is inside two points of even too. And a gate no input can move, which no coin
+can be forced on, occurs on 0.0% of tasks.
+Padding is bounded as well. A circuit can carry gates the queried gate never
+reads, so this generator draws
+the queried gate's cone — the gates the answer actually depends on — FIRST and
+pads outward to a cap, and the printed circuit
+is at least 70% cone at every difficulty.
+Difficulty buys depth and XOR density rather than decoration: the
 cone goes from 5.027 gates to 13.991 while the print goes from 6.549 to 18.973.
 <span class="from">— make record-arcade; site-check refuses any line
 arcade/recordings.txt does not contain.</span></figcaption>
@@ -1359,10 +1318,11 @@ until <code>done</code></td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">PLATE 14 · FILTRO</span><i></i></div>
-<h2 id="filtro">Half the context is there to be ignored</h2>
+<div class="kicker"><span class="k">PLATE 14 · FILTRO · SOURCE SEPARATION</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="filtro">Source separation: half the context is there to be ignored</h2>
 
-<p>Two graphs are interleaved into one list of edges. One uses Greek letters,
+<p>Source separation is following one signal while a second is woven through
+it. Two graphs are interleaved into one list of edges. One uses Greek letters,
 the other colour names, and they never share a node; the query walks a stated
 number of hops through one of them. Every edge belonging to the other stream is
 there to be suppressed, and at the hardest preset the interleaving stops being
@@ -1405,15 +1365,17 @@ preset  knobs                                         exact match   chance answe
 3000 tasks · 3000 steps · 0.1 s · 30574 steps/s
 answered 1500/1500 · chance 179/1500 · two implementations agreed on every task
 </pre>
-<figcaption><span class="lead">Plate 14.</span> This is the plate where the
-contrast IS the lesson, so read the edge list above before the table. Stream
+<figcaption><span class="lead">Plate 14.</span> Read the edge list above
+before the table, because the order of it is the plate.
+<em>What this task resists is reading by position.</em> Stream
 A's edges are printed in an order that has nothing to do with the walk —
-<code>beta</code>, then <code>eta</code>, then <code>alpha</code> — and that
-shuffle is the revision. In the -50M rows each stream prints in walk order, so
-<code>hops=k</code> collapses into "read k edges further down the list": the
-battery's positional reader, which never separates the streams at all, scores
-100.0% on every published row and 16.8% here at the hardest preset, against
-18.4% for a guesser that reads nothing but the hop count. That 18.4% is the
+<code>beta</code>, then <code>eta</code>, then <code>alpha</code> — so
+<code>hops=k</code> never collapses into "read k edges further down the list".
+The battery's positional reader, which never separates the streams at all,
+scores 16.8% at the hardest preset, against
+18.4% for a guesser that reads nothing but the hop count. And the A-list
+chains end-to-start on only 9.4% of tasks at that preset, which is
+what a shuffled list does by arithmetic. That 18.4% is the
 looser of the two baselines the battery prints, and deliberately so: true chance
 here is 8.9% — a walk of 1..n-1 on a ring of n can never come home, so a guesser
 who only crosses off the start pays 1/(n-1), the row called
@@ -1421,13 +1383,11 @@ who only crosses off the start pays 1/(n-1), the row called
 looser one because that baseline also collects every <code>hops=1</code> row for
 free, and taking those is the only thing the reader does that a correct solver
 does not. Against the honest floor it is 16.8% to 8.9%, and against the fair
-comparison 16.8% to 18.4%. The A-list chains
-end-to-start on 100.0% of real rows and 9.4% of ours at that preset, which is
-what a shuffled list does by arithmetic.
-<em>The delta:</em> emission order is shuffled per stream and <code>hops</code>
+comparison 16.8% to 18.4%.
+And <code>hops</code>
 is drawn uniform on 1..n-1 rather than from a preset window, so no fixed offset
-and no floor — "never the immediate successor" was worth points when the
-smallest hop was two — beats a uniform draw over the nodes the walk can reach.
+and no floor — "never the immediate successor" would be one —
+beats a uniform draw over the nodes the walk can reach.
 The sweep stays a sweep: a parser reads the <code>A:</code> edges, never looks
 at <code>B:</code>, and walks, taking every one of fifteen hundred against 179
 for the uniform guess. Suppression is a difficulty for <em>attention</em>, not
@@ -1453,17 +1413,17 @@ until <code>done</code></td></tr>
 </table>
 
 
-<div class="kicker"><span class="k">GRADED BY SOMEBODY ELSE</span><i></i></div>
+<div class="kicker"><span class="k">GRADED BY SOMEBODY ELSE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="graded">Judges that are not ours</h2>
 
 <p>A page that grades its own games is a page that agrees with itself. So the
-recording ends with two sections whose judge is the upstream project's code —
-and, between them, two that hold the synth lab against the datasets it
-replicates: one on grammar, one on how much of the grading a reader who never
-does the work can collect. Both skip, in writing, on a clone that has no copy
-of the published rows.
+recording ends with three judges: the upstream project's own conformance
+suite, a battery of cheap readers with a control population beside it, and the
+same game timed on two servers — theirs and ours.
 The first is <code>openenv validate</code>, the reference's own conformance
-suite: six required criteria, run over the network against three of the ten,
+suite — the reference being huggingface/OpenEnv, the Python implementation
+this repository was captured from. Six required criteria, run over the network
+against three of the ten,
 with nothing of ours in the loop but the server being graded. Connect four is
 one of the three on purpose — if a made-up observation field like
 <code>legal_actions</code> were going to trouble somebody else's conformance
@@ -1514,43 +1474,15 @@ what should happen — and until this ran, nobody had checked.
 arcade/recordings.txt does not contain.</span></figcaption>
 </figure>
 
-<figure>
-<pre class="console wrap">
-$ python3 tools/synthlab_parity.py dyna reference/synthlm-rows/dyna.json http://127.0.0.1:8821 --prove
-dyna     grammar  rows 100/100 · env 1000/1000   (6033 resets/s over HTTP)
-         d1       rows state_size 5-15 · num_ops 5-29     env state_size 5-7 · num_ops 20-30
-         d2       rows state_size 5-15 · num_ops 6-30     env state_size 8-12 · num_ops 25-40
-         d3       rows state_size 5-14 · num_ops 7-25     env state_size 13-20 · num_ops 40-60
-         label    rows draw the DEFAULT range at every label (state 5-15, ops 5-30);
-                  env moves the knobs with the label (state 5-7, ops 20-30 / state 8-12, ops 25-40 / state 13-20, ops 40-60)
-
-...
-  --- infinite + seeded ------------------------------------------
-...
-  seed 7 d2 twice          byte-identical (641 chars)
-...
-  seed 7 d2 vs d3          different task (the knob moves)
-</pre><figcaption><span class="lead">The difficulty column, and the difficulty
-knob.</span> One grammar per family, and both sides parsed under it: a hundred
-rows pulled out of the published file, stripped to the evaluation form by the
-generator's own <code>rsplit</code>, and a thousand fresh resets of the running
-server. Abridged at every <code>...</code>; the other three families print the
-same four lines dyna does. The second row is the wing's whole argument, and it
-is a measurement rather than a slogan: the frozen file labels every row 1, 2 or
-3 and then draws its knobs from one default range whatever the label says, so
-<code>difficulty</code> there is a column you can read — here it is a control
-that moves. What is claimed is grammar. Byte equality with a frozen row is not
-claimed, not checked and not true.
-<span class="from">— make record-arcade; site-check refuses any line
-arcade/recordings.txt does not contain.</span></figcaption>
-</figure>
-
-<p>The third judge is the one wave 3b added, and it grades the four task
-servers against the thing a parity check cannot see: a task that a fixed-position
+<p>The second judge is the battery the synth-lab captions have been quoting.
+A task that a fixed-position
 reader answers without doing the work is a task in the shape of a task. So a
-battery of deliberately stupid solvers runs over 2,000 fresh tasks per family per
-difficulty — and the same solvers run over the published rows, which is the
-column that makes the other column mean something.</p>
+battery of deliberately stupid solvers runs over 2,000 fresh tasks per family
+per difficulty. The same solvers run over a second population the
+header below calls <code>real rows</code>: a frozen sample of rows in the same
+grammar, a hundred per family, held as the control. A fixed file is where a
+cheap reader gets paid, so a claim of resistance needs a population that does
+not resist beside it.</p>
 
 <figure>
 <pre class="console wrap">
@@ -1586,17 +1518,21 @@ oracle: this file's solver re-derived the graded answer on every task of both po
 
 </pre><figcaption><span class="lead">The contrast is the claim.</span> Abridged
 at every <code>...</code>; the recording carries four whole tables and a graded
-bar list. Read the pairs across: a positional reader that never separates
-filtro's two streams takes 100.0% of the published rows and 16.8% of ours; the
-published A-lists chain end-to-start on 100.0% of rows and ours on 9.4%; a
+bar list. One frame governs every pair: a fixed file rewards position, padding
+and repetition, and a generator that shuffles emission, draws the answer before
+the circuit, and re-mints per seed does not — the pairs across are that
+sentence, measured. A positional reader that never separates
+filtro's two streams takes 100.0% of the real rows and 16.8% of ours; the
+control's A-lists chain end-to-start on 100.0% of rows and ours on 9.4%; a
 one-token reader of the queried gate's operator takes 66.0% there and 48.7%
-here, and 17.0% of published circuits have a queried gate no input bit can move
+here, and 17.0% of the control circuits have a queried gate no input bit can
+move
 against 0.0% of ours; copy-the-previous-answer pays 7.5% there and 0.0% here,
-and 40.0% of published episodes ask one question twice (a position and the
+and 40.0% of the control episodes ask one question twice (a position and the
 element standing at it) against 0.0% of ours; summing the rotations while
 ignoring <code>SWAP</code> and <code>REVERSE</code> takes 16.0% there against
 12.1% chance, and 6.3% here at difficulty 3 against a 6.2% chance; output length alone
-names the rule on 16.0% of published rows and 0.0% of ours. Two baselines are
+names the rule on 16.0% of the control rows and 0.0% of ours. Two baselines are
 printed for filtro and the looser one is deliberate:
 <code>uniform-minus-start</code> is the honest floor a walk of 1..n-1 leaves
 (19.1 / 11.4 / 8.9), while <code>one-hop-free uniform</code> also collects every
@@ -1612,7 +1548,7 @@ carries the failure out in its exit status.
 arcade/recordings.txt does not contain.</span></figcaption>
 </figure>
 
-<p>The second judge that is not ours is a price tag. <code>interop/bandit_env.py</code> is
+<p>The third judge is a price tag. <code>interop/bandit_env.py</code> is
 <code>arcade/bandit.c</code> ported onto the reference's own server — their
 <code>create_app</code>, their routing, their pydantic validation, under
 uvicorn — so the same trainer, at the same seed, over the same protocol, can be
@@ -1652,7 +1588,47 @@ asserts the learner improved, so each side has now trained the other's.
 arcade/recordings.txt does not contain.</span></figcaption>
 </figure>
 
-<div class="kicker"><span class="k">BRING A REAL LEARNER</span><i></i></div>
+<div class="kicker"><span class="k">THE BOUNDARY</span><i></i><a class="up" href="#index">index</a></div>
+<h2 id="the-boundary">Which side of the line this is</h2>
+
+<p>This repository has two directories of environments and they are not the
+same kind of thing.
+<a href="envs/index.html"><code>envs/</code></a> teaches the protocol: those
+files are corpus-coupled, their bytes are diffed against captured recordings,
+and they may not change. <code>arcade/</code> is built <em>on</em> the
+protocol and is free — it is what a stranger writes after reading the tour.
+Every file under it opens with the same seven lines, and a rule in
+<code>tools/check.sh</code> reads them back: it takes the seven out of
+<code>arcade/CHARTER.md</code> and compares them, byte for byte, against the
+head of every arcade source, so the marking cannot drift one file at a
+time.</p>
+
+<blockquote>ARCADE — built ON the OpenEnv protocol, not part of the teaching
+core. <code>envs/</code> is the other side of this boundary: corpus-coupled
+oracles that may not change, because tests diff their bytes against
+recordings. Delete this directory and no corpus case, oracle verdict or
+generated ledger in this repository changes: the one oracle that names a file
+here skips without it. These are ordinary downstream environments, written
+with the same public API any stranger gets:
+<code>&lt;openenv/openenv.h&gt;</code>, <code>oe_main</code>, and nothing
+else.</blockquote>
+
+<p>That is the useful half of the marking. All fourteen get the whole library —
+sixteen routes, <code>GET /schema</code>, WebSocket sessions, request
+validation, the production flag — from the same public header a consumer
+installs, and they get it without being allowed to touch the evidence.</p>
+
+<p>The word in that banner is <em>proof</em>, and it is narrow because the
+experiment has been run. Move <code>arcade/</code> aside and what fails is
+citation and count — dead links to this directory's note, a program tally,
+this page's quotations — while every corpus case, oracle verdict and
+conformance figure stands. The one place the arcade appears in a suite is
+<code>make interop</code>'s eighth oracle, and it skips when the binary is
+absent. The directory's own note is
+<a href="arcade/index.html"><code>arcade/README.md</code></a>.</p>
+
+
+<div class="kicker"><span class="k">BRING A REAL LEARNER</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="bring-a-real-learner">What these are for</h2>
 
 <p>The clients on this page are deliberately small: ten short algorithms in one
@@ -1680,7 +1656,9 @@ instance. Nothing here needs a GPU, a container or a Python runtime; the whole
 arcade is sixteen binaries and no dependencies. If your learner is slower than
 these numbers — and a learner that reads a board and computes a gradient will
 be — then the environment is not your bottleneck, which is the only claim this
-page is making.</p>
+page is making. Three walkthroughs for training a small language model on
+these servers jointly — TRL, prime-rl, and the Tinker API — are in
+<a href="docs/TRAINING.html">docs/TRAINING.md</a>.</p>
 
 <p>Read next:
 <a href="docs/TOUR.html">the tour</a>, which is how these were written;
