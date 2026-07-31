@@ -480,8 +480,8 @@ source.
    TRAINING.md's verified/illustrative rule.
 3. §3.3: the kicker row may end in one mono `--ink-2` link on hand-written
    pages (the `index` return).
-4. §3.4: `python` and `toml` join the plain-rendered fence languages
-   (`tools/site.py` must accept them; they get no tokenizer, like `c`).
+4. §3.4: `python` and `toml` join the fence languages (`tools/site.py`
+   must accept them; they are tokenized like `c`).
 
 ## 5. The gates, per phase
 

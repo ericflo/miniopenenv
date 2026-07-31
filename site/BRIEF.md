@@ -182,11 +182,14 @@ docs or the code.
   --tx:      #2F5A8C;  /* client >> ; also links */
   --rx:      #2E6B45;  /* server << ; also ok verdicts */
   --err:     #A23B2A;  /* FAIL verdicts, error vocabulary */
+  --syn-num: #8A5A18;  /* syntax: numbers */
+  --syn-ty:  #6E4E8E;  /* syntax: types, keys, directives */
 }
 @media (prefers-color-scheme: dark) { :root {
   --paper:   #15130E;  --ink:  #E5E0D4;  --ink-2: #9A9486;
   --rule:    #2C2920;  --code-bg: #1C1913;
   --tx:      #8FB6E4;  --rx:   #85C29B;  --err:  #E08D75;
+  --syn-num: #D9B36C;  --syn-ty: #BFA1DC;
 } }
 ```
 
@@ -238,12 +241,28 @@ as an oversight rather than a design.
   `>>` → `.tx`; `<<` → `.rx`; `~` → `.note` (`--ink-2`, italic);
   first token `ok` → that token `.ok` in `--rx`; first token `FAIL` → `.fail`
   in `--err`; everything else `--ink`.
-- That grammar is the entire highlighting system. `c`, `sh`, `json`, `jsonc`,
-  `make`, `dockerfile`, `text`, `python`, `toml` fences render plain `--ink`,
-  except full-line `#` comments in `sh` fences, which render `--ink-2`. No
-  tokenizer, no rainbow (`python` and `toml` exist for docs/TRAINING.md and
-  get the same nothing every other language gets). An unknown fence language
-  fails the build.
+- **Code fences are syntax-highlighted, restrained.** `c`, `python`, `sh`,
+  `json`, `jsonc`, `make`, `dockerfile` and `toml` fences are set by a
+  hand-written lexer per language in `tools/site.py` — still Python stdlib
+  only, still no JavaScript: the highlighting is spans, emitted at build
+  time. Eight token classes: `.tok-k` keywords (including make's
+  `include`/`ifeq`) in `--tx`; `.tok-s` strings in `--rx`; `.tok-n` numbers
+  in `--syn-num`; `.tok-t` types, builtins and JSON/TOML keys in `--syn-ty`;
+  `.tok-v` `$variables` in `--err`; `.tok-f` calls, commands and make
+  targets in bold `--ink`; `.tok-p` `#` preprocessor lines and Python
+  `@decorators` in `--syn-ty`; `.tok-c` comments in `--ink-2` italic — the
+  `~` voice, because that is what annotation already sounds like on this
+  site. One deliberate piece of house knowledge: in `c` fences the
+  repository's own `oe_`/`OE_` namespace takes `.tok-t` even in call
+  position — the docs teach that API, so it is set apart as library
+  vocabulary rather than blended in with the reader's own calls. Five hues,
+  two of them new, all in the paper register: a ledger, not a rainbow. The two colour systems never share a
+  block — transcripts hold bytes, code fences hold code — so colour never
+  has two meanings on one page. `text` and unlabelled fences still render
+  plain `--ink`. An unknown fence language fails the build, and a lexer that
+  cannot place a character emits it uncoloured: highlighting may degrade,
+  it may never alter a byte (the build checks — every lexer's tokens
+  concatenate to exactly its input).
 - One modifier, `wrap` (`<pre class="console wrap">` on a hand-written page):
   `white-space: pre-wrap; overflow-wrap: break-word`, so long lines soft-wrap
   instead of scrolling. `wire.html` sets it on every plate — a terminal
@@ -401,8 +420,10 @@ do not ship a page you have not seen.
 
 No hero image, gradient, icon set, or logo beyond the word `miniopenenv` in
 serif. No sans-serif. No cards, feature grids, or three-column benefit rows. No
-badges or shields. No syntax-highlighting rainbow — color is byte direction and
-verdict, nothing else. No screenshots of terminals: transcripts are real,
+badges or shields. No syntax-highlighting rainbow — code
+fences use the eight muted token classes of §3.4 and nothing louder. Inside
+```console transcripts, color is still byte direction and verdict, nothing
+else. No screenshots of terminals: transcripts are real,
 copyable text. No animation, scroll effects, sticky header, hamburger, or
 typewriter reveal. No JavaScript, none — not even the optional kind. No
 dark-mode toggle. No "Get started in minutes," no imperative CTAs, no star-us

@@ -596,13 +596,26 @@ def rewrite(target, ctx):
 
 
 # =============================================================================
-# Console line classes — site/BRIEF.md §3.4.
+# Transcripts and syntax highlighting — site/BRIEF.md §3.4.
 #
-# The five-class grammar is the entire highlighting system on this site, and it
-# is the grammar examples/oe_probe.c already prints: `>>` is a byte the client
-# sent, `<<` is a byte the server sent, `~` is annotation and never a byte,
-# `ok`/`FAIL` are verdicts. Colour means direction and verdict. It does not
-# mean `for` and `while`; there is no tokenizer here and there will not be one.
+# Two systems, one rule: colour stays muted and always means something.
+#
+#   console   The five-class grammar examples/oe_probe.c already prints: `>>`
+#             is a byte the client sent, `<<` is a byte the server sent, `~`
+#             is annotation and never a byte, `ok`/`FAIL` are verdicts. Inside
+#             a transcript colour is byte direction and verdict, nothing else.
+#   code      c, sh, json, jsonc, make, dockerfile, python and toml fences are
+#             set by a hand-written lexer per language (below): keywords,
+#             strings, numbers, comments, types and keys, variables, calls,
+#             directives. The palette is the site's own — five muted hues,
+#             weight and italic, no rainbow. A transcript never holds code and
+#             a code fence never holds bytes, so the two meanings of colour
+#             never share a block.
+#
+# Every lexer is a scanner that TAGS text without touching it: the tokens,
+# concatenated, are byte-for-byte the input, and highlight() refuses the block
+# otherwise. A lexer that cannot place a character emits it uncoloured —
+# highlighting may degrade, it may never alter a byte of somebody's code.
 # =============================================================================
 
 FENCE_LANGS = ("", "text", "console", "sh", "c", "json", "jsonc", "make",
@@ -634,10 +647,639 @@ def console_line(raw):
     return esc(raw)
 
 
-def sh_line(raw):
-    if raw.lstrip(" ").startswith("#"):
-        return '<span class="rem">%s</span>' % esc(raw)
-    return esc(raw)
+# --- the token machinery ---------------------------------------------------
+#
+# A lexer is a generator of (class, text) pairs, class a single letter or
+# None for uncoloured. The letters are terse because they appear hundreds of
+# times below; the CSS classes say the full words:
+#
+#   k  keyword        t  type / builtin / key      s  string     n  number
+#   c  comment        v  variable                 f  call / command / target
+#   p  preprocessor / decorator / directive
+
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def highlight(lang, text):
+    """text -> HTML, every token wrapped in its tok-* span.
+
+    The one invariant, checked on every block: the lexer's tokens concatenate
+    to exactly the input. A highlighter that altered a byte would be a
+    converter that silently mangles somebody's code, which is the failure
+    this program exists to refuse."""
+    toks = list(LEXERS[lang](text))
+    if "".join(t for _, t in toks) != text:
+        raise SiteError("the %s lexer dropped or altered a byte" % lang)
+    out = []
+    for cls, t in toks:
+        for j, part in enumerate(t.split("\n")):
+            if j:
+                out.append("\n")
+            if part:
+                out.append('<span class="tok-%s">%s</span>' % (cls, esc(part))
+                           if cls else esc(part))
+    return "".join(out)
+
+
+# --- C -----------------------------------------------------------------------
+
+C_KW = frozenset(
+    "auto break case char const continue default do double else enum extern "
+    "float for goto if inline int long register restrict return short signed "
+    "sizeof static struct switch typedef union unsigned void volatile while "
+    "_Bool _Complex _Generic _Imaginary _Noreturn _Static_assert "
+    "_Thread_local NULL true false bool".split())
+
+C_TY = frozenset(
+    "size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t "
+    "int64_t uint8_t uint16_t uint32_t uint64_t FILE va_list".split())
+
+_C_NUM = re.compile(
+    r"0[xX][0-9a-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*"
+    r"|\d[\d']*(?:\.\d[\d']*)?(?:[eE][+-]?\d+)?[uUlLfF]*")
+_C_STR = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
+
+
+def lex_c(text):
+    i, n = 0, len(text)
+    bol = True        # nothing but whitespace since the last newline
+    directive = None  # the current preprocessor word, if any
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            yield None, c
+            i += 1
+            bol, directive = True, None
+            continue
+        if c in " \t":
+            j = i + 1
+            while j < n and text[j] in " \t":
+                j += 1
+            yield None, text[i:j]
+            i = j
+            continue
+        if bol and c == "#":
+            m = _IDENT.match(text, i + 1)
+            if m:
+                yield "p", text[i:m.end()]
+                directive = m.group(0)
+                i = m.end()
+                bol = False
+                continue
+        bol = False
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            yield "c", text[i:j]
+            i = j
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            yield "c", text[i:j]
+            i = j
+            continue
+        if directive == "include" and c == "<":
+            j = text.find(">", i + 1)
+            if 0 < j and "\n" not in text[i:j]:
+                yield "s", text[i:j + 1]
+                i = j + 1
+                continue
+        m = _C_STR.match(text, i)
+        if m:
+            yield "s", m.group(0)
+            i = m.end()
+            continue
+        m = _C_NUM.match(text, i)
+        if m:
+            yield "n", m.group(0)
+            i = m.end()
+            continue
+        m = _IDENT.match(text, i)
+        if m:
+            w = m.group(0)
+            j = m.end()
+            while j < n and text[j] in " \t":
+                j += 1
+            if w in C_KW:
+                yield "k", w
+            elif w in C_TY or w.startswith(("oe_", "OE_")):
+                # oe_/OE_ is this repository's own namespace — set apart so
+                # the docs' examples show library API against reader code.
+                yield "t", w
+            elif j < n and text[j] == "(":
+                yield "f", w
+            else:
+                yield None, w
+            i = m.end()
+            continue
+        yield None, c
+        i += 1
+
+
+# --- Python --------------------------------------------------------------------
+
+PY_KW = frozenset(
+    "False None True and as assert async await break class continue def del "
+    "elif else except finally for from global if import in is lambda "
+    "nonlocal not or pass raise return try while with yield match case".split())
+
+PY_TY = frozenset(
+    "abs all any bin bool bytearray bytes callable chr classmethod complex "
+    "dict divmod enumerate filter float format frozenset getattr hasattr "
+    "hash hex id input int isinstance issubclass iter len list locals map "
+    "max min next object oct open ord pow print property range repr "
+    "reversed round set setattr slice sorted staticmethod str sum super "
+    "tuple type vars zip Exception ValueError TypeError RuntimeError "
+    "KeyError IndexError AttributeError StopIteration NotImplementedError "
+    "Any Optional Union List Dict Tuple Callable Iterable Sequence "
+    "Mapping".split())
+
+_PY_NUM = re.compile(
+    r"0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+"
+    r"|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?[jJ]?")
+_PY_STR_OPEN = re.compile(r"(?i)[rbf]{0,2}(\"\"\"|'''|\"|')")
+_PY_DECOR = re.compile(r"@[A-Za-z_][A-Za-z0-9_.]*")
+
+
+def _py_string(text, i):
+    """End index of the string opening at i, or -1. Prefixes r/b/f count;
+    triple quotes cross lines; an unterminated quote colours to the line end
+    and no further."""
+    m = _PY_STR_OPEN.match(text, i)
+    if not m:
+        return -1
+    q = m.group(1)
+    j, n = m.end(), len(text)
+    while j < n:
+        if text[j] == "\\":
+            j += 2
+            continue
+        if text.startswith(q, j):
+            return j + len(q)
+        if len(q) == 1 and text[j] == "\n":
+            return j
+        j += 1
+    return n
+
+
+def lex_py(text):
+    i, n = 0, len(text)
+    bol = True
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            yield None, c
+            i += 1
+            bol = True
+            continue
+        if c in " \t":
+            j = i + 1
+            while j < n and text[j] in " \t":
+                j += 1
+            yield None, text[i:j]
+            i = j
+            continue
+        bol = False
+        if c == "#":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            yield "c", text[i:j]
+            i = j
+            continue
+        if c == "@":
+            m = _PY_DECOR.match(text, i)
+            if m:
+                yield "p", m.group(0)
+                i = m.end()
+                continue
+        end = _py_string(text, i)
+        if end > 0:
+            yield "s", text[i:end]
+            i = end
+            continue
+        m = _PY_NUM.match(text, i)
+        if m:
+            yield "n", m.group(0)
+            i = m.end()
+            continue
+        m = _IDENT.match(text, i)
+        if m:
+            w = m.group(0)
+            j = m.end()
+            while j < n and text[j] in " \t":
+                j += 1
+            if w in PY_KW:
+                yield "k", w
+            elif w in PY_TY:
+                yield "t", w
+            elif j < n and text[j] == "(":
+                yield "f", w
+            else:
+                yield None, w
+            i = m.end()
+            continue
+        yield None, c
+        i += 1
+
+
+# --- sh ------------------------------------------------------------------------
+
+SH_KW = frozenset(
+    "if then else elif fi for while until do done case esac in select "
+    "function time coproc".split())
+_SH_VAR = re.compile(
+    r"\$\([^)\n]*\)"           # $(command)
+    r"|\$\{[^}\n]*\}"          # ${NAME}
+    r"|\$[A-Za-z_][A-Za-z0-9_]*"  # $NAME
+    r"|\$[0-9@*?#$!-]")        # $1 $@ $? $# ...
+_SH_NUM = re.compile(r"\d+(?:\.\d+)*")
+# A word that begins a command follows these, or a newline, or nothing.
+_SH_SEP = " \t;&|()\n`"
+
+
+def _sh_dquote(text, i):
+    """(tokens, end) for the double-quoted string at i: the string with any
+    $variables inside it set apart."""
+    toks = []
+    j, n, cur = i + 1, len(text), i
+    while j < n:
+        ch = text[j]
+        if ch == "\\":
+            j += 2
+            continue
+        if ch == '"':
+            j += 1
+            break
+        if ch == "\n":
+            break  # unterminated: colour to the line end, no further
+        if ch == "$":
+            m = _SH_VAR.match(text, j)
+            if m:
+                if cur < j:
+                    toks.append(("s", text[cur:j]))
+                toks.append(("v", m.group(0)))
+                j, cur = m.end(), m.end()
+                continue
+        j += 1
+    if cur < j:
+        toks.append(("s", text[cur:j]))
+    return toks, j
+
+
+def lex_sh(text):
+    i, n = 0, len(text)
+    cmd = True  # the next word is a command name
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            yield None, c
+            i += 1
+            cmd = True
+            continue
+        if c in " \t":
+            j = i + 1
+            while j < n and text[j] in " \t":
+                j += 1
+            yield None, text[i:j]
+            i = j
+            continue
+        if c == "#" and (i == 0 or text[i - 1] in _SH_SEP):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            yield "c", text[i:j]
+            i = j
+            continue
+        if c == "'":
+            j = text.find("'", i + 1)
+            j = n if j < 0 else j + 1
+            yield "s", text[i:j]
+            i = j
+            cmd = False
+            continue
+        if c == '"':
+            toks, i = _sh_dquote(text, i)
+            for tok in toks:
+                yield tok
+            cmd = False
+            continue
+        if c == "$":
+            m = _SH_VAR.match(text, i)
+            if m:
+                yield "v", m.group(0)
+                i = m.end()
+                cmd = False
+                continue
+        if c in ";|&()`":
+            yield None, c
+            i += 1
+            cmd = True
+            continue
+        m = _IDENT.match(text, i)
+        if m:
+            w = m.group(0)
+            j = m.end()
+            if j < n and text[j] == "=" and not text.startswith("==", j):
+                # VAR=value: an assignment, and command position survives it
+                # (`PREFIX=/usr make install` — make is still the command).
+                yield "v", w
+                i = j
+                continue
+            if w in SH_KW:
+                yield "k", w
+                cmd = w in ("if", "then", "do", "else", "elif", "while",
+                            "until")
+                i = j
+                continue
+            elif cmd and (i == 0 or text[i - 1] in _SH_SEP):
+                # The command name: a word command-position still points at
+                # AND standing alone — not glued to a `-` (a flag), a `=`
+                # (a value) or a `/` (a path).
+                yield "f", w
+            else:
+                yield None, w
+            cmd = False
+            i = j
+            continue
+        m = _SH_NUM.match(text, i)
+        if m and (i == 0 or not (text[i - 1].isalnum() or
+                                 text[i - 1] in "_-")):
+            yield "n", m.group(0)
+            i = m.end()
+            cmd = False
+            continue
+        yield None, c
+        i += 1
+
+
+# --- JSON, and JSON with comments -----------------------------------------------
+
+_JSON_STR = re.compile(r'"(?:\\.|[^"\\\n])*"')
+_JSON_NUM = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?")
+
+
+def lex_json(text, comments=False):
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if comments and text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            yield "c", text[i:j]
+            i = j
+            continue
+        if comments and text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            yield "c", text[i:j]
+            i = j
+            continue
+        m = _JSON_STR.match(text, i)
+        if m:
+            j = m.end()
+            k = j
+            while k < n and text[k] in " \t":
+                k += 1
+            # A string followed by a colon is a key, not a value.
+            yield ("t" if k < n and text[k] == ":" else "s"), m.group(0)
+            i = j
+            continue
+        m = _JSON_NUM.match(text, i)
+        if m and (i == 0 or not (text[i - 1].isdigit() or text[i - 1] == ".")):
+            yield "n", m.group(0)
+            i = m.end()
+            continue
+        placed = False
+        for lit in ("true", "false", "null"):
+            if text.startswith(lit, i):
+                after = i + len(lit)
+                if after >= n or not (text[after].isalnum() or
+                                      text[after] == "_"):
+                    yield "k", lit
+                    i = after
+                    placed = True
+                    break
+        if placed:
+            continue
+        yield None, c
+        i += 1
+
+
+def lex_jsonc(text):
+    return lex_json(text, comments=True)
+
+
+# --- make ------------------------------------------------------------------------
+
+_MK_DIR = re.compile(
+    r"(-?include|ifeq|ifneq|ifdef|ifndef|else|endif|define|endef|export|"
+    r"override|unexport|vpath)\b")
+_MK_VAR = re.compile(
+    r"\$\((?:[^()\n]|\([^()]*\))*\)|\$\{[^}\n]*\}|\$[A-Za-z_@^<+?*]|\$\$")
+_MK_ASSIGN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)[ \t]*[:?+]?=")
+_MK_TARGET = re.compile(r"([A-Za-z0-9_%.][A-Za-z0-9_%. /-]*?)[ \t]*:(?![=])")
+
+
+def lex_make(text):
+    first = True
+    for line in text.split("\n"):
+        if not first:
+            yield None, "\n"
+        first = False
+        if line.startswith("\t"):
+            # A recipe line is shell; the shell lexer already knows it.
+            for tok in lex_sh(line):
+                yield tok
+            continue
+        i, n = 0, len(line)
+        m = _MK_DIR.match(line)
+        if m:
+            yield "k", m.group(0)
+            i = m.end()
+        else:
+            m = _MK_ASSIGN.match(line)
+            if m:
+                yield "v", m.group(1)
+                i = len(m.group(1))
+            else:
+                m = _MK_TARGET.match(line)
+                if m:
+                    yield "f", m.group(1)
+                    yield None, line[len(m.group(1)):m.end()]
+                    i = m.end()
+        while i < n:
+            if line[i] == "#":
+                yield "c", line[i:]
+                i = n
+                continue
+            m = _MK_VAR.match(line, i)
+            if m:
+                yield "v", m.group(0)
+                i = m.end()
+                continue
+            yield None, line[i]
+            i += 1
+
+
+# --- dockerfile --------------------------------------------------------------------
+
+DK_KW = frozenset(
+    "ADD ARG AS CMD COPY ENTRYPOINT ENV EXPOSE FROM HEALTHCHECK LABEL "
+    "ONBUILD RUN SHELL STOPSIGNAL USER VOLUME WORKDIR".split())
+_DK_FLAG = re.compile(r"--[A-Za-z][A-Za-z0-9-]*")
+_DK_NUM = re.compile(r"\d+(?:\.\d+)*")
+
+
+def lex_dockerfile(text):
+    first = True
+    for line in text.split("\n"):
+        if not first:
+            yield None, "\n"
+        first = False
+        if not line.strip():
+            yield None, line
+            continue
+        if line.lstrip(" \t").startswith("#"):
+            yield "c", line
+            continue
+        i, n = 0, len(line)
+        m = re.match(r"([ \t]*)([A-Za-z]+)", line)
+        if m and m.group(2).isupper() and m.group(2) in DK_KW:
+            if m.group(1):
+                yield None, m.group(1)
+            yield "k", m.group(2)
+            i = m.end(2)
+        while i < n:
+            if line[i] in "'\"":
+                q = line[i]
+                j = i + 1
+                while j < n and line[j] != q:
+                    j += 2 if line[j] == "\\" else 1
+                j = min(j + 1, n)
+                yield "s", line[i:j]
+                i = j
+                continue
+            m = _DK_FLAG.match(line, i)
+            if m:
+                yield "t", m.group(0)
+                i = m.end()
+                continue
+            m = _SH_VAR.match(line, i)
+            if m:
+                yield "v", m.group(0)
+                i = m.end()
+                continue
+            m = _DK_NUM.match(line, i)
+            if m and (i == 0 or not (line[i - 1].isalnum() or
+                                     line[i - 1] in "_.-")):
+                yield "n", m.group(0)
+                i = m.end()
+                continue
+            yield None, line[i]
+            i += 1
+
+
+# --- TOML --------------------------------------------------------------------------
+
+_TOML_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*")
+_TOML_NUM = re.compile(
+    r"\d{4}-\d{2}-\d{2}(?:[Tt ][\d:.]+(?:[Zz]|[+-][\d:]+)?)?"  # a date
+    r"|[+-]?\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?")
+
+
+def _toml_string(text, i):
+    """End index of the string at i, or -1. Triple quotes cross lines."""
+    for q in ('"""', "'''", '"', "'"):
+        if text.startswith(q, i):
+            j, n = i + len(q), len(text)
+            while j < n:
+                if q[0] == '"' and text[j] == "\\":
+                    j += 2
+                    continue
+                if text.startswith(q, j):
+                    return j + len(q)
+                if len(q) == 1 and text[j] == "\n":
+                    return j
+                j += 1
+            return n
+    return -1
+
+
+def lex_toml(text):
+    i, n = 0, len(text)
+    bol = True
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            yield None, c
+            i += 1
+            bol = True
+            continue
+        if c in " \t":
+            j = i + 1
+            while j < n and text[j] in " \t":
+                j += 1
+            yield None, text[i:j]
+            i = j
+            continue
+        if c == "#":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            yield "c", text[i:j]
+            i = j
+            continue
+        if bol and c == "[":
+            j = text.find("]", i)
+            if j > 0:
+                if text.startswith("]]", j):
+                    j += 1
+                yield "t", text[i:j + 1]
+                i = j + 1
+                bol = False
+                continue
+        end = _toml_string(text, i)
+        if end > 0:
+            yield "s", text[i:end]
+            i = end
+            bol = False
+            continue
+        m = _TOML_NUM.match(text, i)
+        if m:
+            yield "n", m.group(0)
+            i = m.end()
+            bol = False
+            continue
+        m = _TOML_KEY.match(text, i)
+        if m:
+            w = m.group(0)
+            j = m.end()
+            k = j
+            while k < n and text[k] in " \t":
+                k += 1
+            if k < n and text[k] == "=":
+                yield "t", w      # a key: it is followed by =
+            elif w in ("true", "false"):
+                yield "k", w
+            else:
+                yield None, w
+            i = j
+            bol = False
+            continue
+        yield None, c
+        i += 1
+        bol = False
+
+
+LEXERS = {
+    "c": lex_c,
+    "python": lex_py,
+    "sh": lex_sh,
+    "json": lex_json,
+    "jsonc": lex_jsonc,
+    "make": lex_make,
+    "dockerfile": lex_dockerfile,
+    "toml": lex_toml,
+}
 
 
 # The hand-written pages hold their transcripts as RAW TEXT inside
@@ -680,8 +1322,8 @@ def is_plate(lines):
 def code_block(lang, lines, mod=None):
     if lang == "console":
         body = "\n".join(console_line(l) for l in lines)
-    elif lang == "sh":
-        body = "\n".join(sh_line(l) for l in lines)
+    elif lang in LEXERS:
+        body = highlight(lang, "\n".join(lines))
     else:
         body = "\n".join(esc(l) for l in lines)
     names = [x for x in (("lang-%s" % lang) if lang else "", mod or "",
