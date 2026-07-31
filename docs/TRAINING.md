@@ -5,11 +5,13 @@ jointly, with rewards the environments themselves compute. The same recipe is
 walked through three times — in TRL, in prime-rl, and against the Tinker API via
 SkyRL.
 
-The arcade is fourteen environment servers built on the OpenEnv protocol, indexed
+This walkthrough uses the arcade's recorded fourteen-server gallery, indexed
 in [`arcade/README.md`](../arcade/README.md). Ten are games and four are task
 generators, and every one of them speaks the same JSON over the same socket. No
 framework below is asked to learn a new protocol: each already speaks OpenEnv,
-and these servers answer it.
+and these servers answer it. The separate [math room](../arcade/MATH.md) adds
+eight one-step, text-first environments and its own manifest; start those with
+`make math-up`.
 
 Each walkthrough is the same three steps. Start the servers with `make
 arcade-up`. Point the adapter this repository ships at the manifest that target
@@ -210,13 +212,13 @@ in its own header.
 
 ## The environment side, once
 
-Build the arcade, then start it. One target starts all fourteen servers on the
-ports the recordings pin them to, and writes the manifest every adapter below
-reads:
+Build the arcade, then start the recorded gallery. The build includes the math
+room as well; the launcher below starts only the fourteen servers on the ports
+their recordings pin down and writes the manifest every adapter below reads:
 
 ```console
 $ make arcade
-arcade: 16 binaries in build/rel/bin — bandit blackjack cartpole connect4 dyna filtro g2048 inducto kuhn logic maze pong snake synthlab train wordle
+arcade: 25 binaries in build/rel/bin — algebra bandit blackjack cartpole chance change connect4 discrete dyna evidence filtro g2048 inducto kuhn logic mathlab maze measure pong reason snake space synthlab train wordle
         plus oe_probe for poking them by hand
         try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &)
 
@@ -239,10 +241,11 @@ arcade-up: 14 servers on 127.0.0.1, manifest build/rel/arcade.json
            make arcade-down stops them
 ```
 
-The `make arcade` echo is a line of
-[`arcade/recordings.txt`](../arcade/recordings.txt), which `make site` holds the
-arcade page to. The `arcade-up` block is that target's own output, copied from a
-run. Nothing machine-checks the second block, so it is checked by hand.
+The first command builds every downstream arcade program. The `arcade-up`
+block is that target's own output, copied from a run. It is the stable,
+recorded-gallery manifest; `math-up` writes a separate `math.json` so a training
+run can mix the two manifests deliberately instead of changing an existing
+experiment by surprise.
 
 Five things about that launch decide how the rest goes.
 

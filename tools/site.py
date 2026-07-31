@@ -124,6 +124,9 @@ INDEX = [
         ("docs/TRAINING.md",
          "how to train a small language model on the arcade's environments "
          "jointly, with rewards the environments themselves compute"),
+        ("arcade/MATH.md",
+         "Eight small environments turn mathematics into ordinary text, then "
+         "grade the answer with ordinary code."),
     ]),
     ("The evidence", [
         ("docs/PROVENANCE.md",
@@ -223,11 +226,10 @@ HAND_WRITTEN = [
      "First the handshake that opens the connection, then one complete "
      "episode frame by frame, then the close."),
     ("site/arcade.html", "arcade.html", "arcade/recordings.txt", False,
-     "Fourteen small environment servers built on the OpenEnv protocol: ten "
-     "games a trainer learns to play over a real WebSocket, and four task "
-     "generators that mint a fresh problem per seed and grade the answer "
-     "themselves. Every transcript and every number on this page is the "
-     "recorded output of programs in arcade/."),
+     "The original recorded arcade gallery: fourteen small environment "
+     "servers built on the OpenEnv protocol, including ten games and four task "
+     "generators. A separate text-first room adds eight math environments with "
+     "their own recording and independent verifier."),
 ]
 
 

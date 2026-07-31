@@ -19,6 +19,9 @@ one honest delta sentence per plate where the revised distribution deliberately 
 -50M sets. The wave-4 amendment adds no environment and no binary: §7 records the text
 profile all fourteen now publish, the schema decision the wing declined to take and why, and
 the launcher that hands a training run a manifest instead of a table typed into a document.
+The wave-5 amendment adds the eight text-first math environments and their independent
+reader: §8 records the taxonomy, bounded answer languages, curriculum presets, entropy gate,
+and the hostile checks that keep a plausible-looking reward from being accepted on trust.
 
 ## 0. The marking
 
@@ -1640,3 +1643,142 @@ optimizer step is taken, every reply is scripted, no prime-rl run is executed, a
 tokenizer is exercised. A green run says the session halves work. It does not say a model
 learned anything, and the gap between those two sentences is where a reader's trust goes if
 nobody names it.
+
+## 8. Wave 5 — eight text-first math environments
+
+This section is the current specification for `measure`, `algebra`, `change`, `space`,
+`discrete`, `chance`, `evidence` and `reason`. It adds eight servers and one client,
+`mathlab`, on ports 8831-8838. The earlier fourteen-server recording remains the source for
+the arcade page; the math wing has its own shorter, generated `math-recordings.txt`.
+
+The design was reviewed before code existed. The first list was eight familiar school
+subjects. Four isolated reviews found the same weakness: several names promised much more
+symbolic mathematics than a small trusted grader could honestly check, while graphs,
+recurrences and algorithms had no home. This is the corrected split:
+
+- **measure** — quantities, units and practical models;
+- **algebra** — expressions and complete solution sets;
+- **change** — functions, rates, accumulation and extrema;
+- **space** — coordinates and linear transformations;
+- **discrete** — recurrences, paths and finite counting;
+- **chance** — finite probability and conditioning;
+- **evidence** — tables, aggregation and descriptive statistics;
+- **reason** — proof or countermodel certificates in a small formal system.
+
+Geometry and linear algebra share `space` because both ask what a transformation preserves
+or changes. `discrete` gets its own server because a shortest path is neither a probability
+question nor a proof exercise. Probability and statistics stay separate: `chance` begins
+with a known random process; `evidence` begins with observed rows.
+
+### 8a. The common episode
+
+Every reset accepts `{"seed": N, "difficulty": 1|2|3}`. A missing or out-of-range
+difficulty reads as 1. The task is complete in `input_text`; its last lines name a bounded
+answer grammar. The action is one defaultable string field, `answer`. The first answer ends
+the episode and pays integer 1 or 0. After done, another step returns the frozen terminal
+observation, null reward and done true. The canonical answer is empty while live and
+revealed only after done.
+
+The prose and the compact `Data:` line say the same thing in two useful voices. The prose is
+there for a person or model encountering the mathematics naturally. The Data line removes
+any doubt about units, domains, ordering, replacement, missing values or matrix layout. It
+is not hidden metadata: it is part of the text the learner sees.
+
+Answers are deliberately small typed languages — integers, reduced fractions, coordinate
+pairs, complete root sets, or certificates. No server executes an answer, accepts NaN, asks
+a CAS to compare arbitrary expressions, or sends prose to another model for judgment. A
+bounded string slice is checked before any parser reads it. ASCII whitespace at the two
+ends is ignored where the answer is canonical; `reason` parses the whole certificate and
+checks its meaning.
+
+**The wave-5 size budget is 460 lines per math server and 1,100 for `mathlab`.**
+Tables and a certificate checker need more room than a bandit; the reader needs eight
+independent solvers precisely because sharing the environments' answer code would make its
+green result circular. The longest server at landing is `reason.c` at 444 lines and the
+reader is 1,053. Those ceilings leave a little room for repairs without inviting a general
+computer algebra system into either side.
+
+### 8b. What difficulty means in the first release
+
+The first release is narrower than the long-term subject names, on purpose.
+
+- `measure`: rate, proportional scaling, then time conversion with an optional pause.
+- `algebra`: one linear equation; then unique two-variable systems; then monic quadratics
+  with two distinct integer roots.
+- `change`: a polynomial derivative at a point; then an exact definite integral; then a
+  global maximum on a stated compact interval.
+- `space`: squared distance; then a matrix-vector image; then area under a nonsingular
+  linear transformation.
+- `discrete`: recurrence evaluation; then a shortest path in a small directed acyclic
+  graph; then constrained labeled selection without order.
+- `chance`: one draw; then dependent draws without replacement; then conditioning.
+- `evidence`: aggregate rates; then weighted means; then medians with an explicit missing
+  value rule.
+- `reason`: a Horn-rule chain grows from two through four inferences, with two rules whose
+  unreachable premise makes them honest distractors.
+
+Within a preset the family is sampled rather than fixed: level 2 includes levels 1 and 2,
+and level 3 includes all three. This prevents the difficulty number from revealing the
+operation. The knob is a curriculum control, not a claim about human difficulty; observed
+success is what may eventually calibrate that.
+
+Deferred work is named rather than implied: affine units, significant figures, parameter
+partitions, arbitrary symbolic limits and integrals, synthetic diagram proof, general
+eigenstructure, stochastic processes, inferential statistics and induction are not in this
+release. Each needs a new exact representation and verifier before it earns a task family.
+
+### 8c. The grader and its independent reader
+
+The environment constructs a valid problem and computes its own canonical answer.
+`mathlab.c` implements the other half from scratch. It copies only `input_text`, parses what
+was printed, recomputes the answer and submits it over the WebSocket. It does not read the
+live answer field, task kind or hidden state.
+
+Before a sweep, `mathlab` sends an integer where the schema requires a string and requires a
+recoverable `VALIDATION_ERROR`; it then sends a 511-byte string and requires an ordinary
+zero reward. For every sampled task it performs six more checks:
+
+1. the answer field is empty before the task is graded;
+2. its independently computed answer receives reward 1;
+3. the terminal reveal equals that computed answer;
+4. a second reset with the same seed and difficulty is byte-identical;
+5. the correct answer with a trailing suffix — a deliberately plausible near miss — receives
+   0;
+6. a step past done receives null reward with the same terminal observation.
+
+`reason` is stronger than an exact-string comparison. A submitted proof names rules in
+application order; the server replays each from facts already established and accepts any
+sequence that reaches the claim. A submitted countermodel assigns every atom; the server
+checks every fact and implication and requires the claim to be false. The revealed answer
+is one valid certificate, not the only valid certificate.
+
+`make math-<name>` runs 300 tasks through these checks and stops the server.
+`make record-math` runs all eight and writes the hand transcripts and tables to
+`math-recordings.txt`. `make math-up` leaves the eight running and writes
+`build/rel/math.json`; its pidfile is separate from `arcade-up`, so either group can be
+stopped without touching the other.
+
+### 8d. Entropy, shortcuts and honest claims
+
+Large random numbers are not mathematical diversity. The stable instructions and return
+grammar are supposed to be predictable; the quantities, structures and certificates are
+not. `mathlab` therefore reports repeated `input_text` hashes inside each preset and fails a
+run when more than one prompt in ten repeats there. A few exact collisions are ordinary; a
+dense cluster is a generator defect, not something an infinite faucet may explain away.
+
+The first adversarial checks are built into every `mathlab` run: wrong JSON types are refused
+without killing the session, long strings are bounded, a correct prefix with junk scores
+zero, prompt replay is identical, and terminal reward cannot be harvested twice. The
+`reason` observation says only `proof_or_countermodel`; an earlier draft exposed which
+certificate was needed and was rejected as an answer-class leak. Release review also runs
+the obvious family shortcuts by inspection: last-number and
+unit-dropping for `measure`, planted-root and incomplete-set answers for `algebra`, local
+instead of global extrema for `change`, row/column confusion for `space`, greedy-edge
+choice for `discrete`, replacement and unconditional answers for `chance`, averaging
+averages for `evidence`, and bare true/false labels for `reason`.
+
+This wing does not yet call itself a benchmark and does not claim that a model learned
+mathematics. The committed recording proves deterministic generation, independent textual
+solvability, live rewards and terminal behavior. Learning and transfer require separate
+experiments, held-out semantic structures and human-written tasks; those claims wait for
+that evidence.

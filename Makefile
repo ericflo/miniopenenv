@@ -126,11 +126,10 @@ EX_SRC    = $(sort $(wildcard examples/*.c))
 TEST_SRC  = $(sort $(wildcard tests/t_*.c))
 
 # arcade/ IS THE OTHER SIDE OF THIS PROJECT'S OWN BOUNDARY, and the build says
-# so by treating it like any stranger's code: five environments and one trainer,
-# written against the installed public header and nothing else. envs/ is
-# corpus-coupled and may not change; arcade/ is cited by no test, no oracle and
-# no ledger. Delete the directory and every proof in this repository still
-# holds — the only thing that breaks is `make arcade`.
+# so by treating it like any stranger's code: environment servers and their
+# network clients, written against the installed public header and nothing else. envs/ is
+# corpus-coupled and may not change; the one oracle that names arcade/ skips
+# when it is absent, so no corpus verdict or generated proof depends on it.
 #
 # It links -lm, which nothing else here does. arcade/cartpole.c integrates the
 # Barto-Sutton-Anderson equations and calls sin and cos; that is one library
@@ -529,15 +528,19 @@ demo-two-readers: all
 	@$(OBJDIR)/tests/t_client
 
 # --- The arcade ---------------------------------------------------------------
-# Fourteen environment servers and two clients, all of them ordinary consumers
-# of the public header. `make` already builds them; the targets here RUN them,
-# which is the part that cannot be faked:
+# Twenty-two environment servers and three clients, all of them ordinary
+# consumers of the public header. `make` already builds them; the targets here
+# RUN them, which is the part that cannot be faked. The original recorded
+# gallery remains fourteen servers; the math wing has its own short recording:
 #
-#   make arcade              build the sixteen binaries and say where they are
+#   make arcade              build all twenty-five binaries and say where they are
 #   make train-snake         start snake on its pinned port, train against it
 #                            over a real WebSocket, print the curve, stop it
 #   make task-dyna           start one synth-lab task server, point synthlab at
 #                            it, print the demo and the sweep, stop it
+#   make math-space          start one math server, point mathlab at it, verify
+#                            correct/wrong/deterministic/frozen behavior, stop it
+#   make record-math         run that check for all eight math servers
 #   make record-arcade       do that for all fourteen, plus one hand-driven
 #                            episode each (oe_probe, three steps), into
 #                            arcade/recordings.txt
@@ -566,6 +569,11 @@ ARCADE_GAMES = bandit cartpole snake g2048 wordle \
 # servers in one file is exactly the muddle pins exist to prevent.
 ARCADE_TASKS = dyna inducto logic filtro
 
+# The math wing is deliberately a third list. Its client does not train a
+# policy and it does not share synthlab's grammars: it parses the prose each
+# math server printed, recomputes the answer, then attacks the reward boundary.
+ARCADE_MATH = measure algebra change space discrete chance evidence reason
+
 ARCADE_PORT_bandit    = 8801
 ARCADE_PORT_cartpole  = 8802
 ARCADE_PORT_snake     = 8803
@@ -580,6 +588,14 @@ ARCADE_PORT_dyna      = 8821
 ARCADE_PORT_inducto   = 8822
 ARCADE_PORT_logic     = 8823
 ARCADE_PORT_filtro    = 8824
+ARCADE_PORT_measure   = 8831
+ARCADE_PORT_algebra   = 8832
+ARCADE_PORT_change    = 8833
+ARCADE_PORT_space     = 8834
+ARCADE_PORT_discrete  = 8835
+ARCADE_PORT_chance    = 8836
+ARCADE_PORT_evidence  = 8837
+ARCADE_PORT_reason    = 8838
 
 PORT ?=
 
@@ -619,6 +635,29 @@ ARCADE_TASK_RUN = $(addprefix task-,$(ARCADE_TASKS))
 $(ARCADE_TASK_RUN): task-%: $(OBJDIR)/bin/% $(OBJDIR)/bin/synthlab
 	@BIN='$(OBJDIR)/bin' sh tools/arcade.sh play-task \
 	    $* $(if $(PORT),$(PORT),$(ARCADE_PORT_$*)) $(TRAIN_ARGS)
+
+# One target per math family. `mathlab` solves from input_text, then repeats the
+# same seed, submits a correct-looking near miss, and steps past done; its flat
+# exact table is a validation report, not a learning curve.
+ARCADE_MATH_RUN = $(addprefix math-,$(ARCADE_MATH))
+ARCADE_MATH_BIN = $(addprefix $(OBJDIR)/bin/,$(ARCADE_MATH)) \
+                  $(OBJDIR)/bin/mathlab
+
+.PHONY: math $(ARCADE_MATH_RUN)
+math: $(ARCADE_MATH_BIN) $(OBJDIR)/bin/oe_probe
+	@echo "math: 8 environment servers and mathlab in $(OBJDIR)/bin"
+	@echo "      try: make math-measure"
+
+$(ARCADE_MATH_RUN): math-%: $(OBJDIR)/bin/% $(OBJDIR)/bin/mathlab \
+                              $(OBJDIR)/bin/oe_probe
+	@BIN='$(OBJDIR)/bin' sh tools/math.sh play \
+	    $* $(if $(PORT),$(PORT),$(ARCADE_PORT_$*)) $(MATH_ARGS)
+
+.PHONY: record-math
+record-math: $(ARCADE_MATH_BIN) $(OBJDIR)/bin/oe_probe
+	@BIN='$(OBJDIR)/bin' NAMES='$(ARCADE_MATH)' \
+	 PORTS='$(foreach m,$(ARCADE_MATH),$(ARCADE_PORT_$(m)))' \
+	 sh tools/math.sh record arcade/math-recordings.txt
 
 # THE RECORDING IS THE ONLY PLACE THE SITE'S NUMBERS COME FROM. It runs the real
 # binaries — no fixtures, no hand-editing — and writes arcade/recordings.txt,
@@ -685,6 +724,28 @@ arcade-up: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
 arcade-down:
 	@BIN='$(OBJDIR)/bin' \
 	 MANIFEST='$(if $(MANIFEST),$(MANIFEST),$(OBJDIR)/arcade.json)' \
+	 sh tools/arcade.sh down
+
+# The math wing can stay up independently of the recorded arcade. Separate
+# pidfiles make `math-down` incapable of stopping a game server and vice versa.
+.PHONY: math-up math-down
+math-up: $(ARCADE_MATH_BIN) $(OBJDIR)/bin/oe_probe
+	@BIN='$(OBJDIR)/bin' \
+	 HOST='$(if $(HOST),$(HOST),127.0.0.1)' \
+	 PIDFILE='$(OBJDIR)/math.pids' \
+	 MANIFEST='$(if $(MANIFEST),$(MANIFEST),$(OBJDIR)/math.json)' \
+	 RUN_GROUP='math room' UP_TARGET='math-up' DOWN_TARGET='math-down' \
+	 LOG_PREFIX='math' \
+	 NAMES='$(ARCADE_MATH)' \
+	 PORTS='$(foreach m,$(ARCADE_MATH),$(ARCADE_PORT_$(m)))' \
+	 sh tools/arcade.sh up
+
+math-down:
+	@BIN='$(OBJDIR)/bin' \
+	 PIDFILE='$(OBJDIR)/math.pids' \
+	 MANIFEST='$(if $(MANIFEST),$(MANIFEST),$(OBJDIR)/math.json)' \
+	 RUN_GROUP='math room' UP_TARGET='math-up' DOWN_TARGET='math-down' \
+	 LOG_PREFIX='math' \
 	 sh tools/arcade.sh down
 
 # THE SHIPPED ADAPTERS, AGAINST THE ARCADE THAT IS ALREADY RUNNING. It binds no
@@ -1131,7 +1192,7 @@ help:
 	@echo '                      per file. MUT=<path|substr> MUTMAX=<n>'
 	@echo '  autobahn            the Autobahn|Testsuite, 517 RFC 6455 cases, via docker;'
 	@echo '                      skips cleanly without it. See docs/FUZZING.md'
-	@echo '  arcade              the fourteen environment servers and the two clients'
+	@echo '  arcade              twenty-two environment servers and three clients'
 	@echo '                      (built by `make` already; this target names them and'
 	@echo '                      where they are)'
 	@echo '  train-<game>        start one game on its pinned port, train against it'
@@ -1142,6 +1203,13 @@ help:
 	@echo '                      point synthlab at it, print the generation demo and'
 	@echo '                      the sweep or curve, stop it: dyna inducto logic'
 	@echo '                      filtro. PORT= to move it'
+	@echo '  math / math-<name>  build the eight math environments, or start one and'
+	@echo '                      have mathlab independently solve and attack it:'
+	@echo '                      measure algebra change space discrete chance evidence'
+	@echo '                      reason. PORT= to move it'
+	@echo '  record-math         regenerate arcade/math-recordings.txt from all eight'
+	@echo '  math-up / math-down leave the eight running with build/rel/math.json, or'
+	@echo '                      stop exactly those math servers'
 	@echo '  record-arcade       all fourteen, plus one hand-driven episode each, into'
 	@echo '                      arcade/recordings.txt — the only source of the'
 	@echo '                      numbers on the arcade page of the site'

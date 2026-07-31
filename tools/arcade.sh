@@ -679,6 +679,13 @@ ref_block() {
 RUNDIR=$(dirname "$BIN")
 PIDFILE=${PIDFILE:-$RUNDIR/arcade.pids}
 MANIFEST=${MANIFEST:-$RUNDIR/arcade.json}
+# The math wing reuses this launcher's rollback and pid-reuse defenses. These
+# labels change its user-facing nouns while their arcade defaults preserve the
+# recorded gallery's output byte for byte.
+RUN_GROUP=${RUN_GROUP:-arcade}
+UP_TARGET=${UP_TARGET:-arcade-up}
+DOWN_TARGET=${DOWN_TARGET:-arcade-down}
+LOG_PREFIX=${LOG_PREFIX:-arcade}
 # Loopback by default, because these are development servers and the recording
 # says so in every printed command. HOST is passed through to --host and it is
 # also what the manifest publishes, so a wider bind needs no second edit
@@ -718,22 +725,22 @@ up_wait() {                               # up_wait NAME PORT PID LOG
     _w_i=0
     while [ "$_w_i" -lt 100 ]; do
         if ! kill -0 "$_w_pid" 2>/dev/null; then
-            printf 'arcade-up: %s exited before it listened on port %s:\n' \
-                "$_w_name" "$_w_port" >&2
+            printf '%s: %s exited before it listened on port %s:\n' \
+                "$UP_TARGET" "$_w_name" "$_w_port" >&2
             cat "$_w_log" >&2
             return 1
         fi
         if "$PROBE" "http://$HOST:$_w_port" --health >/dev/null 2>&1; then
             kill -0 "$_w_pid" 2>/dev/null && return 0
-            printf 'arcade-up: %s exited on port %s, and something else answered:\n' \
-                "$_w_name" "$_w_port" >&2
+            printf '%s: %s exited on port %s, and something else answered:\n' \
+                "$UP_TARGET" "$_w_name" "$_w_port" >&2
             cat "$_w_log" >&2
             return 1
         fi
         _w_i=$((_w_i + 1))
     done
-    printf 'arcade-up: %s never answered GET /health on port %s:\n' \
-        "$_w_name" "$_w_port" >&2
+    printf '%s: %s never answered GET /health on port %s:\n' \
+        "$UP_TARGET" "$_w_name" "$_w_port" >&2
     cat "$_w_log" >&2
     return 1
 }
@@ -744,10 +751,12 @@ up_all() {                                # up_all 'NAME ...' 'PORT ...'
     _count=$(printf '%s\n' $_names | grep -c .)
 
     if [ -e "$PIDFILE" ]; then
-        printf 'arcade-up: %s already exists, so an arcade is already up.\n' \
-            "$PIDFILE" >&2
-        printf 'arcade-up: run `make arcade-down` first. An up on top of an up is a bug,\n' >&2
-        printf 'arcade-up: not a restart: it would leave the first fourteen unnamed.\n' >&2
+        printf '%s: %s already exists, so the %s is already up.\n' \
+            "$UP_TARGET" "$PIDFILE" "$RUN_GROUP" >&2
+        printf '%s: run `make %s` first. An up on top of an up is a bug,\n' \
+            "$UP_TARGET" "$DOWN_TARGET" >&2
+        printf '%s: not a restart: it would leave the first %s unnamed.\n' \
+            "$UP_TARGET" "$_count" >&2
         return 1
     fi
 
@@ -766,20 +775,25 @@ up_all() {                                # up_all 'NAME ...' 'PORT ...'
     set -- $_ports
     for _n in $_names; do
         if [ $# -eq 0 ]; then
-            printf 'arcade-up: no port for %s (NAMES and PORTS must pair up)\n' "$_n" >&2
+            printf '%s: no port for %s (NAMES and PORTS must pair up)\n' \
+                "$UP_TARGET" "$_n" >&2
             return 1
         fi
         _p=$1
         shift
         if "$PROBE" "http://$HOST:$_p" --health >/dev/null 2>&1; then
-            printf 'arcade-up: something already answers GET /health on port %s,\n' "$_p" >&2
-            printf 'arcade-up: which is where %s goes. Stop it, or move that one server:\n' "$_n" >&2
-            printf 'arcade-up:   make arcade-up ARCADE_PORT_%s=<a free port>\n' "$_n" >&2
+            printf '%s: something already answers GET /health on port %s,\n' \
+                "$UP_TARGET" "$_p" >&2
+            printf '%s: which is where %s goes. Stop it, or move that one server:\n' \
+                "$UP_TARGET" "$_n" >&2
+            printf '%s:   make %s ARCADE_PORT_%s=<a free port>\n' \
+                "$UP_TARGET" "$UP_TARGET" "$_n" >&2
             return 1
         fi
     done
     if [ $# -ne 0 ]; then
-        printf 'arcade-up: %s more ports than names (NAMES and PORTS must pair up)\n' "$#" >&2
+        printf '%s: %s more ports than names (NAMES and PORTS must pair up)\n' \
+            "$UP_TARGET" "$#" >&2
         return 1
     fi
 
@@ -800,12 +814,12 @@ up_all() {                                # up_all 'NAME ...' 'PORT ...'
     for _n in $_names; do
         _p=$1
         shift
-        _log=$RUNDIR/arcade-$_n.log
+        _log=$RUNDIR/$LOG_PREFIX-$_n.log
         nohup "$BIN/$_n" --host "$HOST" --port "$_p" >"$_log" 2>&1 </dev/null &
         _pid=$!
         ROLLBACK="$ROLLBACK $_pid"
         up_wait "$_n" "$_p" "$_pid" "$_log" || return 1
-        printf 'arcade-up: %-9s http://%s:%s\n' "$_n" "$HOST" "$_p"
+        printf '%s: %-9s http://%s:%s\n' "$UP_TARGET" "$_n" "$HOST" "$_p"
         printf '%s %s\n' "$_n" "$_pid" >> "$TMPD/pids"
         printf '  "%s": "http://%s:%s",\n' "$_n" "$HOST" "$_p" >> "$TMPD/entries"
     done
@@ -821,19 +835,20 @@ up_all() {                                # up_all 'NAME ...' 'PORT ...'
     } > "$TMPD/arcade.json" || return 1
 
     if ! mv "$TMPD/pids" "$PIDFILE"; then
-        printf 'arcade-up: cannot write %s\n' "$PIDFILE" >&2
+        printf '%s: cannot write %s\n' "$UP_TARGET" "$PIDFILE" >&2
         return 1
     fi
     if ! mv "$TMPD/arcade.json" "$MANIFEST"; then
-        printf 'arcade-up: cannot write %s\n' "$MANIFEST" >&2
+        printf '%s: cannot write %s\n' "$UP_TARGET" "$MANIFEST" >&2
         rm -f "$PIDFILE"
         return 1
     fi
 
     # Past this line the servers are the pidfile's, not the trap's.
     ROLLBACK=''
-    printf 'arcade-up: %s servers on %s, manifest %s\n' "$_count" "$HOST" "$MANIFEST"
-    printf '           make arcade-down stops them\n'
+    printf '%s: %s servers on %s, manifest %s\n' \
+        "$UP_TARGET" "$_count" "$HOST" "$MANIFEST"
+    printf '           make %s stops them\n' "$DOWN_TARGET"
     return 0
 }
 
@@ -866,7 +881,7 @@ down_all() {
     # fail — and there is nothing here to be wrong about: with no pidfile this
     # script has no record of having started anything.
     if [ ! -f "$PIDFILE" ]; then
-        printf 'arcade-down: nothing running\n'
+        printf '%s: nothing running\n' "$DOWN_TARGET"
         return 0
     fi
 
@@ -880,8 +895,8 @@ down_all() {
         [ -n "${_name:-}" ] || continue
         case "${_pid:-}" in
         '' | *[!0-9]*)
-            printf 'arcade-down: %s has no pid in %s — skipping that line\n' \
-                "$_name" "$PIDFILE" >&2
+            printf '%s: %s has no pid in %s — skipping that line\n' \
+                "$DOWN_TARGET" "$_name" "$PIDFILE" >&2
             continue
             ;;
         esac
@@ -890,8 +905,8 @@ down_all() {
             continue
         fi
         if ! same_process "$_name" "$_pid"; then
-            printf 'arcade-down: pid %s is not %s any more — leaving it alone\n' \
-                "$_pid" "$_name" >&2
+            printf '%s: pid %s is not %s any more — leaving it alone\n' \
+                "$DOWN_TARGET" "$_pid" "$_name" >&2
             _gone=$((_gone + 1))
             continue
         fi
@@ -927,9 +942,9 @@ down_all() {
     # with nothing left to name it, which is the state this whole mode exists
     # to prevent.
     if [ -n "$_left" ]; then
-        printf 'arcade-down: still running after SIGKILL:%s\n' "$_left" >&2
-        printf 'arcade-down: %s is left in place, because it is the only thing naming them\n' \
-            "$PIDFILE" >&2
+        printf '%s: still running after SIGKILL:%s\n' "$DOWN_TARGET" "$_left" >&2
+        printf '%s: %s is left in place, because it is the only thing naming them\n' \
+            "$DOWN_TARGET" "$PIDFILE" >&2
         return 1
     fi
 
@@ -942,9 +957,10 @@ down_all() {
     rm -f "$PIDFILE"
     rm -f "$MANIFEST"
     if [ "$_gone" -gt 0 ]; then
-        printf 'arcade-down: stopped %s, %s had already exited\n' "$_stopped" "$_gone"
+        printf '%s: stopped %s, %s had already exited\n' \
+            "$DOWN_TARGET" "$_stopped" "$_gone"
     else
-        printf 'arcade-down: stopped %s servers\n' "$_stopped"
+        printf '%s: stopped %s servers\n' "$DOWN_TARGET" "$_stopped"
     fi
     if [ "$_had" = yes ]; then
         printf '             removed %s and %s\n' "$PIDFILE" "$MANIFEST"

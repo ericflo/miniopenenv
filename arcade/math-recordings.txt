@@ -1,0 +1,223 @@
+--- measure --------------------------------------------------------
+
+$ build/rel/bin/measure --host 127.0.0.1 --port 8831 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8831 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"MEASURE — keep every quantity with its unit.\nA pump moves 79 liters each minute. It has a 58-minute window with 0 minutes of downtime. How many liters does it move?\nData: kind=rate; rate=79 L/min; elapsed=58 min; idle=0 min\nReturn exactly: FINAL: <integer> L","difficulty":1,"task_kind":"rate","operations":1,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"MEASURE — keep every quantity with its unit.\nA pump moves 79 liters each minute. It has a 58-minute window with 0 minutes of downtime. How many liters does it move?\nData: kind=rate; rate=79 L/min; elapsed=58 min; idle=0 min\nReturn exactly: FINAL: <integer> L","difficulty":1,"task_kind":"rate","operations":1,"answer":"FINAL: 4582 L"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"operations":1}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab measure http://127.0.0.1:8831 --seed 7
+mathlab measure — quantities, units, and practical models
+server    http://127.0.0.1:8831 — MeasureEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         1
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 1 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s
+
+--- algebra --------------------------------------------------------
+
+$ build/rel/bin/algebra --host 127.0.0.1 --port 8832 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8832 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"ALGEBRA — solve for the whole solution set.\nFind the real value of x that satisfies\n    1*x -38 = -51\nData: kind=linear; a=1; b=-38; c=-51\nReturn exactly: FINAL: x=<integer>","difficulty":1,"task_kind":"linear","variables":1,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"ALGEBRA — solve for the whole solution set.\nFind the real value of x that satisfies\n    1*x -38 = -51\nData: kind=linear; a=1; b=-38; c=-51\nReturn exactly: FINAL: x=<integer>","difficulty":1,"task_kind":"linear","variables":1,"answer":"FINAL: x=-13"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"variables":1}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab algebra http://127.0.0.1:8832 --seed 7
+mathlab algebra — expressions and complete solution sets
+server    http://127.0.0.1:8832 — AlgebraEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s
+
+--- change --------------------------------------------------------
+
+$ build/rel/bin/change --host 127.0.0.1 --port 8833 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8833 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"CHANGE — read a function as a rule for how a quantity varies.\nLet f(t) = 1*t^3 -9*t^2 +7*t +6.\nWhat is the instantaneous rate f'(t) at t=-2?\nData: kind=derivative; a=1; b=-9; c=7; d=6; at=-2\nReturn exactly: FINAL: <integer>","difficulty":1,"task_kind":"derivative","degree":3,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"CHANGE — read a function as a rule for how a quantity varies.\nLet f(t) = 1*t^3 -9*t^2 +7*t +6.\nWhat is the instantaneous rate f'(t) at t=-2?\nData: kind=derivative; a=1; b=-9; c=7; d=6; at=-2\nReturn exactly: FINAL: <integer>","difficulty":1,"task_kind":"derivative","degree":3,"answer":"FINAL: 55"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"degree":3}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab change http://127.0.0.1:8833 --seed 7
+mathlab change — functions, rates, accumulation, and extrema
+server    http://127.0.0.1:8833 — ChangeEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s
+
+--- space --------------------------------------------------------
+
+$ build/rel/bin/space --host 127.0.0.1 --port 8834 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8834 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"SPACE — coordinates replace an unreliable sketch.\nPoint A is (4,1) and point B is (9,-1). What is the square of the distance AB?\nData: kind=distance2; x1=4; y1=1; x2=9; y2=-1\nReturn exactly: FINAL: <integer>","difficulty":1,"task_kind":"distance2","objects":2,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"SPACE — coordinates replace an unreliable sketch.\nPoint A is (4,1) and point B is (9,-1). What is the square of the distance AB?\nData: kind=distance2; x1=4; y1=1; x2=9; y2=-1\nReturn exactly: FINAL: <integer>","difficulty":1,"task_kind":"distance2","objects":2,"answer":"FINAL: 29"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"objects":2}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab space http://127.0.0.1:8834 --seed 7
+mathlab space — coordinates and linear transformations
+server    http://127.0.0.1:8834 — SpaceEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s
+
+--- discrete --------------------------------------------------------
+
+$ build/rel/bin/discrete --host 127.0.0.1 --port 8835 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8835 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"DISCRETE — advance the rule one exact state at a time.\nA sequence starts with x_0=9 and follows x_n=-1*x_(n-1) -19. Find x_7.\nData: kind=recurrence; first=9; mul=-1; add=-19; index=7\nReturn exactly: FINAL: <integer>","difficulty":1,"task_kind":"recurrence","size":8,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"DISCRETE — advance the rule one exact state at a time.\nA sequence starts with x_0=9 and follows x_n=-1*x_(n-1) -19. Find x_7.\nData: kind=recurrence; first=9; mul=-1; add=-19; index=7\nReturn exactly: FINAL: <integer>","difficulty":1,"task_kind":"recurrence","size":8,"answer":"FINAL: -28"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"size":8}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab discrete http://127.0.0.1:8835 --seed 7
+mathlab discrete — recurrences, finite structures, and counts
+server    http://127.0.0.1:8835 — DiscreteEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s
+
+--- chance --------------------------------------------------------
+
+$ build/rel/bin/chance --host 127.0.0.1 --port 8836 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8836 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"CHANCE — begin with the sample space the process actually uses.\nA bag contains 21 red and 80 blue tokens. One token is drawn uniformly. What is the probability it is red?\nData: kind=one; red=21; blue=80; draws=1; replacement=no; order=no\nReturn exactly: FINAL: <reduced fraction>","difficulty":1,"task_kind":"one","outcomes":101,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"CHANCE — begin with the sample space the process actually uses.\nA bag contains 21 red and 80 blue tokens. One token is drawn uniformly. What is the probability it is red?\nData: kind=one; red=21; blue=80; draws=1; replacement=no; order=no\nReturn exactly: FINAL: <reduced fraction>","difficulty":1,"task_kind":"one","outcomes":101,"answer":"FINAL: 21/101"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"outcomes":101}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab chance http://127.0.0.1:8836 --seed 7
+mathlab chance — finite probability and conditioning
+server    http://127.0.0.1:8836 — ChanceEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         1
+     3    100     100                0         0
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 1 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s
+
+--- evidence --------------------------------------------------------
+
+$ build/rel/bin/evidence --host 127.0.0.1 --port 8837 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8837 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EVIDENCE — aggregate the counts before comparing the rates.\nWhich group has the lower overall return rate?\n\n| period | group | orders | returned |\n|---|---|---:|---:|\n| 1 | North | 67 | 8 |\n| 1 | South | 73 | 6 |\n| 2 | North | 56 | 3 |\n| 2 | South | 117 | 2 |\nData: kind=rate; periods=2; N=8/67,3/56; S=6/73,2/117\nReturn exactly: GROUP: <North|South>; RATE: <reduced fraction>","difficulty":1,"task_kind":"rate","rows":4,"answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EVIDENCE — aggregate the counts before comparing the rates.\nWhich group has the lower overall return rate?\n\n| period | group | orders | returned |\n|---|---|---:|---:|\n| 1 | North | 67 | 8 |\n| 1 | South | 73 | 6 |\n| 2 | North | 56 | 3 |\n| 2 | South | 117 | 2 |\nData: kind=rate; periods=2; N=8/67,3/56; S=6/73,2/117\nReturn exactly: GROUP: <North|South>; RATE: <reduced fraction>","difficulty":1,"task_kind":"rate","rows":4,"answer":"GROUP: South; RATE: 4/95"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"rows":4}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab evidence http://127.0.0.1:8837 --seed 7
+mathlab evidence — tables, aggregation, and statistics
+server    http://127.0.0.1:8837 — EvidenceEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         0
+     2    100     100                0         0
+     3    100     100                0         0
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 0 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s
+
+--- reason --------------------------------------------------------
+
+$ build/rel/bin/reason --host 127.0.0.1 --port 8838 &
+
+$ build/rel/bin/oe_probe http://127.0.0.1:8838 --episode --steps 1 --action '{"answer":"FINAL: 0"}' | grep '^[<>][<>] {'
+>> {"type":"reset","data":{}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"REASON — prove the claim from the stated facts, or refute it with a model.\nFacts: C, D\nRules:\n  r1: B & D -> E\n  r2: C -> B\n  r3: A & C -> E\n  r4: A -> D\nClaim: E\nA proof lists applicable rule numbers in order. A countermodel assigns every atom and must make the facts and every rule true while the claim is false.\nData: atoms=A-E; facts=C,D; claim=E; rules=4\nReturn exactly one of:\nPROOF: r1,r2,...\nCOUNTERMODEL: A=<0|1>,B=<0|1>,...,E=<0|1>","difficulty":1,"atoms":5,"rules":4,"task_kind":"proof_or_countermodel","answer":""},"reward":null,"done":false}}
+>> {"type":"step","data":{"answer":"FINAL: 0"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"REASON — prove the claim from the stated facts, or refute it with a model.\nFacts: C, D\nRules:\n  r1: B & D -> E\n  r2: C -> B\n  r3: A & C -> E\n  r4: A -> D\nClaim: E\nA proof lists applicable rule numbers in order. A countermodel assigns every atom and must make the facts and every rule true while the claim is false.\nData: atoms=A-E; facts=C,D; claim=E; rules=4\nReturn exactly one of:\nPROOF: r1,r2,...\nCOUNTERMODEL: A=<0|1>,B=<0|1>,...,E=<0|1>","difficulty":1,"atoms":5,"rules":4,"task_kind":"proof_or_countermodel","answer":"PROOF: r2,r1"},"reward":0,"done":true}}
+>> {"type":"state"}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"rules":4}}
+>> {"type":"close"}
+
+$ build/rel/bin/mathlab reason http://127.0.0.1:8838 --seed 7
+mathlab reason — checked proof or countermodel certificates
+server    http://127.0.0.1:8838 — ReasonEnvironment
+run       300 tasks · seed 7 · correct, wrong, deterministic, bounded, and frozen-terminal checks
+
+preflight integer answer rejected · 511-byte answer safely scored 0
+
+preset  tasks   exact   wrong accepted   repeats
+     1    100     100                0         2
+     2    100     100                0         0
+     3    100     100                0         0
+
+300 tasks · 300/300 exact · 0 wrong answers accepted · 2 repeated prompts within a preset
+602 resets · 902 steps · 0.02 s

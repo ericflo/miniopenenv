@@ -1,14 +1,18 @@
-# arcade/ — fourteen environment servers you can train and verify against
+# arcade/ — games, synthesis tasks, and text-first mathematics
 
 ```sh
-make arcade            # sixteen binaries: ten games, four task servers, two clients
+make arcade            # twenty-two servers and the three clients that drive them
 make train-cartpole    # start it, train against it over a WebSocket, print the curve
 make task-dyna         # start one task server, mint tasks against it, print the sweep
-make record-arcade     # all fourteen, end to end, into arcade/recordings.txt
-make arcade-up         # all fourteen, left running, plus a manifest of where they are
+make math-measure      # independently solve and attack 300 generated math tasks
+make record-arcade     # the recorded fourteen-server gallery
+make record-math       # all eight math servers into arcade/math-recordings.txt
 ```
 
-The second command runs 2000 episodes over a real WebSocket in a few seconds and
+The recorded gallery has fourteen environment servers: ten games and four
+synthesis tasks. The [math room](MATH.md) adds eight more, with its own client,
+recording, and launcher. The second command above runs 2000 episodes over a real
+WebSocket in a few seconds and
 prints a learning curve made of hashes. Nothing in this directory is mocked,
 stubbed or replayed: the trainer opens a real socket to a real server and plays
 until the numbers move. While it plays it says where it has got to, on stderr,
@@ -42,7 +46,7 @@ point here, both named by the line they print:
   README links here twice and [`../docs/TOUR.md`](../docs/TOUR.md) once, and a
   link to a directory that is gone is a dead link.
 - *the check sum is stated only where make test asserts it* — the root README
-  states `50 programs`, and the producer behind that number counts `arcade/*.c`.
+  states `59 programs`, and the producer behind that number counts `arcade/*.c`.
 
 `make site` stops too, because this file is a registered page and
 [`recordings.txt`](recordings.txt) is the arcade page's quoted source. Remove
@@ -142,6 +146,36 @@ bets among them caps at 98.3% there. That residue is deliberate: it is the tie m
 `arcade/synthlab.c` learns to price, eleven of every twelve of those ties come
 from the one-shot draws, and `CHARTER.md` §2d records the pre-registered
 alternative — a 2-3 floor — and why it was not shipped.
+
+## The eight in the math room
+
+| File | Environment | Port | What the learner has to do |
+|------|-------------|------|----------------------------|
+| [`measure.c`](measure.c) | `MeasureEnvironment` | 8831 | keep quantities and units attached |
+| [`algebra.c`](algebra.c) | `AlgebraEnvironment` | 8832 | return the complete solution set |
+| [`change.c`](change.c) | `ChangeEnvironment` | 8833 | reason about a function on its stated domain |
+| [`space.c`](space.c) | `SpaceEnvironment` | 8834 | follow coordinates and linear transformations |
+| [`discrete.c`](discrete.c) | `DiscreteEnvironment` | 8835 | evaluate recurrences, paths, and finite counts |
+| [`chance.c`](chance.c) | `ChanceEnvironment` | 8836 | build the right finite probability space |
+| [`evidence.c`](evidence.c) | `EvidenceEnvironment` | 8837 | aggregate the rows using the named statistic |
+| [`reason.c`](reason.c) | `ReasonEnvironment` | 8838 | submit a checked proof or a complete countermodel |
+
+These are text environments for language-model training, but their reward is
+plain code. Every prompt includes approachable prose, a compact `Data:` line
+that makes its conventions explicit, and a bounded return grammar. Seven
+families use exact integers, fractions, sets, or coordinates. `reason` checks
+the submitted certificate step by step and accepts any proof or countermodel
+that satisfies the printed rules.
+
+[`mathlab.c`](mathlab.c) is the independent reader. It parses only
+`input_text`, computes the answer with a separate implementation, checks that a
+correct-looking near miss earns zero, repeats the seed, and steps past `done`.
+It also probes the schema with a wrong JSON type and sends a long bounded-input
+attack before the sweep.
+`make math-<name>` runs those checks against one server; `make record-math`
+runs all eight. [The math-room guide](MATH.md) explains the task design,
+difficulty presets, grading boundary, deferred scope, and what a real learning
+experiment still needs to measure.
 
 ## What each task resists, and the battery that prices it
 
@@ -247,7 +281,8 @@ told either of us to. The protocol carries observations — what an observation
 *means* is the environment's business, and this is the clearest example of that
 line in the repository.
 
-**And `input_text` is not a protocol field either.** All fourteen publish one.
+**And `input_text` is not a protocol field either.** Every server in all three
+wings publishes one.
 It is the whole decision as text: the situation, the picture where there is one,
 and how to reply on the last line. It carries nothing the other fields do not
 carry, so a trainer can paste it into a prompt without auditing the environment
@@ -268,6 +303,10 @@ the trainer's. The manifest is written last, after every server has answered, so
 its existence means the arcade is up. `make arcade-down` reads the pidfile it
 wrote, signals exactly those pids, and takes both files away. `build/` is
 gitignored, so the manifest is never a tracked file and `make clean` removes it.
+
+The math room has the parallel `make math-up` and `make math-down` pair. It
+writes `build/rel/math.json` and uses a separate pidfile, so stopping one wing
+cannot stop the other.
 
 **`make adapters` is what reads that manifest.** Four legs of smoke tests drive
 [`../interop/openenv_text.py`](../interop/openenv_text.py) and the three shipped
@@ -444,6 +483,8 @@ depends on the arcade being present.
 
 ## See also
 
+- [`MATH.md`](MATH.md) — the approachable guide to the eight math environments and their verifier
+- [`math-recordings.txt`](math-recordings.txt) — generated hand episodes and independent checks
 - [`../envs/README.md`](../envs/README.md) — the other side of the boundary: what an environment author writes when the corpus is watching
 - [`../docs/TOUR.md`](../docs/TOUR.md) — how any of this works, in sixteen steps
 - [`../examples/README.md`](../examples/README.md) — `oe_probe`, which drives the hand episode in the recording, and `oe_agent`, which plays any environment from its schema alone

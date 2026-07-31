@@ -45,7 +45,7 @@ bytes observed on a socket.
   as a [211 kB container](#the-container-contract-is-two-sentences). The Python base
   image is 467 MB.
 - **You want to train something against it, today** — [`arcade/`](arcade/README.md)
-  is fourteen environment servers built on this protocol. Ten are games — a
+  has a recorded gallery of fourteen environment servers built on this protocol. Ten are games — a
   bandit, cart-pole, snake, 2048, Wordle, blackjack, a maze, pong, connect four
   and Kuhn poker — and one trainer learns to play them over a real WebSocket.
   Four are task generators: reset one with a seed and a difficulty and it mints
@@ -55,7 +55,12 @@ bytes observed on a socket.
   WebSocket in a few seconds; `make task-dyna` mints a thousand distinct tasks
   and measures the rate. All fourteen also print the whole decision into one
   `input_text` field, so a language model can play them with no prompt written
-  per game. `make arcade-up` starts them all and writes the manifest that three
+  per game. Beside them, [the math room](arcade/MATH.md) adds eight text-first
+  environments for quantities, algebra, functions, transformations, discrete
+  structures, probability, data, and checked reasoning. `make math-measure`
+  independently solves and attacks 300 generated tasks; `make math-up` leaves
+  all eight ready for a training run. `make arcade-up` starts the recorded
+  fourteen and writes the manifest that three
   shipped training adapters read, and `make adapters` drives those adapters
   against the running servers with no GPU and no model weights.
 - **You found a byte we got wrong** — file it. A byte-level counterexample is the
@@ -86,7 +91,7 @@ the port is one file.)
 ```console
 $ git clone https://github.com/ericflo/miniopenenv && cd miniopenenv
 $ make
-built: rel  lib=build/rel/libopenenv.a  programs=50
+built: rel  lib=build/rel/libopenenv.a  programs=59
 
 $ ./build/rel/bin/echo --port 8010 &
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -713,7 +718,7 @@ places the Autobahn oracle was wrong and the code was right.
 | threat model and every cap | [`docs/SECURITY.md`](docs/SECURITY.md) |
 | install, vendor, embed, containerize | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 | porting off POSIX | [`docs/PORTING.md`](docs/PORTING.md) — rewrite one file |
-| fourteen servers to train and verify against | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
+| games, synthesis tasks, and eight math environments | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
 | training a small model against them | [`docs/TRAINING.md`](docs/TRAINING.md) — three walkthroughs: TRL, prime-rl, Tinker, each one an adapter this repository ships |
 
 The five-minute version: [`tour/01_minimal.c`](tour/01_minimal.c) →
@@ -727,14 +732,16 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 50 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make` / `make test` | library + 59 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
 | `make check` | 52 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
 | `make interop` | the fifteen live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
-| `make arcade` / `make train-snake` / `make task-dyna` | the fourteen environment servers — ten games and four task generators — and the two clients that drive them over a real WebSocket. `make record-arcade` re-runs all fourteen into `arcade/recordings.txt` |
+| `make arcade` / `make train-snake` / `make task-dyna` | all twenty-two arcade servers and their three clients; the `train-` and `task-` targets drive the recorded fourteen-server gallery over a real WebSocket. `make record-arcade` re-runs that gallery into `arcade/recordings.txt` |
 | `make arcade-up` / `make adapters` | start all fourteen and leave them running, with a manifest naming where each one is; then drive the shipped training adapters against them with no GPU and no model. `make arcade-down` stops exactly those |
+| `make math` / `make math-measure` / `make record-math` | eight text-first math servers and `mathlab`, the independent client that solves from the prompt, rejects a wrong answer, repeats the seed, and checks terminal freezing |
+| `make math-up` / `make math-down` | leave the eight math servers running with their own manifest and pidfile, or stop exactly that group |
 | `make fuzz-run` / `make autobahn` | the fuzzers; 517 RFC 6455 conformance cases |
 | `make install` / `make check-embed` / `make docker` | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 
