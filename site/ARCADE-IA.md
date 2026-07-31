@@ -9,8 +9,9 @@ binds every sentence written under this spec.
 The owner's charge, compressed: the page is too hard to navigate, the synth-lab
 plates must stand on their own — no commission quote, no owner framing, no
 dataset links — and the page must convey the underlying concepts and survive
-growth. Nothing in this spec touches a transcript: every `<pre>` stays a
-verbatim slice of `arcade/recordings.txt`, and `make site` remains the judge.
+growth. Nothing in this spec invents a transcript: every `<pre>` stays a
+verbatim slice of `arcade/recordings.txt` or `arcade/math-recordings.txt`, and
+`make site` remains the judge.
 
 ---
 
@@ -25,12 +26,14 @@ verbatim slice of `arcade/recordings.txt`, and `make site` remains the judge.
 | 3 | `RUN ONE` | Three commands (`#run-one`) | unchanged figure; absorbs the "What follows is one plate per server…" how-to-read paragraph; the ports table is deleted — §1.4 |
 | 4 | `THE GAMES · PLATES 1-10` | Ten games, one trainer (`#games`) | one intro paragraph — §1.5 — then plates 1–10 unchanged in recording order |
 | 5 | `THE SYNTH LAB · PLATES 11-14` | Four tasks that are not games (`#synth-lab`) | rewritten intro — §2.2 — then plates 11–14, captions reframed per §2.4 |
-| 6 | `GRADED BY SOMEBODY ELSE` | Judges that are not ours (`#graded`) | validate figure, exploit-battery figure (reframed §2.5), price-tag figure; the parity figure is deleted — §2.6 |
-| 7 | `THE BOUNDARY` | Which side of the line this is (`#the-boundary`) | moved here from the top, compressed to two paragraphs plus the CHARTER blockquote — §1.6 |
-| 8 | `BRING A REAL LEARNER` | What these are for (`#bring-a-real-learner`) | unchanged, plus one closing sentence linking `docs/TRAINING.md` — §3.5 |
+| 6 | `THE MATH ROOM · PLATES 15-22` | Eight kinds of mathematical work (`#math-room`) | a shared contract, then eight compact verifier plates from `arcade/math-recordings.txt` — §1.9 |
+| 7 | `GRADED BY SOMEBODY ELSE` | Judges that are not ours (`#graded`) | validate figure, exploit-battery figure (reframed §2.5), price-tag figure; the parity figure is deleted — §2.6 |
+| 8 | `THE BOUNDARY` | Which side of the line this is (`#the-boundary`) | moved here from the top, compressed to two paragraphs plus the CHARTER blockquote — §1.6 |
+| 9 | `BRING A REAL LEARNER` | What these are for (`#bring-a-real-learner`) | names all three clients and links `docs/TRAINING.md` — §3.5 |
 
 Existing plate anchors (`#bandit` … `#filtro`) and section anchors keep their
-ids; nothing outside the page links to `#wave-2`, which is deleted (§1.5).
+ids. The math wing adds `#measure` through `#reason`; nothing outside the page
+links to `#wave-2`, which is deleted (§1.5).
 `arcade/CHARTER.md` §5 describes the plate anatomy, not the section order, so
 this reordering does not contradict it; if a builder finds a sentence there
 that the new order falsifies, the charter gets the one-line correction.
@@ -44,7 +47,7 @@ experiment's inventory, which compresses to its verdict.
 
 ### 1.2 Plates stay open — no `details/summary`
 
-Decision: all fourteen plates render open, and the index does the navigating.
+Decision: all twenty-two plates render open, and the index does the navigating.
 Collapsing a transcript turns a quotation into a claim — the page's whole
 argument is that the evidence is *on* the page — and a closed `details` breaks
 in-page find and anchor targeting inconsistently across browsers, which
@@ -70,6 +73,11 @@ invented. Markup shape:
     <li><a href="#dyna">dyna</a> — state tracking: replay the ops, or no answer exists</li>
     …
   </ul>
+  <span class="lbl">The math room · plates 15-22</span>
+  <ul>
+    <li><a href="#measure">measure</a> — quantities keep their units</li>
+    …
+  </ul>
   <p class="also">and: <a href="#run-one">three commands</a> ·
      <a href="#graded">judges that are not ours</a> ·
      <a href="#the-boundary">the boundary</a> ·
@@ -78,15 +86,14 @@ invented. Markup shape:
 </nav>
 ```
 
-One column, fourteen rows plus two group labels plus the `also` line — about
-nineteen mono lines, shorter than the ports table it replaces. New CSS in
-`site.css`, ~6 rule lines inside the existing contents block (comments free):
+One column, twenty-two rows plus three group labels plus the `also` line. New
+CSS in `site.css`, ~6 rule lines inside the existing contents block (comments free):
 `.map ul` (list-style none, zero padding, 1.125rem bottom margin), `.map li`
 (`padding-left: 1.25rem; text-indent: -1.25rem` — a hanging indent so a row
 that wraps at 390px keeps its name on the margin), `.map .also` (margin 0).
 Plate links stay `--tx`; the em-dash hooks inherit the block's `--ink-2`.
 
-The fourteen hooks, exactly (games first; write them into the map verbatim):
+The twenty-two hooks, exactly (write them into the map verbatim):
 
 | plate | row text after the link |
 |---|---|
@@ -104,11 +111,18 @@ The fourteen hooks, exactly (games first; write them into the map verbatim):
 | inducto | — rule induction: when examples tie, only a bet answers |
 | logic | — circuit evaluation: one queried gate, one bit |
 | filtro | — source separation: walk one graph, ignore the other |
+| measure | — quantities keep their units |
+| algebra | — solve for the whole set |
+| change | — read how a function varies |
+| space | — coordinates replace the sketch |
+| discrete | — advance one exact state at a time |
+| chance | — begin with the sample space |
+| evidence | — aggregate before comparing |
+| reason | — prove the claim or build a counterexample |
 
 No digit of ten or more appears in a hook, so the map adds nothing for the
-figure rule to catch. The `plates 1-10` / `plates 11-14` ranges reuse numbers
-the kickers already carry and the recording already prints (the current page
-passes with `PLATE 10` … `PLATE 14` in prose).
+figure rule to catch. The plate ranges reuse numbers the recordings already
+print, so the prose-figure gate continues to cover the map and kickers.
 
 ### 1.4 What the ports table's data becomes
 
@@ -142,7 +156,7 @@ two sentences — the experiment has been run, what fails is citation and count,
 what does not move is every corpus case, oracle verdict and conformance figure
 — keeping the `make interop` eighth-oracle sentence, which §3 leans on.
 
-### 1.7 Per-plate header pattern (all fourteen)
+### 1.7 Per-plate header pattern (all twenty-two)
 
 ```
 <div class="kicker"><span class="k">PLATE N · NAME</span><i></i>
@@ -163,22 +177,32 @@ what does not move is every corpus case, oracle verdict and conformance figure
 - h2 ids are unchanged; first paragraphs already open plain (COPY-RULES
   Rule 1) — touch only the four synth-lab openers per §2.3.
 
-At 390px the kicker row holds: the longest label
-(`PLATE 11 · DYNA · STATE TRACKING`, 32 mono characters at 0.75rem ≈ 230px)
-plus the rule's 1rem minimum and a five-character link fits inside the 350px
-content width; the map rows wrap on the hanging indent; everything else keeps
-the site's existing 390px behavior (plates scroll, `wrap` where set).
-Screenshot both widths, light and dark, before shipping — §5.
+At 390px the map rows wrap on the hanging indent and transcript plates scroll
+or wrap where marked. Kicker labels stay short enough to leave room for the
+five-character return link. Screenshot both widths, light and dark, before
+shipping — §5.
 
-### 1.8 Scale to twenty plates
+### 1.8 Scale beyond twenty-two plates
 
-Adding a server is: record it (`make record-arcade`), add one plate, add one
-map row. The roster rule already refuses a recorded game without a plate and a
-plate without a recording; the count rule moves `fourteen` everywhere it is
-said; the map grows one line per plate and the groups absorb new members
-without new structure. Nothing else on the page is per-plate. A third group
-(say, a second wing of tasks) is one more kicker and one more `.lbl` in the
-map — the pattern is already plural.
+Adding a server is: record it in the recording for its wing, add one plate, and
+add one map row. The roster rule already refuses a recorded environment
+without a plate and a plate without either recording. The map grows one line
+per plate and each group absorbs new members without new structure.
+
+### 1.9 The math room
+
+The math room is the third group, not a detached advertisement. It opens with
+the shared one-step contract, then gives `measure`, `algebra`, `change`,
+`space`, `discrete`, `chance`, `evidence`, and `reason` one plate each. Every
+plate names the mathematical object, explains how difficulty changes the
+reasoning structure, and quotes a compact `mathlab` run.
+
+The compact run is the right evidence for these plates. The complete prompt
+grammar and a worked task already live in `arcade/MATH.md`; repeating them
+eight times would bury the comparison. The verifier rows show the two facts a
+training reader needs: an independent parser solved every sampled prompt, and
+the wrong controls earned nothing. Oversized input, deterministic resets, and
+frozen terminal state are part of the same recorded run.
 
 ---
 
@@ -478,9 +502,9 @@ source.
 
 ## 4. BRIEF.md amendments (made alongside this spec)
 
-1. §2 arcade.html row and body paragraph: fourteen plates, the index, the two
+1. §2 arcade.html row and body paragraph: twenty-two plates, the index, three
    groups, plates open, boundary at the tail, synth-lab presented by skill,
-   no owner/commission/dataset framing.
+   and the math room presented by mathematical object and recorded verifier.
 2. §2 docs list: fifteen rendered docs, TRAINING added; a line stating
    TRAINING.md's verified/illustrative rule.
 3. §3.3: the kicker row may end in one mono `--ink-2` link on hand-written

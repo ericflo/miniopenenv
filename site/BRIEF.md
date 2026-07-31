@@ -37,7 +37,7 @@ scripts and `LICENSE` rewrite to `https://github.com/ericflo/miniopenenv/blob/ma
 |---|---|---|
 | `index.html` | hand-written, `site/index.html` (or template + `site/` fragment) | compress the README into the door page; the only page with layout ambition |
 | `wire.html` | hand-written, `site/wire.html`, quoting `site/wire.txt` | one whole episode, annotated frame by frame — the handshake, five frames, `GET /schema`, the close |
-| `arcade.html` | hand-written, `site/arcade.html`, quoting `arcade/recordings.txt` | the ecosystem side: fourteen environment servers built on the protocol, one plate each, indexed by a contents map and grouped games / synth lab (structure: `site/ARCADE-IA.md`) |
+| `arcade.html` | hand-written, `site/arcade.html`, quoting `arcade/recordings.txt` and `arcade/math-recordings.txt` | the ecosystem side: fourteen original environment servers plus eight text-first math environments, one plate each, indexed by a contents map and grouped games / synth lab / math room (structure: `site/ARCADE-IA.md`) |
 | `README.html` | `README.md`, rendered | the full document, for visitors who want the whole thing; linked from masthead |
 | `docs/<NAME>.html` | every `docs/*.md` (15: TOUR, PROTOCOL, NOT-THE-PROTOCOL, GAPS, WARTS, BOUNDARY, MEMORY, SECURITY, PACKAGING, PORTING, PROVENANCE, FUZZING, ERRORS, CONFORMANCE, TRAINING) | the deep material, unchanged |
 | `docs/evidence/OBSERVED-WIRE.html`, `docs/evidence/REFERENCE-NOTES.html` | `docs/evidence/*.md` | the captured-bytes ledgers |
@@ -52,22 +52,24 @@ and corpus.html excepted).
 **arcade.html — the ecosystem side, and the one page whose numbers come from a
 run.** It earns its exemption the way wire.html does: it says nothing inside a
 transcript that a recording does not say. Every `<pre>` on it is a slice of
-`arcade/recordings.txt`, which `make record-arcade` writes by running the real
-binaries, and it gets **no `~` exemption** — those lines are `oe_probe`'s. It
-carries one rule the other two do not need, in `tools/site.py`: every number of
-ten or more in its **prose** must also be a number the recording printed, and
-the count of servers has to match the count the recording holds. A page whose
-figures are a wall-clock measurement is a page that goes stale silently, so the
-producer is made to contradict it. Fourteen plates, one per server, each with
-an episode driven by hand and then a client run, verbatim. The page's shape is
-specified in `site/ARCADE-IA.md`: a mono contents map (the `.contents` idiom)
-directly after the intro, two grouped runs of plates — the games, then the
-synth lab — every plate open (no `details/summary`), every kicker carrying a
-mono `index` return link, and the boundary essay at the tail. The synth-lab
-plates present their tasks as skills — state tracking, rule induction, circuit
-evaluation, source separation — standing alone: no owner, no commission, no
-dataset links, and heuristic-resistance evidence framed as what each task
-resists.
+`arcade/recordings.txt` or `arcade/math-recordings.txt`, which
+`make record-arcade` and `make record-math` write by running the real binaries.
+It gets **no `~` exemption** — those lines are the clients' output. It carries
+one rule the other two do not need, in `tools/site.py`: every number of ten or
+more in its **prose** must also be a number one recording printed. The guarded
+phrase “fourteen environment servers” still names the original gallery and
+must match `arcade/recordings.txt`; the math recording supplies its own
+eight-block roster.
+
+A page whose figures are a wall-clock measurement is a page that goes stale
+silently, so the producer is made to contradict it. Twenty-two plates, one per
+server, are grouped as games, synth lab, and math room. Every plate stays open,
+and every kicker returns to the mono contents map. The math plates use compact
+verifier runs because their shared contract and full answer grammars live in
+`arcade/MATH.md`; each still shows the independent solver accepting every
+computed answer and rejecting its wrong control. The synth-lab plates remain
+framed as skills — state tracking, rule induction, circuit evaluation, and
+source separation — with heuristic-resistance evidence beside them.
 
 **docs/TRAINING.md — the one document whose last step happened elsewhere.** It
 walks training a small language model on the arcade three ways (TRL, prime-rl,
@@ -315,7 +317,8 @@ Serif italic 0.9375rem `--ink-2`, set to the plate's width. Lead-in roman:
   name the file their transcripts quote: index.html
   `every transcript line quoted from README.md`, wire.html
   `every transcript line quoted from site/wire.txt`, arcade.html
-  `every transcript line quoted from arcade/recordings.txt`. All pages:
+  `every transcript line quoted from arcade/recordings.txt or
+  arcade/math-recordings.txt`. All pages:
   `corpus captured July 2026 · reference revision 60ecc7b7 · Apache-2.0 ·
   OpenEnv is a project of Hugging Face; this repository is independent and
   unaffiliated.`

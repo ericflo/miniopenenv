@@ -202,7 +202,8 @@ READMES = [
 #
 #   fragment        the source in site/, wrapped by the same template
 #   out             where it lands in build/site/
-#   quotes          the file whose lines its <pre> blocks must be drawn from
+#   quotes          the file, or tuple of files, whose lines its <pre> blocks
+#                   must be drawn from
 #   ours            whether `~` annotation lines are the page's to write. On
 #                   index.html they are (the site's grammar says a `~` line is
 #                   never a byte). On wire.html they are NOT: every `~` there
@@ -225,12 +226,23 @@ HAND_WRITTEN = [
      "One recorded session with an OpenEnv server, explained line by line. "
      "First the handshake that opens the connection, then one complete "
      "episode frame by frame, then the close."),
-    ("site/arcade.html", "arcade.html", "arcade/recordings.txt", False,
+    ("site/arcade.html", "arcade.html",
+     ("arcade/recordings.txt", "arcade/math-recordings.txt"), False,
      "The original recorded arcade gallery: fourteen small environment "
      "servers built on the OpenEnv protocol, including ten games and four task "
-     "generators. A separate text-first room adds eight math environments with "
+     "generators. A text-first wing adds eight math environments with "
      "their own recording and independent verifier."),
 ]
+
+
+def quote_files(quotes):
+    """Normalise one transcript source or a tuple of transcript sources."""
+    return (quotes,) if isinstance(quotes, str) else quotes
+
+
+def quote_label(quotes):
+    """Human-readable transcript source list for provenance and failures."""
+    return " or ".join(quote_files(quotes))
 
 
 def page_map():
@@ -2114,7 +2126,8 @@ def build(outdir):
             "url": posixpath.basename(rel),
             "breadcrumb": "",
             "content": hand_written_pres(body, src),
-            "provenance": "every transcript line quoted from %s<br>" % esc(quotes),
+            "provenance": "every transcript line quoted from %s<br>"
+                          % esc(quote_label(quotes)),
         }))
         n += 1
 
@@ -2216,14 +2229,17 @@ def quoted_transcripts():
     """
     bad = []
     for src, _rel, quotes, ours, _desc in HAND_WRITTEN:
-        with open(os.path.join(REPO, quotes), encoding="utf-8") as fh:
-            hay = [l.rstrip() for l in fh]
-        known = set(hay)
-        hay = [l for l in hay if l]
+        hays = []
+        for quote in quote_files(quotes):
+            with open(os.path.join(REPO, quote), encoding="utf-8") as fh:
+                hays.append([l.rstrip() for l in fh if l.rstrip()])
+        known = set(line for hay in hays for line in hay)
+        label = quote_label(quotes)
         with open(os.path.join(REPO, src), encoding="utf-8") as fh:
             frag = re.sub(r"<!--.*?-->", "", fh.read(), flags=re.S)
         for m in RAW_PRE.finditer(frag):
             block = []
+            unknown = False
             for line in m.group(3).split("\n"):
                 t = line.rstrip()
                 if not t:
@@ -2234,21 +2250,23 @@ def quoted_transcripts():
                     block.append(t)
                     continue
                 if t not in known:
-                    bad.append((src, "%s — not a line of %s" % (t, quotes)))
+                    bad.append((src, "%s — not a line of %s" % (t, label)))
+                    unknown = True
                     continue
                 block.append(t)
-            if ours or not block:
+            if ours or not block or unknown:
                 continue
             segs = [s for s in
                     [list(g) for g in _split_on(block, ELISION)] if s]
-            if _fits(segs, hay, 0):
+            if any(_fits(segs, hay, 0) for hay in hays):
                 continue
-            k, want, got = _break_point(segs[0], hay)
+            breaks = [_break_point(segs[0], hay) for hay in hays]
+            k, want, got = max(breaks, key=lambda b: b[0])
             bad.append((src, "this <pre> leaves %s's order: after %d matching "
                              "line(s) it prints %r where the file has %r. Paste "
                              "the missing lines, or cut at a boundary and write "
                              "a %r line so the abridgement is visible."
-                        % (quotes, k, want, got, ELISION)))
+                        % (label, k, want, got, ELISION)))
     return bad
 
 
@@ -2272,9 +2290,9 @@ def _split_on(items, sep):
 # derived number lives in prose only where a producer can be made to contradict
 # it. The arcade page is the one page whose numbers come from a RUN rather than
 # from the tree — NNNNN steps/s, 288 states, NNN.NN average return — and the run
-# is `make record-arcade`, which writes arcade/recordings.txt. So the pairing
-# for that page is here, in the same program that already refuses a transcript
-# line the recording does not contain.
+# is `make record-arcade` or `make record-math`, which write the two arcade
+# recordings. So the pairing for that page is here, in the same program that
+# already refuses a transcript line the recordings do not contain.
 #
 # Three claims, and each one has a way to be wrong:
 #
@@ -2289,10 +2307,11 @@ def _split_on(items, sep):
 #               the servers are not games, so a page still saying "fourteen
 #               game servers" would have been miscounting in a way no arithmetic
 #               could see.)
-#   the roster  every game in the recording has a plate on the page, and every
-#               plate is a game in the recording. A game published without a
-#               recording is a claim with no run behind it; a game recorded and
-#               not published is a page that has quietly gone stale.
+#   the roster  every environment in either recording has a plate on the page,
+#               and every plate is in one recording. A server published
+#               without a recording is a claim with no run behind it; a server
+#               recorded and not published is a page that has quietly gone
+#               stale.
 #   the figures every number of ten or more in the PAGE'S PROSE — outside every
 #               <pre>, which is quoted verbatim and checked separately — has to
 #               be a number the recording prints. This is the rule that stops
@@ -2302,6 +2321,7 @@ def _split_on(items, sep):
 # =============================================================================
 
 ARCADE_RECORDING = "arcade/recordings.txt"
+ARCADE_RECORDINGS = (ARCADE_RECORDING, "arcade/math-recordings.txt")
 ARCADE_PAGE = "site/arcade.html"
 
 # `--- snake ------...`, the separator tools/arcade.sh writes before each game.
@@ -2357,16 +2377,24 @@ def _prose_of(fragment):
 def arcade_numbers():
     """Returns a list of complaints, one string each; empty when all is well."""
     bad = []
-    rec_path = os.path.join(REPO, ARCADE_RECORDING)
-    if not os.path.exists(rec_path):
-        return ["%s does not exist — run `make record-arcade`" % ARCADE_RECORDING]
-    with open(rec_path, encoding="utf-8") as fh:
-        recording = fh.read()
+    recordings = []
+    for path in ARCADE_RECORDINGS:
+        rec_path = os.path.join(REPO, path)
+        if not os.path.exists(rec_path):
+            return ["%s does not exist — regenerate the arcade recordings"
+                    % path]
+        with open(rec_path, encoding="utf-8") as fh:
+            recordings.append(fh.read())
+    recording = "\n".join(recordings)
 
-    games = ARCADE_BLOCK.findall(recording)
+    games = ARCADE_BLOCK.findall(recordings[0])
+    roster = ARCADE_BLOCK.findall(recording)
     if not games:
         return ["%s contains no `--- <game> ---` block, so the arcade page is "
                 "quoting a recording of nothing" % ARCADE_RECORDING]
+    if len(roster) == len(games):
+        return ["%s contains no additional math environment blocks"
+                % ARCADE_RECORDINGS[1]]
 
     # --- the count -----------------------------------------------------------
     want = {COUNT_WORD.get(len(games), ""), str(len(games))}
@@ -2390,23 +2418,23 @@ def arcade_numbers():
     with open(os.path.join(REPO, ARCADE_PAGE), encoding="utf-8") as fh:
         page = fh.read()
     plates = [p.lower() for p in ARCADE_PLATE.findall(page)]
-    for game in games:
+    for game in roster:
         if game not in plates:
-            bad.append("%s records %s and %s has no plate for it"
-                       % (ARCADE_RECORDING, game, ARCADE_PAGE))
+            bad.append("the arcade recordings contain %s and %s has no plate "
+                       "for it" % (game, ARCADE_PAGE))
     for plate in plates:
-        if plate not in games:
-            bad.append("%s has a plate for %s and %s does not record it"
-                       % (ARCADE_PAGE, plate, ARCADE_RECORDING))
+        if plate not in roster:
+            bad.append("%s has a plate for %s and neither arcade recording "
+                       "contains it" % (ARCADE_PAGE, plate))
 
     # --- the figures ---------------------------------------------------------
     for figure in sorted(set(FIGURE.findall(_prose_of(page))), key=float):
         if float(figure) < 10:
             continue
         if not re.search(r"(?<![\d.])%s(?![\d.])" % re.escape(figure), recording):
-            bad.append("%s: the prose says %s and %s never prints it — quote a "
-                       "recorded figure or re-record"
-                       % (ARCADE_PAGE, figure, ARCADE_RECORDING))
+            bad.append("%s: the prose says %s and neither arcade recording "
+                       "prints it — quote a recorded figure or re-record"
+                       % (ARCADE_PAGE, figure))
     return bad
 
 
@@ -2526,9 +2554,9 @@ def check(outdir):
     print("site-check: %d links across %d pages, none dead and none orphaned; "
           "every transcript line on %s is a line of the file it quotes, every "
           "description on docs/index.html is a sentence from the tree, and "
-          "every figure in the arcade page's prose is one %s prints"
+          "every figure in the arcade page's prose appears in %s"
           % (checked, len(files), " and ".join(h[0] for h in HAND_WRITTEN),
-             ARCADE_RECORDING))
+             quote_label(ARCADE_RECORDINGS)))
     return 0
 
 
