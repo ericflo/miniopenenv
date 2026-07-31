@@ -40,6 +40,7 @@
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
     <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../arcade.html">arcade</a><span class="sep">·</span>
+    <a href="../docs/TRAINING.html">train&nbsp;an&nbsp;LM</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
     <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
     <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
@@ -60,17 +61,17 @@ everything else here worth reading. The protocol was re-derived by running the
 reference — huggingface/OpenEnv, the Python original — and recording what came
 out of the socket. This file is the record of how.</p>
 <p><strong>And the claim is stated as an audit rather than a slogan, because the slogan
-version was not quite true.</strong> <code>git ls-files '*.py'</code> returns <strong>twenty-one</strong> <code>.py</code>
-files: eighteen under <code>interop/</code>, plus <code>tools/site.py</code>, <code>tools/mutate.py</code> and
+version was not quite true.</strong> <code>git ls-files '*.py'</code> returns <strong>twenty-two</strong> <code>.py</code>
+files: nineteen under <code>interop/</code>, plus <code>tools/site.py</code>, <code>tools/mutate.py</code> and
 <code>tools/synthlab_parity.py</code>.
-Of the twenty-one, <strong>twelve import the reference</strong> (<code>import openenv</code>), one imports
-the official <code>mcp</code> SDK and nothing of the reference's, and eight import nothing of
-the reference's at all: seven of those import nothing but the standard library,
-and the eighth imports the owner's own task generator out of the gitignored
+Of the twenty-two, <strong>twelve import the reference</strong> (<code>import openenv</code>), one imports
+the official <code>mcp</code> SDK and nothing of the reference's, and nine import nothing of
+the reference's at all: eight of those import nothing but the standard library,
+and the ninth imports the owner's own task generator out of the gitignored
 <code>reference/synthlm</code>, which is a specification this repository grades itself
-against and is not upstream code. That is the whole population: 12 + 1 + 8 = 21.
+against and is not upstream code. That is the whole population: 12 + 1 + 9 = 22.
 The string <code>BSD-3-Clause</code> appears in exactly one file that is not prose about it.
-All twenty-one are named below — an audit that summarised a directory would be
+All twenty-two are named below — an audit that summarised a directory would be
 the slogan again:</p>
 <div class="scroll plate"><table>
 <thead><tr><th>What <code>git ls-files '*.py'</code> finds</th><th>What it is</th></tr></thead>
@@ -88,6 +89,7 @@ the slogan again:</p>
 <tr><td><code>interop/interop_verifiers_schema.py</code></td><td>ours. Oracle 6: runs <code>verifiers</code>' own tool-discovery predicate against our <code>GET /schema</code>. Standard library only — <code>ast</code>, <code>json</code>, <code>urllib</code> — importing neither the reference nor <code>mcp</code></td></tr>
 <tr><td><code>interop/train_bandit.py</code></td><td>ours. Oracle 8: <strong>imports</strong> <code>openenv.core.env_client</code> and runs epsilon-greedy against <code>arcade/bandit.c</code> — the oracle whose verdict is a learning curve rather than a diff</td></tr>
 <tr><td><code>interop/bandit_env.py</code></td><td>ours. <code>arcade/bandit.c</code> ported onto the reference's <code>Environment</code> base and <code>create_app</code>, so <code>make record-arcade</code> can time one game on two server implementations. <strong>Imports</strong> the reference; a port, never a copy — there is no upstream bandit to copy from</td></tr>
+<tr><td><code>interop/exploit_battery.py</code></td><td>ours. The cheap-heuristic battery: named cheap solvers run over the four arcade task servers' fresh tasks over a real WebSocket, and over the saved control rows under the gitignored <code>reference/synthlm-rows</code>. Standard library only — its RFC 6455 client is the forty lines <code>recapture.py</code> carries, for the same reason</td></tr>
 <tr><td><code>tools/site.py</code></td><td>ours. The static-site generator, standard library only, and one of the three <code>.py</code> outside <code>interop/</code></td></tr>
 <tr><td><code>tools/mutate.py</code></td><td>ours. The <code>make mutate</code> driver — plants one edit per rebuild and grades it on the SAN leg. Standard library only, and the second <code>.py</code> outside <code>interop/</code></td></tr>
 <tr><td><code>tools/synthlab_parity.py</code></td><td>ours. The synth lab's grammar oracle: parses the four arcade task servers' <code>input_text</code> and the owner's published dataset rows under one grammar per family, and under <code>--prove</code> <strong>imports</strong> <code>synthlm</code> — the owner's own generator, out of the gitignored <code>reference/synthlm</code> — to recompute each answer independently. That import is a specification, not upstream code: nothing of huggingface/OpenEnv is in it. Standard library otherwise, and the third <code>.py</code> outside <code>interop/</code></td></tr>

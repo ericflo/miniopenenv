@@ -40,6 +40,7 @@
     <a href="../docs/TOUR.html">tour</a><span class="sep">·</span>
     <a href="../wire.html">annotated&nbsp;episode</a><span class="sep">·</span>
     <a href="../arcade.html">arcade</a><span class="sep">·</span>
+    <a href="../docs/TRAINING.html">train&nbsp;an&nbsp;LM</a><span class="sep">·</span>
     <a href="../docs/PROTOCOL.html">protocol</a><span class="sep">·</span>
     <a href="../docs/GAPS.html">spec&nbsp;gaps</a><span class="sep">·</span>
     <a href="../docs/WARTS.html">reference&nbsp;warts</a><span class="sep">·</span>
@@ -53,7 +54,7 @@
 
 <main>
 <h1 id="arcade--fourteen-environment-servers-you-can-train-and-verify-against">arcade/ — fourteen environment servers you can train and verify against</h1>
-<nav class="contents"><span class="lbl">Contents</span><a href="#the-ten-games-and-the-port-each-one-is-recorded-on">The ten games, and the port each one is recorded on</a> · <a href="#the-four-of-the-synth-lab-and-the-port-each-one-is-recorded-on">The four of the synth lab, and the port each one is recorded on</a> · <a href="#where-these-four-deliberately-leave-the-datasets-and-what-it-bought">Where these four deliberately leave the datasets, and what it bought</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</a> · <a href="#synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
+<nav class="contents"><span class="lbl">Contents</span><a href="#the-ten-games-and-the-port-each-one-is-recorded-on">The ten games, and the port each one is recorded on</a> · <a href="#the-four-of-the-synth-lab-and-the-port-each-one-is-recorded-on">The four of the synth lab, and the port each one is recorded on</a> · <a href="#what-each-task-resists-and-the-battery-that-prices-it">What each task resists, and the battery that prices it</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</a> · <a href="#synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
 <pre class="lang-sh plate"><code>make arcade            # sixteen binaries: ten games, four task servers, two clients
 make train-cartpole    # start it, train against it over a WebSocket, print the curve
 make task-dyna         # start one task server, mint tasks against it, print the sweep
@@ -126,7 +127,7 @@ lowercase, five letters, strictly ascending, at least eight hundred entries.
 The order is load-bearing, because <code>reset {"seed": N}</code> answers with
 <code>ARCADE_WORDS[mix(N) % N]</code> — insert one word and every seed picks a different
 answer, which is how the committed recordings go stale.</p>
-<p>The second five arrived as a wave, and none of them is another of the first
+<p>None of the second five is another of the first
 five. Blackjack's reward can only be <em>sampled</em>, so the method is Monte Carlo
 rather than a bootstrap. Maze builds its world out of the reset seed — an
 iterative depth-first carve over a 7x7 cell grid, which produces a spanning
@@ -142,59 +143,38 @@ Q-learning at all.</p>
 <thead><tr><th class="nowrap">File</th><th>Environment</th><th class="num nowrap">Port</th><th class="nowrap">Action</th><th>The interesting part</th></tr></thead>
 <tbody>
 <tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/dyna.c"><code>dyna.c</code> ↗</a></td><td><code>DynaEnvironment</code></td><td class="num nowrap">8821</td><td><code>{"answer": "B"}</code></td><td>state tracking: the answer is in no part of the text, only in the replay</td></tr>
-<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/inducto.c"><code>inducto.c</code> ↗</a></td><td><code>InductoEnvironment</code></td><td class="num nowrap">8822</td><td><code>{"answer": "A B C"}</code></td><td>fifty-two hidden rules in lookalike pairs, and shots that may not pin one down</td></tr>
-<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/logic.c"><code>logic.c</code> ↗</a></td><td><code>LogicEnvironment</code></td><td class="num nowrap">8823</td><td><code>{"answer": "1"}</code></td><td>a boolean circuit, and a reward you can re-derive with a pencil</td></tr>
-<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/filtro.c"><code>filtro.c</code> ↗</a></td><td><code>FiltroEnvironment</code></td><td class="num nowrap">8824</td><td><code>{"answer": "alpha"}</code></td><td>two interleaved graphs over disjoint vocabularies; walk one, ignore the other</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/inducto.c"><code>inducto.c</code> ↗</a></td><td><code>InductoEnvironment</code></td><td class="num nowrap">8822</td><td><code>{"answer": "A B C"}</code></td><td>rule induction: fifty-two hidden rules in lookalike pairs, and shots that may not pin one down</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/logic.c"><code>logic.c</code> ↗</a></td><td><code>LogicEnvironment</code></td><td class="num nowrap">8823</td><td><code>{"answer": "1"}</code></td><td>circuit evaluation: one queried gate, and a reward you can re-derive with a pencil</td></tr>
+<tr><td><a href="https://github.com/ericflo/miniopenenv/blob/main/arcade/filtro.c"><code>filtro.c</code> ↗</a></td><td><code>FiltroEnvironment</code></td><td class="num nowrap">8824</td><td><code>{"answer": "alpha"}</code></td><td>source separation: two interleaved graphs over disjoint vocabularies; walk one, ignore the other</td></tr>
 </tbody></table></div>
 <p><strong>These four are not games, and they are the reason the directory stopped
-saying "ten".</strong> They are the environment versions of four synthetic-pretraining
-datasets published by this repository's owner —
-<a href="https://huggingface.co/datasets/ericflo/dyna-50M">dyna-50M ↗</a>,
-<a href="https://huggingface.co/datasets/ericflo/inducto-50M">inducto-50M ↗</a>,
-<a href="https://huggingface.co/datasets/ericflo/logic-50M">logic-50M ↗</a> and
-<a href="https://huggingface.co/datasets/ericflo/filtro-50M">filtro-50M ↗</a>, fifty million
-rows apiece, generated by <a href="https://github.com/ericflo/synthlm">synthlm ↗</a> — and
-the commission was one sentence: <em>I don't like the idea that it's a dataset
-instead of an environment where we could generate infinite data.</em> A dataset is
-a frozen sample; an environment is the distribution. So <code>reset {"seed": N, "difficulty": 1|2|3}</code> mints a task no file has ever held, the env computes the
+saying "ten".</strong> Each is a task generator with a verifiable reward, and each
+generator is one skill: <code>dyna</code> is state tracking, <code>inducto</code> is rule induction,
+<code>logic</code> is circuit evaluation, <code>filtro</code> is source separation. <code>reset {"seed": N, "difficulty": 1|2|3}</code> mints a task no file has ever held, the env computes the
 answer it will grade against in the same call, and the episode is one step
 long — text in, answer out, <code>reward</code> 1 on exact match and 0 otherwise, <code>done</code>
 true — for three of the four. <code>dyna</code> is the exception and takes three steps,
-because its training rows ask three questions of one arrangement and an
-environment can ask them one at a time instead of printing the answers inline.
+because it asks three questions of one arrangement, one question per step,
+with no answer in any prompt.
 The recorded run opens by measuring the faucet — a thousand seeds, a thousand
 distinct <code>input_text</code> values, zero repeats, judged by a 64-bit FNV-1a hash —
 and the same seed twice comes back byte-identical.</p>
-<p>These are <strong>original C implementations of the owner's own task specifications</strong>,
-written from the four <code>task_*.py</code> files and from a hundred published rows per
-family. Nothing is vendored: <code>reference/</code> is gitignored, no Python is copied,
-and the claim is grammar — the same keywords, separators, operation names, gate
-names, rule names and query forms a dataset row uses, with the answer held back
-the way that generator's own evaluation form holds it back. It is <em>not</em> claimed
-that seed N reproduces row N. Nothing here replays Python's Mersenne Twister,
-and a seed is not a row id.</p>
-<p><strong>The difficulty knob is real here, and in the published files it was not.</strong>
-Each <code>task_*.py</code> defines three presets, and each of these four implements the
-ones its own <code>generate_dataset</code> names — dyna 5-7/8-12/13-20 elements over
-20-30/25-40/40-60 operations (the op column is raised, and the section below
-says by how much and why), logic 3-4/4-5/5-6 inputs at cone depth 2-3/3-5/5-8
+<p><strong>The difficulty knob is real.</strong> Each family implements three presets:
+dyna 5-7/8-12/13-20 elements over
+20-30/25-40/40-60 operations, logic 3-4/4-5/5-6 inputs at cone depth 2-3/3-5/5-8
 with XOR probability .10/.30/.50, filtro 5-8/8-12/10-15 nodes, inducto
-4-6/2-4/1-3 shots over rule complexity {1}/{1,2}/{2,3}. The frozen
-datasets carry a <code>difficulty</code> column, but their generator called
-<code>generate_sample()</code> with no arguments, so every published row drew its knobs
-from the default ranges whatever its label said. Here <code>{"difficulty": 3}</code>
-actually moves them.</p>
-<p>The warts of the <em>interface</em> are copied rather than improved, which is what
-implementing somebody else's specification means: a difficulty that is not 1, 2
-or 3 reads as 1, because the Python does
-<code>difficulty_configs.get(level, configs[1])</code>; the shots inducto shows are not
+4-6/2-4/1-3 shots over rule complexity {1}/{1,2}/{2,3}.
+<code>{"difficulty": 3}</code> actually moves them, and each recorded sweep prints the
+knob ranges beside the results, so the claim has a table under it.</p>
+<p>Three interface decisions are deliberate and stated: a difficulty that is not
+1, 2 or 3 reads as 1; the shots inducto shows are not
 deduplicated and may leave a rule ambiguous; and <code>POST /reset</code> still validates
 only <code>seed &gt;= 0</code>, so <code>difficulty</code> rides the same door <code>seed</code> does. What a reset
 parameter <em>means</em> is the environment's business, which is <code>legal_actions</code>'
 lesson pointed the other way.</p>
-<p>That inducto wart has a number, and it is printed rather than left qualitative.
-The shot range is <code>task_inducto.py</code>'s own, 1-3 at difficulty 3, so this is the
-only population that ever shows a one-shot prompt — 33.6% of difficulty-3 tasks
+<p>That inducto ambiguity has a number, and it is printed rather than left
+qualitative. The shot range at difficulty 3 is 1-3, so a one-shot prompt is
+real — 33.6% of difficulty-3 tasks
 — and on 3.1% of difficulty-3 tasks the rules still consistent with every
 example disagree about the query. The answer is never in doubt (the environment
 applies the rule it drew), and a solver that keeps every consistent rule and
@@ -202,66 +182,65 @@ bets among them caps at 98.3% there. That residue is deliberate: it is the tie m
 <code>arcade/synthlab.c</code> learns to price, eleven of every twelve of those ties come
 from the one-shot draws, and <code>CHARTER.md</code> §2d records the pre-registered
 alternative — a 2-3 floor — and why it was not shipped.</p>
-<div class="kicker"><span class="k">§ 3 · Where these four deliberately leave the datasets, and what it bought</span><i></i></div>
-<h2 id="where-these-four-deliberately-leave-the-datasets-and-what-it-bought">Where these four deliberately leave the datasets, and what it bought</h2>
-<p>Parity says our text parses the way a published row does. It says nothing about
-whether the text is worth parsing — and <code>interop/exploit_battery.py</code> went
-looking, running named cheap solvers over 2,000 fresh tasks per family per
-difficulty and over 100 published rows per family, with every real row first
-stripped to its own <code>task_*.py</code> evaluation form. Where the original design paid
-those solvers, the generator here was re-cut. One sentence each, and the
-measurement that made the case; <code>make record-arcade</code> prints all four tables and
-grades the charter's pre-registered bars, and a named reader more than four
+<div class="kicker"><span class="k">§ 3 · What each task resists, and the battery that prices it</span><i></i></div>
+<h2 id="what-each-task-resists-and-the-battery-that-prices-it">What each task resists, and the battery that prices it</h2>
+<p>A task is only as good as the worst shortcut that solves it, so each generator
+carries evidence that the cheap shortcuts pay chance.
+<code>interop/exploit_battery.py</code> runs named cheap solvers — read a fixed position,
+answer from one token, copy the previous answer, sum what needs no tracking —
+over 2,000 fresh tasks per family per difficulty. The same solvers run over a
+control population
+its header calls <code>real rows</code>: a hundred frozen rows per family in the same
+grammar, held precisely because a fixed file is where cheap readers get paid.
+One sentence per family, with the measurement that makes the case.
+<code>make record-arcade</code> prints all four tables and
+grades the charter's pre-registered bars: a named reader more than four
 points above the sharpest cheap baseline turns the run red.</p>
 <ul>
-<li><strong>filtro.</strong> The -50M rows print stream A's cycle in walk order — the A-links
-chain end-to-start on 100.0% of published rows — so <code>hops=k</code> collapses into
-"read k edges further down the list" and a positional reader that never
-separates the streams scores 100.0% without doing the task. This env shuffles
-each stream's emission order and draws <code>hops</code> uniform on 1..n-1 instead of
-from a preset window, and the same reader scores 18.4% at difficulty 3
-against 19.4% for a guesser that reads nothing but the hop count.</li>
-<li><strong>logic.</strong> Every gate's truth table is lopsided — AND answers 1 on one row in
-four, OR on three — so a circuit whose input bits are drawn before its answer
-hands the queried gate its operator's bias, and reading ONE token, the name of
-the last gate defined, pays 66.0% on the published rows against a coin. This
-env draws the answer bit first and the inputs last, uniformly among the
-assignments that produce it, and redraws a queried gate no input bit can move
-— 17.0% of published rows, 0.0% of ours: the same reader pays 51.4%, 49.9% and
-48.7% here. The same construction also draws the cone first and pads outward
-under a cap, so the printed circuit is at least 70% cone at every difficulty —
-73.8% at difficulty 3 against 55.7% for the published rows at difficulty 3,
-58.6% across all of them.</li>
-<li><strong>dyna.</strong> The -50M training rows ask three queries of one arrangement and
-print every answer inline, which is a pretraining format an environment may
-not reproduce. This env asks the same three one step at a time with no answer
-in any prompt, no two of them naming the same place in the final arrangement,
-and grades each on its own step, so a task pays 0 to 3. The reader that inline
-format feeds — copy the previous answer — pays 7.5% on the published rows and
-0.0% here; distinct questions buy that zero and cost +0.9 points to the
+<li><strong>filtro</strong> resists reading by position. Each stream's emission order is
+shuffled and <code>hops</code> is drawn uniform on 1..n-1 rather than from a preset
+window, so <code>hops=k</code> never collapses into "read k edges further down the
+list". A positional reader that never separates the streams scores 18.4% at
+difficulty 3 against 19.4% for a guesser that reads nothing but the hop
+count — and 100.0% on the control rows, whose A-links chain end-to-start in
+walk order.</li>
+<li><strong>logic</strong> resists answering from the queried operator's bias. Every gate's
+truth table is lopsided — AND answers 1 on one row in
+four, OR on three. So this
+env draws the answer bit first, as a fair coin, and the inputs last,
+uniformly among the
+assignments that produce it; a queried gate no input bit can move is redrawn,
+down to 0.0% of tasks. The one-token reader of the queried operator pays
+51.4%, 49.9% and
+48.7% here, against 66.0% on the control rows. The same construction draws
+the cone first and pads outward
+under a cap, so the printed circuit is at least 70% cone at every
+difficulty.</li>
+<li><strong>dyna</strong> resists answer reuse. The three questions never name the same place
+in the final arrangement,
+and each is graded on its own step, so a task pays 0 to 3. Copying
+the previous answer pays 0.0% here against 7.5% on the control rows, and
+that zero costs +0.9 points to the
 guesser that inverts it, which the battery prints as <code>uniform-minus-previous</code>.
-And the operation counts are raised — 20-30/25-40/40-60 against the spec's
-5-10/10-20/20-50 — because a short run of permutations does not mix: summing
-the rotations while ignoring SWAP and REVERSE outright is O(1) arithmetic on
-numbers already in the prompt, and it pays 16.0% against 12.1% chance on the
-published rows and 28.4% against 17.0% at the spec's own difficulty 1. At the
-counts shipped here it pays 16.4%, 9.8% and 6.3% against chance of 17.0%,
-10.2% and 6.2%. And the pair of queries that is one question read from both
-ends — a position and the element standing at it — is 40.0% of published
-episodes and 0.0% here.</li>
-<li><strong>inducto.</strong> The -50M inventory's output lengths pin the rule outright on
-16.0% of published rows, because some length classes have a single member.
-This env declares fifty-two rules where the datasets have twenty-six — every
-published rule kept, and one more added for each, placed so that every output
+It resists rotation arithmetic too. The operation counts run
+20-30/25-40/40-60 because a short run of permutations does not mix: summing
+the rotations while ignoring SWAP and REVERSE is O(1) arithmetic on
+numbers already in the prompt. At these counts it pays 16.4%, 9.8% and
+6.3% against chance of 17.0%,
+10.2% and 6.2%. And no task asks one question from both
+ends — a position and the element standing at it — so that repeated-question
+reader is priced at 0.0% here against 40.0% on the control rows.</li>
+<li><strong>inducto</strong> resists identification by output length.
+The inventory declares fifty-two rules in lookalike pairs,
+placed so that every output
 length in every pool has at least two producers, the tightest class holding
-exactly two — so identification by length alone falls to 0.0%, and the twins
-raise the tie rate the wing's one learner is trained on to 3.1% of tasks at
+exactly two. So length alone pays 0.0% here against 16.0%
+on the control rows, and the pairs
+raise the tie rate the wing's one learner is trained on — 3.1% of tasks at
 difficulty 3.</li>
 </ul>
-<p>The added names — ten, ten and six, one per published rule in each pool — are
-this repository's own and are spelled the way the published ones are; no document here passes them off as the dataset's. And
-one collision is inherited rather than introduced: <code>SWAP_PAIRS</code> and
-<code>REVERSE_CHUNKS_2</code> are the same function under two of the dataset's own names,
+<p>One collision inside the inventory is kept deliberately: <code>SWAP_PAIRS</code> and
+<code>REVERSE_CHUNKS_2</code> are the same function under two names,
 which is why a constant guess of that shape is worth more than one rule's draw
 mass. Dropping either name would have been dodging the task rather than
 hardening it.</p>
@@ -378,9 +357,9 @@ stand beside it.</li>
 ceiling</strong>, which is what this paragraph used to say. The generator does not draw
 uniformly at difficulty 3: it picks a complexity from {2, 3} half and half and
 only then a rule uniformly inside that pool, and the pools are twenty rules and
-twelve — the published ten and six, each doubled by the lookalikes above — so a
-complexity-3 rule arrives 5/3 as often as a complexity-2 one, which is the
-published ratio kept. The Bayes tie-break is therefore the <em>draw-weighted</em>
+twelve — ten and six base rules, each doubled by its lookalike — so a
+complexity-3 rule arrives 5/3 as often as a complexity-2 one. The Bayes
+tie-break is therefore the <em>draw-weighted</em>
 argmax over the survivors' answers, not the uniform one. So the run measures the
 ceiling on its own ties instead of asserting it: the finale's second line scores
 three oracles over the same 1890 ties — a uniform draw among survivors pays
@@ -411,13 +390,14 @@ four task servers cost under two seconds between them.</p>
 of the games over the network — connect four is one of them on purpose, because
 a server whose observation carries a field the protocol never heard of is
 exactly the one worth handing to upstream's judge. The synth lab's four are
-parsed under the grammar of the datasets they replicate, over the hundred saved
-rows per family and a thousand fresh resets, which needs the owner's generator
-and therefore skips on a clone that does not have it — <code>reference/</code> is
-gitignored, and <code>make check</code> has to pass on a stranger's clone. Those same four
+parsed by <code>tools/synthlab_parity.py</code> under one grammar per family, over the
+hundred saved control rows and a thousand fresh resets — material under the
+gitignored <code>reference/</code>, so that section skips, in writing, on a clone that
+does not have it, and <code>make check</code> still passes on a stranger's clone. Those
+same four
 are then run against
 <a href="https://github.com/ericflo/miniopenenv/blob/main/interop/exploit_battery.py"><code>../interop/exploit_battery.py</code> ↗</a>, the cheap
-solvers of the section above, with the published rows scored beside them and the
+solvers of the section above, with the control rows scored beside them and the
 charter's pre-registered bars graded at the end: a battery that cannot
 re-derive its own answers stops the recording with nothing written, and a failed
 bar is recorded and carried out in the exit status, because a transcript that

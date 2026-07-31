@@ -227,6 +227,19 @@ figcaption .from { font: .8125rem var(--mono); font-style: normal; }
 .contents code { background: none; padding: 0; font-size: 1em; }
 h1 + .contents { margin-top: 1.5rem; }
 
+/* The arcade's map (ARCADE-IA §1.3): the same contents idiom, one row per
+   plate. The hanging indent keeps a row that wraps at 390px hung on its
+   name, so the plate names stay a scannable column. */
+.map ul { list-style: none; margin: 0 0 1.125rem; padding: 0; }
+.map li { padding-left: 1.25rem; text-indent: -1.25rem; }
+.map .also { margin: 0; }
+
+/* The kicker's return path (ARCADE-IA §1.7): after the dashed rule, one mono
+   link back to the map, so every plate can be left the way it was entered.
+   --ink-2 with the hairline underline: navigation, never a second label. */
+.kicker .up { font: .75rem/1.4 var(--mono); text-transform: uppercase;
+              letter-spacing: .08em; color: var(--ink-2); text-decoration-color: var(--rule); }
+
 /* --- the protocol cluster rail -------------------------------------------- */
 /* Five documents, one subject, and each one's label is its own definition of
    itself. It sits under the document rather than over it, because it is the
