@@ -58,9 +58,9 @@
 <p>Two programs point strangers' bytes at this library on purpose: the fuzzers,
 and the WebSocket conformance suite. This page is how each one works and what
 it found. They are separate targets because they answer different questions:</p>
-<pre class="lang-sh"><code>make fuzz-run             # replay every seed through six targets, no mutation
-make fuzz-run SECONDS=60  # ... and then mutate for a minute per target
-make autobahn             # 517 RFC 6455 conformance cases, in docker, 12.3 s</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">make</span> fuzz-run             <span class="tok-c"># replay every seed through six targets, no mutation</span>
+<span class="tok-f">make</span> fuzz-run <span class="tok-v">SECONDS</span>=<span class="tok-n">60</span>  <span class="tok-c"># ... and then mutate for a minute per target</span>
+<span class="tok-f">make</span> autobahn             <span class="tok-c"># 517 RFC 6455 conformance cases, in docker, 12.3 s</span></code></pre>
 <p>The deterministic replay — <code>make fuzz-run</code> with no <code>SECONDS</code> — <strong>is</strong> part of
 <code>make check</code>. It has no tunable cost and needs no network, so the property
 oracles — the independent checks that grade each target's output — and every
@@ -259,7 +259,7 @@ that a release build silently gets away with.</p>
 <h3 id="1-int64_t-d-on-an-out-of-range-double--reachable-in-one-request">1. <code>(int64_t) d</code> on an out-of-range double — reachable in one request</h3>
 <p><code>coerce_int</code> and <code>coerce_bool</code> in <code>src/proto/validate.c</code> — then at lines 518 and
 588, which is where the sanitizer pointed — both wrote</p>
-<pre class="lang-c"><code>if (d != (double) (int64_t) d) { ...it is not an integer... }</code></pre>
+<pre class="lang-c"><code><span class="tok-k">if</span> (d != (<span class="tok-k">double</span>) (<span class="tok-t">int64_t</span>) d) { ...it is not an integer... }</code></pre>
 <p>C99 6.3.1.4 makes a floating-to-integer conversion <strong>undefined</strong> — not lossy,
 not implementation-defined — when the integral part is outside the target's
 range. That line is the undefined conversion written twice. It is reachable
@@ -521,8 +521,8 @@ saying plainly about how:</p>
 path is written to be worth having rather than to be a stub. The libFuzzer half
 was exercised by mounting the repository into the <code>silkeh/clang</code> container and
 running the same <code>tools/fuzz.sh</code> inside it, unmodified:</p>
-<pre class="lang-sh"><code>docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/w -w /w silkeh/clang \
-    sh -c 'sh tools/fuzz.sh run 240'</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">docker</span> run --rm --user <span class="tok-s">"</span><span class="tok-v">$(id -u)</span><span class="tok-s">:</span><span class="tok-v">$(id -g)</span><span class="tok-s">"</span> -v <span class="tok-s">"</span><span class="tok-v">$PWD</span><span class="tok-s">"</span>:/w -w /w silkeh/clang \
+    <span class="tok-f">sh</span> -c <span class="tok-s">'sh tools/fuzz.sh run 240'</span></code></pre>
 <p><strong><code>--user</code> is not optional and its absence was measured.</strong> Without it the
 container runs as root, and the campaign works exactly as documented — 16,259
 runs, no crash. But it leaves 1,662 root-owned files under <code>build/fuzz/</code>.

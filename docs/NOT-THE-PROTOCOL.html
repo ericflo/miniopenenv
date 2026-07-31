@@ -235,12 +235,12 @@ library rather than an OpenEnv decision.</p>
 <h3 id="fastmcps-nine-key-tool-dump">FastMCP's nine-key <code>Tool</code> dump</h3>
 <p>Every shipped <code>MCPEnvironment</code> sets <code>mcp_client</code>, so this is what <code>tools/list</code>
 answers on the reference's <code>/mcp</code> today (corpus case <a href="../corpus.html#case-40">40</a>, first tool only):</p>
-<pre class="lang-json plate"><code>{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"echo_message","title":null,
-"description":"Echo back the provided message.","inputSchema":{"additionalProperties":false,
-"properties":{"message":{"type":"string","description":"The message to echo back"}},
-"required":["message"],"type":"object"},"outputSchema":{"properties":{"result":{"type":"string"}},
-"required":["result"],"type":"object","x-fastmcp-wrap-result":true},"icons":null,
-"annotations":null,"meta":{"fastmcp":{"tags":[]}},"execution":null}]}}</code></pre>
+<pre class="lang-json plate"><code>{<span class="tok-t">"jsonrpc"</span>:<span class="tok-s">"2.0"</span>,<span class="tok-t">"id"</span>:<span class="tok-n">1</span>,<span class="tok-t">"result"</span>:{<span class="tok-t">"tools"</span>:[{<span class="tok-t">"name"</span>:<span class="tok-s">"echo_message"</span>,<span class="tok-t">"title"</span>:<span class="tok-k">null</span>,
+<span class="tok-t">"description"</span>:<span class="tok-s">"Echo back the provided message."</span>,<span class="tok-t">"inputSchema"</span>:{<span class="tok-t">"additionalProperties"</span>:<span class="tok-k">false</span>,
+<span class="tok-t">"properties"</span>:{<span class="tok-t">"message"</span>:{<span class="tok-t">"type"</span>:<span class="tok-s">"string"</span>,<span class="tok-t">"description"</span>:<span class="tok-s">"The message to echo back"</span>}},
+<span class="tok-t">"required"</span>:[<span class="tok-s">"message"</span>],<span class="tok-t">"type"</span>:<span class="tok-s">"object"</span>},<span class="tok-t">"outputSchema"</span>:{<span class="tok-t">"properties"</span>:{<span class="tok-t">"result"</span>:{<span class="tok-t">"type"</span>:<span class="tok-s">"string"</span>}},
+<span class="tok-t">"required"</span>:[<span class="tok-s">"result"</span>],<span class="tok-t">"type"</span>:<span class="tok-s">"object"</span>,<span class="tok-t">"x-fastmcp-wrap-result"</span>:<span class="tok-k">true</span>},<span class="tok-t">"icons"</span>:<span class="tok-k">null</span>,
+<span class="tok-t">"annotations"</span>:<span class="tok-k">null</span>,<span class="tok-t">"meta"</span>:{<span class="tok-t">"fastmcp"</span>:{<span class="tok-t">"tags"</span>:[]}},<span class="tok-t">"execution"</span>:<span class="tok-k">null</span>}]}}</code></pre>
 <p>Those nine keys are <code>list(mcp.types.Tool.model_fields)</code> in declaration order —
 the MCP <strong>specification's</strong> model, dumped by <code>t.model_dump()</code> at
 <code>http_server.py:936</code>. Three of them carry the tool. Four are <code>null</code> on every
@@ -265,9 +265,9 @@ three keys, reachable with no FastMCP object in the process at all (corpus cases
 paragraph rather than a port number.</p>
 <h3 id="fastmcps-calltoolresult-envelope">FastMCP's <code>CallToolResult</code> envelope</h3>
 <p>The matching <code>tools/call</code> reply (corpus case <a href="../corpus.html#case-41">41</a>):</p>
-<pre class="lang-json"><code>{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"Hello!",
-"annotations":null,"meta":null}],"structured_content":{"result":"Hello!"},
-"meta":{"fastmcp":{"wrap_result":true}},"data":"Hello!","is_error":false}}</code></pre>
+<pre class="lang-json"><code>{<span class="tok-t">"jsonrpc"</span>:<span class="tok-s">"2.0"</span>,<span class="tok-t">"id"</span>:<span class="tok-n">2</span>,<span class="tok-t">"result"</span>:{<span class="tok-t">"content"</span>:[{<span class="tok-t">"type"</span>:<span class="tok-s">"text"</span>,<span class="tok-t">"text"</span>:<span class="tok-s">"Hello!"</span>,
+<span class="tok-t">"annotations"</span>:<span class="tok-k">null</span>,<span class="tok-t">"meta"</span>:<span class="tok-k">null</span>}],<span class="tok-t">"structured_content"</span>:{<span class="tok-t">"result"</span>:<span class="tok-s">"Hello!"</span>},
+<span class="tok-t">"meta"</span>:{<span class="tok-t">"fastmcp"</span>:{<span class="tok-t">"wrap_result"</span>:<span class="tok-k">true</span>}},<span class="tok-t">"data"</span>:<span class="tok-s">"Hello!"</span>,<span class="tok-t">"is_error"</span>:<span class="tok-k">false</span>}}</code></pre>
 <p>Read that beside the tool dump above: <code>inputSchema</code> is camelCase and
 <code>structured_content</code> is snake_case, <strong>in the same server, in adjacent replies.</strong>
 That used to be quoted here as proof that the specification has no single

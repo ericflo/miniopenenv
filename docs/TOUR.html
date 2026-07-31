@@ -65,7 +65,7 @@ strangers is built underneath it.</p>
 <p>Every step below exists in the tree today.</p>
 <p><strong>The path is also IN the tree, not only in this file.</strong> Every source file below
 carries its step in its opening line, so an editor is enough:</p>
-<pre class="lang-sh"><code>grep -rn 'READ:' src include envs tour examples | sort -t: -k3</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">grep</span> -rn <span class="tok-s">'READ:'</span> src include envs tour examples | <span class="tok-f">sort</span> -t: -k3</code></pre>
 <p><code>tools/check.sh</code> requires the set of <code>READ:n</code> markers in the source and the set
 of numbered rows in the table below to be equal. So neither can be edited
 without the other. Step 1 is this repository's README and is the one row with
@@ -112,7 +112,7 @@ with the one command that decides their directory's central claim.</p>
 <div class="kicker"><span class="k">§ 1 · Before you read anything</span><i></i></div>
 <h2 id="before-you-read-anything">Before you read anything</h2>
 <p>Run the suite in verbose mode:</p>
-<pre class="lang-sh"><code>V=1 make test</code></pre>
+<pre class="lang-sh"><code><span class="tok-v">V</span>=<span class="tok-n">1</span> make test</code></pre>
 <p>Every case name in <code>tests/</code> is a sentence, and read end to end they are the
 specification of the wire layer:
 <code>a_control_frame_may_sit_between_two_fragments</code>,
@@ -121,7 +121,7 @@ specification of the wire layer:
 <code>a_request_becomes_slices_of_the_caller_s_own_bytes</code>. Four hundred and fifty-two
 case names per pass, and it is the cheapest orientation available.</p>
 <p>Then:</p>
-<pre class="lang-sh"><code>make lines</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">make</span> lines</code></pre>
 <p>which prints the claim step 2 exists to make, as a measurement rather than a
 paragraph. And:</p>
 <pre class="lang-sh"><code>./build/rel/tests/t_replay</code></pre>
@@ -135,10 +135,10 @@ that diverges and the Python type that produced it. Nothing is out of scope
 any more — that bucket prints zero, which is a claim rather than an absence.</p>
 <div class="kicker"><span class="k">§ 2 · Two more instruments, when you want them</span><i></i></div>
 <h2 id="two-more-instruments-when-you-want-them">Two more instruments, when you want them</h2>
-<pre class="lang-sh plate"><code>make fuzz-run              # replay the fuzz corpus under ASan + UBSan, ~1 s
-make autobahn              # 517 RFC 6455 conformance cases, in docker, ~12 s
-make check-embed           # three third-party consumers, each really built and run
-make docker                # FROM scratch, then prove the container contract</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">make</span> fuzz-run              <span class="tok-c"># replay the fuzz corpus under ASan + UBSan, ~1 s</span>
+<span class="tok-f">make</span> autobahn              <span class="tok-c"># 517 RFC 6455 conformance cases, in docker, ~12 s</span>
+<span class="tok-f">make</span> check-embed           <span class="tok-c"># three third-party consumers, each really built and run</span>
+<span class="tok-f">make</span> docker                <span class="tok-c"># FROM scratch, then prove the container contract</span></code></pre>
 <p>The first pushes 631 seed inputs — 523 derived from the captured corpus plus
 108 committed regression inputs — through six targets. The six are the entry
 points of <code>include/openenv/embed.h</code> and the two layers below them, plus the
@@ -165,8 +165,8 @@ asserts the container contract on a running container. <code>docs/PACKAGING.md</
 both, with the transcripts.</p>
 <div class="kicker"><span class="k">§ 3 · The directory READMEs</span><i></i></div>
 <h2 id="the-directory-readmes">The directory READMEs</h2>
-<pre class="lang-sh"><code>cat src/README.md src/*/README.md envs/README.md tour/README.md \
-    examples/README.md tests/README.md</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">cat</span> src/README.md src/*/README.md envs/README.md tour/README.md \
+    <span class="tok-f">examples</span>/README.md tests/README.md</code></pre>
 <p>A sixty-second architectural tour. Each one opens with a claim you can check
 with one command, and each says what is deliberately <em>not</em> in its directory.</p>
 <p><a href="../arcade/index.html"><code>../arcade/README.md</code></a> is the other side of the boundary:

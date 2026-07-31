@@ -54,8 +54,8 @@
 
 <main>
 <h1 id="srcwire--the-plumbing-does-not-know-what-it-is-carrying">src/wire/ — the plumbing does not know what it is carrying</h1>
-<pre class="lang-sh plate"><code>grep -riE 'openenv|observations?|rewards?|episodes?|jsonrpc' src/wire --include='*.[ch]'
-make check     # rule 5, "wire/ knows no application vocabulary"</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">grep</span> -riE <span class="tok-s">'openenv|observations?|rewards?|episodes?|jsonrpc'</span> src/wire --<span class="tok-v">include</span>=<span class="tok-s">'*.[ch]'</span>
+<span class="tok-f">make</span> check     <span class="tok-c"># rule 5, "wire/ knows no application vocabulary"</span></code></pre>
 <p>The first command prints nothing. (<code>--include</code> is not a technicality. This
 README has to spell the banned words in order to explain the ban, and
 <code>tools/check.sh</code> scans <code>.c</code> and <code>.h</code> files for exactly that reason.)</p>

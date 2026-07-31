@@ -88,7 +88,7 @@ The long form is
 parsed</strong>. The check is by subtraction (<code>claimed &gt; limit - have</code>), so the
 comparison cannot itself overflow. A wire-derived length is named <code>claimed_*</code>
 until it has been checked, and the prefix is dropped the moment it is:</p>
-<pre class="lang-sh"><code>grep -rn claimed_ src/     # every point at which attacker arithmetic enters</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">grep</span> -rn claimed_ src/     <span class="tok-c"># every point at which attacker arithmetic enters</span></code></pre>
 <p>A <code>claimed_len</code> that survives to the bottom of a function is a review finding.
 All narrowing goes through one audited <code>oe_size_from_u64()</code>.</p>
 <p>Some checks exist <em>because</em> the input is hostile, as opposed to because a

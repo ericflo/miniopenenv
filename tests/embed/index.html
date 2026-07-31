@@ -84,8 +84,8 @@ common packaging defect there is. So the test greps the staged file and fails if
 <code>DESTDIR</code> appears in it.</p>
 <p>Pointing pkg-config at a staging tree anyway is then solved from <em>outside</em> the
 file, which is also exactly what a cross-compile does with a sysroot:</p>
-<pre class="lang-sh"><code>PKG_CONFIG_PATH=&lt;stage&gt;/usr/local/lib/pkgconfig \
-pkg-config --define-variable=prefix=&lt;stage&gt;/usr/local --cflags openenv</code></pre>
+<pre class="lang-sh"><code><span class="tok-v">PKG_CONFIG_PATH</span>=&lt;stage&gt;/usr/local/lib/pkgconfig \
+<span class="tok-f">pkg</span>-config --define-<span class="tok-v">variable</span>=<span class="tok-v">prefix</span>=&lt;stage&gt;/usr/local --cflags openenv</code></pre>
 <p>That works only because <code>openenv.pc.in</code> writes <code>libdir=${prefix}/lib</code> rather
 than expanding it, and the Makefile rewrites <code>$(LIBDIR)</code> back into terms of
 <code>${prefix}</code> on its way into the file. <code>PC_LIBDIR</code> in the Makefile is those two

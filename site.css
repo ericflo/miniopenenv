@@ -5,8 +5,11 @@
 
    Two typographic voices, because the repository has two kinds of content:
    PROSE is serif at book measure, WIRE is mono. Colour encodes exactly two
-   things — byte direction (>> client, << server) and verdict (ok / FAIL) —
-   and nothing else. There is no syntax highlighter here.
+   things, each in its own kind of block: inside a ```console transcript it is
+   byte direction (>> client, << server) and verdict (ok / FAIL); inside a
+   code fence it is grammar — the eight muted tok-* classes below, on the
+   same hues. The two never share a block: a transcript holds bytes, a code
+   fence holds code, and colour never means both at once.
    =========================================================================== */
 
 :root {
@@ -15,6 +18,8 @@
   --tx:      #2F5A8C;  /* client >> ; also links */
   --rx:      #2E6B45;  /* server << ; also ok verdicts */
   --err:     #A23B2A;  /* FAIL verdicts, error vocabulary */
+  --syn-num: #8A5A18;  /* syntax: numbers */
+  --syn-ty:  #6E4E8E;  /* syntax: types, keys, directives */
 
   --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia,
            "Liberation Serif", serif;
@@ -25,6 +30,7 @@
   --paper:   #15130E;  --ink:  #E5E0D4;  --ink-2: #9A9486;
   --rule:    #2C2920;  --code-bg: #1C1913;
   --tx:      #8FB6E4;  --rx:   #85C29B;  --err:  #E08D75;
+  --syn-num: #D9B36C;  --syn-ty: #BFA1DC;
 } }
 
 /* --- page ---------------------------------------------------------------- */
@@ -157,11 +163,25 @@ pre, .scroll { scrollbar-color: var(--ink-2) var(--code-bg); }
 .tx   { color: var(--tx); }             /* >> bytes the client sent          */
 .rx   { color: var(--rx); }             /* << bytes the server sent          */
 .note { color: var(--ink-2); font-style: italic; }  /* ~ never a byte        */
-.rem  { color: var(--ink-2); }          /* a whole-line # comment in sh      */
 .ok   { color: var(--rx); font-weight: 700; }
 .fail { color: var(--err); font-weight: 700; }
 .err  { color: var(--err); }
 .cmd .sig { color: var(--ink-2); }      /* the shell's $, not part of the cmd */
+
+/* The code-fence palette (BRIEF §3.4): eight roles, five hues, all of them
+   the site's own. Colour inside ```console is byte direction and verdict;
+   inside a code fence there are no bytes, and the same hues mean grammar
+   instead — blue keywords, green strings, ochre numbers, violet types and
+   keys, brick variables, calls in bold ink. Comments take the `~` voice,
+   --ink-2 italic, because that is what annotation already sounds like here. */
+.tok-k { color: var(--tx); }      /* keywords: if, def, FROM, true, include  */
+.tok-s { color: var(--rx); }      /* strings                                  */
+.tok-n { color: var(--syn-num); } /* numbers                                  */
+.tok-t { color: var(--syn-ty); }  /* types, builtins, JSON/TOML keys, oe_/OE_ */
+.tok-v { color: var(--err); }     /* $variables, $(substitutions)             */
+.tok-f { font-weight: 700; }      /* calls, commands, make targets            */
+.tok-p { color: var(--syn-ty); }  /* #define and other #-directives, @decor   */
+.tok-c { color: var(--ink-2); font-style: italic; }  /* comments              */
 
 /* --- tables -------------------------------------------------------------- */
 

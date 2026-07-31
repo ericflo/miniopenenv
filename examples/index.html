@@ -54,8 +54,8 @@
 
 <main>
 <h1 id="examples--the-other-end-of-the-socket">examples/ — the other end of the socket</h1>
-<pre class="lang-sh plate"><code>grep -in 'counter\|amount\|last_note\|echoed' examples/oe_agent.c   # -&gt; banner only
-grep -rn 'proto/\|client/' examples/oe_probe.c                      # -&gt; nothing</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">grep</span> -<span class="tok-k">in</span> <span class="tok-s">'counter\|amount\|last_note\|echoed'</span> examples/oe_agent.c   <span class="tok-c"># -&gt; banner only</span>
+<span class="tok-f">grep</span> -rn <span class="tok-s">'proto/\|client/'</span> examples/oe_probe.c                      <span class="tok-c"># -&gt; nothing</span></code></pre>
 <p><code>envs/</code> is what an environment author writes. This directory is what somebody
 <em>driving</em> an environment writes, and the two programs here take deliberately
 opposite approaches to the same conversation.</p>
@@ -74,8 +74,8 @@ environment.</p>
 something a third party wrote. Every byte it sends and every byte it receives is
 printed, and beside each part is a line naming what that part <em>is</em> and which
 rule put it there.</p>
-<pre class="lang-sh"><code>oe_probe [URL] [--health] [--metadata] [--schema] [--episode]
-         [--steps N] [--action JSON] [--past-done]</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">oe_probe</span> [URL] [--health] [--metadata] [--schema] [--episode]
+         [--steps N] [--action JSON] [--past-<span class="tok-k">done</span>]</code></pre>
 <p>With no mode flag it runs all four, in that order, which is the whole tour.</p>
 <p><strong>It is deliberately not built on our client.</strong> A frame dumper that showed you
 its own abstractions would be showing you the wrong thing — what scrolls past is

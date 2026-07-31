@@ -55,10 +55,10 @@
 <main>
 <h1 id="arcade--fourteen-environment-servers-you-can-train-and-verify-against">arcade/ — fourteen environment servers you can train and verify against</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#the-ten-games-and-the-port-each-one-is-recorded-on">The ten games, and the port each one is recorded on</a> · <a href="#the-four-of-the-synth-lab-and-the-port-each-one-is-recorded-on">The four of the synth lab, and the port each one is recorded on</a> · <a href="#what-each-task-resists-and-the-battery-that-prices-it">What each task resists, and the battery that prices it</a> · <a href="#every-one-of-them-obeys-the-same-five-rules">Every one of them obeys the same five rules</a> · <a href="#trainc--one-client-ten-learners"><code>train.c</code> — one client, ten learners</a> · <a href="#synthlabc--the-other-client-and-why-it-is-not-a-subcommand-of-the-first"><code>synthlab.c</code> — the other client, and why it is not a subcommand of the first</a> · <a href="#the-recording">The recording</a> · <a href="#what-this-directory-is-not">What this directory is not</a> · <a href="#see-also">See also</a></nav>
-<pre class="lang-sh plate"><code>make arcade            # sixteen binaries: ten games, four task servers, two clients
-make train-cartpole    # start it, train against it over a WebSocket, print the curve
-make task-dyna         # start one task server, mint tasks against it, print the sweep
-make record-arcade     # all fourteen, end to end, into arcade/recordings.txt</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">make</span> arcade            <span class="tok-c"># sixteen binaries: ten games, four task servers, two clients</span>
+<span class="tok-f">make</span> train-cartpole    <span class="tok-c"># start it, train against it over a WebSocket, print the curve</span>
+<span class="tok-f">make</span> task-dyna         <span class="tok-c"># start one task server, mint tasks against it, print the sweep</span>
+<span class="tok-f">make</span> record-arcade     <span class="tok-c"># all fourteen, end to end, into arcade/recordings.txt</span></code></pre>
 <p>The second command runs 2000 episodes over a real WebSocket in a few seconds and
 prints a learning curve made of hashes. Nothing in this directory is mocked,
 stubbed or replayed: the trainer opens a real socket to a real server and plays

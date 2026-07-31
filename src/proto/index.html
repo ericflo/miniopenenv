@@ -54,8 +54,8 @@
 
 <main>
 <h1 id="srcproto--the-protocol-and-no-way-to-reach-a-socket-from-here">src/proto/ — the protocol, and no way to reach a socket from here</h1>
-<pre class="lang-sh plate"><code>grep -rnE '#include &lt;(sys/|unistd|poll|signal|netinet|arpa|fcntl|time|stdio|stdlib)' src/proto
-make check     # rule 14, "src/proto/ makes no syscall"</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">grep</span> -rnE <span class="tok-s">'#include &lt;(sys/|unistd|poll|signal|netinet|arpa|fcntl|time|stdio|stdlib)'</span> src/proto
+<span class="tok-f">make</span> check     <span class="tok-c"># rule 14, "src/proto/ makes no syscall"</span></code></pre>
 <p>The first command prints nothing.</p>
 <p><strong>Every byte a non-C client will ever see is produced in this directory, and
 nothing else in this repository touches the wire.</strong> That is one claim with two

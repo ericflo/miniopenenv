@@ -73,9 +73,9 @@ second half possible: the arena owns every allocation a function makes, so
 types, no negative errnos, no error objects, no out-parameter chains. A failure
 that begins as a byte in the frame parser reaches the code that owes the peer an
 answer by being <strong>returned, unchanged</strong>, through every frame in between.</p>
-<pre class="lang-c"><code>OE_OK          OE_EOF         OE_EAGAIN      OE_ETIMEDOUT   OE_EIO
-OE_EPROTO      OE_EJSON       OE_EVALID      OE_ETOOBIG     OE_ENOMEM
-OE_EDEPTH      OE_EUTF8       OE_EENV        OE_EUSAGE</code></pre>
+<pre class="lang-c"><code><span class="tok-t">OE_OK</span>          <span class="tok-t">OE_EOF</span>         <span class="tok-t">OE_EAGAIN</span>      <span class="tok-t">OE_ETIMEDOUT</span>   <span class="tok-t">OE_EIO</span>
+<span class="tok-t">OE_EPROTO</span>      <span class="tok-t">OE_EJSON</span>       <span class="tok-t">OE_EVALID</span>      <span class="tok-t">OE_ETOOBIG</span>     <span class="tok-t">OE_ENOMEM</span>
+<span class="tok-t">OE_EDEPTH</span>      <span class="tok-t">OE_EUTF8</span>       <span class="tok-t">OE_EENV</span>        <span class="tok-t">OE_EUSAGE</span></code></pre>
 <p><code>src/wire/err.h</code> is sixty-six lines and fits on one screen, with a one-line
 comment per value. It is the second file on the reading order for <code>src/wire/</code>.</p>
 <p><strong>Not one of these names ever reaches a socket.</strong> The vocabulary a peer sees is

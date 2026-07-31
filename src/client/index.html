@@ -55,9 +55,9 @@
 <main>
 <h1 id="srcclient--driving-the-protocol-from-the-other-end">src/client/ — driving the protocol from the other end</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#the-split-and-where-each-half-is-tested">The split, and where each half is tested</a> · <a href="#the-shape-of-the-whole-thing">The shape of the whole thing</a> · <a href="#one-handle-one-thread">One handle, one thread</a> · <a href="#three-rules-a-plausible-client-gets-wrong">Three rules a plausible client gets wrong</a> · <a href="#why-a-reasonable-client-reads-the-wrong-place-and-what-it-sees-when-it-does" class="sub">Why a reasonable client reads the wrong place, and what it sees when it does</a> · <a href="#the-one-number-that-is-not-the-servers">The one number that is not the server's</a> · <a href="#marker-polarity">Marker polarity</a> · <a href="#two-honest-limits-stated-here-rather-than-discovered">Two honest limits, stated here rather than discovered</a></nav>
-<pre class="lang-sh plate"><code>grep -c . src/client/client.c              # the whole client, comments included
-grep -rn 'oe_ws_\|oe_net_' src/proto/      # -&gt; nothing. The protocol dials nothing.
-./build/rel/tests/t_client                 # the suite; part 6's cases open a socket</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">grep</span> -c . src/client/client.c              <span class="tok-c"># the whole client, comments included</span>
+<span class="tok-f">grep</span> -rn <span class="tok-s">'oe_ws_\|oe_net_'</span> src/proto/      <span class="tok-c"># -&gt; nothing. The protocol dials nothing.</span>
+./build/rel/tests/t_client                 <span class="tok-c"># the suite; part 6's cases open a socket</span></code></pre>
 <p>Two files, and one of them is a header describing a struct with six members.
 That is the entire client, and it is small for the same reason the server is
 small: <strong>every byte it sends and every rule it applies to what comes back lives

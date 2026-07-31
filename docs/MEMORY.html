@@ -83,7 +83,7 @@ the loop it exists for. <code>src/client/README.md</code> argues it.</p>
 <ol>
 <li><strong><code>src/wire/arena.c</code> is the only translation unit in the program that calls
 <code>malloc</code> or <code>free</code>.</strong> <code>tools/check.sh</code> rule 3 enforces it.
-<pre class="lang-sh"><code>grep -rnE '(^|[^A-Za-z0-9_])(malloc|calloc|realloc|free)\(' src   # one file</code></pre></li>
+<pre class="lang-sh"><code><span class="tok-f">grep</span> -rnE <span class="tok-s">'(^|[^A-Za-z0-9_])(malloc|calloc|realloc|free)\('</span> src   <span class="tok-c"># one file</span></code></pre></li>
 <li><strong>Every arena carries a mandatory hard byte budget, supplied at
 construction.</strong> That budget is the single place an attacker-derived size is
 refused. So no individual call site needs a guard of its own, and the call

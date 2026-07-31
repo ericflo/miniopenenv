@@ -185,119 +185,119 @@ the session exposes MCP-style tools, and the reward the trainer uses is the one
 the session's <code>verify()</code> hands back. OpenEnv ships the bridge from a step/reset
 server to that interface, <code>openenv.core.harness.StepEnvSessionAdapter</code>, so the
 adapter here is a table and a factory.</p>
-<pre class="lang-python plate"><code># arcade_harness.py
-from functools import partial
-from typing import Any
+<pre class="lang-python plate"><code><span class="tok-c"># arcade_harness.py</span>
+<span class="tok-k">from</span> functools <span class="tok-k">import</span> partial
+<span class="tok-k">from</span> typing <span class="tok-k">import</span> <span class="tok-t">Any</span>
 
-from openenv import GenericEnvClient
-from openenv.core.env_server.mcp_types import Tool
-from openenv.core.harness import (
+<span class="tok-k">from</span> openenv <span class="tok-k">import</span> GenericEnvClient
+<span class="tok-k">from</span> openenv.core.env_server.mcp_types <span class="tok-k">import</span> Tool
+<span class="tok-k">from</span> openenv.core.harness <span class="tok-k">import</span> (
     ResourceSessionFactory,
     StepEnvSessionAdapter,
     ToolResult,
     VerifyResult,
 )
 
-# One row per server: the port the recordings pin it to, the field its action
-# schema requires, and the sentence the model reads as the tool description.
+<span class="tok-c"># One row per server: the port the recordings pin it to, the field its action</span>
+<span class="tok-c"># schema requires, and the sentence the model reads as the tool description.</span>
 ARCADE = {
-    "wordle": (8805, "guess", "Guess a five-letter word."),
-    "dyna": (8821, "answer", "Answer the query about the final arrangement."),
-    "inducto": (8822, "answer", "Apply the hidden rule to the query sequence."),
-    "logic": (8823, "answer", "Evaluate the circuit; answer 0 or 1."),
-    "filtro": (8824, "answer", "Walk stream A only; name the node you land on."),
+    <span class="tok-s">"wordle"</span>: (<span class="tok-n">8805</span>, <span class="tok-s">"guess"</span>, <span class="tok-s">"Guess a five-letter word."</span>),
+    <span class="tok-s">"dyna"</span>: (<span class="tok-n">8821</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Answer the query about the final arrangement."</span>),
+    <span class="tok-s">"inducto"</span>: (<span class="tok-n">8822</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Apply the hidden rule to the query sequence."</span>),
+    <span class="tok-s">"logic"</span>: (<span class="tok-n">8823</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Evaluate the circuit; answer 0 or 1."</span>),
+    <span class="tok-s">"filtro"</span>: (<span class="tok-n">8824</span>, <span class="tok-s">"answer"</span>, <span class="tok-s">"Walk stream A only; name the node you land on."</span>),
 }
 
 WORDLE_RULES = (
-    "Play Wordle. Guess a five-letter word each turn. The reply scores your "
-    "guess letter by letter: G right letter in the right place, Y right letter "
-    "in the wrong place, X not in the word."
+    <span class="tok-s">"Play Wordle. Guess a five-letter word each turn. The reply scores your "</span>
+    <span class="tok-s">"guess letter by letter: G right letter in the right place, Y right letter "</span>
+    <span class="tok-s">"in the wrong place, X not in the word."</span>
 )
 
 
-def arcade_tool(task: str) -&gt; Tool:
-    """The one tool a session exposes: the environment's own action, as MCP."""
+<span class="tok-k">def</span> <span class="tok-f">arcade_tool</span>(task: <span class="tok-t">str</span>) -&gt; Tool:
+    <span class="tok-s">"""The one tool a session exposes: the environment's own action, as MCP."""</span>
     _, field, what = ARCADE[task]
-    return Tool(
+    <span class="tok-k">return</span> <span class="tok-f">Tool</span>(
         name=field,
         description=what,
         input_schema={
-            "type": "object",
-            "properties": {field: {"type": "string"}},
-            "required": [field],
+            <span class="tok-s">"type"</span>: <span class="tok-s">"object"</span>,
+            <span class="tok-s">"properties"</span>: {field: {<span class="tok-s">"type"</span>: <span class="tok-s">"string"</span>}},
+            <span class="tok-s">"required"</span>: [field],
         },
     )
 
 
-def _action(field: str, name: str, arguments: dict[str, Any]) -&gt; dict[str, Any]:
-    return {field: str(arguments.get(field, ""))}
+<span class="tok-k">def</span> <span class="tok-f">_action</span>(field: <span class="tok-t">str</span>, name: <span class="tok-t">str</span>, arguments: <span class="tok-t">dict</span>[<span class="tok-t">str</span>, <span class="tok-t">Any</span>]) -&gt; <span class="tok-t">dict</span>[<span class="tok-t">str</span>, <span class="tok-t">Any</span>]:
+    <span class="tok-k">return</span> {field: <span class="tok-t">str</span>(arguments.<span class="tok-f">get</span>(field, <span class="tok-s">""</span>))}
 
 
-def _prompt(result, task: str) -&gt; list[dict[str, Any]]:
-    """The first user turn: the task server's own text, or wordle's rules."""
-    text = result.observation.get("input_text") or WORDLE_RULES
-    return [{"role": "user", "content": text}]
+<span class="tok-k">def</span> <span class="tok-f">_prompt</span>(result, task: <span class="tok-t">str</span>) -&gt; <span class="tok-t">list</span>[<span class="tok-t">dict</span>[<span class="tok-t">str</span>, <span class="tok-t">Any</span>]]:
+    <span class="tok-s">"""The first user turn: the task server's own text, or wordle's rules."""</span>
+    text = result.observation.<span class="tok-f">get</span>(<span class="tok-s">"input_text"</span>) <span class="tok-k">or</span> WORDLE_RULES
+    <span class="tok-k">return</span> [{<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: text}]
 
 
-class EpisodeReturn:
-    """Sums the environment's per-step rewards for one session.
+<span class="tok-k">class</span> EpisodeReturn:
+    <span class="tok-s">"""Sums the environment's per-step rewards for one session.</span>
 
-    The default `verify` forwards the LAST step's reward. Dyna scores three
-    queries and wordle pays per guess, so the number that should train is the
-    episode's return. No reward is synthesized here: the only arithmetic is a
-    sum over rewards the server computed.
-    """
+<span class="tok-s">    The default `verify` forwards the LAST step's reward. Dyna scores three</span>
+<span class="tok-s">    queries and wordle pays per guess, so the number that should train is the</span>
+<span class="tok-s">    episode's return. No reward is synthesized here: the only arithmetic is a</span>
+<span class="tok-s">    sum over rewards the server computed.</span>
+<span class="tok-s">    """</span>
 
-    def __init__(self) -&gt; None:
-        self.total = 0.0
+    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self) -&gt; <span class="tok-k">None</span>:
+        self.total = <span class="tok-n">0.0</span>
 
-    def tool_result(self, name, arguments, result, state) -&gt; ToolResult:
-        self.total += float(result.reward or 0.0)
-        return ToolResult(
-            data={"observation": result.observation, "reward": result.reward},
-            done=bool(result.done),
-            metadata={"reward": result.reward},
+    <span class="tok-k">def</span> <span class="tok-f">tool_result</span>(self, name, arguments, result, state) -&gt; ToolResult:
+        self.total += <span class="tok-t">float</span>(result.reward <span class="tok-k">or</span> <span class="tok-n">0.0</span>)
+        <span class="tok-k">return</span> <span class="tok-f">ToolResult</span>(
+            data={<span class="tok-s">"observation"</span>: result.observation, <span class="tok-s">"reward"</span>: result.reward},
+            done=<span class="tok-t">bool</span>(result.done),
+            metadata={<span class="tok-s">"reward"</span>: result.reward},
         )
 
-    def verify(self, transcript, final_state, last_result, state) -&gt; VerifyResult:
-        return VerifyResult(
+    <span class="tok-k">def</span> <span class="tok-f">verify</span>(self, transcript, final_state, last_result, state) -&gt; VerifyResult:
+        <span class="tok-k">return</span> <span class="tok-f">VerifyResult</span>(
             env_reward=self.total,
-            done=bool(last_result is not None and last_result.done),
+            done=<span class="tok-t">bool</span>(last_result <span class="tok-k">is</span> <span class="tok-k">not</span> <span class="tok-k">None</span> <span class="tok-k">and</span> last_result.done),
         )
 
 
-class ArcadeSessionFactory(ResourceSessionFactory):
-    """One session per rollout; the seed picks which server it plays.
+<span class="tok-k">class</span> <span class="tok-f">ArcadeSessionFactory</span>(ResourceSessionFactory):
+    <span class="tok-s">"""One session per rollout; the seed picks which server it plays.</span>
 
-    `_HarnessRolloutLoop._run_session` passes the GRPO group id as the seed, so
-    every generation in a group meets the same task at the same seed, which is
-    what makes a group's rewards comparable. Across groups the seed rotates
-    through the task list, and that rotation is the joint training.
-    """
+<span class="tok-s">    `_HarnessRolloutLoop._run_session` passes the GRPO group id as the seed, so</span>
+<span class="tok-s">    every generation in a group meets the same task at the same seed, which is</span>
+<span class="tok-s">    what makes a group's rewards comparable. Across groups the seed rotates</span>
+<span class="tok-s">    through the task list, and that rotation is the joint training.</span>
+<span class="tok-s">    """</span>
 
-    def __init__(self, tasks: list[str], host: str = "127.0.0.1",
-                 difficulty: int = 2) -&gt; None:
-        self.tasks = list(tasks)
+    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, tasks: <span class="tok-t">list</span>[<span class="tok-t">str</span>], host: <span class="tok-t">str</span> = <span class="tok-s">"127.0.0.1"</span>,
+                 difficulty: <span class="tok-t">int</span> = <span class="tok-n">2</span>) -&gt; <span class="tok-k">None</span>:
+        self.tasks = <span class="tok-t">list</span>(tasks)
         self.host = host
         self.difficulty = difficulty
 
-    def create(self, task: Any, seed: int | None = None,
-               episode_id: str | None = None) -&gt; StepEnvSessionAdapter:
-        name = self.tasks[(seed or 0) % len(self.tasks)]
+    <span class="tok-k">def</span> <span class="tok-f">create</span>(self, task: <span class="tok-t">Any</span>, seed: <span class="tok-t">int</span> | <span class="tok-k">None</span> = <span class="tok-k">None</span>,
+               episode_id: <span class="tok-t">str</span> | <span class="tok-k">None</span> = <span class="tok-k">None</span>) -&gt; StepEnvSessionAdapter:
+        name = self.tasks[(seed <span class="tok-k">or</span> <span class="tok-n">0</span>) % <span class="tok-t">len</span>(self.tasks)]
         port, field, _ = ARCADE[name]
-        totals = EpisodeReturn()
-        return StepEnvSessionAdapter(
-            GenericEnvClient(base_url="http://%s:%d" % (self.host, port)),
+        totals = <span class="tok-f">EpisodeReturn</span>()
+        <span class="tok-k">return</span> <span class="tok-f">StepEnvSessionAdapter</span>(
+            <span class="tok-f">GenericEnvClient</span>(base_url=<span class="tok-s">"http://%s:%d"</span> % (self.host, port)),
             task=name,
             seed=seed,
             episode_id=episode_id,
-            tool_specs=[arcade_tool(name)],
-            action_builder=partial(_action, field),
+            tool_specs=[<span class="tok-f">arcade_tool</span>(name)],
+            action_builder=<span class="tok-f">partial</span>(_action, field),
             initial_messages_builder=_prompt,
             tool_result_builder=totals.tool_result,
             verify_builder=totals.verify,
-            # Wordle takes a seed only; the four task servers take a preset too.
-            reset_kwargs={} if name == "wordle" else {"difficulty": self.difficulty},
+            <span class="tok-c"># Wordle takes a seed only; the four task servers take a preset too.</span>
+            reset_kwargs={} <span class="tok-k">if</span> name == <span class="tok-s">"wordle"</span> <span class="tok-k">else</span> {<span class="tok-s">"difficulty"</span>: self.difficulty},
         )</code></pre>
 <p>The factory is picklable, which is not decoration: <code>AsyncRolloutWorker</code> forwards
 every constructor argument to a spawned child process and raises a <code>TypeError</code>
@@ -322,73 +322,73 @@ feeds the observation back as a tool message. <code>MCPHarnessAdapter</code> is 
 adapter, and it is the right path here, because the environment <em>is</em> the loop.
 The alternative, <code>harness_adapter=None</code>, is for an agent that owns its own loop
 and hands TRL a proxy trace afterwards.</p>
-<pre class="lang-python plate"><code># train_arcade.py
-from datasets import Dataset
-from transformers import AutoTokenizer
+<pre class="lang-python plate"><code><span class="tok-c"># train_arcade.py</span>
+<span class="tok-k">from</span> datasets <span class="tok-k">import</span> Dataset
+<span class="tok-k">from</span> transformers <span class="tok-k">import</span> AutoTokenizer
 
-from openenv.core.harness import MCPHarnessAdapter
+<span class="tok-k">from</span> openenv.core.harness <span class="tok-k">import</span> MCPHarnessAdapter
 
-from arcade_harness import ArcadeSessionFactory
-from trl.experimental.async_grpo import AsyncGRPOConfig, AsyncGRPOTrainer
-from trl.experimental.async_grpo.openenv_harness import HarnessRolloutWorker
+<span class="tok-k">from</span> arcade_harness <span class="tok-k">import</span> ArcadeSessionFactory
+<span class="tok-k">from</span> trl.experimental.async_grpo <span class="tok-k">import</span> AsyncGRPOConfig, AsyncGRPOTrainer
+<span class="tok-k">from</span> trl.experimental.async_grpo.openenv_harness <span class="tok-k">import</span> HarnessRolloutWorker
 
-MODEL = "Qwen/Qwen3-1.7B"
-VLLM_URL = "http://localhost:8000"
-TASKS = ["wordle", "dyna", "inducto", "logic", "filtro"]
+MODEL = <span class="tok-s">"Qwen/Qwen3-1.7B"</span>
+VLLM_URL = <span class="tok-s">"http://localhost:8000"</span>
+TASKS = [<span class="tok-s">"wordle"</span>, <span class="tok-s">"dyna"</span>, <span class="tok-s">"inducto"</span>, <span class="tok-s">"logic"</span>, <span class="tok-s">"filtro"</span>]
 
-tokenizer = AutoTokenizer.from_pretrained(MODEL)
+tokenizer = AutoTokenizer.<span class="tok-f">from_pretrained</span>(MODEL)
 
-# The prompt column is unused — the session builds the prompt from the
-# environment's own observation — so the dataset only has to supply rows.
-dataset = Dataset.from_dict({"prompt": [[{"role": "user", "content": ""}]] * 4096})
+<span class="tok-c"># The prompt column is unused — the session builds the prompt from the</span>
+<span class="tok-c"># environment's own observation — so the dataset only has to supply rows.</span>
+dataset = Dataset.<span class="tok-f">from_dict</span>({<span class="tok-s">"prompt"</span>: [[{<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: <span class="tok-s">""</span>}]] * <span class="tok-n">4096</span>})
 
-config = AsyncGRPOConfig(
-    output_dir="runs/arcade",
-    save_strategy="no",
-    per_device_train_batch_size=4,
-    num_generations=8,
-    max_completion_length=256,
-    learning_rate=1e-6,
-    temperature=1.0,
-    max_staleness=1,
+config = <span class="tok-f">AsyncGRPOConfig</span>(
+    output_dir=<span class="tok-s">"runs/arcade"</span>,
+    save_strategy=<span class="tok-s">"no"</span>,
+    per_device_train_batch_size=<span class="tok-n">4</span>,
+    num_generations=<span class="tok-n">8</span>,
+    max_completion_length=<span class="tok-n">256</span>,
+    learning_rate=<span class="tok-n">1e-6</span>,
+    temperature=<span class="tok-n">1.0</span>,
+    max_staleness=<span class="tok-n">1</span>,
     vllm_server_base_url=VLLM_URL,
-    max_steps=500,
-    log_completions=True,
+    max_steps=<span class="tok-n">500</span>,
+    log_completions=<span class="tok-k">True</span>,
 )
 
-worker = HarnessRolloutWorker(
-    harness_session_factory=ArcadeSessionFactory(TASKS),
-    harness_adapter=MCPHarnessAdapter(),  # white-box: TRL samples every turn
+worker = <span class="tok-f">HarnessRolloutWorker</span>(
+    harness_session_factory=<span class="tok-f">ArcadeSessionFactory</span>(TASKS),
+    harness_adapter=<span class="tok-f">MCPHarnessAdapter</span>(),  <span class="tok-c"># white-box: TRL samples every turn</span>
     model_name=MODEL,
     dataset=dataset,
-    reward_funcs=[],  # the reward is the environment's, through verify()
+    reward_funcs=[],  <span class="tok-c"># the reward is the environment's, through verify()</span>
     processing_class=tokenizer,
-    num_generations=8,
-    max_inflight_tasks=8,
+    num_generations=<span class="tok-n">8</span>,
+    max_inflight_tasks=<span class="tok-n">8</span>,
     vllm_server_url=VLLM_URL,
-    max_tokens=256,
-    temperature=1.0,
-    max_tool_calling_iterations=6,  # wordle's six guesses; the rest end in one
-    log_completions=True,
+    max_tokens=<span class="tok-n">256</span>,
+    temperature=<span class="tok-n">1.0</span>,
+    max_tool_calling_iterations=<span class="tok-n">6</span>,  <span class="tok-c"># wordle's six guesses; the rest end in one</span>
+    log_completions=<span class="tok-k">True</span>,
 )
 
-trainer = AsyncGRPOTrainer(
+trainer = <span class="tok-f">AsyncGRPOTrainer</span>(
     model=MODEL,
     args=config,
     train_dataset=dataset,
     processing_class=tokenizer,
     rollout_worker=worker,
 )
-trainer.train()</code></pre>
+trainer.<span class="tok-f">train</span>()</code></pre>
 <p><code>max_inflight_tasks</code> is the number of sessions open at once, so it is the number
 to match with <code>--max-sessions</code> on each server. <code>reward_funcs=[]</code> is deliberate:
 the only reward is the environment's. <code>rollout_reward_fn</code>, the hook that turns
 a finished rollout into a scalar, is left unset so the raw <code>env_reward</code> trains.</p>
-<pre class="lang-sh"><code><span class="rem"># terminal 1 — the arcade, as above, then vLLM</span>
-trl vllm-serve --model Qwen/Qwen3-1.7B --port 8000
+<pre class="lang-sh"><code><span class="tok-c"># terminal 1 — the arcade, as above, then vLLM</span>
+<span class="tok-f">trl</span> vllm-serve --model Qwen/Qwen3-1.<span class="tok-n">7</span>B --port <span class="tok-n">8000</span>
 
-<span class="rem"># terminal 2 — the trainer</span>
-python train_arcade.py</code></pre>
+<span class="tok-c"># terminal 2 — the trainer</span>
+<span class="tok-f">python</span> train_arcade.py</code></pre>
 <p><strong>The simpler wiring.</strong> If rollouts do not need to leave the trainer process,
 <code>trl.GRPOTrainer</code> takes an <code>environment_factory</code> instead. It has two forms, and
 they are worth telling apart. Pass a <strong>dict</strong> of factories and every example must
@@ -426,14 +426,14 @@ id to launch, or a <code>base_url</code> of a server already running. The arcade
 second. Its <code>resets</code> field is a list of keyword sets, one finite task per entry,
 passed straight to the environment's <code>reset</code>. So a difficulty sweep over seeds
 is a list literal:</p>
-<pre class="lang-toml"><code># arcade-logic.toml — one task family
-[env.taskset]
-id = "openenv"
-base_url = "http://127.0.0.1:8823"
-resets = [
-  { seed = 1, difficulty = 1 },
-  { seed = 2, difficulty = 2 },
-  { seed = 3, difficulty = 3 },
+<pre class="lang-toml"><code><span class="tok-c"># arcade-logic.toml — one task family</span>
+<span class="tok-t">[env.taskset]</span>
+<span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>
+<span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8823"</span>
+<span class="tok-t">resets</span> = [
+  { <span class="tok-t">seed</span> = <span class="tok-n">1</span>, <span class="tok-t">difficulty</span> = <span class="tok-n">1</span> },
+  { <span class="tok-t">seed</span> = <span class="tok-n">2</span>, <span class="tok-t">difficulty</span> = <span class="tok-n">2</span> },
+  { <span class="tok-t">seed</span> = <span class="tok-n">3</span>, <span class="tok-t">difficulty</span> = <span class="tok-n">3</span> },
 ]</code></pre>
 <p><code>OpenEnvEnv.run</code> is the loop, and it is worth reading before trusting it. It
 fetches <code>GET /schema</code> over HTTP, then opens the player's interaction and sends
@@ -460,54 +460,54 @@ Each block names its own taskset, gets its own sampling and group size, and
 carries a <code>ratio</code> that weights how often the buffer draws from it. The shape
 below follows <code>configs/basic/wordle/rl.toml</code>, which is prime-rl's own two-GPU
 example, extended to five environments:</p>
-<pre class="lang-toml"><code># arcade-rl.toml
-max_steps = 500
-seq_len = 4096
+<pre class="lang-toml"><code><span class="tok-c"># arcade-rl.toml</span>
+<span class="tok-t">max_steps</span> = <span class="tok-n">500</span>
+<span class="tok-t">seq_len</span> = <span class="tok-n">4096</span>
 
-[deployment]
-num_train_gpus = 1
-num_infer_gpus = 1
+<span class="tok-t">[deployment]</span>
+<span class="tok-t">num_train_gpus</span> = <span class="tok-n">1</span>
+<span class="tok-t">num_infer_gpus</span> = <span class="tok-n">1</span>
 
-[model]
-name = "Qwen/Qwen3-1.7B"
+<span class="tok-t">[model]</span>
+<span class="tok-t">name</span> = <span class="tok-s">"Qwen/Qwen3-1.7B"</span>
 
-[orchestrator]
-batch_size = 128
-group_size = 8
+<span class="tok-t">[orchestrator]</span>
+<span class="tok-t">batch_size</span> = <span class="tok-n">128</span>
+<span class="tok-t">group_size</span> = <span class="tok-n">8</span>
 
-[orchestrator.algo]
-type = "grpo"
+<span class="tok-t">[orchestrator.algo]</span>
+<span class="tok-t">type</span> = <span class="tok-s">"grpo"</span>
 
-[orchestrator.train.sampling]
-max_completion_tokens = 256
+<span class="tok-t">[orchestrator.train.sampling]</span>
+<span class="tok-t">max_completion_tokens</span> = <span class="tok-n">256</span>
 
-[[orchestrator.train.env]]
-name = "wordle"
-env.taskset = { id = "openenv", base_url = "http://127.0.0.1:8805" }
-env.player.harness = { id = "null" }
-env.player.runtime = { type = "subprocess" }
+<span class="tok-t">[[orchestrator.train.env]]</span>
+<span class="tok-t">name</span> = <span class="tok-s">"wordle"</span>
+<span class="tok-t">env.taskset</span> = { <span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>, <span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8805"</span> }
+<span class="tok-t">env.player.harness</span> = { <span class="tok-t">id</span> = <span class="tok-s">"null"</span> }
+<span class="tok-t">env.player.runtime</span> = { <span class="tok-t">type</span> = <span class="tok-s">"subprocess"</span> }
 
-[[orchestrator.train.env]]
-name = "dyna"
-env.taskset = { id = "openenv", base_url = "http://127.0.0.1:8821" }
-env.player.harness = { id = "null" }
-env.player.runtime = { type = "subprocess" }
+<span class="tok-t">[[orchestrator.train.env]]</span>
+<span class="tok-t">name</span> = <span class="tok-s">"dyna"</span>
+<span class="tok-t">env.taskset</span> = { <span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>, <span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8821"</span> }
+<span class="tok-t">env.player.harness</span> = { <span class="tok-t">id</span> = <span class="tok-s">"null"</span> }
+<span class="tok-t">env.player.runtime</span> = { <span class="tok-t">type</span> = <span class="tok-s">"subprocess"</span> }
 
-[[orchestrator.train.env]]
-name = "logic"
-env.taskset = { id = "openenv", base_url = "http://127.0.0.1:8823" }
-env.player.harness = { id = "null" }
-env.player.runtime = { type = "subprocess" }
+<span class="tok-t">[[orchestrator.train.env]]</span>
+<span class="tok-t">name</span> = <span class="tok-s">"logic"</span>
+<span class="tok-t">env.taskset</span> = { <span class="tok-t">id</span> = <span class="tok-s">"openenv"</span>, <span class="tok-t">base_url</span> = <span class="tok-s">"http://127.0.0.1:8823"</span> }
+<span class="tok-t">env.player.harness</span> = { <span class="tok-t">id</span> = <span class="tok-s">"null"</span> }
+<span class="tok-t">env.player.runtime</span> = { <span class="tok-t">type</span> = <span class="tok-s">"subprocess"</span> }
 
-[trainer]
+<span class="tok-t">[trainer]</span>
 
-[inference]</code></pre>
+<span class="tok-t">[inference]</span></code></pre>
 <p>Two blocks are elided for length; inducto on 8822 and filtro on 8824 are the same
 four lines with their own name and port. The <code>null</code> harness is the one to use:
 the arcade needs no agent scaffolding, only a model that answers. Every env name
 must be unique — the orchestrator raises on a duplicate, and reserves the name
 <code>agg</code> for its cross-environment metric rollup.</p>
-<pre class="lang-sh"><code>uv run rl @ arcade-rl.toml</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">uv</span> run rl @ arcade-rl.toml</code></pre>
 <p>That entry point is <code>prime_rl.entrypoints.rl:main</code>, and it launches the trainer,
 the orchestrator and the inference server together. Under the hood
 <code>prime_rl/orchestrator/envs.py</code> builds a <code>TrainEnv</code> per block and spawns a
@@ -536,167 +536,167 @@ three: an <code>Env</code> with async <code>initial_observation</code> and <code
 <code>EnvGroupBuilder</code> that makes the group GRPO centres rewards across, and an
 <code>RLDataset</code> that hands the training loop a batch of those builders. One <code>Env</code>
 is one episode against one arcade server.</p>
-<pre class="lang-python plate"><code># arcade_tinker.py
-from collections.abc import Sequence
+<pre class="lang-python plate"><code><span class="tok-c"># arcade_tinker.py</span>
+<span class="tok-k">from</span> collections.abc <span class="tok-k">import</span> <span class="tok-t">Sequence</span>
 
-import chz
-import numpy as np
-import tinker
-from openenv import GenericEnvClient
+<span class="tok-k">import</span> chz
+<span class="tok-k">import</span> numpy <span class="tok-k">as</span> np
+<span class="tok-k">import</span> tinker
+<span class="tok-k">from</span> openenv <span class="tok-k">import</span> GenericEnvClient
 
-from tinker_cookbook import renderers
-from tinker_cookbook.completers import StopCondition
-from tinker_cookbook.rl.types import (
+<span class="tok-k">from</span> tinker_cookbook <span class="tok-k">import</span> renderers
+<span class="tok-k">from</span> tinker_cookbook.completers <span class="tok-k">import</span> StopCondition
+<span class="tok-k">from</span> tinker_cookbook.rl.types <span class="tok-k">import</span> (
     Action, ActionExtra, Env, EnvGroupBuilder, Observation, RLDataset,
     RLDatasetBuilder, StepResult,
 )
-from tinker_cookbook.tokenizer_utils import get_tokenizer
+<span class="tok-k">from</span> tinker_cookbook.tokenizer_utils <span class="tok-k">import</span> get_tokenizer
 
 ARCADE = {
-    "wordle": (8805, "guess"),
-    "dyna": (8821, "answer"),
-    "inducto": (8822, "answer"),
-    "logic": (8823, "answer"),
-    "filtro": (8824, "answer"),
+    <span class="tok-s">"wordle"</span>: (<span class="tok-n">8805</span>, <span class="tok-s">"guess"</span>),
+    <span class="tok-s">"dyna"</span>: (<span class="tok-n">8821</span>, <span class="tok-s">"answer"</span>),
+    <span class="tok-s">"inducto"</span>: (<span class="tok-n">8822</span>, <span class="tok-s">"answer"</span>),
+    <span class="tok-s">"logic"</span>: (<span class="tok-n">8823</span>, <span class="tok-s">"answer"</span>),
+    <span class="tok-s">"filtro"</span>: (<span class="tok-n">8824</span>, <span class="tok-s">"answer"</span>),
 }
 
 WORDLE_RULES = (
-    "Play Wordle. Guess a five-letter word. The reply scores your guess letter "
-    "by letter: G right letter in the right place, Y right letter in the wrong "
-    "place, X not in the word."
+    <span class="tok-s">"Play Wordle. Guess a five-letter word. The reply scores your guess letter "</span>
+    <span class="tok-s">"by letter: G right letter in the right place, Y right letter in the wrong "</span>
+    <span class="tok-s">"place, X not in the word."</span>
 )
 
 
-class ArcadeEnv(Env):
-    """One episode against one arcade server. Single-use, as `Env` requires."""
+<span class="tok-k">class</span> <span class="tok-f">ArcadeEnv</span>(Env):
+    <span class="tok-s">"""One episode against one arcade server. Single-use, as `Env` requires."""</span>
 
-    def __init__(self, task: str, seed: int, renderer: renderers.Renderer,
-                 difficulty: int = 2, host: str = "127.0.0.1"):
+    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, task: <span class="tok-t">str</span>, seed: <span class="tok-t">int</span>, renderer: renderers.Renderer,
+                 difficulty: <span class="tok-t">int</span> = <span class="tok-n">2</span>, host: <span class="tok-t">str</span> = <span class="tok-s">"127.0.0.1"</span>):
         port, self.field = ARCADE[task]
         self.task, self.seed, self.difficulty = task, seed, difficulty
-        self.base_url = "http://%s:%d" % (host, port)
+        self.base_url = <span class="tok-s">"http://%s:%d"</span> % (host, port)
         self.renderer = renderer
-        self.client: GenericEnvClient | None = None
-        self.messages: list[renderers.Message] = []
+        self.client: GenericEnvClient | <span class="tok-k">None</span> = <span class="tok-k">None</span>
+        self.messages: <span class="tok-t">list</span>[renderers.Message] = []
 
-    @property
-    def stop_condition(self) -&gt; StopCondition:
-        return self.renderer.get_stop_sequences()
+    <span class="tok-p">@property</span>
+    <span class="tok-k">def</span> <span class="tok-f">stop_condition</span>(self) -&gt; StopCondition:
+        <span class="tok-k">return</span> self.renderer.<span class="tok-f">get_stop_sequences</span>()
 
-    def _question(self, result) -&gt; str:
-        """The user turn: the server's own task text, or wordle's feedback."""
+    <span class="tok-k">def</span> <span class="tok-f">_question</span>(self, result) -&gt; <span class="tok-t">str</span>:
+        <span class="tok-s">"""The user turn: the server's own task text, or wordle's feedback."""</span>
         obs = result.observation
-        if self.task != "wordle":
-            return obs["input_text"]
-        if not obs.get("history"):
-            return WORDLE_RULES
-        return "Scored: %s. Guess again." % obs["history"].splitlines()[-1]
+        <span class="tok-k">if</span> self.task != <span class="tok-s">"wordle"</span>:
+            <span class="tok-k">return</span> obs[<span class="tok-s">"input_text"</span>]
+        <span class="tok-k">if</span> <span class="tok-k">not</span> obs.<span class="tok-f">get</span>(<span class="tok-s">"history"</span>):
+            <span class="tok-k">return</span> WORDLE_RULES
+        <span class="tok-k">return</span> <span class="tok-s">"Scored: %s. Guess again."</span> % obs[<span class="tok-s">"history"</span>].<span class="tok-f">splitlines</span>()[-<span class="tok-n">1</span>]
 
-    async def initial_observation(self) -&gt; tuple[Observation, StopCondition]:
-        self.client = GenericEnvClient(base_url=self.base_url)
-        reset = {"seed": self.seed}
-        if self.task != "wordle":
-            reset["difficulty"] = self.difficulty
-        result = await self.client.reset(**reset)
-        self.messages = [{"role": "user", "content": self._question(result)}]
-        return self.renderer.build_generation_prompt(self.messages), self.stop_condition
+    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">initial_observation</span>(self) -&gt; <span class="tok-t">tuple</span>[Observation, StopCondition]:
+        self.client = <span class="tok-f">GenericEnvClient</span>(base_url=self.base_url)
+        reset = {<span class="tok-s">"seed"</span>: self.seed}
+        <span class="tok-k">if</span> self.task != <span class="tok-s">"wordle"</span>:
+            reset[<span class="tok-s">"difficulty"</span>] = self.difficulty
+        result = <span class="tok-k">await</span> self.client.<span class="tok-f">reset</span>(**reset)
+        self.messages = [{<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: self.<span class="tok-f">_question</span>(result)}]
+        <span class="tok-k">return</span> self.renderer.<span class="tok-f">build_generation_prompt</span>(self.messages), self.stop_condition
 
-    async def step(self, action: Action, *, extra: ActionExtra | None = None) -&gt; StepResult:
-        message, _termination = self.renderer.parse_response(action)
-        reply = renderers.get_text_content(message).strip()
-        result = await self.client.step({self.field: reply})
-        reward = float(result.reward or 0.0)
-        if result.done:
-            await self.client.close()
-            return StepResult(
+    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">step</span>(self, action: Action, *, extra: ActionExtra | <span class="tok-k">None</span> = <span class="tok-k">None</span>) -&gt; StepResult:
+        message, _termination = self.renderer.<span class="tok-f">parse_response</span>(action)
+        reply = renderers.<span class="tok-f">get_text_content</span>(message).<span class="tok-f">strip</span>()
+        result = <span class="tok-k">await</span> self.client.<span class="tok-f">step</span>({self.field: reply})
+        reward = <span class="tok-t">float</span>(result.reward <span class="tok-k">or</span> <span class="tok-n">0.0</span>)
+        <span class="tok-k">if</span> result.done:
+            <span class="tok-k">await</span> self.client.<span class="tok-f">close</span>()
+            <span class="tok-k">return</span> <span class="tok-f">StepResult</span>(
                 reward=reward,
-                episode_done=True,
-                next_observation=tinker.ModelInput.empty(),
+                episode_done=<span class="tok-k">True</span>,
+                next_observation=tinker.ModelInput.<span class="tok-f">empty</span>(),
                 next_stop_condition=self.stop_condition,
-                # Wordle publishes `solved`; the task servers pay 1 on a match.
-                metrics={"solved": float(result.observation.get("solved", reward &gt; 0.0))},
+                <span class="tok-c"># Wordle publishes `solved`; the task servers pay 1 on a match.</span>
+                metrics={<span class="tok-s">"solved"</span>: <span class="tok-t">float</span>(result.observation.<span class="tok-f">get</span>(<span class="tok-s">"solved"</span>, reward &gt; <span class="tok-n">0.0</span>))},
             )
-        self.messages += [message, {"role": "user", "content": self._question(result)}]
-        return StepResult(
+        self.messages += [message, {<span class="tok-s">"role"</span>: <span class="tok-s">"user"</span>, <span class="tok-s">"content"</span>: self.<span class="tok-f">_question</span>(result)}]
+        <span class="tok-k">return</span> <span class="tok-f">StepResult</span>(
             reward=reward,
-            episode_done=False,
-            next_observation=self.renderer.build_generation_prompt(self.messages),
+            episode_done=<span class="tok-k">False</span>,
+            next_observation=self.renderer.<span class="tok-f">build_generation_prompt</span>(self.messages),
             next_stop_condition=self.stop_condition,
         )
 
 
-class ArcadeGroupBuilder(EnvGroupBuilder):
-    """`group_size` rollouts of ONE task at ONE seed — the group GRPO centres.
+<span class="tok-k">class</span> <span class="tok-f">ArcadeGroupBuilder</span>(EnvGroupBuilder):
+    <span class="tok-s">"""`group_size` rollouts of ONE task at ONE seed — the group GRPO centres.</span>
 
-    Every member meets the same problem, so the spread inside the group is the
-    model's and not the sampler's. Builders are pickled out to rollout workers,
-    so this holds strings and builds clients in `make_envs`.
-    """
+<span class="tok-s">    Every member meets the same problem, so the spread inside the group is the</span>
+<span class="tok-s">    model's and not the sampler's. Builders are pickled out to rollout workers,</span>
+<span class="tok-s">    so this holds strings and builds clients in `make_envs`.</span>
+<span class="tok-s">    """</span>
 
-    def __init__(self, task: str, seed: int, difficulty: int, group_size: int,
-                 renderer_name: str, model_name: str):
+    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, task: <span class="tok-t">str</span>, seed: <span class="tok-t">int</span>, difficulty: <span class="tok-t">int</span>, group_size: <span class="tok-t">int</span>,
+                 renderer_name: <span class="tok-t">str</span>, model_name: <span class="tok-t">str</span>):
         self.task, self.seed, self.difficulty = task, seed, difficulty
         self.group_size = group_size
         self.renderer_name, self.model_name = renderer_name, model_name
 
-    async def make_envs(self) -&gt; Sequence[Env]:
-        renderer = renderers.get_renderer(
-            self.renderer_name, tokenizer=get_tokenizer(self.model_name)
+    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">make_envs</span>(self) -&gt; <span class="tok-t">Sequence</span>[Env]:
+        renderer = renderers.<span class="tok-f">get_renderer</span>(
+            self.renderer_name, tokenizer=<span class="tok-f">get_tokenizer</span>(self.model_name)
         )
-        return [
-            ArcadeEnv(self.task, self.seed, renderer, self.difficulty)
-            for _ in range(self.group_size)
+        <span class="tok-k">return</span> [
+            <span class="tok-f">ArcadeEnv</span>(self.task, self.seed, renderer, self.difficulty)
+            <span class="tok-k">for</span> _ <span class="tok-k">in</span> <span class="tok-t">range</span>(self.group_size)
         ]
 
-    def logging_tags(self) -&gt; list[str]:
-        return [self.task, "arcade"]
+    <span class="tok-k">def</span> <span class="tok-f">logging_tags</span>(self) -&gt; <span class="tok-t">list</span>[<span class="tok-t">str</span>]:
+        <span class="tok-k">return</span> [self.task, <span class="tok-s">"arcade"</span>]
 
 
-class ArcadeDataset(RLDataset):
-    """A batch is `batch_size` groups, their tasks drawn from the mixture."""
+<span class="tok-k">class</span> <span class="tok-f">ArcadeDataset</span>(RLDataset):
+    <span class="tok-s">"""A batch is `batch_size` groups, their tasks drawn from the mixture."""</span>
 
-    def __init__(self, tasks: list[str], batch_size: int, group_size: int,
-                 renderer_name: str, model_name: str, n_batches: int = 500):
+    <span class="tok-k">def</span> <span class="tok-f">__init__</span>(self, tasks: <span class="tok-t">list</span>[<span class="tok-t">str</span>], batch_size: <span class="tok-t">int</span>, group_size: <span class="tok-t">int</span>,
+                 renderer_name: <span class="tok-t">str</span>, model_name: <span class="tok-t">str</span>, n_batches: <span class="tok-t">int</span> = <span class="tok-n">500</span>):
         self.tasks, self.batch_size, self.group_size = tasks, batch_size, group_size
         self.renderer_name, self.model_name = renderer_name, model_name
         self.n_batches = n_batches
-        self._rng = np.random.RandomState(None)
+        self._rng = np.random.<span class="tok-f">RandomState</span>(<span class="tok-k">None</span>)
 
-    def get_batch(self, index: int) -&gt; Sequence[EnvGroupBuilder]:
-        self._rng.seed(index)
+    <span class="tok-k">def</span> <span class="tok-f">get_batch</span>(self, index: <span class="tok-t">int</span>) -&gt; <span class="tok-t">Sequence</span>[EnvGroupBuilder]:
+        self._rng.<span class="tok-f">seed</span>(index)
         out = []
-        for i in range(self.batch_size):
-            task = self.tasks[self._rng.randint(len(self.tasks))]
-            out.append(ArcadeGroupBuilder(
+        <span class="tok-k">for</span> i <span class="tok-k">in</span> <span class="tok-t">range</span>(self.batch_size):
+            task = self.tasks[self._rng.<span class="tok-f">randint</span>(<span class="tok-t">len</span>(self.tasks))]
+            out.<span class="tok-f">append</span>(<span class="tok-f">ArcadeGroupBuilder</span>(
                 task=task,
-                seed=int(self._rng.randint(1 &lt;&lt; 30)),
-                difficulty=int(self._rng.randint(1, 4)),
+                seed=<span class="tok-t">int</span>(self._rng.<span class="tok-f">randint</span>(<span class="tok-n">1</span> &lt;&lt; <span class="tok-n">30</span>)),
+                difficulty=<span class="tok-t">int</span>(self._rng.<span class="tok-f">randint</span>(<span class="tok-n">1</span>, <span class="tok-n">4</span>)),
                 group_size=self.group_size,
                 renderer_name=self.renderer_name,
                 model_name=self.model_name,
             ))
-        return out
+        <span class="tok-k">return</span> out
 
-    def __len__(self) -&gt; int:
-        return self.n_batches
+    <span class="tok-k">def</span> <span class="tok-f">__len__</span>(self) -&gt; <span class="tok-t">int</span>:
+        <span class="tok-k">return</span> self.n_batches
 
 
-@chz.chz
-class ArcadeDatasetBuilder(RLDatasetBuilder):
-    batch_size: int
-    group_size: int
-    renderer_name: str
-    model_name_for_tokenizer: str
-    tasks: list[str]
+<span class="tok-p">@chz.chz</span>
+<span class="tok-k">class</span> <span class="tok-f">ArcadeDatasetBuilder</span>(RLDatasetBuilder):
+    batch_size: <span class="tok-t">int</span>
+    group_size: <span class="tok-t">int</span>
+    renderer_name: <span class="tok-t">str</span>
+    model_name_for_tokenizer: <span class="tok-t">str</span>
+    tasks: <span class="tok-t">list</span>[<span class="tok-t">str</span>]
 
-    async def __call__(self) -&gt; tuple[ArcadeDataset, None]:
-        return ArcadeDataset(
+    <span class="tok-k">async</span> <span class="tok-k">def</span> <span class="tok-f">__call__</span>(self) -&gt; <span class="tok-t">tuple</span>[ArcadeDataset, <span class="tok-k">None</span>]:
+        <span class="tok-k">return</span> <span class="tok-f">ArcadeDataset</span>(
             tasks=self.tasks,
             batch_size=self.batch_size,
             group_size=self.group_size,
             renderer_name=self.renderer_name,
             model_name=self.model_name_for_tokenizer,
-        ), None</code></pre>
+        ), <span class="tok-k">None</span></code></pre>
 <p>The seed and the difficulty are drawn per group, so a batch is a mixture over
 five tasks and three presets at once. Both are reseeded from the batch index,
 which makes a run replayable.</p>
@@ -705,58 +705,58 @@ which makes a run replayable.</p>
 at the dataset builder and give it a <code>base_url</code>. <code>lora_rank</code> selects LoRA, which
 trains a small set of extra weights instead of all of them; <code>lora_rank=0</code> asks
 for full fine-tuning instead.</p>
-<pre class="lang-python"><code># train_arcade_tinker.py
-import asyncio
-import sys
+<pre class="lang-python"><code><span class="tok-c"># train_arcade_tinker.py</span>
+<span class="tok-k">import</span> asyncio
+<span class="tok-k">import</span> sys
 
-import chz
+<span class="tok-k">import</span> chz
 
-from arcade_tinker import ArcadeDatasetBuilder
-from tinker_cookbook import cli_utils, model_info
-from tinker_cookbook.rl import train
+<span class="tok-k">from</span> arcade_tinker <span class="tok-k">import</span> ArcadeDatasetBuilder
+<span class="tok-k">from</span> tinker_cookbook <span class="tok-k">import</span> cli_utils, model_info
+<span class="tok-k">from</span> tinker_cookbook.rl <span class="tok-k">import</span> train
 
-MODEL = "Qwen/Qwen3-1.7B"
-TASKS = ["wordle", "dyna", "inducto", "logic", "filtro"]
+MODEL = <span class="tok-s">"Qwen/Qwen3-1.7B"</span>
+TASKS = [<span class="tok-s">"wordle"</span>, <span class="tok-s">"dyna"</span>, <span class="tok-s">"inducto"</span>, <span class="tok-s">"logic"</span>, <span class="tok-s">"filtro"</span>]
 
 
-def build() -&gt; chz.Blueprint[train.Config]:
-    renderer_name = model_info.get_recommended_renderer_name(MODEL)
-    builder = ArcadeDatasetBuilder(
-        batch_size=64,
-        group_size=8,
+<span class="tok-k">def</span> <span class="tok-f">build</span>() -&gt; chz.Blueprint[train.Config]:
+    renderer_name = model_info.<span class="tok-f">get_recommended_renderer_name</span>(MODEL)
+    builder = <span class="tok-f">ArcadeDatasetBuilder</span>(
+        batch_size=<span class="tok-n">64</span>,
+        group_size=<span class="tok-n">8</span>,
         renderer_name=renderer_name,
         model_name_for_tokenizer=MODEL,
         tasks=TASKS,
     )
-    return chz.Blueprint(train.Config).apply({
-        "model_name": MODEL,
-        "recipe_name": "arcade_joint",
-        "renderer_name": renderer_name,
-        "log_path": "/tmp/tinker-arcade",
-        "dataset_builder": builder,
-        "learning_rate": 4e-5,
-        "max_tokens": 256,
-        "lora_rank": 32,
-        "eval_every": 0,
+    <span class="tok-k">return</span> chz.<span class="tok-f">Blueprint</span>(train.Config).<span class="tok-f">apply</span>({
+        <span class="tok-s">"model_name"</span>: MODEL,
+        <span class="tok-s">"recipe_name"</span>: <span class="tok-s">"arcade_joint"</span>,
+        <span class="tok-s">"renderer_name"</span>: renderer_name,
+        <span class="tok-s">"log_path"</span>: <span class="tok-s">"/tmp/tinker-arcade"</span>,
+        <span class="tok-s">"dataset_builder"</span>: builder,
+        <span class="tok-s">"learning_rate"</span>: <span class="tok-n">4e-5</span>,
+        <span class="tok-s">"max_tokens"</span>: <span class="tok-n">256</span>,
+        <span class="tok-s">"lora_rank"</span>: <span class="tok-n">32</span>,
+        <span class="tok-s">"eval_every"</span>: <span class="tok-n">0</span>,
     })
 
 
-if __name__ == "__main__":
-    blueprint = build()
-    blueprint.make_from_argv(sys.argv[1:])  # base_url=... and friends
-    config = blueprint.make()
-    cli_utils.check_log_dir(config.log_path, behavior_if_exists="ask")
-    asyncio.run(train.main(config))</code></pre>
+<span class="tok-k">if</span> __name__ == <span class="tok-s">"__main__"</span>:
+    blueprint = <span class="tok-f">build</span>()
+    blueprint.<span class="tok-f">make_from_argv</span>(sys.argv[<span class="tok-n">1</span>:])  <span class="tok-c"># base_url=... and friends</span>
+    config = blueprint.<span class="tok-f">make</span>()
+    cli_utils.<span class="tok-f">check_log_dir</span>(config.log_path, behavior_if_exists=<span class="tok-s">"ask"</span>)
+    asyncio.<span class="tok-f">run</span>(train.<span class="tok-f">main</span>(config))</code></pre>
 <p>Against Thinking Machines' hosted service, set <code>TINKER_API_KEY</code> and leave
 <code>base_url</code> unset. Against SkyRL, start its Tinker API server first and point the
 script at it — SkyRL's own quickstart says no code changes are needed beyond the
 URL:</p>
-<pre class="lang-sh plate"><code><span class="rem"># terminal 1 — SkyRL serving the Tinker API on your GPUs</span>
-uv run --extra tinker --extra fsdp -m skyrl.tinker.api \
-    --base-model "Qwen/Qwen3-1.7B" --backend fsdp
+<pre class="lang-sh plate"><code><span class="tok-c"># terminal 1 — SkyRL serving the Tinker API on your GPUs</span>
+<span class="tok-f">uv</span> run --extra tinker --extra fsdp -m skyrl.tinker.api \
+    --base-model <span class="tok-s">"Qwen/Qwen3-1.7B"</span> --backend fsdp
 
-<span class="rem"># terminal 2 — the loop, the arcade servers, and the model</span>
-TINKER_API_KEY=tml-dummy python train_arcade_tinker.py base_url=http://localhost:8000</code></pre>
+<span class="tok-c"># terminal 2 — the loop, the arcade servers, and the model</span>
+<span class="tok-v">TINKER_API_KEY</span>=tml-dummy python train_arcade_tinker.py <span class="tok-v">base_url</span>=http://localhost:<span class="tok-n">8000</span></code></pre>
 <p>SkyRL's <code>skyrl/tinker/api.py</code> is a FastAPI server that records each request and
 returns a future. A background engine batches those requests onto the backend in
 <code>skyrl/backends/</code>, which is where <code>forward_backward</code>, <code>forward</code> and <code>optim_step</code>

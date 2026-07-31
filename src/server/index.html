@@ -54,8 +54,8 @@
 
 <main>
 <h1 id="srcserver--hosting-the-protocol">src/server/ — hosting the protocol</h1>
-<pre class="lang-sh plate"><code>grep -rln 'wire/net.h' src/server/*.c        # -&gt; conn.c and serve.c, and nothing else
-make test                                    # t_replay.c and t_conn.c: no network at all</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">grep</span> -rln <span class="tok-s">'wire/net.h'</span> src/server/*.c        <span class="tok-c"># -&gt; conn.c and serve.c, and nothing else</span>
+<span class="tok-f">make</span> test                                    <span class="tok-c"># t_replay.c and t_conn.c: no network at all</span></code></pre>
 <p>Eight source files, and the first command is the reason they are in one
 directory: two of them speak to a socket and six of them cannot.</p>
 <p><code>src/proto/</code> is a pure function from one frame to one frame. This directory is

@@ -187,12 +187,12 @@ one does. That re-open condition is named, and it lives in the GAP ledger at
 <h2 id="3-the-episode--ws-ws">3. The episode — <code>WS /ws</code></h2>
 <p>Five client message types, four server response types. <code>type</code> first, <code>data</code>
 second, compact JSON, no spaces.</p>
-<pre class="lang-jsonc"><code>// client -&gt; server                        // server -&gt; client
-{"type":"reset","data":{}}                 {"type":"observation","data":{…}}
-{"type":"step","data":{&lt;action fields&gt;}}   {"type":"state","data":{…}}
-{"type":"state"}                           {"type":"error","data":{…}}
-{"type":"close"}                           {"type":"mcp","data":{…}}
-{"type":"mcp","data":{&lt;jsonrpc&gt;}}</code></pre>
+<pre class="lang-jsonc"><code><span class="tok-c">// client -&gt; server                        // server -&gt; client</span>
+{<span class="tok-t">"type"</span>:<span class="tok-s">"reset"</span>,<span class="tok-t">"data"</span>:{}}                 {<span class="tok-t">"type"</span>:<span class="tok-s">"observation"</span>,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"step"</span>,<span class="tok-t">"data"</span>:{&lt;action fields&gt;}}   {<span class="tok-t">"type"</span>:<span class="tok-s">"state"</span>,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"state"</span>}                           {<span class="tok-t">"type"</span>:<span class="tok-s">"error"</span>,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"close"</span>}                           {<span class="tok-t">"type"</span>:<span class="tok-s">"mcp"</span>,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"mcp"</span>,<span class="tok-t">"data"</span>:{&lt;jsonrpc&gt;}}</code></pre>
 <p>Three rules a plausible client gets wrong, each with a case in
 <code>tests/t_client.c</code> named after it:</p>
 <ol>
@@ -206,7 +206,7 @@ close.</li>
 </ol>
 <h3 id="the-envelope">The envelope</h3>
 <p>Every observation is these four keys, in this order:</p>
-<pre class="lang-json"><code>{"observation": {…}, "reward": 3, "done": false, "metadata": {…}}</code></pre>
+<pre class="lang-json"><code>{<span class="tok-t">"observation"</span>: {…}, <span class="tok-t">"reward"</span>: <span class="tok-n">3</span>, <span class="tok-t">"done"</span>: <span class="tok-k">false</span>, <span class="tok-t">"metadata"</span>: {…}}</code></pre>
 <ul>
 <li><code>reward</code> is <code>null | true | false | &lt;integer&gt; | &lt;float&gt;</code>. A <code>double</code>-only
 client field loses two of the five. On the WebSocket the value passes through
@@ -252,7 +252,7 @@ and <code>"Unknown message type: %s"</code>, whose substitution is the peer's ow
 <h2 id="4-validation-errors">4. Validation errors</h2>
 <p>A <code>VALIDATION_ERROR</code>'s <code>errors</code> array, and a 422's <code>detail</code> array, hold pydantic
 items:</p>
-<pre class="lang-json"><code>{"type":"missing","loc":["body","action"],"msg":"Field required","input":{}}</code></pre>
+<pre class="lang-json"><code>{<span class="tok-t">"type"</span>:<span class="tok-s">"missing"</span>,<span class="tok-t">"loc"</span>:[<span class="tok-s">"body"</span>,<span class="tok-s">"action"</span>],<span class="tok-t">"msg"</span>:<span class="tok-s">"Field required"</span>,<span class="tok-t">"input"</span>:{}}</code></pre>
 <p>Eighteen <code>type</code> slugs occur, with exact <code>msg</code> strings; the table is in
 <a href="https://github.com/ericflo/miniopenenv/blob/main/src/proto/validate.c"><code>../src/proto/validate.c</code> ↗</a>.</p>
 <p><strong>Validation is lax, not strict.</strong> The string <code>"42"</code> is a valid integer, and

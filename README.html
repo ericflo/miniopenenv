@@ -195,14 +195,14 @@ status code below was produced by <code>envs/counter.c</code> while writing this
 </tbody></table></div>
 <p>Over <code>/ws</code>: text frames, one JSON object each, strictly lock-step. One response per
 request, no correlation ids, nothing server-initiated.</p>
-<pre class="lang-jsonc"><code>// CLIENT -&gt; SERVER  (five)                 // SERVER -&gt; CLIENT  (four)
-{"type":"reset" [,"data":{…}]}              {"type":"observation","data":{…}}
-{"type":"step"  , "data":{…}}               {"type":"state"      ,"data":{…}}
-{"type":"state"}                            {"type":"error"      ,"data":{…}}
-{"type":"close"}                            {"type":"mcp"        ,"data":{…}}
-{"type":"mcp"   , "data":{…}}</code></pre>
+<pre class="lang-jsonc"><code><span class="tok-c">// CLIENT -&gt; SERVER  (five)                 // SERVER -&gt; CLIENT  (four)</span>
+{<span class="tok-t">"type"</span>:<span class="tok-s">"reset"</span> [,<span class="tok-t">"data"</span>:{…}]}              {<span class="tok-t">"type"</span>:<span class="tok-s">"observation"</span>,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"step"</span>  , <span class="tok-t">"data"</span>:{…}}               {<span class="tok-t">"type"</span>:<span class="tok-s">"state"</span>      ,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"state"</span>}                            {<span class="tok-t">"type"</span>:<span class="tok-s">"error"</span>      ,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"close"</span>}                            {<span class="tok-t">"type"</span>:<span class="tok-s">"mcp"</span>        ,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"mcp"</span>   , <span class="tok-t">"data"</span>:{…}}</code></pre>
 <p>Every observation is this envelope, and it is the whole data model:</p>
-<pre class="lang-json"><code>{"observation": {…env-specific…}, "reward": 3, "done": false, "metadata": {…}}</code></pre>
+<pre class="lang-json"><code>{<span class="tok-t">"observation"</span>: {…env-specific…}, <span class="tok-t">"reward"</span>: <span class="tok-n">3</span>, <span class="tok-t">"done"</span>: <span class="tok-k">false</span>, <span class="tok-t">"metadata"</span>: {…}}</code></pre>
 <p><code>reward</code> is <code>bool | int | float | null</code>. There is exactly one <code>done</code>, and no
 Gymnasium <code>terminated</code>/<code>truncated</code> pair. Errors are seven strings, a closed set:</p>
 <pre class="plate"><code>INVALID_JSON  UNKNOWN_TYPE  VALIDATION_ERROR  EXECUTION_ERROR     &lt;- socket stays open
@@ -479,54 +479,54 @@ kept as holes so citations never silently change meaning.</p>
 <h2 id="write-an-environment-45-statements">Write an environment (45 statements)</h2>
 <p>This is <a href="https://github.com/ericflo/miniopenenv/blob/main/envs/echo.c"><code>envs/echo.c</code> ↗</a> with comments removed — 45 statements in a
 113-line file, where the rest of the file is explanation:</p>
-<pre class="lang-c"><code>#include &lt;openenv/openenv.h&gt;
+<pre class="lang-c"><code><span class="tok-p">#include</span> <span class="tok-s">&lt;openenv/openenv.h&gt;</span>
 
-static const oe_field ECHO_ACTION[] = {
-    { "message", OE_F_STR, NULL, "The message to echo back" },
-    OE_FIELDS_END
+<span class="tok-k">static</span> <span class="tok-k">const</span> <span class="tok-t">oe_field</span> ECHO_ACTION[] = {
+    { <span class="tok-s">"message"</span>, <span class="tok-t">OE_F_STR</span>, <span class="tok-k">NULL</span>, <span class="tok-s">"The message to echo back"</span> },
+    <span class="tok-t">OE_FIELDS_END</span>
 };
 
-static const oe_field ECHO_OBS[] = {
-    { "echoed", OE_F_STR, "\"\"", NULL },
-    OE_FIELDS_END
+<span class="tok-k">static</span> <span class="tok-k">const</span> <span class="tok-t">oe_field</span> ECHO_OBS[] = {
+    { <span class="tok-s">"echoed"</span>, <span class="tok-t">OE_F_STR</span>, <span class="tok-s">"\"\""</span>, <span class="tok-k">NULL</span> },
+    <span class="tok-t">OE_FIELDS_END</span>
 };
 
-typedef struct { int64_t n; } echo;
+<span class="tok-k">typedef</span> <span class="tok-k">struct</span> { <span class="tok-t">int64_t</span> n; } echo;
 
-static oe_err echo_reset(void *self, const oe_json *params, oe_obs *out)
+<span class="tok-k">static</span> <span class="tok-t">oe_err</span> <span class="tok-f">echo_reset</span>(<span class="tok-k">void</span> *self, <span class="tok-k">const</span> <span class="tok-t">oe_json</span> *params, <span class="tok-t">oe_obs</span> *out)
 {
-    (void) params;
-    ((echo *) self)-&gt;n = 0;
-    oe_obj_set_str(out-&gt;fields, "echoed", "");
-    return OE_OK;
+    (<span class="tok-k">void</span>) params;
+    ((echo *) self)-&gt;n = <span class="tok-n">0</span>;
+    <span class="tok-t">oe_obj_set_str</span>(out-&gt;fields, <span class="tok-s">"echoed"</span>, <span class="tok-s">""</span>);
+    <span class="tok-k">return</span> <span class="tok-t">OE_OK</span>;
 }
 
-static oe_err echo_step(void *self, const oe_json *action, oe_obs *out)
+<span class="tok-k">static</span> <span class="tok-t">oe_err</span> <span class="tok-f">echo_step</span>(<span class="tok-k">void</span> *self, <span class="tok-k">const</span> <span class="tok-t">oe_json</span> *action, <span class="tok-t">oe_obs</span> *out)
 {
     ((echo *) self)-&gt;n++;
-    oe_obj_set_str(out-&gt;fields, "echoed", oe_obj_get_str(action, "message", ""));
-    return OE_OK;
+    <span class="tok-t">oe_obj_set_str</span>(out-&gt;fields, <span class="tok-s">"echoed"</span>, <span class="tok-t">oe_obj_get_str</span>(action, <span class="tok-s">"message"</span>, <span class="tok-s">""</span>));
+    <span class="tok-k">return</span> <span class="tok-t">OE_OK</span>;
 }
 
-static oe_err echo_state(void *self, oe_json *out)
+<span class="tok-k">static</span> <span class="tok-t">oe_err</span> <span class="tok-f">echo_state</span>(<span class="tok-k">void</span> *self, <span class="tok-t">oe_json</span> *out)
 {
-    oe_obj_set_null(out, "episode_id");
-    oe_obj_set_int(out, "step_count", ((echo *) self)-&gt;n);
-    return OE_OK;
+    <span class="tok-t">oe_obj_set_null</span>(out, <span class="tok-s">"episode_id"</span>);
+    <span class="tok-t">oe_obj_set_int</span>(out, <span class="tok-s">"step_count"</span>, ((echo *) self)-&gt;n);
+    <span class="tok-k">return</span> <span class="tok-t">OE_OK</span>;
 }
 
-static const oe_env ECHO = {
-    .name        = "EchoEnvironment",
-    .description = "EchoEnvironment environment",
+<span class="tok-k">static</span> <span class="tok-k">const</span> <span class="tok-t">oe_env</span> ECHO = {
+    .name        = <span class="tok-s">"EchoEnvironment"</span>,
+    .description = <span class="tok-s">"EchoEnvironment environment"</span>,
     .action_fields      = ECHO_ACTION,
     .observation_fields = ECHO_OBS,
-    .state_size = sizeof(echo),
+    .state_size = <span class="tok-k">sizeof</span>(echo),
     .reset      = echo_reset,
     .step       = echo_step,
     .state      = echo_state
 };
 
-int main(int argc, char **argv) { return oe_main(argc, argv, &amp;ECHO); }</code></pre>
+<span class="tok-k">int</span> <span class="tok-f">main</span>(<span class="tok-k">int</span> argc, <span class="tok-k">char</span> **argv) { <span class="tok-k">return</span> <span class="tok-t">oe_main</span>(argc, argv, &amp;ECHO); }</code></pre>
 <p><strong>No allocator. No ownership question. No error branch. No null check.</strong> The server
 allocates and zeroes <code>state_size</code> bytes per session and hands them to you as <code>self</code>;
 <code>oe_obj_set_*</code> cannot fail from your side; every getter takes a fallback. And that is
@@ -541,12 +541,12 @@ HTTP-vs-WS reward divergence visible from a shell.</p>
 <div class="kicker"><span class="k">§ 8 · Embedding it, and shipping it</span><i></i></div>
 <h2 id="embedding-it-and-shipping-it">Embedding it, and shipping it</h2>
 <h3 id="the-protocol-with-no-sockets-in-the-binary">The protocol with no sockets in the binary</h3>
-<pre class="lang-c"><code>oe_err oe_session_frame(oe_session *s, const char *in_json, size_t in_len,
-                        oe_buf *out, bool *should_close);
-oe_err oe_ws_mcp_frame(const oe_env *env, const char *in_json, size_t in_len,
-                       oe_buf *out);
-oe_err oe_http_handle(const oe_env *env, const char *req, size_t req_len,
-                      oe_arena *msg_arena, oe_buf *out);</code></pre>
+<pre class="lang-c"><code><span class="tok-t">oe_err</span> <span class="tok-t">oe_session_frame</span>(<span class="tok-t">oe_session</span> *s, <span class="tok-k">const</span> <span class="tok-k">char</span> *in_json, <span class="tok-t">size_t</span> in_len,
+                        <span class="tok-t">oe_buf</span> *out, <span class="tok-k">bool</span> *should_close);
+<span class="tok-t">oe_err</span> <span class="tok-t">oe_ws_mcp_frame</span>(<span class="tok-k">const</span> <span class="tok-t">oe_env</span> *env, <span class="tok-k">const</span> <span class="tok-k">char</span> *in_json, <span class="tok-t">size_t</span> in_len,
+                       <span class="tok-t">oe_buf</span> *out);
+<span class="tok-t">oe_err</span> <span class="tok-t">oe_http_handle</span>(<span class="tok-k">const</span> <span class="tok-t">oe_env</span> *env, <span class="tok-k">const</span> <span class="tok-k">char</span> *req, <span class="tok-t">size_t</span> req_len,
+                      <span class="tok-t">oe_arena</span> *msg_arena, <span class="tok-t">oe_buf</span> *out);</code></pre>
 <p>Those three functions — the episode, the bare JSON-RPC of <code>WS /mcp</code>, and every HTTP
 route — contain every byte OpenEnv will ever put on a wire, and they open no socket,
 read no clock, own no global. Checkable, not asserted: <code>make check-embed</code>

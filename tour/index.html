@@ -55,7 +55,7 @@
 <main>
 <h1 id="tour--the-protocol-hand-written-from-both-chairs">tour/ — the protocol, hand-written, from both chairs</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#01_minimalc--the-whole-protocol-and-the-comparison-it-exists-for"><code>01_minimal.c</code> — the whole protocol, and the comparison it exists for</a> · <a href="#it-is-not-hardened-and-says-so-in-a-mandatory-banner" class="sub">It is not hardened, and says so in a mandatory banner</a> · <a href="#02_conformantc--the-same-thing-with-the-protocol-factored-out"><code>02_conformant.c</code> — the same thing with the protocol factored out</a> · <a href="#note-what-the-number-does-not-say" class="sub">Note what the number does <em>not</em> say</a> · <a href="#03_clientc--the-other-chair-and-the-twenty-client-musts-made-small"><code>03_client.c</code> — the other chair, and the twenty client MUSTs made small</a> · <a href="#where-these-three-sit-on-the-tour">Where these three sit on the tour</a> · <a href="#see-also">See also</a></nav>
-<pre class="lang-sh"><code>make lines-tour</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">make</span> lines-tour</code></pre>
 <p>Three programs, one counter environment. Two are <strong>servers</strong> — <code>01_minimal.c</code>
 with the protocol hand-written as string literals, <code>02_conformant.c</code> with the
 library — and their five server frames are byte-for-byte identical on the wire.
@@ -94,8 +94,8 @@ checkout is present, which on a fresh clone it is not.</p>
 implementation — 109 lines total, 78 of protocol, <strong>zero of socket</strong>, because
 uvicorn is its other 177. It is not copied here; nothing of the reference is.
 To read the two side by side:</p>
-<pre class="lang-sh"><code>git clone https://github.com/huggingface/OpenEnv
-$EDITOR OpenEnv/tests/test_core/aca_integration_server.py</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">git</span> clone https://github.com/huggingface/OpenEnv
+<span class="tok-v">$EDITOR</span> OpenEnv/tests/test_core/aca_integration_server.py</code></pre>
 <p>That file matters because its own docstring says it "implements exactly what
 <code>GenericEnvClient</code> (simulation mode) needs" — and it is enough for the genuine
 upstream client to complete a full episode. <strong>It is the reference project's own

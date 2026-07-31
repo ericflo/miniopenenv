@@ -336,7 +336,7 @@ two tools on both doors. The refusal narrowed rather than vanished; the page
 linked above opens by recanting the wide version.</p>
 <h3 id="310-ws-ws--the-envelope-and-metadata-when-it-is-empty">3.10 <code>WS /ws</code> — the envelope, and <code>metadata</code> when it is empty</h3>
 <p>The four keys, in this order, and nothing else:</p>
-<pre class="lang-json"><code>{"observation": {...}, "reward": ..., "done": false, "metadata": {...}}</code></pre>
+<pre class="lang-json"><code>{<span class="tok-t">"observation"</span>: {...}, <span class="tok-t">"reward"</span>: ..., <span class="tok-t">"done"</span>: <span class="tok-k">false</span>, <span class="tok-t">"metadata"</span>: {...}}</code></pre>
 <p><code>reward</code> and <code>done</code> are HOISTED to the top level of <code>data</code> and are <strong>not</strong> left
 behind: the nested dump is taken with <code>exclude={"reward","done"}</code>
 (<code>serialization.py:155-160</code>), so neither key appears inside <code>observation</code> on

@@ -147,12 +147,12 @@ caller.</p>
 <h2 id="feature-test-macros-live-in-c-files">Feature-test macros live in <code>.c</code> files</h2>
 <p>At the top, before the first <code>#include</code>, never in a header and <strong>never in
 <code>CFLAGS</code></strong>:</p>
-<pre class="lang-c"><code>#ifndef _POSIX_C_SOURCE
-#define _POSIX_C_SOURCE 200809L
-#endif
-#if defined(__APPLE__)
-#define _DARWIN_C_SOURCE 1
-#endif</code></pre>
+<pre class="lang-c"><code><span class="tok-p">#ifndef</span> _POSIX_C_SOURCE
+<span class="tok-p">#define</span> _POSIX_C_SOURCE <span class="tok-n">200809L</span>
+<span class="tok-p">#endif</span>
+<span class="tok-p">#if</span> <span class="tok-f">defined</span>(__APPLE__)
+<span class="tok-p">#define</span> _DARWIN_C_SOURCE <span class="tok-n">1</span>
+<span class="tok-p">#endif</span></code></pre>
 <p>Two different failures are being avoided:</p>
 <ul>
 <li><strong>In <code>CFLAGS</code></strong> it works right up until somebody vendors this project into a

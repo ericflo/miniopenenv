@@ -276,17 +276,17 @@ while writing this table.</p>
 One response per request, no correlation ids, nothing server-initiated.</p>
 
 <figure>
-<pre class="lang-jsonc"><code>// CLIENT -&gt; SERVER  (five)                 // SERVER -&gt; CLIENT  (four)
-{"type":"reset" [,"data":{…}]}              {"type":"observation","data":{…}}
-{"type":"step"  , "data":{…}}               {"type":"state"      ,"data":{…}}
-{"type":"state"}                            {"type":"error"      ,"data":{…}}
-{"type":"close"}                            {"type":"mcp"        ,"data":{…}}
-{"type":"mcp"   , "data":{…}}</code></pre>
+<pre class="lang-jsonc"><code><span class="tok-c">// CLIENT -&gt; SERVER  (five)                 // SERVER -&gt; CLIENT  (four)</span>
+{<span class="tok-t">"type"</span>:<span class="tok-s">"reset"</span> [,<span class="tok-t">"data"</span>:{…}]}              {<span class="tok-t">"type"</span>:<span class="tok-s">"observation"</span>,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"step"</span>  , <span class="tok-t">"data"</span>:{…}}               {<span class="tok-t">"type"</span>:<span class="tok-s">"state"</span>      ,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"state"</span>}                            {<span class="tok-t">"type"</span>:<span class="tok-s">"error"</span>      ,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"close"</span>}                            {<span class="tok-t">"type"</span>:<span class="tok-s">"mcp"</span>        ,<span class="tok-t">"data"</span>:{…}}
+{<span class="tok-t">"type"</span>:<span class="tok-s">"mcp"</span>   , <span class="tok-t">"data"</span>:{…}}</code></pre>
 </figure>
 
 <p>Every observation is this envelope, and it is the whole data model:</p>
 
-<pre class="lang-json"><code>{"observation": {…env-specific…}, "reward": 3, "done": false, "metadata": {…}}</code></pre>
+<pre class="lang-json"><code>{<span class="tok-t">"observation"</span>: {…env-specific…}, <span class="tok-t">"reward"</span>: <span class="tok-n">3</span>, <span class="tok-t">"done"</span>: <span class="tok-k">false</span>, <span class="tok-t">"metadata"</span>: {…}}</code></pre>
 
 <p><code>reward</code> is <code>bool | int | float | null</code>. There is
 exactly one <code>done</code>, and no Gymnasium

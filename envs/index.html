@@ -55,9 +55,9 @@
 <main>
 <h1 id="envs--what-an-environment-author-actually-writes">envs/ — what an environment author actually writes</h1>
 <nav class="contents"><span class="lbl">Contents</span><a href="#the-four-in-the-order-to-read-them">The four, in the order to read them</a> · <a href="#counterc-may-not-be-improved-and-that-is-not-a-style-rule"><code>counter.c</code> may not be improved, and that is not a style rule</a> · <a href="#rewardsc-exists-to-make-one-wart-visible-from-a-shell"><code>rewards.c</code> exists to make one wart visible from a shell</a> · <a href="#echo_toolsc-is-the-other-kind-of-environment-one-an-agent-drives"><code>echo_tools.c</code> is the other kind of environment: one an <em>agent</em> drives</a> · <a href="#the-memory-rule-in-the-one-sentence-an-author-needs">The memory rule, in the one sentence an author needs</a> · <a href="#what-the-field-table-is-and-what-it-is-not">What the field table is, and what it is not</a> · <a href="#not-here">Not here</a> · <a href="#see-also">See also</a></nav>
-<pre class="lang-sh plate"><code>grep -cE 'malloc|free|oe_arena|oe_err_name' envs/echo.c envs/echo_tools.c  # -&gt; 0, 0
-make check                                                # rule 10 enforces it
-wc -l envs/*.c                        # 180, 113, 368, 175 (counter, echo, echo_tools, rewards)</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">grep</span> -cE <span class="tok-s">'malloc|free|oe_arena|oe_err_name'</span> envs/echo.c envs/echo_tools.c  <span class="tok-c"># -&gt; 0, 0</span>
+<span class="tok-f">make</span> check                                                <span class="tok-c"># rule 10 enforces it</span>
+<span class="tok-f">wc</span> -l envs/*.c                        <span class="tok-c"># 180, 113, 368, 175 (counter, echo, echo_tools, rewards)</span></code></pre>
 <p>The first command prints <code>0</code> twice, and the second is why it will keep printing
 <code>0</code>. The second file is the interesting one. It declares a <strong>tool table</strong>,
 builds a JSON object as a tool result, and reads an agent's arguments. Those
@@ -133,9 +133,9 @@ instead. That is exactly what the per-tool escape hatch is for, and using it her
 is what keeps the fixture honest about whose bytes those are.</p>
 <p>The three lines worth reading are <code>count_step</code>, because they are the <strong>dual API
 boundary</strong> as environment code:</p>
-<pre class="lang-c"><code>static void count_step(void *self, const oe_tool_out *out)
+<pre class="lang-c"><code><span class="tok-k">static</span> <span class="tok-k">void</span> <span class="tok-f">count_step</span>(<span class="tok-k">void</span> *self, <span class="tok-k">const</span> <span class="tok-t">oe_tool_out</span> *out)
 {
-    if (out-&gt;stepwise) {
+    <span class="tok-k">if</span> (out-&gt;stepwise) {
         ((echo_tools *) self)-&gt;steps++;
     }
 }</code></pre>

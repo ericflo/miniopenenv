@@ -58,9 +58,9 @@
 <p>This page is packaging: how to get this library into your build, and how to
 ship it as a container. Four ways to consume it and one way to ship it, all of
 them tested by something that runs:</p>
-<pre class="lang-sh plate"><code>make install PREFIX=/usr/local   # and uninstall, both honouring DESTDIR
-make check-embed                 # three third-party consumers, each really built and run
-make docker                      # FROM scratch, then prove the container contract</code></pre>
+<pre class="lang-sh plate"><code><span class="tok-f">make</span> install <span class="tok-v">PREFIX</span>=/usr/local   <span class="tok-c"># and uninstall, both honouring DESTDIR</span>
+<span class="tok-f">make</span> check-embed                 <span class="tok-c"># three third-party consumers, each really built and run</span>
+<span class="tok-f">make</span> docker                      <span class="tok-c"># FROM scratch, then prove the container contract</span></code></pre>
 <p><code>make check-embed</code> and <code>make docker</code> are <strong>not</strong> part of <code>make check</code>. One
 writes files and shells out to <code>pkg-config</code>; the other needs a docker daemon and
 a network to pull alpine with. <code>make check</code> stays hermetic and runs in about
@@ -139,8 +139,8 @@ for the <code>DESTDIR</code> it just used and fails if it finds it.</p>
 <p><strong><code>libdir=${prefix}/lib</code> is unexpanded on purpose.</strong> It is what lets somebody
 point pkg-config at a staging tree from outside, with no edit — which is also
 what a cross-compile does with a sysroot:</p>
-<pre class="lang-sh"><code>PKG_CONFIG_PATH=&lt;stage&gt;/usr/local/lib/pkgconfig \
-pkg-config --define-variable=prefix=&lt;stage&gt;/usr/local --cflags openenv</code></pre>
+<pre class="lang-sh"><code><span class="tok-v">PKG_CONFIG_PATH</span>=&lt;stage&gt;/usr/local/lib/pkgconfig \
+<span class="tok-f">pkg</span>-config --define-<span class="tok-v">variable</span>=<span class="tok-v">prefix</span>=&lt;stage&gt;/usr/local --cflags openenv</code></pre>
 <p>The Makefile rewrites <code>$(LIBDIR)</code> back into terms of <code>${prefix}</code> on its way into
 the file, and only when it genuinely starts with the prefix. Somebody who says
 <code>LIBDIR=/usr/lib64 PREFIX=/usr</code> has stated a path outside the prefix, and the
@@ -164,10 +164,10 @@ another to its own callers is worse than a library with no version at all.</p>
 <p><code>openenv.mk</code> is eight variables, four of them optional per-layer subsets. It
 defines no rule, no target and no flag, so there is nothing in it that can
 fight your Makefile:</p>
-<pre class="lang-make"><code>include third_party/miniopenenv/openenv.mk
+<pre class="lang-make"><code><span class="tok-k">include</span> third_party/miniopenenv/openenv.mk
 
-myapp: myapp.c $(OPENENV_SRC)
-	$(CC) $(MY_FLAGS) $(OPENENV_CFLAGS) $^ -o $@ $(OPENENV_LIBS)</code></pre>
+<span class="tok-f">myapp</span>: myapp.c <span class="tok-v">$(OPENENV_SRC)</span>
+	<span class="tok-v">$(CC)</span> <span class="tok-v">$(MY_FLAGS)</span> <span class="tok-v">$(OPENENV_CFLAGS)</span> $^ -o <span class="tok-v">$@</span> <span class="tok-v">$(OPENENV_LIBS)</span></code></pre>
 <p>There is no <code>OPENENV_DIR</code> to set. <code>$(lastword $(MAKEFILE_LIST))</code> is the path
 make used to reach the fragment, so the directory is derived from the <code>include</code>
 line you already wrote and cannot disagree with it.</p>
@@ -291,8 +291,8 @@ arguments is a conforming server.</p>
 <p>The reference image declares <code>HEALTHCHECK CMD curl -f localhost:8000/health</code>. An
 image built <code>FROM scratch</code> has no curl to run and no shell to run it in. So the
 server probes itself:</p>
-<pre class="lang-dockerfile"><code>HEALTHCHECK --interval=5s --timeout=3s --start-period=1s --retries=3 \
-    CMD ["/openenv", "healthcheck"]</code></pre>
+<pre class="lang-dockerfile"><code><span class="tok-k">HEALTHCHECK</span> <span class="tok-t">--interval</span>=<span class="tok-n">5</span>s <span class="tok-t">--timeout</span>=<span class="tok-n">3</span>s <span class="tok-t">--start-period</span>=<span class="tok-n">1</span>s <span class="tok-t">--retries</span>=<span class="tok-n">3</span> \
+    <span class="tok-k">CMD</span> [<span class="tok-s">"/openenv"</span>, <span class="tok-s">"healthcheck"</span>]</code></pre>
 <p><code>openenv healthcheck</code> opens a connection to <code>127.0.0.1:8000</code>, sends
 <code>GET /health</code>, and exits 0 only for a 200. It is a handful of lines in
 <code>src/server/main.c</code> reusing the client's own connect path, and it is why this
@@ -471,14 +471,14 @@ learns</em> — is the same one below.</p>
 <h3 id="the-two-directions-as-one-liners">The two directions, as one-liners</h3>
 <p><strong>Inbound</strong>, so a stranger can reach our server over <code>https://</code>: terminate TLS,
 forward plaintext to the port the environment binds.</p>
-<pre class="lang-sh"><code>socat OPENSSL-LISTEN:8443,reuseaddr,fork,cert=cert.pem,key=key.pem,verify=0 \
-      TCP:127.0.0.1:8000</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">socat</span> OPENSSL-LISTEN:<span class="tok-n">8443</span>,reuseaddr,fork,<span class="tok-v">cert</span>=cert.pem,<span class="tok-v">key</span>=key.pem,<span class="tok-v">verify</span>=<span class="tok-n">0</span> \
+      <span class="tok-f">TCP</span>:<span class="tok-n">127.0.0.1</span>:<span class="tok-n">8000</span></code></pre>
 <p><strong>Outbound</strong>, so our client can reach a server that only speaks <code>https://</code> —
 the <code>_LocalAuthProxy</code> case, and the one <code>oe_agent</code>'s refusal is about: listen in
 plaintext on the loopback, speak TLS upstream. Then pass
 <code>http://127.0.0.1:8000</code> as the base URL.</p>
-<pre class="lang-sh"><code>socat TCP-LISTEN:8000,reuseaddr,fork,bind=127.0.0.1 \
-      OPENSSL:env.example.com:443</code></pre>
+<pre class="lang-sh"><code><span class="tok-f">socat</span> TCP-LISTEN:<span class="tok-n">8000</span>,reuseaddr,fork,<span class="tok-v">bind</span>=<span class="tok-n">127.0.0.1</span> \
+      <span class="tok-f">OPENSSL</span>:env.example.com:<span class="tok-n">443</span></code></pre>
 <p>The same two in <code>stunnel</code>, which is the other spelling and wants a file:</p>
 <pre class="lang-text"><code>[openenv-in]                      [openenv-out]
 accept  = 0.0.0.0:8443            client  = yes
