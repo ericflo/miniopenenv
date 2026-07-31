@@ -10,14 +10,16 @@ by a client over a real WebSocket: `train` for the ten games, `synthlab` for
 the four synth-lab task servers. Seed 7 throughout, so the runs replay; the
 wall-clock figures are measured and therefore move.
 
-Three sections at the end have a judge that is not ours: the reference
+Four sections at the end have a judge that is not ours: the reference
 project's own conformance validator run against three of the games; the four
-task servers parsed under the grammar of the datasets they replicate; and the
+task servers parsed under the grammar of the datasets they replicate; those
+same four run against a battery of cheap solvers, with the published rows
+scored beside them and the charter's pre-registered bars graded; and the
 same trainer pointed at one game served two ways — arcade/bandit.c, and
-interop/bandit_env.py on the reference's FastAPI stack. All three skip, in
+interop/bandit_env.py on the reference's FastAPI stack. All four skip, in
 writing, when what they need is absent.
 
-date      2026-07-30
+date      2026-07-31
 host      Linux 7.1.4-arch1-1 x86_64
 compiler  cc (GCC) 16.1.1 20260625
 build     make — release, -O2, one core, no GPU
@@ -64,7 +66,7 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.2 s · 92739 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.2 s · 96462 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
 
 --- cartpole --------------------------------------------------------
@@ -103,7 +105,7 @@ episodes          avg return   curve  (bars span 23.47 to 124.91)
 1601-1800             110.38   ##################################
 1801-2000             124.91   ########################################
 
-2000 episodes · 121572 steps · 2.7 s · 45728 steps/s · final avg 124.91
+2000 episodes · 121572 steps · 2.7 s · 44907 steps/s · final avg 124.91
 best episode 500 steps · 103 of 162 boxes visited
 
 --- snake --------------------------------------------------------
@@ -142,7 +144,7 @@ episodes          avg return   curve  (bars span -0.76 to 8.05)
 4001-4500               4.87   ##########################
 4501-5000               8.05   ########################################
 
-5000 episodes · 216327 steps · 2.7 s · 79219 steps/s · final avg 8.05
+5000 episodes · 216327 steps · 2.8 s · 76934 steps/s · final avg 8.05
 last bucket avg score 8.45 · best score 25 · 254 of 288 states visited
 
 --- g2048 --------------------------------------------------------
@@ -181,7 +183,7 @@ episodes          avg return   curve  (bars span 1376.39 to 1875.63)
 4801-5400            1869.58   ########################################
 5401-6000            1790.95   #################################
 
-6000 episodes · 1056853 steps · 12.2 s · 86683 steps/s · final avg 1790.95
+6000 episodes · 1056853 steps · 12.2 s · 86766 steps/s · final avg 1790.95
 random baseline 200 games · avg score 979 · best tile 256 · learned best tile 512
 
 --- wordle --------------------------------------------------------
@@ -220,7 +222,7 @@ episodes          avg return   curve  (bars span 3.06 to 3.16)
  8001- 9000             3.15   ####################################
  9001-10000             3.16   ########################################
 
-10000 episodes · 37843 steps · 0.7 s · 50945 steps/s · final avg 3.16
+10000 episodes · 37843 steps · 0.8 s · 49723 steps/s · final avg 3.16
 solved 99.0% in 3.76 guesses · favourite opener "arose" solves in 3.68 · worst of the 40 "fuzzy" 4.19
 
 --- blackjack --------------------------------------------------------
@@ -259,7 +261,7 @@ hands             avg return   curve  (bars span -0.39 to -0.08)
 32001-36000            -0.11   ####################################
 36001-40000            -0.08   ########################################
 
-40000 hands · 58170 steps · 1.0 s · 58156 steps/s · final avg -0.08
+40000 hands · 58170 steps · 1.0 s · 57079 steps/s · final avg -0.08
 won 42.0% · pushed 7.7% · lost 50.3% over the last bucket · the dealer stands on every 17
 
 --- maze --------------------------------------------------------
@@ -298,7 +300,7 @@ episodes          avg return   curve  (bars span -2.45 to 0.70)
 1601-1800               0.66   ########################################
 1801-2000               0.70   ########################################
 
-2000 episodes · 187862 steps · 2.3 s · 80831 steps/s · final avg 0.70
+2000 episodes · 187862 steps · 2.4 s · 78942 steps/s · final avg 0.70
 shortest path 28 steps · best walk 28 · first bucket averaged 248 steps to done, last 31
 
 --- pong --------------------------------------------------------
@@ -337,7 +339,7 @@ episodes          avg return   curve  (bars span -0.77 to 4.13)
 2001-2250               2.77   #############################
 2251-2500               4.13   ########################################
 
-2500 episodes · 230050 steps · 4.4 s · 51967 steps/s · final avg 4.13
+2500 episodes · 230050 steps · 4.4 s · 51792 steps/s · final avg 4.13
 longest rally 29 returns · first bucket averaged -0.8, last 4.1 · 84 of 126 boxes visited
 
 --- connect4 --------------------------------------------------------
@@ -376,7 +378,7 @@ episodes          avg return   curve  (bars span -0.85 to -0.03)
 4001-4500              -0.09   #####################################
 4501-5000              -0.03   ########################################
 
-5000 episodes · 56020 steps · 1.0 s · 56340 steps/s · final avg -0.03
+5000 episodes · 56020 steps · 1.0 s · 54373 steps/s · final avg -0.03
 won 45.6% · lost 48.8% · drew 5.6% over the last bucket · blocked 76.4% of the threats it was shown
 
 --- kuhn --------------------------------------------------------
@@ -415,44 +417,46 @@ hands             exploitability   curve  (bars span 0.13 down to 0.02)
 48001-54000             0.06   ###########################
 54001-60000             0.04   #################################
 
-60000 hands · 143480 steps · 2.1 s · 68543 steps/s · final avg 0.04
+60000 hands · 143480 steps · 2.1 s · 66953 steps/s · final avg 0.04
 exploitability 0.041 chips a hand · seat 0 averaged -0.060 (the equilibrium pays -1/18) · bluffs a jack 15% · bets a king 41% · calls a bet with the queen 35% (one in three at equilibrium)
 
 --- dyna --------------------------------------------------------
 
 $ build/rel/bin/dyna --host 127.0.0.1 --port 8821 &
 
-$ build/rel/bin/oe_probe http://127.0.0.1:8821 --episode --steps 3 --action '{"answer":"B"}' --past-done | grep '^[<>][<>] {'
+$ build/rel/bin/oe_probe http://127.0.0.1:8821 --episode --steps 4 --action '{"answer":"B"}' --past-done | grep '^[<>][<>] {'
 >> {"type":"reset","data":{}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"","final_state":""},"reward":null,"done":false}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) | ROTATE_LEFT(4) | SWAP(3,5) | SWAP(4,3) | ROTATE_RIGHT(2) | ROTATE_LEFT(5) | ROTATE_LEFT(3) | REVERSE(2,5) | REVERSE(0,3) | ROTATE_RIGHT(1) | REVERSE(0,5) | ROTATE_LEFT(1) | ROTATE_LEFT(5) | ROTATE_LEFT(2) | REVERSE(3,5) | ROTATE_LEFT(5) | SWAP(0,2) | REVERSE(0,5) | REVERSE(0,2) | ROTATE_RIGHT(4) | SWAP(4,0) | REVERSE(2,4) | ROTATE_LEFT(1) | SWAP(1,4) | ROTATE_RIGHT(3) | SWAP(0,1) || QUERY element D ->","difficulty":1,"state_size":6,"num_ops":30,"query_index":1,"answer":"","final_state":""},"reward":null,"done":false}}
 >> {"type":"step","data":{"answer":"B"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":0,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) | ROTATE_LEFT(4) | SWAP(3,5) | SWAP(4,3) | ROTATE_RIGHT(2) | ROTATE_LEFT(5) | ROTATE_LEFT(3) | REVERSE(2,5) | REVERSE(0,3) | ROTATE_RIGHT(1) | REVERSE(0,5) | ROTATE_LEFT(1) | ROTATE_LEFT(5) | ROTATE_LEFT(2) | REVERSE(3,5) | ROTATE_LEFT(5) | SWAP(0,2) | REVERSE(0,5) | REVERSE(0,2) | ROTATE_RIGHT(4) | SWAP(4,0) | REVERSE(2,4) | ROTATE_LEFT(1) | SWAP(1,4) | ROTATE_RIGHT(3) | SWAP(0,1) || QUERY position 1 ->","difficulty":1,"state_size":6,"num_ops":30,"query_index":2,"answer":"","final_state":""},"reward":0,"done":false}}
 >> {"type":"step","data":{"answer":"B"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) | ROTATE_LEFT(4) | SWAP(3,5) | SWAP(4,3) | ROTATE_RIGHT(2) | ROTATE_LEFT(5) | ROTATE_LEFT(3) | REVERSE(2,5) | REVERSE(0,3) | ROTATE_RIGHT(1) | REVERSE(0,5) | ROTATE_LEFT(1) | ROTATE_LEFT(5) | ROTATE_LEFT(2) | REVERSE(3,5) | ROTATE_LEFT(5) | SWAP(0,2) | REVERSE(0,5) | REVERSE(0,2) | ROTATE_RIGHT(4) | SWAP(4,0) | REVERSE(2,4) | ROTATE_LEFT(1) | SWAP(1,4) | ROTATE_RIGHT(3) | SWAP(0,1) || QUERY element E ->","difficulty":1,"state_size":6,"num_ops":30,"query_index":3,"answer":"","final_state":""},"reward":1,"done":false}}
 >> {"type":"step","data":{"answer":"B"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) || QUERY element A ->","difficulty":1,"state_size":6,"num_ops":5,"answer":"0","final_state":"[A, D, E, C, F, B]"},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) | ROTATE_LEFT(4) | SWAP(3,5) | SWAP(4,3) | ROTATE_RIGHT(2) | ROTATE_LEFT(5) | ROTATE_LEFT(3) | REVERSE(2,5) | REVERSE(0,3) | ROTATE_RIGHT(1) | REVERSE(0,5) | ROTATE_LEFT(1) | ROTATE_LEFT(5) | ROTATE_LEFT(2) | REVERSE(3,5) | ROTATE_LEFT(5) | SWAP(0,2) | REVERSE(0,5) | REVERSE(0,2) | ROTATE_RIGHT(4) | SWAP(4,0) | REVERSE(2,4) | ROTATE_LEFT(1) | SWAP(1,4) | ROTATE_RIGHT(3) | SWAP(0,1) || QUERY element E ->","difficulty":1,"state_size":6,"num_ops":30,"query_index":3,"answer":"0","final_state":"[E, B, C, A, F, D]"},"reward":0,"done":true}}
+>> {"type":"step","data":{"answer":"B"}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"STATE [C, F, A, D, E, B] || OPS SWAP(5,0) | ROTATE_LEFT(2) | REVERSE(2,3) | REVERSE(2,3) | SWAP(4,5) | ROTATE_LEFT(4) | SWAP(3,5) | SWAP(4,3) | ROTATE_RIGHT(2) | ROTATE_LEFT(5) | ROTATE_LEFT(3) | REVERSE(2,5) | REVERSE(0,3) | ROTATE_RIGHT(1) | REVERSE(0,5) | ROTATE_LEFT(1) | ROTATE_LEFT(5) | ROTATE_LEFT(2) | REVERSE(3,5) | ROTATE_LEFT(5) | SWAP(0,2) | REVERSE(0,5) | REVERSE(0,2) | ROTATE_RIGHT(4) | SWAP(4,0) | REVERSE(2,4) | ROTATE_LEFT(1) | SWAP(1,4) | ROTATE_RIGHT(3) | SWAP(0,1) || QUERY element E ->","difficulty":1,"state_size":6,"num_ops":30,"query_index":3,"answer":"0","final_state":"[E, B, C, A, F, D]"},"reward":null,"done":true}}
 >> {"type":"state"}
-<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_ops":5}}
+<< {"type":"state","data":{"episode_id":null,"step_count":3,"num_ops":30}}
 >> {"type":"close"}
 
 $ build/rel/bin/synthlab dyna http://127.0.0.1:8821 --seed 7
-synthlab dyna — programmed replay, a seeded chance arm, presets 1-3 swept
+synthlab dyna — programmed replay, a seeded chance arm, presets 1-3 swept, three queries a task
 learns    nothing — the replay is programmed: parse the text, apply the ops, answer
 does not  dress computation as learning; the chance arm beside it is what guessing pays
 server    http://127.0.0.1:8821 — DynaEnvironment
-run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+run       1500 solver episodes · 1500 chance episodes · seed 7 · 500 per preset
 
 demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -> byte-identical
-          67227 tasks/s over the WebSocket
+          61669 tasks/s over the WebSocket
 
-preset  knobs                                         exact match   chance   tasks/s
-     1  state 5-7, ops 5-10                               500/500   89/500     43440
-     2  state 8-12, ops 10-20                             500/500   59/500     41740
-     3  state 13-20, ops 20-50                            500/500   38/500     34575
+preset  knobs                                         exact match   chance answers/s
+     1  state 5-7, ops 20-30                            1500/1500 252/1500     53764
+     2  state 8-12, ops 25-40                           1500/1500 165/1500     52588
+     3  state 13-20, ops 40-60                          1500/1500  97/1500     44664
 
-3000 tasks · 3000 steps · 0.1 s · 33016 steps/s
-answered 1500/1500 · chance 186/1500 · two implementations agreed on every task
+3000 tasks · 9000 steps · 0.2 s · 45842 steps/s
+answered 4500/4500 · chance 514/4500 · two implementations agreed on every query
 
 --- inducto --------------------------------------------------------
 
@@ -460,43 +464,43 @@ $ build/rel/bin/inducto --host 127.0.0.1 --port 8822 &
 
 $ build/rel/bin/oe_probe http://127.0.0.1:8822 --episode --steps 3 --action '{"answer":"A B C"}' --past-done | grep '^[<>][<>] {'
 >> {"type":"reset","data":{}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"","rule":"","rule_complexity":0},"reward":null,"done":false}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H H A A D D A A J J A A B B G G D D B B H] | Ex2: [F C C E J B I A B J A] -> [A F F C C C C E E J J B B I I A A B B J J A] | Ex3: [I I B F E J H F] -> [F I I I I B B F F E E J J H H F] | Ex4: [H B B A C A F E J] -> [J H H B B B B A A C C A A F F E E J] | Ex5: [F F E F G J B E D J A] -> [A F F F F E E F F G G J J B B E E D D J J A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"","rule":"","rule_complexity":0},"reward":null,"done":false}}
 >> {"type":"step","data":{"answer":"A B C"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"B B J J G G J J","rule":"DUPLICATE_EACH","rule_complexity":1},"reward":0,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H H A A D D A A J J A A B B G G D D B B H] | Ex2: [F C C E J B I A B J A] -> [A F F C C C C E E J J B B I I A A B B J J A] | Ex3: [I I B F E J H F] -> [F I I I I B B F F E E J J H H F] | Ex4: [H B B A C A F E J] -> [J H H B B B B A A C C A A F F E E J] | Ex5: [F F E F G J B E D J A] -> [A F F F F E E F F G G J J B B E E D D J J A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"J B B J J G G J","rule":"DUPLICATE_EACH_THEN_ROTATE_RIGHT_1","rule_complexity":1},"reward":0,"done":true}}
 >> {"type":"step","data":{"answer":"A B C"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"B B J J G G J J","rule":"DUPLICATE_EACH","rule_complexity":1},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H H A A D D A A J J A A B B G G D D B B H] | Ex2: [F C C E J B I A B J A] -> [A F F C C C C E E J J B B I I A A B B J J A] | Ex3: [I I B F E J H F] -> [F I I I I B B F F E E J J H H F] | Ex4: [H B B A C A F E J] -> [J H H B B B B A A C C A A F F E E J] | Ex5: [F F E F G J B E D J A] -> [A F F F F E E F F G G J J B B E E D D J J A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"J B B J J G G J","rule":"DUPLICATE_EACH_THEN_ROTATE_RIGHT_1","rule_complexity":1},"reward":null,"done":true}}
 >> {"type":"step","data":{"answer":"A B C"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H A A D D A A J J A A B B G G D D B B H H] | Ex2: [F C C E J B I A B J A] -> [F F C C C C E E J J B B I I A A B B J J A A] | Ex3: [I I B F E J H F] -> [I I I I B B F F E E J J H H F F] | Ex4: [H B B A C A F E J] -> [H H B B B B A A C C A A F F E E J J] | Ex5: [F F E F G J B E D J A] -> [F F F F E E F F G G J J B B E E D D J J A A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"B B J J G G J J","rule":"DUPLICATE_EACH","rule_complexity":1},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"Ex1: [H A D A J A B G D B H] -> [H H H A A D D A A J J A A B B G G D D B B H] | Ex2: [F C C E J B I A B J A] -> [A F F C C C C E E J J B B I I A A B B J J A] | Ex3: [I I B F E J H F] -> [F I I I I B B F F E E J J H H F] | Ex4: [H B B A C A F E J] -> [J H H B B B B A A C C A A F F E E J] | Ex5: [F F E F G J B E D J A] -> [A F F F F E E F F G G J J B B E E D D J J A] | Query: [B J G J] ->","difficulty":1,"num_examples":5,"answer":"J B B J J G G J","rule":"DUPLICATE_EACH_THEN_ROTATE_RIGHT_1","rule_complexity":1},"reward":null,"done":true}}
 >> {"type":"state"}
 << {"type":"state","data":{"episode_id":null,"step_count":1,"num_examples":5}}
 >> {"type":"close"}
 
 $ build/rel/bin/synthlab inducto http://127.0.0.1:8822 --seed 7
-synthlab inducto — programmed consistency filter, sample-average prior over 26 rules
+synthlab inducto — programmed consistency filter, sample-average prior over 52 rules
 learns    which consistent rule to bet on when the shots leave a tie, from reward alone
-does not  see the rule name before done, or meet a rule outside the generator's 26
+does not  see the rule name before done, or meet a rule outside the generator's 52
 server    http://127.0.0.1:8822 — InductoEnvironment
-run       60000 tasks · seed 7 · difficulty 3 · eps 1.00->0.05 · 26 sample averages
+run       60000 tasks · seed 7 · difficulty 3 · eps 1.00->0.05 · 52 sample averages
 
 demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -> byte-identical
-          78556 tasks/s over the WebSocket
+          81944 tasks/s over the WebSocket
 
-ties              exact match   curve  (bars span 38.94 to 66.37)
-   1- 112              38.94
- 113- 225              46.02   ##########
- 226- 337              59.82   ##############################
- 338- 450              40.71   ###
- 451- 563              59.82   ##############################
- 564- 675              66.37   ########################################
- 676- 788              61.06   ################################
- 789- 900              60.71   ################################
- 901-1013              64.60   #####################################
-1014-1126              66.07   ########################################
+ties              exact match   curve  (bars span 41.27 to 64.02)
+   1- 189              41.27
+ 190- 378              48.15   ############
+ 379- 567              48.68   #############
+ 568- 756              58.20   ##############################
+ 757- 945              57.14   ############################
+ 946-1134              51.32   ##################
+1135-1323              58.20   ##############################
+1324-1512              58.20   ##############################
+1513-1701              62.43   #####################################
+1702-1890              64.02   ########################################
 
-60000 tasks · 60000 steps · 1.5 s · 41274 steps/s · answered 59509/60000
-1126 ties · 1.9% of tasks (consistent rules disagreed on the query) · first bucket 38.9% · last 66.1% · complexity-1 rules priced at 0.03 over 178 bets
-tie oracles · uniform draw 45.7% · plurality 48.6% · draw-weighted 71.7%, the Bayes ceiling (difficulty 3 mixes a 6-rule and a 10-rule pool half and half, so a complexity-3 survivor is 5/3 the bet a complexity-2 one is)
+60000 tasks · 60000 steps · 1.5 s · 39444 steps/s · answered 59145/60000
+1890 ties · 3.1% of tasks (consistent rules disagreed on the query) · first bucket 41.3% · last 64.0% · complexity-1 rules priced at 0.19 over 286 bets
+tie oracles · uniform draw 45.3% · plurality 46.1% · draw-weighted 68.0%, the Bayes ceiling (difficulty 3 mixes a 12-rule and a 20-rule pool half and half, so a complexity-3 survivor is 5/3 the bet a complexity-2 one is)
 
 --- logic --------------------------------------------------------
 
@@ -504,35 +508,35 @@ $ build/rel/bin/logic --host 127.0.0.1 --port 8823 &
 
 $ build/rel/bin/oe_probe http://127.0.0.1:8823 --episode --steps 3 --action '{"answer":"1"}' --past-done | grep '^[<>][<>] {'
 >> {"type":"reset","data":{}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":""},"reward":null,"done":false}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=XOR(x1,x0) | g1=XOR(x0,x2) | g2=AND(x3,g0) | g3=OR(g0,x3) | g4=OR(g0,g1) | g5=XOR(g2,g4) | g6=AND(g2,g4) || QUERY g6 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":7,"cone_gates":5,"xor_count":3,"answer":""},"reward":null,"done":false}}
 >> {"type":"step","data":{"answer":"1"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":"0"},"reward":0,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=XOR(x1,x0) | g1=XOR(x0,x2) | g2=AND(x3,g0) | g3=OR(g0,x3) | g4=OR(g0,g1) | g5=XOR(g2,g4) | g6=AND(g2,g4) || QUERY g6 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":7,"cone_gates":5,"xor_count":3,"answer":"1"},"reward":1,"done":true}}
 >> {"type":"step","data":{"answer":"1"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":"0"},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=XOR(x1,x0) | g1=XOR(x0,x2) | g2=AND(x3,g0) | g3=OR(g0,x3) | g4=OR(g0,g1) | g5=XOR(g2,g4) | g6=AND(g2,g4) || QUERY g6 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":7,"cone_gates":5,"xor_count":3,"answer":"1"},"reward":null,"done":true}}
 >> {"type":"step","data":{"answer":"1"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=NOT(x1) | g1=OR(x3,x2) | g2=NAND(x2,x0) | g3=NOT(g2) | g4=AND(x0,x3) | g5=NOR(g3,g2) || QUERY g5 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":6,"xor_count":0,"answer":"0"},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"INPUTS x0=0 x1=1 x2=0 x3=1 || GATES g0=XOR(x1,x0) | g1=XOR(x0,x2) | g2=AND(x3,g0) | g3=OR(g0,x3) | g4=OR(g0,g1) | g5=XOR(g2,g4) | g6=AND(g2,g4) || QUERY g6 ->","difficulty":1,"num_inputs":4,"depth":2,"width":3,"num_gates":7,"cone_gates":5,"xor_count":3,"answer":"1"},"reward":null,"done":true}}
 >> {"type":"state"}
-<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_gates":6}}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_gates":7}}
 >> {"type":"close"}
 
 $ build/rel/bin/synthlab logic http://127.0.0.1:8823 --seed 7
-synthlab logic — programmed evaluation, a coin arm, depth and XOR density swept
+synthlab logic — programmed evaluation, a coin arm, cone depth and XOR density swept
 learns    nothing — the evaluation is programmed, gate by gate in definition order
 does not  dress computation as learning; the coin beside it is what chance pays
 server    http://127.0.0.1:8823 — LogicEnvironment
-run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+run       1500 solver episodes · 1500 chance episodes · seed 7 · 500 per preset
 
 demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -> byte-identical
-          62243 tasks/s over the WebSocket
+          55330 tasks/s over the WebSocket
 
-preset  knobs                                         exact match   chance   tasks/s
-     1  inputs 3-4, depth 2-3, width 2-3, xor .10         500/500  237/500     34482
-     2  inputs 4-5, depth 3-5, width 2-4, xor .30         500/500  245/500     41663
-     3  inputs 5-6, depth 5-8, width 3-5, xor .50         500/500  241/500     39484
+preset  knobs                                         exact match   chance answers/s
+     1  inputs 3-4, cone 4-6, depth 2-3, xor .10          500/500  248/500     32297
+     2  inputs 4-5, cone 7-10, depth 3-5, xor .30         500/500  234/500     33419
+     3  inputs 5-6, cone 12-16, depth 5-8, xor .50        500/500  235/500     34830
 
-3000 tasks · 3000 steps · 0.1 s · 31741 steps/s
-answered 1500/1500 · chance 723/1500 · two implementations agreed on every task
+3000 tasks · 3000 steps · 0.1 s · 27832 steps/s
+answered 1500/1500 · chance 717/1500 · two implementations agreed on every task
 
 --- filtro --------------------------------------------------------
 
@@ -540,34 +544,34 @@ $ build/rel/bin/filtro --host 127.0.0.1 --port 8824 &
 
 $ build/rel/bin/oe_probe http://127.0.0.1:8824 --episode --steps 3 --action '{"answer":"alpha"}' --past-done | grep '^[<>][<>] {'
 >> {"type":"reset","data":{}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"","distractor":""},"reward":null,"done":false}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:black->pink | A:eta->zeta | B:blue->purple | A:alpha->gamma | B:pink->yellow | A:gamma->epsilon | B:purple->orange | A:epsilon->beta | B:orange->black | A:zeta->delta | B:red->blue | A:delta->alpha | B:yellow->green | A:theta->eta | B:green->red || QUERY A:zeta hops=2 ->","difficulty":1,"num_nodes":8,"num_hops":2,"pattern":"alternating","answer":"","distractor":""},"reward":null,"done":false}}
 >> {"type":"step","data":{"answer":"alpha"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"zeta","distractor":"black"},"reward":0,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:black->pink | A:eta->zeta | B:blue->purple | A:alpha->gamma | B:pink->yellow | A:gamma->epsilon | B:purple->orange | A:epsilon->beta | B:orange->black | A:zeta->delta | B:red->blue | A:delta->alpha | B:yellow->green | A:theta->eta | B:green->red || QUERY A:zeta hops=2 ->","difficulty":1,"num_nodes":8,"num_hops":2,"pattern":"alternating","answer":"alpha","distractor":"black"},"reward":1,"done":true}}
 >> {"type":"step","data":{"answer":"alpha"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"zeta","distractor":"black"},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:black->pink | A:eta->zeta | B:blue->purple | A:alpha->gamma | B:pink->yellow | A:gamma->epsilon | B:purple->orange | A:epsilon->beta | B:orange->black | A:zeta->delta | B:red->blue | A:delta->alpha | B:yellow->green | A:theta->eta | B:green->red || QUERY A:zeta hops=2 ->","difficulty":1,"num_nodes":8,"num_hops":2,"pattern":"alternating","answer":"alpha","distractor":"black"},"reward":null,"done":true}}
 >> {"type":"step","data":{"answer":"alpha"}}
-<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:red->green | A:theta->eta | B:green->purple | A:eta->zeta | B:purple->pink | A:zeta->delta | B:pink->black | A:delta->alpha | B:black->yellow | A:alpha->gamma | B:yellow->orange | A:gamma->epsilon | B:orange->blue | A:epsilon->beta | B:blue->red || QUERY A:eta hops=1 ->","difficulty":1,"num_nodes":8,"num_hops":1,"pattern":"alternating","answer":"zeta","distractor":"black"},"reward":null,"done":true}}
+<< {"type":"observation","data":{"observation":{"metadata":{},"input_text":"EDGES A:beta->theta | B:black->pink | A:eta->zeta | B:blue->purple | A:alpha->gamma | B:pink->yellow | A:gamma->epsilon | B:purple->orange | A:epsilon->beta | B:orange->black | A:zeta->delta | B:red->blue | A:delta->alpha | B:yellow->green | A:theta->eta | B:green->red || QUERY A:zeta hops=2 ->","difficulty":1,"num_nodes":8,"num_hops":2,"pattern":"alternating","answer":"alpha","distractor":"black"},"reward":null,"done":true}}
 >> {"type":"state"}
-<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_hops":1}}
+<< {"type":"state","data":{"episode_id":null,"step_count":1,"num_hops":2}}
 >> {"type":"close"}
 
 $ build/rel/bin/synthlab filtro http://127.0.0.1:8824 --seed 7
-synthlab filtro — programmed walk of the queried stream, a uniform-node arm, hops 1-8 swept
+synthlab filtro — programmed walk of the queried stream, a uniform-node arm, hops 1..n-1 swept
 learns    nothing — the walk is programmed and reads only A: edges
 does not  dress computation as learning; suppressing B: costs a parser nothing, and says so
 server    http://127.0.0.1:8824 — FiltroEnvironment
-run       1500 solver tasks · 1500 chance tasks · seed 7 · 500 per preset
+run       1500 solver episodes · 1500 chance episodes · seed 7 · 500 per preset
 
 demo      1000 seeds -> 1000 distinct tasks · 0 repeats · distinct by 64-bit FNV-1a over input_text
           seed 7 twice -> byte-identical
-          58482 tasks/s over the WebSocket
+          67684 tasks/s over the WebSocket
 
-preset  knobs                                         exact match   chance   tasks/s
-     1  nodes 5-8, hops 1-2, alternating                  500/500   85/500     32717
-     2  nodes 8-12, hops 2-4, alternating or random       500/500   51/500     29618
-     3  nodes 10-15, hops 4-8, random or blocked          500/500   43/500     30596
+preset  knobs                                         exact match   chance answers/s
+     1  nodes 5-8, hops 1..n-1, alternating               500/500   92/500     35089
+     2  nodes 8-12, hops 1..n-1, alternating/random       500/500   44/500     38125
+     3  nodes 10-15, hops 1..n-1, random/blocked          500/500   43/500     35055
 
-3000 tasks · 3000 steps · 0.1 s · 26263 steps/s
+3000 tasks · 3000 steps · 0.1 s · 30574 steps/s
 answered 1500/1500 · chance 179/1500 · two implementations agreed on every task
 
 --- the reference validator, on three of them ------------------
@@ -607,37 +611,257 @@ $ (cd reference/OpenEnv && PYTHONPATH=src .venv-oe/bin/python -m openenv.cli val
 
 --- the synth lab, under the grammar of the datasets ------------
 
-$ python3 tools/synthlab_parity.py dyna reference/synthlm/reference/synthlm-rows/dyna.json http://127.0.0.1:8821
-dyna     grammar  rows 100/100 · env 1000/1000   (7193 resets/s over HTTP)
-         d1       rows state_size 5-15 · num_ops 5-29     env state_size 5-7 · num_ops 5-10
-         d2       rows state_size 5-15 · num_ops 6-30     env state_size 8-12 · num_ops 10-20
-         d3       rows state_size 5-14 · num_ops 7-25     env state_size 13-20 · num_ops 20-50
+$ python3 tools/synthlab_parity.py dyna reference/synthlm-rows/dyna.json http://127.0.0.1:8821 --prove
+dyna     grammar  rows 100/100 · env 1000/1000   (6033 resets/s over HTTP)
+         d1       rows state_size 5-15 · num_ops 5-29     env state_size 5-7 · num_ops 20-30
+         d2       rows state_size 5-15 · num_ops 6-30     env state_size 8-12 · num_ops 25-40
+         d3       rows state_size 5-14 · num_ops 7-25     env state_size 13-20 · num_ops 40-60
          label    rows draw the DEFAULT range at every label (state 5-15, ops 5-30);
-                  env moves the knobs with the label (state 5-7, ops 5-10 / state 8-12, ops 10-20 / state 13-20, ops 20-50)
+                  env moves the knobs with the label (state 5-7, ops 20-30 / state 8-12, ops 25-40 / state 13-20, ops 40-60)
 
-$ python3 tools/synthlab_parity.py inducto reference/synthlm/reference/synthlm-rows/inducto.json http://127.0.0.1:8822
-inducto  grammar  rows 100/100 · env 1000/1000   (7778 resets/s over HTTP)
+  --- infinite + seeded ------------------------------------------
+  seed 7 d2 twice          byte-identical (641 chars)
+  seed 7 d2 vs d3          different task (the knob moves)
+  seeds 0..999 d3          1000 distinct tasks of 1000 · 0 repeats · 9804 tasks/s
+
+  --- the commission's fifty, across seeds and difficulties -------
+  50/50 parsed under the same grammar the 100 published rows satisfy
+
+  --- self-verification, against reference/synthlm itself ---------
+  20/20 tasks: synthlm's own semantics computed the answer, the env paid it · three graded queries an episode, every one answered from its own prompt and re-derived from the revealed final arrangement
+
+$ python3 tools/synthlab_parity.py inducto reference/synthlm-rows/inducto.json http://127.0.0.1:8822 --prove
+inducto  grammar  rows 100/100 · env 1000/1000   (8148 resets/s over HTTP)
          d1       rows num_examples 2-8                   env num_examples 4-6
          d2       rows num_examples 2-8                   env num_examples 2-4
          d3       rows num_examples 2-8                   env num_examples 1-3
          label    rows draw the DEFAULT range at every label (2-8 shots, complexity 1-3);
                   env moves the knobs with the label (4-6 shots, complexity 1 / 2-4 shots, complexity 1-2 / 1-3 shots, complexity 2-3)
 
-$ python3 tools/synthlab_parity.py logic reference/synthlm/reference/synthlm-rows/logic.json http://127.0.0.1:8823
-logic    grammar  rows 100/100 · env 1000/1000   (7258 resets/s over HTTP)
-         d1       rows num_inputs 3-6 · num_gates 3-18 · xor_count 0-13 env num_inputs 3-4 · num_gates 3-10 · xor_count 0-4
-         d2       rows num_inputs 3-6 · num_gates 4-17 · xor_count 1-7 env num_inputs 4-5 · num_gates 4-17 · xor_count 0-8
-         d3       rows num_inputs 3-6 · num_gates 5-20 · xor_count 1-7 env num_inputs 5-6 · num_gates 8-32 · xor_count 1-17
-         label    rows draw the DEFAULT range at every label (inputs 3-6, depth 2-6, width 2-4, xor .30);
-                  env moves the knobs with the label (inputs 3-4, depth 2-3, width 2-3, xor .10 / inputs 4-5, depth 3-5, width 2-4, xor .30 / inputs 5-6, depth 5-8, width 3-5, xor .50)
+  --- infinite + seeded ------------------------------------------
+  seed 7 d2 twice          byte-identical (109 chars)
+  seed 7 d2 vs d3          different task (the knob moves)
+  seeds 0..999 d3          1000 distinct tasks of 1000 · 0 repeats · 10690 tasks/s
 
-$ python3 tools/synthlab_parity.py filtro reference/synthlm/reference/synthlm-rows/filtro.json http://127.0.0.1:8824
-filtro   grammar  rows 100/100 · env 1000/1000   (7039 resets/s over HTTP)
-         d1       rows num_nodes 5-15 · num_hops 1-6      env num_nodes 5-8 · num_hops 1-2
-         d2       rows num_nodes 5-14 · num_hops 1-6      env num_nodes 8-12 · num_hops 2-4
-         d3       rows num_nodes 5-15 · num_hops 1-6      env num_nodes 10-15 · num_hops 4-8
+  --- the commission's fifty, across seeds and difficulties -------
+  50/50 parsed under the same grammar the 100 published rows satisfy
+
+  --- self-verification, against reference/synthlm itself ---------
+  20/20 tasks: synthlm's own semantics computed the answer, the env paid it · 1 of them ties the shots left open, each re-checked against the rule the env named
+
+$ python3 tools/synthlab_parity.py logic reference/synthlm-rows/logic.json http://127.0.0.1:8823 --prove
+logic    grammar  rows 100/100 · env 1000/1000   (6828 resets/s over HTTP)
+         d1       rows num_inputs 3-6 · num_gates 3-18 · xor_count 0-13 env num_inputs 3-4 · num_gates 5-8 · xor_count 0-4
+         d2       rows num_inputs 3-6 · num_gates 4-17 · xor_count 1-7 env num_inputs 4-5 · num_gates 9-14 · xor_count 0-10
+         d3       rows num_inputs 3-6 · num_gates 5-20 · xor_count 1-7 env num_inputs 5-6 · num_gates 16-22 · xor_count 4-16
+         label    rows draw the DEFAULT range at every label (inputs 3-6, depth 2-6, width 2-4, xor .30);
+                  env moves the knobs with the label (inputs 3-4, cone 4-6, depth 2-3, xor .10 / inputs 4-5, cone 7-10, depth 3-5, xor .30 / inputs 5-6, cone 12-16, depth 5-8, xor .50)
+
+  --- infinite + seeded ------------------------------------------
+  seed 7 d2 twice          byte-identical (246 chars)
+  seed 7 d2 vs d3          different task (the knob moves)
+  seeds 0..999 d3          1000 distinct tasks of 1000 · 0 repeats · 9333 tasks/s
+
+  --- the commission's fifty, across seeds and difficulties -------
+  50/50 parsed under the same grammar the 100 published rows satisfy
+
+  --- self-verification, against reference/synthlm itself ---------
+  20/20 tasks: synthlm's own semantics computed the answer, the env paid it
+
+$ python3 tools/synthlab_parity.py filtro reference/synthlm-rows/filtro.json http://127.0.0.1:8824 --prove
+filtro   grammar  rows 100/100 · env 1000/1000   (6657 resets/s over HTTP)
+         d1       rows num_nodes 5-15 · num_hops 1-6      env num_nodes 5-8 · num_hops 1-7
+         d2       rows num_nodes 5-14 · num_hops 1-6      env num_nodes 8-12 · num_hops 1-11
+         d3       rows num_nodes 5-15 · num_hops 1-6      env num_nodes 10-15 · num_hops 1-14
          label    rows draw the DEFAULT range at every label (nodes 5-15, hops 1-6, alternating);
-                  env moves the knobs with the label (nodes 5-8, hops 1-2 / nodes 8-12, hops 2-4 / nodes 10-15, hops 4-8)
+                  env moves the knobs with the label (nodes 5-8, hops 1..n-1 / nodes 8-12, hops 1..n-1 / nodes 10-15, hops 1..n-1)
+
+  --- infinite + seeded ------------------------------------------
+  seed 7 d2 twice          byte-identical (359 chars)
+  seed 7 d2 vs d3          different task (the knob moves)
+  seeds 0..999 d3          1000 distinct tasks of 1000 · 0 repeats · 10025 tasks/s
+
+  --- the commission's fifty, across seeds and difficulties -------
+  50/50 parsed under the same grammar the 100 published rows satisfy
+
+  --- self-verification, against reference/synthlm itself ---------
+  20/20 tasks: synthlm's own semantics computed the answer, the env paid it
+
+--- the synth lab, against cheap solvers -----------------------
+
+$ python3 interop/exploit_battery.py --tasks 2000 --grade
+exploit battery — cheap heuristics vs 2000 of ours per family per difficulty, vs 100 real rows per family
+real rows converted to each task_*.py's own evaluation form (the answer stripped) before any heuristic sees them
+
+============================================================================================================
+  FILTRO
+============================================================================================================
+  heuristic                        ours d1   ours d2   ours d3   real d1   real d2   real d3  real ALL
+  n                                   2000      2000      2000        46        36        18       100
+  --------------------------------------------------------------------------------------------------------
+  positional-reader                  34.0%     23.1%     16.8%    100.0%    100.0%    100.0%    100.0%
+  last-A-edge                        15.3%     11.5%      7.2%      4.3%     13.9%     11.1%      9.0%
+  first-A-edge                       14.8%     10.1%      7.5%     13.0%     13.9%      5.6%     12.0%
+  most-frequent-node                 15.9%      9.8%      8.3%      4.3%     13.9%     11.1%      9.0%
+  one-hop (ignore K)                 17.9%     11.9%      9.6%     19.6%     19.4%     22.2%     20.0%
+  positional-reader, hops>1          19.5%     12.7%      7.9%    100.0%    100.0%    100.0%    100.0%
+  uniform-minus-start                19.1%     11.4%      8.9%     12.2%     12.8%     12.2%     12.4%
+  one-hop-free uniform               37.4%     23.3%     18.4%     29.6%     31.6%     33.1%     30.9%
+  --------------------------------------------------------------------------------------------------------
+  CHANCE (uniform legal)             16.0%     10.2%      8.2%     10.7%     11.7%     10.6%     11.0%
+  oracle re-derives target       2000/2000 2000/2000 2000/2000     46/46     36/36     18/18   100/100
+  --------------------------------------------------------------------------------------------------------
+  [struct] hops=1 share              17.9%     12.0%      9.6%     19.6%     19.4%     22.2%     20.0%
+  [struct] path-order A-links        19.4%     11.2%      9.4%    100.0%    100.0%    100.0%    100.0%
+  [struct] rows fully path-ordered      1.2%      0.0%      0.0%    100.0%    100.0%    100.0%    100.0%
+  [struct] uniform over legal, hops>1     23.7%     12.9%      9.8%     12.4%     15.1%     13.9%     13.7%
+
+============================================================================================================
+  LOGIC
+============================================================================================================
+  heuristic                        ours d1   ours d2   ours d3   real d1   real d2   real d3  real ALL
+  n                                   2000      2000      2000        59        28        13       100
+  --------------------------------------------------------------------------------------------------------
+  final-gate operator prior          51.4%     49.9%     48.7%     62.7%     78.6%     53.8%     66.0%
+  gate-name vote                     50.1%     49.8%     48.4%     55.9%     60.7%     38.5%     55.0%
+  majority-class                     51.4%     51.4%     51.4%     52.5%     67.9%     61.5%     55.0%
+  shallowest-gate (g0)               50.0%     50.0%     50.8%     55.9%     50.0%     61.5%     55.0%
+  read-one-input                     51.8%     49.4%     50.7%     44.1%     67.9%     69.2%     54.0%
+  first-input-bit (x0)               50.2%     49.6%     48.3%     49.2%     60.7%     38.5%     51.0%
+  always-1                           48.5%     48.5%     48.5%     47.5%     67.9%     61.5%     55.0%
+  always-0                           51.4%     51.4%     51.4%     52.5%     32.1%     38.5%     45.0%
+  --------------------------------------------------------------------------------------------------------
+  CHANCE (uniform legal)             50.0%     50.0%     50.0%     50.0%     50.0%     50.0%     50.0%
+  oracle re-derives target       2000/2000 2000/2000 2000/2000     59/59     28/28     13/13   100/100
+  --------------------------------------------------------------------------------------------------------
+  [struct] P(target=1)               48.5%     48.5%     48.5%     47.5%     67.9%     61.5%     55.0%
+  [struct] cone / gates              77.3%     75.0%     73.8%     59.4%     58.3%     55.7%     58.6%
+  [struct] dead padding              22.7%     25.0%     26.2%     40.6%     41.7%     44.3%     41.4%
+  [struct] mean circuit (gates)      6.549    11.381    18.973     9.119     7.929    11.615     9.110
+  [struct] mean cone (gates)         5.027     8.519    13.991     4.932     4.429     6.077     4.940
+  [struct] queried gate constant      0.0%      0.0%      0.0%     22.0%     10.7%      7.7%     17.0%
+
+============================================================================================================
+  DYNA
+============================================================================================================
+  heuristic                        ours d1   ours d2   ours d3   real d1   real d2   real d3  real ALL
+  n                                   6000      6000      6000        51        38        11       100
+  --------------------------------------------------------------------------------------------------------
+  initial-symbol (ignore ops)        17.6%     10.2%      6.2%     15.7%     13.2%      9.1%     14.0%
+  most-mentioned-symbol              17.3%     10.3%      6.0%     11.8%      7.9%      0.0%      9.0%
+  query-token identity               16.7%     10.6%      5.8%     15.7%     10.5%      0.0%     12.0%
+  net-rotation only                  16.4%      9.8%      6.3%     13.7%     21.1%      9.1%     16.0%
+  all-but-REVERSE                    18.2%     11.7%      6.6%     23.5%     21.1%     18.2%     22.0%
+  copy-previous-answer                0.0%      0.0%      0.0%      7.8%      7.9%      4.5%      7.5%
+  uniform-minus-previous             18.8%     10.8%      6.4%     12.2%     13.9%     13.4%     13.0%
+  --------------------------------------------------------------------------------------------------------
+  CHANCE (uniform legal)             17.0%     10.2%      6.2%     11.5%     12.9%     12.7%     12.1%
+  oracle re-derives target       6000/6000 6000/6000 6000/6000     51/51     38/38     11/11   100/100
+  --------------------------------------------------------------------------------------------------------
+  [struct] copy-prev pairs scored      4000      4000      4000       102        76        22       200
+  [struct] inverse-redundant episodes      0.0%      0.0%      0.0%     35.3%     44.7%     45.5%     40.0%
+  [struct] mean ops in prompt       25.038    32.449    50.086    18.706    16.789    15.455    17.620
+  [struct] queries in prompt        100.0%    100.0%    100.0%    100.0%    100.0%    100.0%    100.0%
+
+============================================================================================================
+  INDUCTO
+============================================================================================================
+  heuristic                        ours d1   ours d2   ours d3   real d1   real d2   real d3  real ALL
+  n                                   2000      2000      2000        25        43        32       100
+  --------------------------------------------------------------------------------------------------------
+  constant-rule (best in book)        8.0%      4.4%      6.2%     12.0%     11.6%     12.5%     10.0%
+  copy-input                          0.0%      1.1%      1.7%      4.0%      2.3%      3.1%      3.0%
+  length-only solver                 13.6%     17.1%     13.5%     30.5%     32.0%     27.8%     30.3%
+  multiset-only solver               27.1%     35.5%     30.3%     47.6%     48.8%     45.8%     47.6%
+  full-consistency solver           100.0%     99.5%     98.3%    100.0%    100.0%    100.0%    100.0%
+  --------------------------------------------------------------------------------------------------------
+  CHANCE (uniform legal)              2.3%      2.3%      2.3%      4.2%      4.5%      4.0%      4.2%
+  oracle re-derives target       2000/2000 2000/2000 2000/2000     25/25     43/43     32/32   100/100
+  --------------------------------------------------------------------------------------------------------
+  [struct] 1-shot prompts             0.0%      0.0%     33.6%      0.0%      0.0%      0.0%      0.0%
+  [struct] AMBIGUOUS answer           0.1%      0.9%      3.1%      0.0%      0.0%      0.0%      0.0%
+  [struct] distinct example lengths     80.3%     89.2%     94.3%     81.6%     83.0%     81.3%     82.1%
+  [struct] distinct true rules          20        40        32        15        21        20        26
+  [struct] example length span       5.863     4.186     2.465     5.160     5.163     4.844     5.060
+  [struct] first example alone names it     88.3%     90.1%     91.5%     96.0%     93.0%     96.9%     95.0%
+  [struct] fully identified (unique)     99.9%     96.0%     90.6%     96.0%     90.7%     96.9%     94.0%
+  [struct] len+first+last names it     85.0%     83.4%     79.9%    100.0%    100.0%    100.0%    100.0%
+  [struct] length-only identifies      0.0%      0.0%      0.0%     20.0%     16.3%     12.5%     16.0%
+  [struct] mean length-class size    12.133    11.842    15.376    10.280     9.023    10.125     9.690
+  [struct] modal true rule share      5.9%      3.2%      4.7%     12.0%     11.6%     12.5%     10.0%
+  [struct] multiset-only names it      5.6%     13.1%     10.2%     28.0%     30.2%     25.0%     28.0%
+  [struct] rule book size               52        52        52        26        26        26        26
+  [struct] single-rule draw mass      5.0%      2.5%      4.2%     10.0%      5.0%      8.3%      7.3%
+  [struct] best constant rule    ours d1=ROTATE_LEFT_3  ours d2=ROTATE_RIGHT_3  ours d3=SWAP_PAIRS  real d1=REVERSE  real d2=INTERLEAVE_HALVES  real d3=CAESAR_SHIFT_1  real dall=CAESAR_SHIFT_1
+  [struct] modal true rule       ours d1=ROTATE_LEFT_3  ours d2=DUPLICATE_EACH_THEN_ROTATE_RIGHT_1  ours d3=REVERSE_CHUNKS_3  real d1=SWAP_PAIRS_THEN_REVERSE  real d2=INTERLEAVE_HALVES  real d3=CAESAR_SHIFT_1  real dall=CAESAR_SHIFT_1
+
+============================================================================================================
+  FORMAT FIDELITY
+============================================================================================================
+  dyna
+      real queries per training row          (3, 3)
+      real queries per EVAL row              1
+      ours queries per prompt                [1]
+      real query kinds                       {'element': 147, 'position': 153}
+      ours query kinds                       {'element': 8970, 'position': 9030}
+      real P(a[i]==a[i-1]) multi-query       0.075
+  inducto
+      real example regex match               100/100
+      ours example regex match               6000/6000
+      real seq len range                     (4, 12)
+      ours seq len range                     (4, 12)
+      real shots range                       (2, 8)
+      ours shots range                       (1, 6)
+  strict grammar regex
+      filtro                                 real 100/100  |  ours 6000/6000
+      logic                                  real 100/100  |  ours 6000/6000
+      dyna                                   real 100/100  |  ours 18000/18000
+      inducto                                real 100/100  |  ours 6000/6000
+  answer-in-raw-prompt
+      filtro                                 1.0
+      logic                                  1.0
+      dyna                                   1.0
+      inducto                                1.0
+
+oracle: this file's solver re-derived the graded answer on every task of both populations, all four families.
+
+============================================================================================================
+  GRADE — CHARTER §2d's pre-registered bars, ours only
+============================================================================================================
+  bar (points from its baseline unless stated)         d1       d2       d3    bound   verdict
+  --------------------------------------------------------------------------------------------------------
+  filtro  positional-reader                          -3.5     -0.2     -1.7  <= +4.0   PASS
+  filtro  last-A-edge                                -3.8     +0.1     -1.7  <= +4.0   PASS
+  filtro  first-A-edge                               -4.3     -1.4     -1.4  <= +4.0   PASS
+  filtro  most-frequent-node                         -3.2     -1.6     -0.6  <= +4.0   PASS
+  filtro  one-hop (ignore K)                         -1.2     +0.5     +0.7  <= +4.0   PASS
+  filtro  positional-reader, hops>1                  -4.2     -0.2     -1.9  <= +4.0   PASS
+  filtro  path-order A-links                         +0.3     -0.2     +0.5  <= +4.0   PASS
+  logic   final-gate operator prior                  +1.4     -0.1     -1.3  <= +4.0   PASS
+  logic   gate-name vote                             +0.1     -0.2     -1.6  <= +4.0   PASS
+  logic   majority-class                             +1.4     +1.4     +1.4  <= +4.0   PASS
+  logic   shallowest-gate (g0)                       -0.0     +0.0     +0.8  <= +4.0   PASS
+  logic   read-one-input                             +1.8     -0.6     +0.7  <= +4.0   PASS
+  logic   first-input-bit (x0)                       +0.2     -0.4     -1.7  <= +4.0   PASS
+  logic   always-1                                   -1.5     -1.5     -1.5  <= +4.0   PASS
+  logic   always-0                                   +1.4     +1.4     +1.4  <= +4.0   PASS
+  logic   cone / gates (coverage)                   +77.3    +75.0    +73.8  >= 70.0   PASS
+  logic   queried gate constant                      +0.0     +0.0     +0.0   <= 0.5   PASS
+  dyna    initial-symbol (ignore ops)                +0.6     +0.0     +0.0  <= +4.0   PASS
+  dyna    most-mentioned-symbol                      +0.3     +0.0     -0.2  <= +4.0   PASS
+  dyna    query-token identity                       -0.3     +0.3     -0.4  <= +4.0   PASS
+  dyna    net-rotation only                          -0.6     -0.4     +0.1  <= +4.0   PASS
+  dyna    all-but-REVERSE                            +1.2     +1.4     +0.5  <= +4.0   PASS
+  dyna    copy-previous-answer                      -17.0    -10.2     -6.2  <= +4.0   PASS
+  dyna    uniform-minus-previous                     +1.8     +0.6     +0.2  <= +4.0   PASS
+  dyna    inverse-redundant episodes                 +0.0     +0.0     +0.0   <= 0.0   PASS
+  inducto length-only identifies                     +0.0     +0.0     +0.0   <= 0.0   PASS
+  inducto constant-rule vs draw mass                 +3.0     +1.9     +2.0  <= +4.0   PASS
+  inducto copy-input                                 -2.3     -1.2     -0.7  <= +4.0   PASS
+  inducto full-consistency solver                  +100.0    +99.5    +98.3  >= 96.0   PASS
+  inducto AMBIGUOUS answer                           +0.1     +0.9     +3.1   <= 5.0   PASS
+  --------------------------------------------------------------------------------------------------------
+  30 bars, 0 failed
 
 --- the same game on the reference stack -----------------------
 
@@ -662,16 +886,16 @@ pulls             avg payout   curve  (bars span 0.63 to 0.83)
   81-  90               0.83   ######################################
   91- 100               0.83   ########################################
 
-200 episodes · 20000 steps · 0.9 s · 21095 steps/s · final avg 0.83
+200 episodes · 20000 steps · 0.9 s · 22878 steps/s · final avg 0.83
 first ten pulls .63 · last ten .83 · favourite arm paid .82 · ladder .50 average, .95 best
 
 Both runs printed the same curve, line for line: the two servers
 dealt the same ladder and paid the same coins, so what is left
 between them is the cost of serving one step.
 
-  arcade/bandit.c             92739 steps/s   C, one core, no framework
-  interop/bandit_env.py       21095 steps/s   uvicorn, FastAPI, pydantic
-  ratio                         4.4 x         same game, same client, same wire
+  arcade/bandit.c             96462 steps/s   C, one core, no framework
+  interop/bandit_env.py       22878 steps/s   uvicorn, FastAPI, pydantic
+  ratio                         4.2 x         same game, same client, same wire
 
 That ratio compares two IMPLEMENTATIONS of one game, not two
 algorithms and not two projects. One client, one connection, one

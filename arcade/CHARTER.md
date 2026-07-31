@@ -11,7 +11,12 @@ The wave-3 amendment annexes a wing that is not games: §2c designs the synth la
 servers that are the environment versions of the owner's own synthetic-pretraining datasets —
 §3c makes the structural call their arrival forces at a trainer standing on its exact ceiling,
 and §4, §5 and §6 extend the recorder, the page and the claim register to plates that verify
-more than they learn, which §3c prices honestly.
+more than they learn, which §3c prices honestly. The wave-3b amendment is the owner's verdict
+on that wing made binding: the four generators re-cut where the audit found the ORIGINAL
+designs weak — §2d exactly — a battery of named cheap exploits added to the recorder that
+must sit near chance on ours while the real rows' scores print beside it for contrast, and
+one honest delta sentence per plate where the revised distribution deliberately leaves the
+-50M sets.
 
 ## 0. The marking
 
@@ -451,7 +456,12 @@ of each file already is (§1's fun allowance, spent exactly as written — induc
 paragraph is the one that says its own draw is not uniform, because four documents believed it
 was). Every file carries §0's banner and joins §1's registrations, and
 `make arcade` grows to sixteen binaries — ten games, four tasks, two clients — the echo line
-re-recorded, the §0 program pin moving 45 -> 50 with a re-run.
+re-recorded, the §0 program pin moving 45 -> 50 with a re-run. And wave 3b re-cuts what these
+four blocks GENERATE: §2d is the revision and carries its own measured bars; the grammars,
+ports, obs fields, reveals, matching rule and banner below all stand, and where a block below
+and §2d disagree — dyna's one query, inducto's 26-rule inventory and 1-shot floor, logic's
+layer presets, filtro's hop columns — §2d is the spec and the block is the port as first
+commissioned, kept so the delta stays visible.
 
 ### arcade/dyna.c — state tracking; the answer appears nowhere in the input
 name `DynaEnvironment` · binary/task `dyna` · port 8821
@@ -465,7 +475,8 @@ joined ` || `. A position query answers the element standing there; an element q
 its 0-based index, in digits. The dataset's train rows carry three answered queries; the env
 serves the .py's evaluation form — one query, answer held back.
 presets (task_dyna.py generate_dataset): 1: state_size 5-7, num_ops 5-10 · 2: 8-12, 10-20 ·
-3: 13-20, 20-50.
+3: 13-20, 20-50. The op columns are the .py's and the env departs from them — 20-30 /
+25-40 / 40-60, §2d amendment 2, measured; the state columns are shipped as written.
 obs `input_text` str, `difficulty` `state_size` `num_ops` int, `answer` str, `final_state`
 str (both "" until done — the reveal shows the whole permuted list, so a transcript teaches
 the replay) · action `answer` str · reward INT 1|0 · done: the answer step · state door
@@ -542,6 +553,337 @@ synthlab: programmed walk of the queried stream, a uniform-node arm beside it, h
 the plate must carry: this family is hard for attention that must SUPPRESS a stream, not for
 a parser that never reads it — which is why the artifact here is a sweep, and no curve
 pretends otherwise.
+
+## 2d. The excellence revision, exactly (wave 3b — ports and grammar stand, the distributions move)
+
+The owner's verdict on the wing, quoted because it is the commission: "filtro is totally
+stupid, but maybe some of these other 4 are stupid too? revise these latest 4 to make them
+not just good, but excellent." The measurement behind the revision is
+reference/notes/SYNTHLAB-AUDIT.md — interop/exploit_battery.py, hundreds of tasks per family
+per difficulty over the real wire beside 100 real rows per family, every real row first
+stripped to its .py's own evaluation form, the battery's oracle agreeing with the shipped
+answer on every task in both populations — and every number quoted below was re-run before
+this section was written. The bar moves: §2c's bar was parity, and parity still binds (the
+strict grammar regex passes 100/100 real rows and every task of ours, re-checked in the
+recorded parity section); wave 3b adds HEURISTIC RESISTANCE, measured. For each family a
+battery of named cheap exploits must sit near chance on the revised generator, with the same
+battery scored on the real rows printed beside it — the contrast is the excellence story, and
+the contrast columns are the only place the old numbers survive: as the thing each plate says
+out loud it no longer is. What may not move: the surface grammar, seeded determinism, the
+exact-match INT reward, the wing's reveals, the seven-line banner, and every shipped bar;
+wave 1 and 2 transcripts come back byte-identical under re-recording because their files are
+untouched, and the wing's four plates are re-recorded whole.
+
+### filtro, re-cut — the F, and the two lines that earn it back
+
+The measured hole (battery, this run): the A-stream prints in ring order — path-order A-links
+100.0% on every real row and on every alternating or blocked row of ours — so a positional
+reader that never separates the streams scores 100.0% on the real rows at every label, and
+100.0 / 55.0 / 56.5 on ours d1/d2/d3 against 8-16% chance. The one skill the family exists to
+test goes untested on every such row. And one-hop-ignore-K scores 54.0% at our d1, because d1
+draws hops from {1,2}; at d2 and d3 it scores 0.0%, the mirror tell — a hop floor of 2
+teaches "never the immediate successor" for free. Two changes, both inside filtro_make,
+neither visible to the grammar:
+
+- EMISSION ORDER. Each stream's edge list is Fisher-Yates-shuffled — one more seeded pass per
+  stream, before the deal — so ring adjacency and list adjacency part company at EVERY
+  difficulty and pattern. The interleave patterns keep their spellings, their preset column
+  and their obs field, but they are presentation texture now; the shuffle does the
+  protecting, and the plate says so.
+- HOPS. Uniform on 1..n-1, n the task's drawn node count, at every difficulty; the preset hop
+  columns (1-2 / 2-4 / 4-8) are retired. This is a bound by construction, not a tuning: the
+  target is then uniform over the n-1 non-start nodes, so EVERY fixed-k reader — one-hop
+  included — pays exactly 1/(n-1), which is chance, and no floor ever teaches "never k".
+  K tops out at 14, so the two-digit print stands.
+
+Considered and refused: splitting stream A into multiple cycles. Under hops <= n-1 the mod-n
+shortcut is already worthless, and components shrink the reachable answer set — chance rises
+toward one over the component, which weakens every bound above for no exploit killed. Kept
+and promoted to a stated invariant: stream B is A's structural mirror — same node count, same
+edge count, one cycle, disjoint vocabulary — so no count or shape separates signal from
+noise; only the A:/B: prefixes do, which is the skill. Difficulty now moves one honest knob:
+nodes 5-8 / 8-12 / 10-15 (unchanged), and with it the answer space, the context length and
+the mean hop count (about 3.2 / 5.0 / 6.2). Battery bars, pre-registered: positional-reader,
+one-hop, every fixed-k, first-A-edge, last-A-edge and most-frequent-node within four points
+of chance at every difficulty, chance itself falling as d rises; path-order A-links at a
+random permutation's baseline, with 100.0% standing in the real columns beside it. Delta
+sentence, plate and README: "The -50M rows print stream A's cycle in walk order, so a reader
+that counts k edges down the list scores 100% without ever separating the streams; this env
+shuffles the emission order and draws hops uniform on 1..n-1, and the same reader scores
+chance here." filtro.c stays under its 500 ceiling.
+
+### logic, re-cut — the cone becomes the circuit
+
+The measured defect is ratio, not exploits: every cheap heuristic already sits within four
+points of 50% on ours at all three difficulties — better than the real rows, which pool at
+54-55% — but dead padding, gates outside the queried gate's cone, runs 23.1 / 39.9 / 56.7%
+of ours by difficulty against the corpus's 41.4%, and our d3 is the audit's worst cell: 17.1
+gates printed, 7.1 read. Difficulty was buying decoration. The construction inverts: the
+circuit grows FROM the queried cone OUTWARD. The generator draws the cone first — every gate
+on a path to the final gate, asserted at mint — to the preset's size, then pads with dead
+gates capped at three-sevenths of the cone, so THE BOUND IS STATED AND FLAT: the printed
+circuit is at least 70% cone at every difficulty, measured in the recorded battery's
+cone-over-gates row. Pad gates draw operands from inputs and any earlier gate; no cone gate
+ever reads a pad gate, which is what keeps pads dead and the answer untouched; emission is a
+seeded topological interleave, so padding is never a contiguous block with an address; the
+final gate prints last, is the query, and is never NOT — the .py's rules, kept. Presets
+re-cut to name what they now buy: inputs 3-4 / 4-5 / 5-6 (unchanged), CONE gates 4-6 / 7-10 /
+12-16, cone depth 2-3 / 3-5 / 5-8, XOR .10 / .30 / .50 — printed totals 5-8 / 9-14 / 16-22,
+so d3's context stays near the old seventeen while the gates that matter go 7 to 12-16. The
+obs gains `cone_gates` int, set from reset: it is derivable from the prompt with the same
+pencil as the answer, so it reveals nothing, and it is the number the bound is about. Battery
+bars: majority-class, shallowest-gate, read-one-input, first-input-bit, always-0 and always-1
+within four points of 50 at every difficulty — flat by design, a one-bit answer's chance
+cannot fall, and amendment 1 below adds the two readers this list was missing, the
+construction that flattens them and the constant-cone bound it needs — so this family's
+gradient is structural and says so: cone gates, depth and xor_count monotone in d, coverage at
+least 70% flat, P(target=1) within four points of even,
+measured, never forced. Delta sentence: "The -50M circuits leave 41% of their gates outside
+the queried cone and our old difficulty 3 left 57%; this generator grows the circuit from the
+cone outward and caps dead gates at 30% of the print, so difficulty buys depth and XOR
+density instead of decoration." logic.c's ceiling moves 500 -> 700 in the open (§2d amendment
+1 below prices it: 667 shipped, and the cone construction plus the answer coin are a second
+generator laid over the emitter that was already here).
+
+### dyna, re-cut — the three queries the eval form threw away
+
+No hole to close: every heuristic within 2.7 points of chance on ours at all three
+difficulties, knobs monotone, grammar byte-exact, op mix untouched because the audit went
+looking and found nothing — a fix without a defect is motion, not excellence. (THAT SENTENCE
+WAS FALSE AND AMENDMENT 2 BELOW IS WHY: the audit went looking in the MIX, and the hole was in
+the COUNTS. It is left standing because the paragraph it opens is otherwise the design that
+shipped, and this charter amends by adding.) The one finding
+is adopted as the feature it is, exactly as licensed. All 100 real training rows carry THREE
+queries against one final state, at every label; task_dyna.py's evaluation form keeps query
+one and discards two answered questions per row. The env now asks all three: the episode
+becomes three steps — the wing's one-step sentence takes its single named exception here —
+and each step's input_text is a complete row in the evaluation grammar, the same STATE and
+OPS bytes with only the QUERY tail moved, ending `->`, no answer anywhere in any prompt (the
+training rows print theirs inline; answer-in-raw-prompt measured 1.0, a pretraining format an
+environment may not reproduce). Each answer grades 1|0 on its own step, so an episode pays
+0..3 and partial credit means something in this wing for the first time. Query kinds stay an
+even coin per query; no two queries may name the same PLACE in the final arrangement,
+whichever form they wear (amendment 2 below — the first version excluded per KIND, which let
+a position and an element be one question twice), so
+copy-the-previous-answer buys only what genuinely shared answers pay — 7.5% on the real rows,
+the audit's licence for the feature. Obs gains `query_index` int 1..3; `answer` and
+`final_state` fill after the third step; step four is frozen, and the recorded hand episode
+shows all of it for free: its three probe steps are now the three queries and `--past-done`
+is the freeze. Battery bars: initial-symbol, most-mentioned-symbol and query-token identity
+within four points of chance at every difficulty, and the battery grows a copy-previous row
+for ours: within four points of chance across the multi-query episodes. Delta sentence: "The
+-50M training rows ask three queries and print every answer inline; this env asks the same
+three one step at a time with no answer in any prompt, and the copy-the-previous-answer
+reader the inline format would feed stays at chance — 7.5% measured on the real rows."
+dyna.c's ceiling moves 500 -> 640 in the open: 493 shipped against this line's first 560, and
+600 after amendment 2 — the query array, the per-step re-print, the distinctness guard and
+`query_index` are thirty-odd lines of real work, and the raised op floors cost the file its
+dose curve written down where the preset is, which is the shape §2c asks a departure to
+take.
+
+### inducto, re-cut — the length classes break, and the shot floor rises
+
+Two measured defects. First, output length alone identifies the rule outright on 13% of our
+d2 and d3 tasks and 16% of real rows, because some length classes are singletons or pairs:
+DUPLICATE_EACH is alone at 2n in d1's pool, EVERY_2_FROM_0 alone at ceil(n/2), and at d3
+DROP_FIRST_1_THEN_REVERSE is the pool's only n-1 rule — one shot's length pins it. Second,
+2.5% of our d3 prompts do not determine their own answer, and they live where the preset
+draws ONE shot — a floor the real corpus, 2-8 shots at every label, never touches.
+
+The rulebook grows 26 -> 36: ten lookalikes, named and fixed here, placed so that EVERY
+fixed-output-length map in EVERY difficulty pool has at least two producers — a coverage
+guarantee checkable by eye. Complexity 1 adds REPEAT_ALL (the whole sequence twice,
+DUPLICATE_EACH's 2n twin — ABAB against AABB), DROP_MIDDLE_1 (the element at index
+floor((n-1)/2) goes; a third n-1 producer beside DROP_FIRST_1 and DROP_LAST_1) and DROP_ENDS
+(first and last go; a third n-2 producer). Complexity 2 adds MIRROR_REVERSED (the reverse,
+then the sequence — MIRROR's 2n twin; both emit palindromes, different palindromes),
+FIRST_HALF (first ceil(n/2), EVERY_2_FROM_0's twin), LAST_HALF (last floor(n/2),
+EVERY_2_FROM_1's twin) and FIRST_THIRD (first ceil(n/3), EVERY_3_FROM_0's twin). Complexity 3
+adds DROP_LAST_1_THEN_REVERSE, DROP_FIRST_2_THEN_REVERSE and DROP_LAST_2_THEN_REVERSE — the
+drop composites difficulty 3 was missing. Pools become d1 13, d2 27, d3 23; coverage per
+pool: d1 — n:5, n-1:3, n-2:3, 2n:2; d2 — n:10, n-1:3, n-2:3, 2n:4, ceil(n/2):2, floor(n/2):2,
+ceil(n/3):2; d3 — n:10, n-1:2, n-2:2, 2n:2, ceil(n/2):2, floor(n/2):2, ceil(n/3):2.
+REMOVE_CONSECUTIVE_DUPS is the one data-dependent map: its reachable lengths n, n-1 and n-2
+each meet two fixed producers in every pool that holds it, and deeper removals — three
+consecutive-duplicate hits inside twelve letters over ten symbols — are a measured residue
+the battery prints, not a case argued away. All 26 dataset rules stay: an environment that
+quietly dropped the corpus's own rules would be dodging the task, not hardening it. The
+honest shape of the claim, then: length-only IDENTIFICATION falls to 0.0% at every difficulty
+(the exploit, dead by construction, up to that printed residue), while output length remains
+legitimate partial evidence — the length-only SOLVER keeps what class structure pays, a coin
+flip inside a pair, and falls at every difficulty as pairs become triples and pools grow; the
+battery prints both rows with the real columns beside them. The ten added names are spelled
+the way the 26 are and declared by the reveal as this repository's own; no document may pass
+them off as the dataset's.
+
+And the difficulty-3 shot floor rises, 1-3 -> 2-3, which is where the 2.5% lived: at one shot
+the consistent set is a swarm and a bet among survivors pays near-uniform — noise wearing a
+curve — while at two and up a tie is almost always a lookalike pair split by nothing but the
+prior, which is exactly the decision the wing's one learner exists to price. The floor also
+rejoins the corpus's own: ours was the only population that ever printed a 1-shot prompt.
+The twins are tie-generators by design, so the tie rate moves at every difficulty and is
+re-measured, never assumed; §3c's fixed lines move with the pools and its 60,000-task run
+stands under the guard written there. Battery bars, edited in place to the book and the preset
+that SHIPPED (amendments 3 and 4 below carry the measurement that moved each): length-only
+identifies 0.0% at every difficulty up to the printed residue; constant-rule best-of-52 within
+four points of the generator's own single-rule draw mass — 1/20 at d1, 1/40 at d2, 1/24 at d3,
+the exact numbers pools of 20/20/12 fix, and not a sampled modal share, which is itself noisy
+to a point and a half on 500 rows; full-consistency solver at least 96% everywhere; AMBIGUOUS
+answer at or under 5% at every difficulty, with the 1-shot share printed beside it. Delta
+sentence: "The -50M inventory's output lengths pin the rule outright on 16% of real rows;
+ours adds twenty-six declared lookalike rules so every output length in every pool has two
+producers — identification by length alone falls to zero, measured — and keeps the
+specification's own 1-3 shot floor at difficulty 3, so 3.1% of those tasks leave the surviving
+rules disagreeing, which is the tie mass this wing's one learner is trained on."
+inducto.c's ceiling moves 600 -> 800 in the open (732 shipped against the 559 this line
+first counted, and against the 700 it first asked for; twenty-six rule rows, not ten, and no
+new operations at all — every twin is one of the twelve already there with a different
+argument or two of them in order — see amendment 5), and
+synthlab.c's moves 2,000 -> 2,150 (2,045 shipped; its book grows the same rules and its
+dyna arm grows the three-step loop).
+
+**THE GRADIENT, PRE-REGISTERED.** Where the design says difficulty moves, the battery must
+show it; where it says flat, flat is the claim. filtro and dyna: chance itself falls — the
+answer spaces grow, 5-8 / 8-12 / 10-15 nodes and 5-7 / 8-12 / 13-20 elements — and every
+named heuristic tracks it within four points. logic: heuristics flat at 50 by design; the
+gradient is structural — cone gates, depth and xor_count monotone, coverage flat at 70-plus.
+inducto: identification flat at zero; the constant floor near-halves from d1 to d2; the tie
+rate moves where shots thin and pools grow, and is printed. A gradient the battery cannot see
+did not happen — §3's rule for curves, applied to generators. The battery is a shipped gate
+now: §4 grows the section, the bars above are graded there, and a heuristic over its
+pre-registered distance is a red run the same way a failed rule is.
+
+### §2d, AMENDED — four things the review found between pre-registration and the tree
+
+This section is the wing's pre-registration, and its own rule is that a pre-registration may
+not describe a run that will not ship. A review of the four re-cut generators found it
+describing one in four places. Three of them are repairs to the CODE and one is a repair to
+this document; all four are recorded here rather than folded silently into the paragraphs
+above, because a charter that edits its own past leaves nothing to audit against.
+
+**1. logic — the answer bit was not a coin, and the battery could not see it.** §2d above
+pre-registered six cheap readers for this family, every one of them flat at 50, and concluded
+that the family's exploits were closed. None of the six looked at the one gate the answer IS.
+A truth table is not balanced — AND answers 1 on one row in four, OR on three — so a
+generator that draws its INPUT BITS first hands the queried gate its operator's bias, measured
+at P(target=1) = .246 under AND, .257 under NOR, .528 under XOR, .753 under NAND and .764
+under OR. A reader that reads exactly one token, the operator name of the last gate defined,
+therefore scored **71.9 / 67.5 / 61.2%** against a coin — four to five times this section's
+own four-point bar, the strongest cheap exploit anywhere in the wing, and at difficulty 1
+WORSE than the -50M corpus the family was re-cut to beat (66.0% there, same reader). The
+repair inverts the draw: `want` is a fair bit flipped before the circuit exists, and the input
+vector is drawn LAST, uniformly among the assignments that produce it, over the whole 2^ni
+space and not a sample. Since `want` is independent of the circuit, P(target=1 | anything
+printed but the circuit itself) is exactly one half, which is why this closes the family
+rather than the reader. One extra condition makes it exact: a queried gate that is CONSTANT
+over the input space cannot be forced, and constants are not evenly split between operators —
+they ran 24.1 / 14.6 / 6.7% of first attempts and conditioning the inputs alone only moved the
+prior from .25/.75 to .34/.65 — so a constant cone is redrawn, on a test that asks about
+constancy and never about `want`. Two bars join the six: **final-gate operator prior** and
+**gate-name vote**, within four points of 50 at every difficulty, plus **queried gate constant
+under 0.5%**. Re-cut delta sentence: "A one-token reader of the queried gate's operator scores
+66.0% on the -50M rows and 51.4 / 49.9 / 48.7 here, because the answer bit is drawn before
+the circuit rather than falling out of it — and a queried gate no input bit can move, 17.0% of
+published rows, is 0.0% of ours." Measured after the repair, 2,000 tasks a difficulty: the
+operator prior +1.4 / -0.1 / -1.3 points from even and the gate-name vote +0.1 / -0.2 / -1.6,
+the six older readers unmoved, none of the eight outside two points.
+
+**2. dyna — the op counts were short enough to skip half the operations.** §2d above said the
+op mix was left alone "because the audit went looking for a hole in it and found none". The
+hole was in the COUNTS, not the mix. Sum every ROTATE_LEFT(k), subtract every ROTATE_RIGHT(k),
+ignore SWAP and REVERSE outright, rotate the printed STATE by the net and read the query off
+it — O(1) state, arithmetic on numbers already in the prompt, no list tracking at all — and
+at the spec's own 5-10 / 10-20 / 20-50 operations it scored **28.4 / 15.9 / 8.0%** against
+17.0 / 10.2 / 6.2 chance. It is a dose curve and was measured as one: +12.6 points at 5-9
+operations, +4.8 at 10-14, +7.3 at 20-24, nothing past 30. The published rows are exploitable
+by the same reader (16.0% against 12.1%), so this is a repair the corpus needs too, not a
+regression ours introduced. The op FLOORS rise — 20-30 / 25-40 / 40-60, the mix untouched
+because dropping a rotation would move the grammar's frequency profile for nothing — and the
+floor at difficulty 1 is set by the sibling reader that skips only REVERSE, which pays +4.9 at
+15-19 operations and +2.4 from twenty up. Two bars join the three: **net-rotation only** and
+**all-but-REVERSE**, within four points of chance at every difficulty. Delta sentence: "The
+-50M rows draw 5-30 operations whatever their label says, and a reader that sums the rotations
+and ignores SWAP and REVERSE beats chance by eleven points there; this env draws 20-30 / 25-40
+/ 40-60 and the same reader pays chance." Measured after, 6,000 graded queries a difficulty:
+net-rotation -0.6 / -0.4 / +0.1 points from chance, all-but-REVERSE +1.2 / +1.4 / +0.5. This is
+a distribution the -50M sets do not have, and dyna.c, the README and plate 11
+each say so in a sentence.
+
+**And its three questions were not three questions.** The exclusion that keeps the queries
+distinct was indexed BY KIND, so `QUERY position 3` and `QUERY element C` could both be drawn
+with C standing at index 3 — each question the other one read backwards, on 26.3 / 15.1 / 9.4%
+of episodes. One bitmask over the FINAL arrangement's indices fixes it, and the element form
+now names the letter STANDING at a free index rather than drawing a letter and searching: the
+same draw under a permutation, so no distribution moved. New bar: **inverse-redundant episodes
+zero**, which is a bound the construction holds rather than a rate to watch. The price is
+named in dyna.c and on plate 11 rather than pocketed, because filtro.c retires the published
+hop floor one file away with the argument that a reader pinned at zero is as much of a tell as
+one pinned at one: copy-previous-answer buys 0.0% here and its inverse pays +0.9 / +0.4 / +0.1,
+measured, printed as `uniform-minus-previous` and graded on the upper side like any other row.
+
+**3. inducto — the book shipped at 52 and this section still said 36.** §2d above names a
+36-rule book, ten specific twins, pools 13/27/23 and 14/9 tie arithmetic. arcade/inducto.c
+shipped 52 rules in pools of 20/20/12 with a different twin set, and §3c's fixed lines, the
+recording, the README and the plates are all consistent at 52 — this document alone was out of
+sync, which is exactly the failure §2c exists to prevent. The second growth is recorded here:
+26 -> 52, one twin per published rule per pool (ten, ten and six), the pools doubled in
+PROPORTION so difficulty 3's five-to-three complexity draw survives unchanged (1/24 against
+1/40 where the .py has 1/12 against 1/20). The twin names actually shipped are the rulebook in
+arcade/inducto.c and the table in tools/synthlab_parity.py, and every one of them is either one
+of task_inducto.py's own classes with a different argument or its own CompositeRule over two of
+them — which is what lets the independent oracle build all 52 out of reference/synthlm rather
+than reimplementing them. §3c's two banner lines, its tie arithmetic and §5's register are
+edited in place to 52, 12-and-20 and 5/3; the historical paragraphs arguing from 26 and from
+ten-and-six are left standing, because they are true sentences about task_inducto.py.
+
+**4. inducto — the 2-3 shot floor was pre-registered and is NOT shipped, and here is why.**
+§2d above raises difficulty 3's shot floor 1-3 -> 2-3 and registers "1-shot prompts zero" as a
+graded bar. The shipped preset is the .py's own 1-3, and after weighing it the floor STAYS
+there. The reason is measured, not preferred: at difficulty 3, 33.6% of tasks are one-shot and
+3.1% of tasks leave the consistent rules disagreeing about the query — and **eleven of every
+twelve of those ties are the one-shot draws** (8.05% ambiguous at one shot, 0.89% at two, 0.30%
+at three). Those ties are not a defect in this family; they are its subject, and they are the
+entire x axis of §3c's inducto curve, the wing's one plate where anything is learned. Raising
+the floor would cut the tie rate to about 0.6%, turn a 1,890-tie chart into a 360-tie one, and
+buy a rounder shot range at the cost of the only decision the learner ever makes. The answer
+is never in doubt either way — the environment applies the rule it drew — and a solver that
+keeps every consistent rule and bets among them still caps at 98.3% at difficulty 3.
+
+So the bar is re-registered as the thing it was about rather than quietly dropped, which is
+what the review caught: `grade()` carried neither "1-shot prompts zero" nor any ambiguity bar,
+so the recording printed "23 bars, 0 failed" over a bar this document had pre-registered and
+the code did not hold. The replacements are graded from now on: **AMBIGUOUS answer at or under
+5%** at every difficulty, with the **1-shot share printed beside it** in the structural rows,
+and the existing full-consistency floor of 96% unchanged. A bar deleted between pre-registration
+and grading is worse than a bar failed; a bar re-registered in writing, with the measurement
+that moved it, is neither.
+
+**AND THE GRADED SAMPLE IS 2,000 A DIFFICULTY, NOT 500** (§4's line moves with it). A bar
+must be about the generator and not about the sample: logic's answer is one bit, so a reader
+sitting exactly at chance still lands 2.2 points either side of 50 on 500 tasks, which makes
+the four-point bar 1.8 sigma and reds a row by luck about once a run — it did, on the first
+re-run at a fresh seed base. At 2,000 that sigma is 1.1 and the bar is 3.6 of them; three
+independent seed bases were run and each printed 30 bars, 0 failed. The whole battery costs
+about nine seconds either way, so the only thing 500 was buying was noise.
+
+**5. THE CEILINGS, RECONCILED, because §2c's rule is that one is raised in the open and never
+quietly exceeded and two of them were.** §2d above said logic.c would stay under its 500 and it
+shipped at 594; inducto.c's line raised 600 -> 700 and it shipped at 732. Both files named
+their own overrun in their headers and neither raise reached this document, which is the exact
+failure that rule exists to prevent — a governing document and a tree that disagree. The three
+ceilings are set here against the tree as it stands: **logic.c 700** (683, and amendment 1's
+coin is the growth), **dyna.c 640** (600, amendment 2's), **inducto.c 800** (751, whose
+rulebook was already 732 before this wave and whose header now prices the closure's own
+residue). filtro.c holds its 500 at 467 and synthlab.c its 2,150 at 2,046. A ceiling is a
+budget stated before the work, so each of these is stated with the work that spent it, and the
+next amendment that needs one says so before it writes the line.
+
+**AND THE PROVER IS A GATE NOW.** tools/arcade.sh ran tools/synthlab_parity.py WITHOUT --prove
+and discarded its exit status, so two red families — an inducto oracle that could not build the
+env's own 52-rule book, and a dyna reveal read one step before it exists — sat under a green
+`make check` and a green `make test` for a whole wave. The recorder runs `--prove` and carries
+its status out beside the battery's, and the prover's inducto pool asserts its own size so a
+future rulebook edit fails loudly instead of degrading to `<no consistent rule>`.
 
 ## 3. The trainer — one binary, ten subcommands
 
@@ -720,13 +1062,13 @@ written. The four header lines and couplets, fixed here the way §2 fixes the tr
 - `synthlab dyna — programmed replay, a seeded chance arm, presets 1-3 swept`
   `learns    nothing — the replay is programmed: parse the text, apply the ops, answer`
   `does not  dress computation as learning; the chance arm beside it is what guessing pays`
-- `synthlab inducto — programmed consistency filter, sample-average prior over 26 rules`
+- `synthlab inducto — programmed consistency filter, sample-average prior over 52 rules`
   `learns    which consistent rule to bet on when the shots leave a tie, from reward alone`
-  `does not  see the rule name before done, or meet a rule outside the generator's 26`
+  `does not  see the rule name before done, or meet a rule outside the generator's 52`
 - `synthlab logic — programmed evaluation, a coin arm, depth and XOR density swept`
   `learns    nothing — the evaluation is programmed, gate by gate in definition order`
   `does not  dress computation as learning; the coin beside it is what chance pays`
-- `synthlab filtro — programmed walk of the queried stream, a uniform-node arm, hops 1-8 swept`
+- `synthlab filtro — programmed walk of the queried stream, a uniform-node arm, hops 1..n-1 swept`
   `learns    nothing — the walk is programmed and reads only A: edges`
   `does not  dress computation as learning; suppressing B: costs a parser nothing, and says so`
 
@@ -753,9 +1095,11 @@ publish. Finale: `answered 1500/1500 · chance ___/1500 · two implementations a
 task`.
 
 **inducto trains for real, and its curve is the wing's one.** 60000 tasks at difficulty 3 (the
-ambiguous preset — 1-3 shots), ten buckets of TIES, rows `ties` / `exact match`, eps
+ambiguous preset — 1-3 shots, task_inducto.py's own, which §2d's fourth amendment kept and
+said why), ten buckets of TIES, rows `ties` /
+`exact match`, eps
 1.00->0.05 over sample-average values per rule instance, the choice restricted to rules
-consistent with every shot — the filter is exact: apply all 26 to every example input, keep
+consistent with every shot — the filter is exact: apply all 52 to every example input, keep
 the ones whose outputs match. The first bucket IS the uniform-tie-break baseline, because eps
 starts at 1.00, so the curve carries its own control and no second run is invented.
 
@@ -788,13 +1132,14 @@ MEASURED rather than asserted, on the run's own ties, by three oracles the clien
 beside the learner and never lets it see: a uniform draw among survivors (the eps-1.00 control
 the first bucket samples), a plurality of survivors, and the draw-weighted argmax. The last is
 the ceiling; the page may say the curve rises TOWARD it and must print the distance still left.
-Two things are learnable, not one: the POOL — the ten complexity-1 instances difficulty 3
-never draws, which fit a short shot-list anyway and lose — and the RATIO, that a complexity-3
-survivor is the better bet. Finale, two lines: `___ ties · ___% of tasks (consistent rules
-disagreed on the query) · first bucket ___% · last ___% · complexity-1 rules priced at ___ over
-___ bets`, then `tie oracles · uniform draw ___% · plurality ___% · draw-weighted ___%, the
-Bayes ceiling (difficulty 3 mixes a 6-rule and a 10-rule pool half and half, so a complexity-3
-survivor is 5/3 the bet a complexity-2 one is)`. Two extra finale lines is one more than §3
+Two things are learnable, not one: the POOL — the twenty complexity-1 instances difficulty 3
+never draws (ten before §2d grew the book), which fit a short shot-list anyway and lose — and
+the RATIO, that a complexity-3 survivor is the better bet. Finale, two lines: `___ ties · ___%
+of tasks (consistent rules disagreed on the query) · first bucket ___% · last ___% ·
+complexity-1 rules priced at ___ over ___ bets`, then `tie oracles · uniform draw ___% ·
+plurality ___% · draw-weighted ___%, the Bayes ceiling (difficulty 3 mixes a 12-rule and a
+20-rule pool half and half, so a complexity-3 survivor is 20/12 = 5/3 the bet a complexity-2 one
+is)`. Two extra finale lines is one more than §3
 allows train.c, and the wing gets it here, in the open, for the reason the second line exists:
 a ceiling with no number beside it is the kind of sentence this amendment is repairing.
 
@@ -806,6 +1151,24 @@ this line first guessed. At the recording's measured tens of thousands of steps 
 is a tenth of a second for each sweep and 1.5 s for the curve, so every subcommand still stays
 far under g2048's twelve-second line and §4's two minutes holds without renegotiation — the
 one number moved by an order of magnitude and the budget it was spending did not.
+
+**WAVE 3B MOVES THIS SECTION'S NUMBERS WITH §2d, AND SAYS WHICH SENTENCES DID NOT MOVE.**
+dyna's sweep keeps its three rows, but a task is now three graded queries, so the columns
+count queries: 500 episodes and 1,500 graded answers per preset for each arm, the
+pre-registered bar 4500/4500, finale `answered 4500/4500 · chance ___/4500 · two
+implementations agreed on every query`, and the budget line above moves to near 13,000 round
+trips for dyna with its demo — the same order, the same fraction of a second. inducto's fixed
+lines were edited in place to the 52-rule book, the 1-3 shot preset and the 12-and-20 pools —
+pre-registration may not describe a run that will not ship — but the historical paragraphs
+around them still argue from 26, ten-and-six and 5/3, and they are left alone: they are true
+sentences about task_inducto.py and about the run that DID ship, and this charter amends by
+adding, not by rewriting its own past. The tie arithmetic is re-done, not assumed: §2d's
+twins raise the tie rate and the raised shot floor lowers it, so the 60,000-task count stands
+only until the re-measured rate is in hand — if ties come back under ~600 the count rises, in
+the open, until the tie column holds a thousand-odd decisions, and the recorded header prints
+whatever rate was measured. Every wing plate number is re-recorded; the honest-header
+discipline — `learns nothing` where nothing learns, the first bucket as its own control — is
+unchanged.
 
 ## 4. Recording — where every published number is born
 
@@ -875,6 +1238,19 @@ measured), env moves the knobs with the label. Grammar parity is the whole claim
 equality with any frozen row is not claimed, not checked, and not true. The section lives in
 the recorder and not in check.sh because `make check` must pass on a stranger's clone, and a
 stranger's clone has no reference/.
+
+**Wave 3b's recorder change is one more section: BATTERY.** After PARITY, under the same
+skip-in-writing rule (its real-row columns need reference/synthlm-rows), the recorder runs
+`python3 interop/exploit_battery.py --tasks 2000 --grade` — the audit's own instrument, ports
+9821-9824, one decade above the wing's pins, servers started and stopped by the script — and
+appends the four family tables verbatim: the named heuristics on 2,000 of ours per difficulty
+beside the 100 real rows, chance and the oracle row under them. The battery grows three
+things for the revision — a copy-previous row for ours' dyna multi-query, the 52-rule inducto
+book, and the cone-coverage row logic's bound is read from — and its oracle-agreement row
+must stay at 100% on both populations, or the run is measuring its own bugs and stops there.
+§2d's bars are graded HERE: a heuristic past its pre-registered distance from chance is a red
+run the way a failed rule is, and each plate quotes its one contrast line from this section,
+which is what licenses the page to print it — site-check's whole-block rule, unchanged.
 
 ## 5. The page — site/arcade.html
 
@@ -975,7 +1351,16 @@ use it once, with the measured line quoted beside it — everywhere else the num
 (`1000 seeds -> 1000 distinct tasks`), because an infinity is a claim about seed space and a
 page quotes runs.
 
-## 6. Claims — the register
+**WAVE 3B ADDS ONE SENTENCE PER WING PLATE, AND arcade/README.md CARRIES THE SAME FOUR.**
+Each of plates 11-14 gains its §2d delta sentence — the one honest line naming where the
+revised distribution deliberately leaves the -50M sets — set beside one battery contrast line
+quoted from the recording's BATTERY section, the real column against ours, which is what
+makes the delta a measurement instead of a boast. The one-lesson rule holds: the delta
+sentence is page content, exactly one sentence, and the caption still teaches only its
+plate's own lesson — filtro's lesson may now BE the contrast (the plate that was built to
+test separation, showing the reader that on the real rows separation was never required).
+The wing's plates re-record whole; inducto's header prints the re-measured tie rate, and no
+number outlives the pools that produced it.
 
 Concrete, measured, exciting, in that order: algorithm, measured outcome, real transport,
 real time. Fill the blanks only from recordings.txt.
@@ -1003,20 +1388,26 @@ real time. Fill the blanks only from recordings.txt.
 - the pair, added by the closer: "upstream's own client trains arcade/bandit.c (make
   interop, oracle 8), and our trainer trains the same game on upstream's own server
   (make record-arcade) — ___ steps/s against ___, one game, two implementations."
-- dyna: "Reset is the generator: ___ seeds -> ___ distinct tasks at ___ tasks/s, every one
-  graded against an answer the env computed itself — the 50M-row file is a sample of this
-  distribution; the server is the distribution."
+- dyna: "Reset is the generator: ___ seeds -> ___ distinct tasks at ___ tasks/s, three
+  queries a task and every answer graded against one the env computed itself — the 50M-row
+  file is a sample of this distribution; the server is the distribution."
 - inducto: "The filter is programmed; the bet is learned: exact match on the ties at difficulty
-  3 climbs from ___% to ___% as the prior prices the generator's 26 rules from reward alone —
+  3 climbs from ___% to ___% as the prior prices the generator's 52 rules from reward alone —
   against a measured Bayes ceiling of ___%, which the run prints beside it and has not
   reached." The ceiling belongs IN the claim (review's amendment): the first version of this
   register let the page assert a ceiling it had not measured, and a claim whose bound is a
   sentence rather than a number is the shape §3 exists to refuse.
 - logic: "Two implementations of one spec — the env's evaluator at reset, the client's from
   input_text alone — agreed on ___/___ circuits; a coin scored ___."
-- filtro: "___/___ walks with half the context adversarial noise, hops 1 through 8 — and the
-  plate says out loud why there is no curve: suppression is the hard part for attention, and
-  a parser never reads stream B at all."
+- filtro: "___/___ walks with half the context adversarial noise, hops 1 through n-1 — and
+  the plate says out loud why there is no curve: suppression is the hard part for attention,
+  and a parser never reads stream B at all."
+- the wing's contrasts, added by wave 3b and filled only from the recorded BATTERY section:
+  filtro "a positional reader that never separates the streams scores 100.0% on the real rows
+  and ___% here, against ___% chance"; logic "___% of the printed circuit is the queried
+  cone at difficulty 3 — the real rows carry 58.6% and the first port's d3 carried 43%";
+  dyna "copy-the-previous-answer pays ___% across the three queries, chance ___%"; inducto
+  "output length alone identifies the rule on ___% of tasks — 16% of the real rows".
 
 Refused, everywhere under arcade/ and on the page: "solves" or "solved" said of a LEARNER (§3
 — the game's own verb for finding a Wordle answer is the one exemption), "superhuman",
@@ -1032,7 +1423,11 @@ way: "learned" or "learns" said of a programmed solver — the three programmed 
 distinct-count is not beside it (§5's budget); and any sentence that says or implies the env
 reproduces dataset ROWS — seeds are not row ids, grammar parity is the whole claim, and the
 parity section is its measurement. "Solves" stays wordle's word alone; the wing never borrows
-it (rows say `exact match`, finales `answered N/N`). Also refused: naming an
+it (rows say `exact match`, finales `answered N/N`). Wave 3b adds its own, scoped the same
+way: "heuristic-proof", "exploit-free", "ungameable" — the battery grades NAMED readers at a
+recorded distance from chance, and no claim may be wider than the named list; and any battery
+number used as a comparison without its real-row column beside it — the contrast is the
+story, and half a contrast is a boast. Also refused: naming an
 upstream environment as though this were it. Upstream's `snake_env` is a marlenv wrapper whose
 action is `action` with 0=noop/1=left/2=right over a numpy grid; ours is `turn` with
 0=left/1=straight/2=right over a text grid, and pointing an upstream-shaped action at our

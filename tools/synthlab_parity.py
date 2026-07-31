@@ -506,11 +506,65 @@ def oracle_filtro(lab, text):
 
 
 def inducto_pool(lab):
-    """task_inducto.py's own 26 rule objects, by the name IT gives them."""
+    """THE FIFTY-TWO, EVERY ONE OF THEM BUILT OUT OF reference/synthlm ITSELF.
+
+    task_inducto.py's own 26 rule objects come first, by the name IT gives them.
+    Then the 26 arcade/inducto.c adds — and this is the construction that file's
+    header promises in writing: every addition is either one of synthlm's own
+    classes with a different argument (RotateLeftRule(3), ReverseSegmentsRule(4))
+    or synthlm's own CompositeRule over two of them. So the table below is a
+    TABLE — pairs of the owner's classes — and not a second implementation of
+    anything. Nothing here defines a transformation; if it did, the oracle would
+    be checking this repository against itself.
+
+    The review found this missing: the prover carried the 26 only, so the 26
+    twins had no producer, every candidate died against the shots, and --prove
+    printed `oracle '<no consistent rule>'` on half its inducto spots. A promise
+    in a header that no code keeps is the defect, so the assert at the bottom is
+    part of the fix: a rulebook edit that this table does not follow fails loudly
+    instead of degrading into that string."""
+    from synthlm.task_inducto import (CaesarShiftRule, CompositeRule, DropFirstRule,
+                                      DropLastRule, DuplicateEachRule,
+                                      InterleaveHalvesRule, MirrorRule,
+                                      RemoveDuplicatesRule, ReverseRule,
+                                      ReverseSegmentsRule, RotateLeftRule,
+                                      RotateRightRule, SortRule, SwapPairsRule,
+                                      TakeEveryNthRule)
     pool = {}
     for rules in lab["inducto"].rules_by_complexity.values():
         for r in rules:
             pool[r.get_name()] = r
+
+    voc = lab["inducto"].vocab
+    rev, sortr, swap, dedup = ReverseRule(), SortRule(), SwapPairsRule(), RemoveDuplicatesRule()
+    dup, zipr, mirror = DuplicateEachRule(), InterleaveHalvesRule(), MirrorRule()
+    rot1, caesar1 = RotateLeftRule(1), CaesarShiftRule(1, voc)
+    for r in (
+        # complexity 1 — the ten twins
+        RotateLeftRule(3), RotateRightRule(3),
+        CompositeRule(DropFirstRule(1), rot1), CompositeRule(DropLastRule(1), rot1),
+        CompositeRule(DropFirstRule(1), DropLastRule(1)),
+        CompositeRule(DropFirstRule(2), rot1), CompositeRule(DropLastRule(2), rot1),
+        CompositeRule(dup, rev), CompositeRule(dup, rot1),
+        CompositeRule(dup, RotateRightRule(1)),
+        # complexity 2 — ten more
+        CompositeRule(sortr, rev), CompositeRule(zipr, rev),
+        CompositeRule(TakeEveryNthRule(2, 0), rev),
+        CompositeRule(TakeEveryNthRule(2, 0), caesar1),
+        CompositeRule(TakeEveryNthRule(2, 1), rev),
+        CompositeRule(TakeEveryNthRule(2, 1), caesar1),
+        CompositeRule(TakeEveryNthRule(3, 0), rev),
+        CompositeRule(TakeEveryNthRule(3, 0), caesar1),
+        CompositeRule(dedup, rev), CompositeRule(rev, mirror),
+        # complexity 3 — six more
+        ReverseSegmentsRule(4), CompositeRule(ReverseSegmentsRule(3), caesar1),
+        CompositeRule(swap, caesar1), CompositeRule(sortr, rot1),
+        CompositeRule(DropLastRule(1), rev), CompositeRule(DropFirstRule(1), swap),
+    ):
+        pool[r.get_name()] = r
+    if len(pool) != 52:
+        raise SystemExit("inducto_pool built %d rules, not the env's 52: %s"
+                         % (len(pool), sorted(pool)))
     return pool
 
 
@@ -544,6 +598,52 @@ def inducto_named(pool, text, name):
     return " ".join(r.apply(list(got["query"]))), None
 
 
+def prove_dyna(lab, ws, obs):
+    """DYNA IS THE WING'S ONE MULTI-STEP ENVIRONMENT, and this is the walk the
+    review found missing. An episode asks three queries of one arrangement, one
+    graded step each, and `answer` and `final_state` stay empty until the third
+    is paid — so reading the reveal after ONE step, which is what this file used
+    to do, gets the empty string on every task and scores 0/20 while the env is
+    quietly paying reward 1. So the episode is walked to `done`: every query is
+    answered with synthlm's own _apply_operation replay of that step's own
+    prompt, every step's reward is demanded, and the reveal is checked at the end
+    — the third answer AND the whole final arrangement, which is the only object
+    all three answers can be re-derived from.
+
+    Returns the same four things the single-step families return, so the caller's
+    verdict is one piece of code: the third query's answer both ways, the worst
+    reward of the three, and a reason if the reveal disagreed with the replay."""
+    played, reward, why = [], 1, None
+    while True:
+        mine = oracle_dyna(lab, obs["input_text"])
+        played.append((obs["input_text"], mine))
+        frame = ws.call("step", {"answer": mine})["data"]
+        reward = min(reward, 1 if frame["reward"] == 1 else 0)
+        obs = frame["observation"]
+        if frame.get("done"):
+            break
+        if len(played) > 8:
+            return played[-1][1], "", 0, "the episode did not end in eight steps"
+    if len(played) != 3:
+        why = "the episode graded %d queries, not three" % len(played)
+    # The reveal, re-derived: every query this episode asked, answered off the
+    # final arrangement the env printed, must be the answer the replay played.
+    state = obs.get("final_state", "")
+    if not why and state.startswith("[") and state.endswith("]"):
+        st = [t.strip() for t in state[1:-1].split(",")]
+        for text, mine in played:
+            q = text.split(" || ")[2][len("QUERY "):-3]
+            kind, _, arg = q.partition(" ")
+            got = st[int(arg)] if kind == "position" else str(st.index(arg))
+            if got != mine:
+                why = ("`final_state` %s answers %r with %r where the replay played %r"
+                       % (state, q, got, mine))
+                break
+    elif not why:
+        why = "the episode ended with no `final_state` to check the replay against"
+    return played[-1][1], obs.get("answer", ""), reward, why
+
+
 ORACLE = {"dyna": oracle_dyna, "logic": oracle_logic, "filtro": oracle_filtro}
 
 
@@ -558,13 +658,27 @@ KNOBS = {"dyna": ("state_size", "num_ops"),
          "filtro": ("num_nodes", "num_hops")}
 
 PRESETS = {
-    "dyna": ["state 5-7, ops 5-10", "state 8-12, ops 10-20", "state 13-20, ops 20-50"],
+    # THE OP COLUMN IS RAISED AND THE LABEL SAYS SO (CHARTER §2d). The .py's own
+    # presets are 5-10 / 10-20 / 20-50; this env draws 20-30 / 25-40 / 40-60,
+    # because a short run of permutations does not mix and a reader that sums the
+    # rotations and ignores SWAP and REVERSE beat chance by 11.4 points at the
+    # spec's difficulty 1 — and by 3.9 on the published rows, which draw shorter
+    # runs still. The label quotes what this env ships, so the measured num_ops
+    # span two lines above agrees with it.
+    "dyna": ["state 5-7, ops 20-30", "state 8-12, ops 25-40", "state 13-20, ops 40-60"],
     "inducto": ["4-6 shots, complexity 1", "2-4 shots, complexity 1-2",
                 "1-3 shots, complexity 2-3"],
-    "logic": ["inputs 3-4, depth 2-3, width 2-3, xor .10",
-              "inputs 4-5, depth 3-5, width 2-4, xor .30",
-              "inputs 5-6, depth 5-8, width 3-5, xor .50"],
-    "filtro": ["nodes 5-8, hops 1-2", "nodes 8-12, hops 2-4", "nodes 10-15, hops 4-8"],
+    "logic": ["inputs 3-4, cone 4-6, depth 2-3, xor .10",
+              "inputs 4-5, cone 7-10, depth 3-5, xor .30",
+              "inputs 5-6, cone 12-16, depth 5-8, xor .50"],
+    # THE HOP COLUMN IS RETIRED AND THE LABEL SAYS SO (CHARTER §2d). The .py's
+    # presets draw hops from 1-2 / 2-4 / 4-8; this env draws them uniform on
+    # 1..n-1 at every level, which is why the measured num_hops span two lines
+    # above widens with the node count instead of tracking a preset. A label
+    # that still quoted the old columns would be contradicted by the row over
+    # it in the same block.
+    "filtro": ["nodes 5-8, hops 1..n-1", "nodes 8-12, hops 1..n-1",
+               "nodes 10-15, hops 1..n-1"],
 }
 
 DEFAULTS = {"dyna": "state 5-15, ops 5-30", "inducto": "2-8 shots, complexity 1-3",
@@ -706,21 +820,23 @@ def prove(fam, url, parse, args):
         ws = WS(url)
         obs = ws.call("reset", {"seed": seed, "difficulty": d})["data"]["observation"]
         text = obs["input_text"]
-        answers = None
-        if fam == "inducto":
-            _, cands = oracle_inducto(pool, text)
-            answers = sorted(set(a for _, a in cands))
-            ties += 1 if len(answers) > 1 else 0
-            mine = answers[0] if answers else "<no consistent rule>"
+        answers, why, rule = None, None, None
+        if fam == "dyna":
+            mine, theirs, reward, why = prove_dyna(lab, ws, obs)
         else:
-            mine = ORACLE[fam](lab, text)
-        frame = ws.call("step", {"answer": mine})["data"]
-        reward = frame["reward"]
-        theirs = frame["observation"]["answer"]
-        rule = frame["observation"].get("rule")
+            if fam == "inducto":
+                _, cands = oracle_inducto(pool, text)
+                answers = sorted(set(a for _, a in cands))
+                ties += 1 if len(answers) > 1 else 0
+                mine = answers[0] if answers else "<no consistent rule>"
+            else:
+                mine = ORACLE[fam](lab, text)
+            frame = ws.call("step", {"answer": mine})["data"]
+            reward = frame["reward"]
+            theirs = frame["observation"]["answer"]
+            rule = frame["observation"].get("rule")
         ws.close()
-        why = None
-        if reward == 1 and theirs == mine:
+        if why is None and reward == 1 and theirs == mine:
             paid += 1
             continue
         if answers is not None and theirs in answers:
@@ -741,8 +857,13 @@ def prove(fam, url, parse, args):
         if why:
             print("           %s" % why)
         print("           %s" % text[:220])
-    extra = (" · %d of them ties the shots left open, each re-checked against the "
-             "rule the env named" % ties) if fam == "inducto" else ""
+    extra = ""
+    if fam == "inducto":
+        extra = (" · %d of them ties the shots left open, each re-checked against the "
+                 "rule the env named" % ties)
+    elif fam == "dyna":
+        extra = (" · three graded queries an episode, every one answered from its own "
+                 "prompt and re-derived from the revealed final arrangement")
     print("  %d/%d tasks: synthlm's own semantics computed the answer, the env paid it%s"
           % (paid, args.spot, extra))
     return bad

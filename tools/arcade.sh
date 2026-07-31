@@ -9,7 +9,8 @@
 #                   four synth-lab task servers, with `synthlab` as the client
 #                   instead of `train`. `record` does both for all fourteen,
 #                   plus one hand-driven episode each, and writes the whole
-#                   session to arcade/recordings.txt.
+#                   session to arcade/recordings.txt, the four judged sections
+#                   at the end included.
 #
 # WHY IT MATTERS    site/arcade.html quotes that file and nothing else, and
 #                   `make site` refuses to publish a transcript line the file
@@ -37,7 +38,10 @@
 #   BIN=... GAMES='bandit ...' PORTS='8801 ...' \
 #           TASKS='dyna ...' TASK_PORTS='8821 ...' sh tools/arcade.sh record OUT
 #
-# Exit status: 0 when every server ran and every client exited 0.
+# Exit status: 0 when every server ran, every client exited 0, and every
+# pre-registered bar in the battery section held. A failed bar exits 1 with the
+# recording written; a battery that cannot re-derive its own answers exits 1
+# with the recording left untouched.
 # =============================================================================
 
 set -u
@@ -58,8 +62,21 @@ SYNTHLAB=$BIN/synthlab
 # reference/ is gitignored. Absent, its section says so in writing and prints no
 # verdict, the same bargain the validator and the ratio already strike.
 PARITY=${PARITY:-tools/synthlab_parity.py}
-ROWS=${ROWS:-reference/synthlm/reference/synthlm-rows}
+# The hundred saved rows per family. The path moved under reference/ between
+# wave 3 and wave 3b — it was two directories deeper, inside the generator's own
+# checkout — and the default is corrected here rather than left to an
+# environment variable, because a default that points at nothing turns a judged
+# section into a skipped one and the transcript would say "not measured here"
+# with the rows sitting on the disk.
+ROWS=${ROWS:-reference/synthlm-rows}
 PARITY_PY=${PARITY_PY:-python3}
+# THE PROVER'S STATUS IS CARRIED OUT, which it was not: this script ran the
+# parity tool WITHOUT --prove and threw its exit code away, so both of the
+# review's red families — an inducto oracle that could not build the env's own
+# rulebook, and a dyna reveal read one step too early — sat under a green `make
+# check` and a green `make test` for a whole wave. It runs --prove now and this
+# flag rides out beside BATTERY_FAIL below.
+PARITY_FAIL=0
 
 # The second implementation, for the one comparison this file records. Absent,
 # the ratio section prints why it is absent and nothing else: a steps/s figure
@@ -103,11 +120,19 @@ SEED=${SEED:-7}
 # the third hit, so the flag would print nothing extra and a published command
 # would carry an argument that did no work.
 #
-# ALL FOUR OF WAVE 3'S TASK SERVERS GET IT, for the opposite reason: their
-# episode is ONE step long by design — a prompt in, an answer out, done — so
-# every probe step after the first is a demonstration of the after-done rule.
-# Kuhn showed one frozen frame; the wing shows freezing as the episode's
-# normal shape.
+# ALL FOUR OF WAVE 3'S TASK SERVERS GET IT, for the opposite reason: three of
+# them have an episode ONE step long by design — a prompt in, an answer out,
+# done — so every probe step after the first is a demonstration of the
+# after-done rule. Kuhn showed one frozen frame; the wing shows freezing as the
+# episode's normal shape.
+#
+# AND DYNA IS THE ONE THAT TAKES A FOURTH STEP (CHARTER §2d). Its episode asks
+# three questions of one arrangement, a step each, so three steps would end
+# exactly on the terminal frame and the flag would print nothing extra — the
+# same argument that keeps blackjack off it, arriving at the opposite number.
+# Four steps show all three queries AND the freeze after them, which is why the
+# step count is a function of the server here and not one constant for all
+# fourteen.
 #
 # THE FOUR CANNED ANSWERS ARE FIXED IN THE CHARTER (§4) BEFORE ANY RECORDING
 # EXISTS, and they are not tuned to seed 7's tasks. The frame prints whichever
@@ -117,6 +142,13 @@ SEED=${SEED:-7}
 # every one of these envs reads as difficulty 1 — the presets above it are
 # moved by the client's sweep, three rows deep, not by this probe.
 HAND_STEPS=${HAND_STEPS:-3}
+
+hand_steps() {
+    case "$1" in
+    dyna) printf '%s' "$((HAND_STEPS + 1))" ;;
+    *)    printf '%s' "$HAND_STEPS" ;;
+    esac
+}
 
 hand_action() {
     case "$1" in
@@ -244,10 +276,11 @@ server_block() {
 
     _act=$(hand_action "$_game")
     _flags=$(hand_flags "$_game")
+    _steps=$(hand_steps "$_game")
     printf "\$ %s http://127.0.0.1:%s --episode --steps %s --action '%s'%s | grep '^[<>][<>] {'\n" \
-        "$PROBE" "$_port" "$HAND_STEPS" "$_act" "$_flags"
+        "$PROBE" "$_port" "$_steps" "$_act" "$_flags"
     # shellcheck disable=SC2086
-    "$PROBE" "http://127.0.0.1:$_port" --episode --steps "$HAND_STEPS" \
+    "$PROBE" "http://127.0.0.1:$_port" --episode --steps "$_steps" \
         --action "$_act" $_flags > "$TMPD/probe.txt" 2>&1
     _rc=$?
     if [ "$_rc" -ne 0 ]; then
@@ -369,14 +402,106 @@ parity_block() {
         _pg=$1
         _pp=$2
         start_game "$_pg" "$_pp"
-        printf '$ %s %s %s %s/%s.json http://127.0.0.1:%s\n' \
+        printf '$ %s %s %s %s/%s.json http://127.0.0.1:%s --prove\n' \
             "$PARITY_PY" "$PARITY" "$_pg" "$ROWS" "$_pg" "$_pp"
         "$PARITY_PY" "$PARITY" "$_pg" "$ROWS/$_pg.json" \
-            "http://127.0.0.1:$_pp" 2>&1
+            "http://127.0.0.1:$_pp" --prove 2>&1
+        _rc=$?
         stop_game
         printf '\n'
+        if [ "$_rc" -ne 0 ]; then
+            PARITY_FAIL=$_rc
+            printf 'The prover above is RED for %s (exit %d): determinism, distinctness or\n' "$_pg" "$_rc"
+            printf 'the reference/synthlm round trip did not hold, and this run carries that\n'
+            printf 'out in its exit status the way a failed battery bar does.\n'
+            printf '\n'
+        fi
     done
     return 0
+}
+
+# --- heuristic resistance, graded against pre-registered bars ------------------
+# THE SECOND JUDGE THE WING NEEDS, AND THE ONE WAVE 3B ADDS. Parity above says
+# our text parses the way a published row does. It says nothing about whether
+# the text is WORTH parsing — a task a fixed-position reader solves without
+# separating the streams is a task in the shape of a task. So this runs
+# interop/exploit_battery.py: named cheap solvers over 2,000 fresh tasks per
+# family per difficulty from our own servers, with the SAME solvers scored on
+# 100 published rows per family beside them, and CHARTER §2d's pre-registered
+# bars graded on our columns at the end.
+#
+# THE REAL COLUMNS ARE THE POINT OF THE SECTION. A number that says "our
+# positional reader scores 18%" means nothing on its own; the same reader on the
+# -50M rows scores 100%, and the pair of numbers is the whole excellence claim.
+# Which is why this section, like parity above, needs reference/ and skips in
+# writing without it: half a contrast is a boast.
+#
+# THE BATTERY OWNS ITS OWN SERVERS, on ports 9821-9824 — one decade above the
+# arcade's pins — so it cannot collide with a recording in progress, and it
+# starts and stops them itself. Nothing above this line is running by then.
+#
+# TWO EXIT CONDITIONS, AND THEY ARE NOT THE SAME. The battery's ORACLE row is
+# its own solver re-deriving every graded answer of both populations: under 100%
+# it is measuring its own bugs, and the recording stops there with nothing
+# written. A failed BAR is a red run and is recorded: the section keeps the
+# failing rows, this script's exit status carries the failure out, and
+# arcade/recordings.txt is still moved into place, because a recording that
+# documents its own red bars is worth more than no recording at all.
+BATTERY=${BATTERY:-interop/exploit_battery.py}
+# TWO THOUSAND AND NOT FIVE HUNDRED, because a bar has to be about the
+# generator and not about the sample. logic's answer is one bit, so a reader at
+# chance still lands 2.2 points either side of 50 on 500 tasks — the ±4 bar §2d
+# pre-registers is then 1.8 sigma, and a re-run at a fresh seed base reds a row
+# by luck about once per run. At 2,000 the same sigma is 1.1 and the bar is 3.6
+# of them; measured across three independent seed bases, 30 bars, 0 failed each
+# time. The whole battery costs about nine seconds either way.
+BATTERY_TASKS=${BATTERY_TASKS:-2000}
+BATTERY_FAIL=0
+
+battery_block() {
+    if [ ! -d "$ROWS" ]; then
+        printf 'Not measured here: no saved dataset rows under %s, so the\n' "$ROWS"
+        printf 'cheap solvers below have only one population to run against and the\n'
+        printf 'contrast that makes them mean anything is missing. reference/ is\n'
+        printf 'gitignored. On a clone without it the four servers still mint and grade\n'
+        printf 'tasks; what goes unmeasured is how much of that grading a reader who\n'
+        printf 'never does the work can collect.\n'
+        printf '\n'
+        return 0
+    fi
+    if [ ! -f "$BATTERY" ]; then
+        printf 'Not measured here: %s is not in this tree.\n' "$BATTERY"
+        printf '\n'
+        return 0
+    fi
+    if ! command -v "$PARITY_PY" >/dev/null 2>&1; then
+        printf 'Not measured here: no %s on PATH to run %s.\n' "$PARITY_PY" "$BATTERY"
+        printf '\n'
+        return 0
+    fi
+
+    printf '$ %s %s --tasks %s --grade\n' "$PARITY_PY" "$BATTERY" "$BATTERY_TASKS"
+    "$PARITY_PY" "$BATTERY" --tasks "$BATTERY_TASKS" --grade 2>"$TMPD/battery.err"
+    _rc=$?
+    printf '\n'
+    case "$_rc" in
+    0) return 0 ;;
+    2)
+        printf 'The battery stopped: its own solver did not re-derive every graded\n'
+        printf 'answer, so it and the generators are not two implementations of one\n'
+        printf 'specification and no number above this line is a measurement.\n'
+        cat "$TMPD/battery.err" >&2
+        return 1
+        ;;
+    *)
+        BATTERY_FAIL=$_rc
+        printf 'A pre-registered bar FAILED (exit %d). The rows are above, this run is\n' "$_rc"
+        printf 'red, and the recording is written anyway: a transcript that carries its\n'
+        printf 'own red rows is worth more than a missing one.\n'
+        cat "$TMPD/battery.err" >&2
+        return 0
+        ;;
+    esac
 }
 
 # --- the second implementation, and the only ratio this file prints -----------
@@ -564,11 +689,13 @@ NEW=$TMPD/recordings.txt
     printf 'the four synth-lab task servers. Seed %s throughout, so the runs replay; the\n' "$SEED"
     printf 'wall-clock figures are measured and therefore move.\n'
     printf '\n'
-    printf 'Three sections at the end have a judge that is not ours: the reference\n'
+    printf 'Four sections at the end have a judge that is not ours: the reference\n'
     printf 'project'"'"'s own conformance validator run against three of the games; the four\n'
-    printf 'task servers parsed under the grammar of the datasets they replicate; and the\n'
+    printf 'task servers parsed under the grammar of the datasets they replicate; those\n'
+    printf 'same four run against a battery of cheap solvers, with the published rows\n'
+    printf 'scored beside them and the charter'"'"'s pre-registered bars graded; and the\n'
     printf 'same trainer pointed at one game served two ways — arcade/bandit.c, and\n'
-    printf 'interop/bandit_env.py on the reference'"'"'s FastAPI stack. All three skip, in\n'
+    printf 'interop/bandit_env.py on the reference'"'"'s FastAPI stack. All four skip, in\n'
     printf 'writing, when what they need is absent.\n'
     printf '\n'
     printf 'date      %s\n' "$(date -u '+%Y-%m-%d')"
@@ -676,6 +803,20 @@ parity_block "$(printf '%s\n' $TASK_PORTS | sed -n 1p)" \
              "$(printf '%s\n' $TASK_PORTS | sed -n 3p)" \
              "$(printf '%s\n' $TASK_PORTS | sed -n 4p)" >> "$NEW"
 
+# The battery, after parity and on its own ports, because the two sections judge
+# different things about the same four servers: parity says the text parses like
+# a published row, the battery says the text is worth parsing.
+printf 'arcade: recording the exploit battery on ports 9821-9824\n' >&2
+{
+    printf -- '--- the synth lab, against cheap solvers %s\n' \
+        '-----------------------'
+    printf '\n'
+} >> "$NEW"
+if ! battery_block >> "$NEW"; then
+    printf 'arcade: recording FAILED at the battery; %s is unchanged\n' "$OUT" >&2
+    exit 1
+fi
+
 # The ratio section, last, because it reads the bandit block above it.
 printf 'arcade: recording the reference-stack comparison on port %s\n' "$PORT_REF" >&2
 {
@@ -688,4 +829,12 @@ ref_block "$NEW" >> "$NEW"
 mv "$NEW" "$OUT" || exit 1
 printf 'arcade: recorded %s servers -> %s (%s lines)\n' \
     "$(printf '%s\n' $GAMES $TASKS | grep -c .)" "$OUT" "$(grep -c '' "$OUT")"
+if [ "$BATTERY_FAIL" -ne 0 ]; then
+    printf 'arcade: RED — a pre-registered bar failed; the rows are in %s\n' "$OUT" >&2
+    exit 1
+fi
+if [ "$PARITY_FAIL" -ne 0 ]; then
+    printf 'arcade: RED — the parity prover failed; the section is in %s\n' "$OUT" >&2
+    exit 1
+fi
 exit 0

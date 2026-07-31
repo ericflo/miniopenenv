@@ -50,12 +50,13 @@
 #define DASH "\xe2\x80\x94"
 #define DOT  "\xc2\xb7"
 
-/* The widest prompt any of the four can write is dyna's, 1045 bytes of state,
- * fifty operations and a query — arcade/dyna.c counts it out — and the widest
- * answer is inducto's twenty-four letters with twenty-three spaces between
- * them. Both buffers are ours and every byte in them arrived over a socket,
- * so both are filled by a copy that carries its own ceiling. */
-#define TEXT_MAX 1152
+/* The widest prompt any of the four can write is dyna's, 1235 bytes of state,
+ * SIXTY operations and a query — arcade/dyna.c counts it out, and its op floors
+ * rose with §2d's second amendment, which is why this number did — and the
+ * widest answer is inducto's twenty-four letters with twenty-three spaces
+ * between them. Both buffers are ours and every byte in them arrived over a
+ * socket, so both are filled by a copy that carries its own ceiling. */
+#define TEXT_MAX 1344
 #define ANS_MAX  64
 
 /* How long to wait for a server, in two parts, for the reason train.c gives:
@@ -511,35 +512,62 @@ struct family {
     const char *does_not;
     long        tasks;    /* the recorded default; --tasks overrides */
     const char *knobs[3]; /* CHARTER §2c's preset ranges, quoted     */
+    /* WHAT ONE ROW OF THE COLUMN IS. Three families grade one answer per
+     * episode and dyna grades three (CHARTER §2d: three queries of one
+     * arrangement, a step each), so the count under `exact match` is answers
+     * and not episodes, and this word is what the finale calls them. Printing
+     * "task" over a column of queries would be the kind of quiet inflation
+     * §3 exists to refuse. */
+    const char *graded;
     answer_fn   solve;
     answer_fn   guess;
     run_fn      run;
 };
 
 /* THE SWEEP, AND ITS BAR IS PRE-REGISTERED. Both arms answer the SAME task —
- * the seed is drawn once and the environment is reset twice with it, because
- * an episode here is one step and a graded answer needs a live one — so the
- * chance column is not a different experiment, it is the same experiment with
- * the computation removed. The solver column may only ever read N/N: the
- * environment and this client implement one specification, so any daylight
- * between them is a defect to fix, never a result to publish, and the finale
- * says which of the two sentences it is printing. */
+ * the seed is drawn once and the environment is reset twice with it, because a
+ * graded answer needs a live episode — so the chance column is not a different
+ * experiment, it is the same experiment with the computation removed. The
+ * solver column may only ever read N/N: the environment and this client
+ * implement one specification, so any daylight between them is a defect to
+ * fix, never a result to publish, and the finale says which of the two
+ * sentences it is printing.
+ *
+ * THE EPISODE IS A LOOP AND NOT A STEP, which is wave 3b's one structural
+ * change here. dyna asks three questions of one arrangement, one per step, and
+ * re-prints the whole row with only the QUERY tail moved; the other three end
+ * after one answer. So this walks until `done` and re-reads `input_text` every
+ * time, which costs the three single-step families exactly one comparison and
+ * gives dyna's column its three thousand extra graded answers. `done` is the
+ * only terminator: a client that counted to three would be encoding one
+ * environment's shape into all four. The ceiling below is not that count under
+ * another name — it is a refusal to hang. This binary is pointed at whatever
+ * answers on a port, and a server that never says `done` would otherwise spin
+ * a loop forever; SWEEP_STEPS_MAX ends the run with a sentence instead, well
+ * above the three any environment in this wing asks for. */
+#define SWEEP_STEPS_MAX 16
 static bool run_sweep(session *s, const family *f, long tasks, int64_t base)
 {
     rng  r;
     long per     = tasks / 3;
     long hit_all = 0;
     long got_all = 0;
+    long ask_all = 0;
     int  level;
 
     r.s = (uint64_t) base;
-    printf("run       %ld solver tasks " DOT " %ld chance tasks " DOT " seed %ld " DOT
+    printf("run       %ld solver episodes " DOT " %ld chance episodes " DOT " seed %ld " DOT
            " %ld per preset\n\n",
            per * 3, per * 3, (long) base, per);
     if (!run_demo(s, base)) {
         return false;
     }
-    printf("\npreset  %-44s%13s%9s%10s\n", "knobs", "exact match", "chance", "tasks/s");
+    /* THE THROUGHPUT COLUMN COUNTS ANSWERS AND SAYS SO. Both arms ask the same
+     * questions of the same tasks, so it is twice one arm's count over the
+     * clock — which for the three single-answer families is the episode rate it
+     * always was, and for dyna is three times its episode rate, because three
+     * questions really were asked and answered in that second. */
+    printf("\npreset  %-44s%13s%9s%10s\n", "knobs", "exact match", "chance", "answers/s");
 
     for (level = 1; level <= 3; level++) {
         /* Forty-eight is two of everything a `long` can print with a slash
@@ -552,6 +580,7 @@ static bool run_sweep(session *s, const family *f, long tasks, int64_t base)
         double secs;
         long   hit = 0;
         long   got = 0;
+        long   ask = 0;
         long   i;
 
         for (i = 0; i < per; i++) {
@@ -560,46 +589,57 @@ static bool run_sweep(session *s, const family *f, long tasks, int64_t base)
             const oe_json *obs;
             outcome        out;
             int            arm;
+            int            steps;
 
-            for (arm = 0; arm < 2; arm++) {
+            for (arm = 0, steps = 0; arm < 2; arm++, steps = 0) {
                 obs = sess_reset(s, base + i, level);
                 if (obs == NULL) {
                     return false;
                 }
-                take_text(text, sizeof text, obs);
-                if (!(arm == 0 ? f->solve : f->guess)(text, ans, sizeof ans, &r)) {
-                    sess_fail(s, "the task did not parse as this family's grammar");
-                    return false;
-                }
-                if (sess_answer(s, ans, &out) == NULL) {
-                    return false;
-                }
-                if (out.reward > 0.5) {
-                    hit += (arm == 0) ? 1 : 0;
-                    got += (arm == 0) ? 0 : 1;
-                }
+                do {
+                    take_text(text, sizeof text, obs);
+                    if (!(arm == 0 ? f->solve : f->guess)(text, ans, sizeof ans, &r)) {
+                        sess_fail(s, "the task did not parse as this family's grammar");
+                        return false;
+                    }
+                    obs = sess_answer(s, ans, &out);
+                    if (obs == NULL) {
+                        return false;
+                    }
+                    ask += (arm == 0) ? 1 : 0;
+                    if (out.reward > 0.5) {
+                        hit += (arm == 0) ? 1 : 0;
+                        got += (arm == 0) ? 0 : 1;
+                    }
+                    if (++steps >= SWEEP_STEPS_MAX && !out.done) {
+                        sess_fail(s, "the episode never said done, and this "
+                                     "client will not step forever");
+                        return false;
+                    }
+                } while (!out.done);
             }
         }
         secs = now_s() - t0;
         hit_all += hit;
         got_all += got;
-        fmt_pair(solved, sizeof solved, hit, per);
-        fmt_pair(guessed, sizeof guessed, got, per);
+        ask_all += ask;
+        fmt_pair(solved, sizeof solved, hit, ask);
+        fmt_pair(guessed, sizeof guessed, got, ask);
         printf("%6d  %-44s%13s%9s%10ld\n", level, f->knobs[level - 1], solved, guessed,
-               (secs > 0.0) ? (long) (2.0 * (double) per / secs + 0.5) : 0L);
+               (secs > 0.0) ? (long) (2.0 * (double) ask / secs + 0.5) : 0L);
     }
 
     finale(s, per * 6, "");
-    if (hit_all == per * 3) {
+    if (hit_all == ask_all) {
         printf("answered %ld/%ld " DOT " chance %ld/%ld " DOT
-               " two implementations agreed on every task\n",
-               hit_all, per * 3, got_all, per * 3);
+               " two implementations agreed on every %s\n",
+               hit_all, ask_all, got_all, ask_all, f->graded);
     } else {
         /* The sentence this run is not allowed to print, and why it isn't. */
         printf("answered %ld/%ld " DOT " chance %ld/%ld " DOT
                " the two implementations disagreed %ld times " DASH
                " that is a defect, not a result\n",
-               hit_all, per * 3, got_all, per * 3, per * 3 - hit_all);
+               hit_all, ask_all, got_all, ask_all, ask_all - hit_all);
     }
     return true;
 }
@@ -609,8 +649,17 @@ static bool run_sweep(session *s, const family *f, long tasks, int64_t base)
  *
  * The environment applies its operations as it writes them, so the arrangement
  * the query asks about exists nowhere in the text (arcade/dyna.c). This does
- * the same work from the other side of the socket, which is what makes 500/500
+ * the same work from the other side of the socket, which is what makes 1500/1500
  * a statement about two implementations rather than one.
+ *
+ * AND ONE EPISODE ASKS THREE QUESTIONS OF ONE ARRANGEMENT (CHARTER §2d), a step
+ * each, the STATE and OPS bytes unchanged and only the QUERY tail moved. This
+ * parser needs to know nothing about that: `run_sweep` walks until `done` and
+ * hands over whatever `input_text` came back, so the replay below reads one row
+ * of the grammar three times and the arrangement is rebuilt each time. Rebuilt
+ * and not cached on purpose — a cache would make the second answer depend on
+ * this client's memory of the first, and the claim being made is that the TEXT
+ * determines the answer.
  * ========================================================================== */
 
 #define DYNA_MAX 20 /* elements at the largest preset: A..T */
@@ -1099,7 +1148,7 @@ static bool filtro_guess(const char *text, char *out, size_t cap, rng *r)
  * 8. inducto — the one honest learner in the wing, and the split is wordle's
  *
  * TWO HALVES, AND ONLY ONE OF THEM LEARNS. The filter is programmed and exact:
- * apply all twenty-six rules to every example input, keep the ones whose
+ * apply all fifty-two rules to every example input, keep the ones whose
  * outputs match every shot. That is deduction, it is written here, and it is
  * not learning. What IS learned is the BET AMONG THE SURVIVORS — the shots do
  * not always pin the rule down, and when two consistent rules disagree about
@@ -1111,20 +1160,20 @@ static bool filtro_guess(const char *text, char *out, size_t cap, rng *r)
  * the only preset the run uses). It said the generator draws uniformly, so
  * uniform among survivors is already optimal. Read task_inducto.py:519 and
  * :432 instead: difficulty 3 picks a COMPLEXITY from {2,3} half and half and
- * only then a rule uniformly INSIDE that pool — and the pools are ten rules
- * and six. So a complexity-3 rule arrives with probability 1/12 and a
- * complexity-2 rule with 1/20, five to three, and the Bayes tie-break is the
- * DRAW-WEIGHTED argmax over the survivors' answers, never the uniform one.
- * (Difficulties 1 and 2 really are uniform — one pool of ten, and two of ten
- * mixed evenly — which is how a false sentence survived: it was true
- * everywhere except where it was used.)
+ * only then a rule uniformly INSIDE that pool — and the pools are twenty rules
+ * and twelve, the published ten and six each doubled by §2d. So a complexity-3
+ * rule arrives with probability 1/24 and a complexity-2 rule with 1/40, five to
+ * three still, and the Bayes tie-break is the DRAW-WEIGHTED argmax over the
+ * survivors' answers, never the uniform one. (Difficulties 1 and 2 really are
+ * uniform — one pool of twenty, and two of twenty mixed evenly — which is how a
+ * false sentence survived: it was true everywhere except where it was used.)
  *
  * SO THE CEILING IS MEASURED HERE INSTEAD OF ASSERTED, on the run's own ties,
  * by in_oracles below: what a uniform draw pays, what a plurality of survivors
  * pays, and what the draw-weighted argmax pays. The last is the ceiling and
  * the finale prints all three, so the page can say where the curve sits
  * against it rather than declaring it arrived. Two things are learnable, not
- * one: the POOL — at difficulty 3 the ten complexity-1 rules are never drawn,
+ * one: the POOL — at difficulty 3 the twenty complexity-1 rules are never drawn,
  * they fit a one-shot example list often enough to survive the filter, and
  * they lose, which is why the finale prices them — and the RATIO, that a
  * complexity-3 survivor is the likelier bet. The prior discovers both from
@@ -1134,12 +1183,14 @@ static bool filtro_guess(const char *text, char *out, size_t cap, rng *r)
 
 #define IN_VOCAB 10
 #define IN_SEQ   12
-#define IN_OUT   24 /* only DUPLICATE_EACH and MIRROR make an output longer */
+#define IN_OUT   24 /* 2 x IN_SEQ: no rule doubles twice, so this is exact */
 #define IN_SHOTS 6
-#define IN_RULES 26
+#define IN_RULES 52
 
-/* The twelve operations behind the twenty-six rules. A rule is one of these or
- * two in order, which is what _THEN_ means in the generator's own names. */
+/* The twelve operations behind the fifty-two rules. A rule is one of these or
+ * two in order, which is what _THEN_ means in the generator's own names. The
+ * twenty-six rows §2d added are new PAIRS of these twelve, not new operations:
+ * the inventory grew, the machine did not. */
 enum {
     R_NONE = 0,
     R_REVERSE,
@@ -1169,14 +1220,23 @@ typedef struct {
 } in_rule;
 
 /* THE RULEBOOK, WRITTEN FROM THE SPECIFICATION AND NOT FROM THE SERVER. The
- * environment holds the same twenty-six and never says which one it drew until
+ * environment holds the same fifty-two and never says which one it drew until
  * the episode is over; this table is the client's own, in the generator's
  * order, and the name beside each row is the name the environment will reveal.
  * Two implementations of one inventory is the whole reason the filter means
- * anything: a rulebook copied off the wire would be a lookup. */
+ * anything: a rulebook copied off the wire would be a lookup.
+ *
+ * TWENTY-SIX OF THESE ARE THE DATASET'S AND TWENTY-SIX ARE THIS REPOSITORY'S
+ * (CHARTER §2d). The published ten, ten and six come first inside each pool, in
+ * task_inducto.py's own order; the rows under them are arcade/inducto.c's
+ * additions, which exist so that every output LENGTH in every pool has more
+ * than one producer and a shot list cannot identify a rule by counting. The
+ * client does not care which is which — it filters all fifty-two and bets among
+ * the survivors — but the split is written down because a document that passed
+ * the additions off as the dataset's would be lying about provenance. */
 /* clang-format off */
 static const in_rule RULEBOOK[IN_RULES] = {
-    /* complexity 1 — the ten difficulty 3 never draws, and the run prices them */
+    /* complexity 1 — the twenty difficulty 3 never draws, and the run prices them */
     { 1, { R_REVERSE, 0, 0 }, { R_NONE,    0, 0 } }, /* REVERSE                     */
     { 1, { R_ROT,     1, 0 }, { R_NONE,    0, 0 } }, /* ROTATE_LEFT_1               */
     { 1, { R_ROT,     2, 0 }, { R_NONE,    0, 0 } }, /* ROTATE_LEFT_2               */
@@ -1187,6 +1247,16 @@ static const in_rule RULEBOOK[IN_RULES] = {
     { 1, { R_DROP,    0, 1 }, { R_NONE,    0, 0 } }, /* DROP_LAST_1                 */
     { 1, { R_DROP,    0, 2 }, { R_NONE,    0, 0 } }, /* DROP_LAST_2                 */
     { 1, { R_DUP,     0, 0 }, { R_NONE,    0, 0 } }, /* DUPLICATE_EACH              */
+    { 1, { R_ROT,     3, 0 }, { R_NONE,    0, 0 } }, /* ROTATE_LEFT_3               */
+    { 1, { R_ROT,    -3, 0 }, { R_NONE,    0, 0 } }, /* ROTATE_RIGHT_3              */
+    { 1, { R_DROP,    1, 0 }, { R_ROT,     1, 0 } }, /* DROP_FIRST_1_THEN_ROTATE_LEFT_1  */
+    { 1, { R_DROP,    0, 1 }, { R_ROT,     1, 0 } }, /* DROP_LAST_1_THEN_ROTATE_LEFT_1   */
+    { 1, { R_DROP,    1, 0 }, { R_DROP,    0, 1 } }, /* DROP_FIRST_1_THEN_DROP_LAST_1    */
+    { 1, { R_DROP,    2, 0 }, { R_ROT,     1, 0 } }, /* DROP_FIRST_2_THEN_ROTATE_LEFT_1  */
+    { 1, { R_DROP,    0, 2 }, { R_ROT,     1, 0 } }, /* DROP_LAST_2_THEN_ROTATE_LEFT_1   */
+    { 1, { R_DUP,     0, 0 }, { R_REVERSE, 0, 0 } }, /* DUPLICATE_EACH_THEN_REVERSE      */
+    { 1, { R_DUP,     0, 0 }, { R_ROT,     1, 0 } }, /* DUPLICATE_EACH_THEN_ROTATE_LEFT_1 */
+    { 1, { R_DUP,     0, 0 }, { R_ROT,    -1, 0 } }, /* DUPLICATE_EACH_THEN_ROTATE_RIGHT_1 */
     /* complexity 2                                                                 */
     { 2, { R_EVERY,   2, 0 }, { R_NONE,    0, 0 } }, /* EVERY_2_FROM_0              */
     { 2, { R_EVERY,   2, 1 }, { R_NONE,    0, 0 } }, /* EVERY_2_FROM_1              */
@@ -1198,13 +1268,29 @@ static const in_rule RULEBOOK[IN_RULES] = {
     { 2, { R_MIRROR,  0, 0 }, { R_NONE,    0, 0 } }, /* MIRROR                      */
     { 2, { R_CAESAR,  1, 0 }, { R_NONE,    0, 0 } }, /* CAESAR_SHIFT_1              */
     { 2, { R_CAESAR,  2, 0 }, { R_NONE,    0, 0 } }, /* CAESAR_SHIFT_2              */
-    /* complexity 3 — two chunk reversals and the four composites                   */
+    { 2, { R_SORT,    0, 0 }, { R_REVERSE, 0, 0 } }, /* SORT_THEN_REVERSE           */
+    { 2, { R_ZIP,     0, 0 }, { R_REVERSE, 0, 0 } }, /* INTERLEAVE_HALVES_THEN_REVERSE   */
+    { 2, { R_EVERY,   2, 0 }, { R_REVERSE, 0, 0 } }, /* EVERY_2_FROM_0_THEN_REVERSE      */
+    { 2, { R_EVERY,   2, 0 }, { R_CAESAR,  1, 0 } }, /* EVERY_2_FROM_0_THEN_CAESAR_SHIFT_1 */
+    { 2, { R_EVERY,   2, 1 }, { R_REVERSE, 0, 0 } }, /* EVERY_2_FROM_1_THEN_REVERSE      */
+    { 2, { R_EVERY,   2, 1 }, { R_CAESAR,  1, 0 } }, /* EVERY_2_FROM_1_THEN_CAESAR_SHIFT_1 */
+    { 2, { R_EVERY,   3, 0 }, { R_REVERSE, 0, 0 } }, /* EVERY_3_FROM_0_THEN_REVERSE      */
+    { 2, { R_EVERY,   3, 0 }, { R_CAESAR,  1, 0 } }, /* EVERY_3_FROM_0_THEN_CAESAR_SHIFT_1 */
+    { 2, { R_DEDUP,   0, 0 }, { R_REVERSE, 0, 0 } }, /* REMOVE_CONSECUTIVE_DUPS_THEN_REVERSE */
+    { 2, { R_REVERSE, 0, 0 }, { R_MIRROR,  0, 0 } }, /* REVERSE_THEN_MIRROR         */
+    /* complexity 3 — the published six, then six more                              */
     { 3, { R_CHUNK,   2, 0 }, { R_NONE,    0, 0 } }, /* REVERSE_CHUNKS_2            */
     { 3, { R_CHUNK,   3, 0 }, { R_NONE,    0, 0 } }, /* REVERSE_CHUNKS_3            */
     { 3, { R_REVERSE, 0, 0 }, { R_ROT,     1, 0 } }, /* REVERSE_THEN_ROTATE_LEFT_1  */
     { 3, { R_SWAP2,   0, 0 }, { R_REVERSE, 0, 0 } }, /* SWAP_PAIRS_THEN_REVERSE     */
     { 3, { R_DROP,    1, 0 }, { R_REVERSE, 0, 0 } }, /* DROP_FIRST_1_THEN_REVERSE   */
-    { 3, { R_CAESAR,  1, 0 }, { R_REVERSE, 0, 0 } }  /* CAESAR_SHIFT_1_THEN_REVERSE */
+    { 3, { R_CAESAR,  1, 0 }, { R_REVERSE, 0, 0 } }, /* CAESAR_SHIFT_1_THEN_REVERSE */
+    { 3, { R_CHUNK,   4, 0 }, { R_NONE,    0, 0 } }, /* REVERSE_CHUNKS_4            */
+    { 3, { R_CHUNK,   3, 0 }, { R_CAESAR,  1, 0 } }, /* REVERSE_CHUNKS_3_THEN_CAESAR_SHIFT_1 */
+    { 3, { R_SWAP2,   0, 0 }, { R_CAESAR,  1, 0 } }, /* SWAP_PAIRS_THEN_CAESAR_SHIFT_1   */
+    { 3, { R_SORT,    0, 0 }, { R_ROT,     1, 0 } }, /* SORT_THEN_ROTATE_LEFT_1     */
+    { 3, { R_DROP,    0, 1 }, { R_REVERSE, 0, 0 } }, /* DROP_LAST_1_THEN_REVERSE    */
+    { 3, { R_DROP,    1, 0 }, { R_SWAP2,   0, 0 } }  /* DROP_FIRST_1_THEN_SWAP_PAIRS */
 };
 /* clang-format on */
 
@@ -1493,8 +1579,11 @@ static void in_write(const in_rule *rule, const in_task *k, char *out, size_t ca
  * its sample), a plurality of survivors, and the argmax of the generator's own
  * draw mass — complexity 3 weighs 5, complexity 2 weighs 3, complexity 1
  * weighs 0 because difficulty 3 never draws it. Those three integers are
- * 60 x 1/12, 60 x 1/20 and zero: the whole non-uniformity, in whole numbers,
- * so no float ever decides an argmax. Where the argmax itself ties, the credit
+ * 120 x 1/24, 120 x 1/40 and zero: the whole non-uniformity, in whole numbers,
+ * so no float ever decides an argmax. §2d doubled both pools in proportion —
+ * twelve and twenty where the .py has six and ten — so the ratio these weights
+ * encode is the published one still, five to three, and this table did not
+ * have to move when the book did. Where the argmax itself ties, the credit
  * is the fraction of the tied answers that were right — the exact expectation
  * of breaking it by coin, which keeps this measurement out of the run's random
  * stream entirely, so the curve is the same curve it was before it was made. */
@@ -1568,10 +1657,11 @@ static void in_oracle_add(const in_task *k, const int *keep, int n, const char *
  * records what it used to specify. The charter first
  * pre-registered ten buckets of 600 tasks with the exact-match rate on all of
  * them, and the first run of it disproved its own claim: at difficulty 3 the
- * programmed filter leaves exactly ONE consistent rule on 85% of tasks and a
- * set that agrees about the query on 98%, so the overall rate sat at 99.0% in
- * the first bucket and 99.5% in the last — a flat line, correctly, because
- * almost nothing there was ever a choice. Plotting that as a learning curve
+ * programmed filter leaves exactly ONE consistent rule on 90% of tasks and a
+ * set that agrees about the query on 97% (measured over 6,000 fresh tasks
+ * after §2d doubled the book; it was 85 and 98 over the published twenty-six),
+ * so the overall rate sat near 99% in every bucket — a flat line, correctly,
+ * because almost nothing there was ever a choice. Plotting that as a learning curve
  * would be the exact dishonesty §3 refuses, so the curve plots the decisions
  * that ARE decisions: the tasks where consistent rules disagreed about the
  * query, which is where the bet is the only thing that answers. Ten buckets of
@@ -1579,15 +1669,19 @@ static void in_oracle_add(const in_task *k, const int *keep, int n, const char *
  * its uniform-tie-break first bucket" is a statement about tie-breaks, and on
  * the overall column the first bucket is not a tie-break at all.
  *
- * 60,000 TASKS AND NOT 6,000, for the same reason: ties are 1.9% of tasks, so
- * the old count yields about 120 of them, twelve to a bucket, which is noise
- * wearing a chart. Sixty thousand yields about 1,100 — a hundred a bucket, and
- * a bucket that size still swings ten points, which the plate's caption says
- * out loud rather than leaving to the eye — and costs 120,000 round trips and
- * a second and a half, well under the twelve seconds §4 caps a plate at.
+ * 60,000 TASKS AND NOT 6,000, for the same reason: ties are 3.0% of tasks
+ * (1.9% before §2d — the twins the book grew are tie-generators by design, and
+ * the rate was re-measured rather than assumed), so the old count yields about
+ * 180 of them, eighteen to a bucket, which is noise wearing a chart. Sixty
+ * thousand yields about 1,890 — 189 a bucket, and a bucket that size still
+ * swings ten points, which the plate's caption says out loud rather than
+ * leaving to the eye — and costs 120,000 round trips and a second and a half,
+ * well under the twelve seconds §4 caps a plate at.
  *
  * Difficulty 3 throughout, which the charter chose and the measurement
- * confirms: shots 1-3, and 119 of every 121 ties come from the one-shot draws.
+ * confirms: shots 1-3, and eleven of every twelve ties come from the one-shot
+ * draws (91.7% over 6,000 tasks; a two-shot prompt ties on 0.6% of draws and a
+ * three-shot one on 0.1%).
  * THE FIRST BUCKET IS THE CONTROL: epsilon starts at 1.00, so those ties are
  * broken uniformly and no second run has to be invented to compare against. */
 #define TIE_MAX 32768
@@ -1654,7 +1748,7 @@ static bool run_inducto(session *s, const family *f, long tasks, int64_t base)
              * so an empty list means this client's rulebook has drifted from
              * the server's — a defect, and it stops the run rather than
              * quietly answering nothing for the rest of it. */
-            sess_fail(s, "no rule in the client's 26 fits the examples shown");
+            sess_fail(s, "no rule in the client's 52 fits the examples shown");
             return false;
         }
         tied = in_ambiguous(&k, keep, n);
@@ -1714,7 +1808,7 @@ static bool run_inducto(session *s, const family *f, long tasks, int64_t base)
      * one of the three that may be called a ceiling. */
     printf("tie oracles " DOT " uniform draw %.1f%% " DOT " plurality %.1f%% " DOT
            " draw-weighted %.1f%%, the Bayes ceiling (difficulty 3 mixes a "
-           "6-rule and a 10-rule pool half and half, so a complexity-3 survivor "
+           "12-rule and a 20-rule pool half and half, so a complexity-3 survivor "
            "is 5/3 the bet a complexity-2 one is)\n",
            100.0 * oracle.uniform / (double) oracle.ties,
            100.0 * oracle.plurality / (double) oracle.ties,
@@ -1729,38 +1823,43 @@ static bool run_inducto(session *s, const family *f, long tasks, int64_t base)
 /* clang-format off */
 static const family FAMILIES[] = {
     { "dyna", "DynaEnvironment",
-      "programmed replay, a seeded chance arm, presets 1-3 swept",
+      "programmed replay, a seeded chance arm, presets 1-3 swept, three queries a task",
       "nothing " DASH " the replay is programmed: parse the text, apply the ops, answer",
       "dress computation as learning; the chance arm beside it is what guessing pays",
       1500,
-      { "state 5-7, ops 5-10", "state 8-12, ops 10-20", "state 13-20, ops 20-50" },
+      { "state 5-7, ops 20-30", "state 8-12, ops 25-40", "state 13-20, ops 40-60" },
+      "query",
       dyna_solve, dyna_guess, run_sweep },
 
     { "inducto", "InductoEnvironment",
-      "programmed consistency filter, sample-average prior over 26 rules",
+      "programmed consistency filter, sample-average prior over 52 rules",
       "which consistent rule to bet on when the shots leave a tie, from reward alone",
-      "see the rule name before done, or meet a rule outside the generator's 26",
+      "see the rule name before done, or meet a rule outside the generator's 52",
       60000,
       { "1 shot", "2 shots", "3 shots" },   /* unused: inducto sweeps nothing */
+      "task",
       NULL, NULL, run_inducto },
 
     { "logic", "LogicEnvironment",
-      "programmed evaluation, a coin arm, depth and XOR density swept",
+      "programmed evaluation, a coin arm, cone depth and XOR density swept",
       "nothing " DASH " the evaluation is programmed, gate by gate in definition order",
       "dress computation as learning; the coin beside it is what chance pays",
       1500,
-      { "inputs 3-4, depth 2-3, width 2-3, xor .10",
-        "inputs 4-5, depth 3-5, width 2-4, xor .30",
-        "inputs 5-6, depth 5-8, width 3-5, xor .50" },
+      { "inputs 3-4, cone 4-6, depth 2-3, xor .10",
+        "inputs 4-5, cone 7-10, depth 3-5, xor .30",
+        "inputs 5-6, cone 12-16, depth 5-8, xor .50" },
+      "task",
       logic_solve, logic_guess, run_sweep },
 
     { "filtro", "FiltroEnvironment",
-      "programmed walk of the queried stream, a uniform-node arm, hops 1-8 swept",
+      "programmed walk of the queried stream, a uniform-node arm, hops 1..n-1 swept",
       "nothing " DASH " the walk is programmed and reads only A: edges",
       "dress computation as learning; suppressing B: costs a parser nothing, and says so",
       1500,
-      { "nodes 5-8, hops 1-2, alternating", "nodes 8-12, hops 2-4, alternating or random",
-        "nodes 10-15, hops 4-8, random or blocked" },
+      { "nodes 5-8, hops 1..n-1, alternating",
+        "nodes 8-12, hops 1..n-1, alternating/random",
+        "nodes 10-15, hops 1..n-1, random/blocked" },
+      "task",
       filtro_solve, filtro_guess, run_sweep }
 };
 /* clang-format on */

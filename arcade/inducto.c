@@ -10,16 +10,66 @@
  * The environment version of ericflo/inducto-50M: a hidden transformation, a
  * few worked examples, one query. Not protocol; see docs/TOUR.md.
  *
- * HOW TO READ IT. INDUCTO_RULES is the rulebook — the generator's own 26 named
- * instances of twelve operations, in three complexity pools, spelled the way
- * the dataset's metadata spells them. inducto_op_apply is every operation in
- * one switch; inducto_apply runs a pair in order, which is what _THEN_ means in
- * a composite's name. inducto_mint draws a task AND computes the answer it will
+ * HOW TO READ IT. INDUCTO_RULES is the rulebook — fifty-two named instances of
+ * twelve operations, in three complexity pools, spelled the way the dataset's
+ * metadata spells them. inducto_op_apply is every operation in one switch;
+ * inducto_apply runs a pair in order, which is what _THEN_ means in a
+ * composite's name. inducto_mint draws a task AND computes the answer it will
  * grade against, in the same call: reset is the generator, which is the whole
  * difference between a file and a faucet.
  *
  * The env induces nothing. It knows the rule it drew and applies it to the
  * query; the agent does the induction, and the name stays hidden until `done`.
+ *
+ * FIFTY-TWO AND NOT TWENTY-SIX, WHICH IS THIS FILE'S ONE DELIBERATE DEPARTURE
+ * FROM THE -50M SET, and it is a repair rather than a taste. Measure the
+ * published generator's own pools by the cheapest feature a reader has — the
+ * LENGTH of each example's output — and four rules fall out of the context for
+ * free. EVERY_2_FROM_0 is the only rule in its pool that answers n letters with
+ * ceil(n/2); EVERY_2_FROM_1 the only one with floor(n/2); EVERY_3_FROM_0 the
+ * only one with ceil(n/3); REMOVE_CONSECUTIVE_DUPS the only one that shrinks by
+ * a data-dependent amount. DUPLICATE_EACH is alone at 2n in the complexity-1
+ * pool, and at difficulty 3 MIRROR and DROP_FIRST_1_THEN_REVERSE are alone too.
+ * A solver that never reads a single letter of a single example — that counts
+ * the brackets and nothing else — therefore NAMES the hidden rule outright on
+ * 10%, 13% and 27% of tasks at the three difficulties (measured over the wire,
+ * 500 tasks each, against the shipped 26), and scores 0.399 / 0.348 / 0.388
+ * where a rule-guesser scores 0.103 / 0.052 / 0.074. That is not a hard task
+ * with a shortcut in it; for a quarter of difficulty 3 it is not a task at all,
+ * because the skill the family exists to test — induce a mapping from worked
+ * examples — is never exercised by the winning strategy.
+ *
+ * THE FIX IS A CLOSURE PROPERTY, and it is stated once here and enforced by the
+ * table below: every output-length signature present in a pool is present at
+ * least twice, and at least twice again in every pair of pools a difficulty
+ * draws from. A rule and its length twin agree about how long every answer is
+ * and disagree about what is in it, so the length reader can narrow but can
+ * never name. What is left is not "the letters" and this file will not claim it
+ * is: a reader that keeps each output's LENGTH and the letter at each END still
+ * names the rule on 85.0 / 83.4 / 79.9% of tasks, and one that keeps every letter
+ * but throws the ORDER away names it on 5.6 / 13.1 / 10.2% — a closed inventory of
+ * fifty-two is only 5.7 bits, and no closure can make three numbers per example
+ * uninformative. What the closure removes is the free lunch: the cheapest feature
+ * there is stops naming anything by itself. Both residues are battery rows, printed
+ * beside the real columns rather than argued away. The twins are not
+ * inventions: a rule wearing REVERSE, ROTATE_LEFT_1 or CAESAR_SHIFT_1 over the
+ * top is the same rule in different clothes, exactly the composition the
+ * generator's own CompositeRule already performs, and every one of the
+ * twenty-six additions is either one of task_inducto.py's own classes with a
+ * different argument (ROTATE_LEFT_3, REVERSE_CHUNKS_4) or CompositeRule of two
+ * of them (SORT_THEN_REVERSE, DROP_LAST_1_THEN_REVERSE). Nothing here invents a
+ * transformation, which is what keeps the independent oracle honest:
+ * tools/synthlab_parity.py can still build every rule in this file out of
+ * reference/synthlm itself, imported rather than reimplemented.
+ *
+ * WHAT IT BOUGHT, and the same battery says so: rules named by length alone
+ * fall from 10%/13%/27% to 0.0% at all three difficulties, and the length
+ * reader's score from 0.399/0.348/0.388 to 0.218/0.187/0.190. It does not fall
+ * to chance and this file will not pretend it does. How long an answer is IS a
+ * fact about the rule, and no generator can un-tell it; what a closed pool
+ * removes is the free lunch, and what is left is a coin flip inside a class the
+ * reader cannot split — the residue is 1/(class size), which is the definition
+ * of guessing, not of reading.
  *
  *     build/rel/bin/inducto --port 8822 &
  */
@@ -31,7 +81,8 @@
 
 /* The generator's constants, all of them task_inducto.py's: vocab_size 10 is
  * A..J, a sequence is 4 to 12 long, six shots is the most any preset asks for,
- * and only DUPLICATE_EACH and MIRROR make an output longer than its input. */
+ * and the only rules that make an output longer than its input are the six
+ * around DUPLICATE_EACH and MIRROR, which double it and never more. */
 #define IN_VOCAB     10
 #define IN_LEN_MIN   4
 #define IN_LEN_MAX   12
@@ -47,9 +98,9 @@
 #define IN_QUERY_MAX (7 + (2 * IN_LEN_MAX + 1) + 3)
 #define IN_TEXT_MAX  (IN_SHOTS_MAX * (IN_EX_MAX + 3) + IN_QUERY_MAX + 1)
 
-/* Twelve operations. The 26 rules are these with their arguments filled in,
- * which is how the generator builds its pool: one class per operation,
- * instantiated more than once wherever an argument varies. */
+/* Twelve operations, and still twelve: the rulebook doubled without a
+ * thirteenth, because every rule added below is one of these with a different
+ * argument or two of them in order. */
 enum {
     OP_NONE = 0, OP_REVERSE, OP_ROT, OP_DROP, OP_DUP, OP_EVERY, OP_INTERLEAVE,
     OP_SWAP_PAIRS, OP_DEDUP, OP_SORT, OP_MIRROR, OP_CAESAR, OP_CHUNKS
@@ -72,38 +123,135 @@ typedef struct {
     inducto_op  g;
 } inducto_rule;
 
+/* THE POOLS ARE 20, 20 AND 12, and the proportions are not free: the published
+ * ones are 10, 10 and 6, so doubling the first two and the last keeps every
+ * distribution sentence this wing has already published literally true —
+ * difficulty 1 uniform over its pool, difficulty 2 uniform over two pools of
+ * equal size, difficulty 3 five to three in favour of a complexity-3 rule
+ * (1/24 against 1/40, where it used to be 1/12 against 1/20). A client that
+ * bets among survivors is betting against the same prior it was. */
+#define IN_POOL_1 20
+#define IN_POOL_2 20
+#define IN_POOL_3 12
+#define IN_RULES  (IN_POOL_1 + IN_POOL_2 + IN_POOL_3)
+
+/* THE RULEBOOK. Column three is the length signature the closure is stated in;
+ * it is a comment because it is derivable, and it is written down because it is
+ * the property the table exists to hold. Reading down a pool, no signature
+ * appears once. `n` is length-preserving, `2n` doubling, `~n` the
+ * data-dependent shrink only REMOVE_CONSECUTIVE_DUPS and its twin have.
+ *
+ * ONE INHERITED COLLISION IS KEPT AND NAMED: REVERSE_CHUNKS_2 reverses inside
+ * every pair, which is precisely what SWAP_PAIRS does, so the two published
+ * rules are one function under two names and every task drawn as either is
+ * consistent with both. It costs nothing — they agree about the query as well,
+ * so the answer is never in doubt, only the label — and removing either would
+ * be dropping a name the dataset ships. Measured at 1.000 agreement over 540
+ * sequences, which is how it was found rather than assumed. */
 /* clang-format off */
+/* The op cells, so a row is a line and a rule reads as the pair it is. They are
+ * spelling for one table, not vocabulary for the file, and are undefined again
+ * under it. */
+#define IN_NONE       { OP_NONE,       0,   0 }
+#define IN_REV        { OP_REVERSE,    0,   0 }
+#define IN_ROT(k)     { OP_ROT,        (k), 0 }
+#define IN_DROPF(k)   { OP_DROP,       (k), 0 }
+#define IN_DROPL(k)   { OP_DROP,       0,   (k) }
+#define IN_EVERY(n,o) { OP_EVERY,      (n), (o) }
+#define IN_ZIP        { OP_INTERLEAVE, 0,   0 }
+#define IN_SWAP       { OP_SWAP_PAIRS, 0,   0 }
+#define IN_DUP        { OP_DUP,        0,   0 }
+#define IN_DEDUP      { OP_DEDUP,      0,   0 }
+#define IN_SORT       { OP_SORT,       0,   0 }
+#define IN_MIRROR     { OP_MIRROR,     0,   0 }
+#define IN_CAESAR(k)  { OP_CAESAR,     (k), 0 }
+#define IN_CHUNKS(k)  { OP_CHUNKS,     (k), 0 }
+
 static const inducto_rule INDUCTO_RULES[] = {
-    /* complexity 1 — ten instances                                            */
-    { "REVERSE",                     1, { OP_REVERSE,    0, 0 }, { OP_NONE,    0, 0 } },
-    { "ROTATE_LEFT_1",               1, { OP_ROT,        1, 0 }, { OP_NONE,    0, 0 } },
-    { "ROTATE_LEFT_2",               1, { OP_ROT,        2, 0 }, { OP_NONE,    0, 0 } },
-    { "ROTATE_RIGHT_1",              1, { OP_ROT,       -1, 0 }, { OP_NONE,    0, 0 } },
-    { "ROTATE_RIGHT_2",              1, { OP_ROT,       -2, 0 }, { OP_NONE,    0, 0 } },
-    { "DROP_FIRST_1",                1, { OP_DROP,       1, 0 }, { OP_NONE,    0, 0 } },
-    { "DROP_FIRST_2",                1, { OP_DROP,       2, 0 }, { OP_NONE,    0, 0 } },
-    { "DROP_LAST_1",                 1, { OP_DROP,       0, 1 }, { OP_NONE,    0, 0 } },
-    { "DROP_LAST_2",                 1, { OP_DROP,       0, 2 }, { OP_NONE,    0, 0 } },
-    { "DUPLICATE_EACH",              1, { OP_DUP,        0, 0 }, { OP_NONE,    0, 0 } },
-    /* complexity 2 — ten more                                                 */
-    { "EVERY_2_FROM_0",              2, { OP_EVERY,      2, 0 }, { OP_NONE,    0, 0 } },
-    { "EVERY_2_FROM_1",              2, { OP_EVERY,      2, 1 }, { OP_NONE,    0, 0 } },
-    { "EVERY_3_FROM_0",              2, { OP_EVERY,      3, 0 }, { OP_NONE,    0, 0 } },
-    { "INTERLEAVE_HALVES",           2, { OP_INTERLEAVE, 0, 0 }, { OP_NONE,    0, 0 } },
-    { "SWAP_PAIRS",                  2, { OP_SWAP_PAIRS, 0, 0 }, { OP_NONE,    0, 0 } },
-    { "REMOVE_CONSECUTIVE_DUPS",     2, { OP_DEDUP,      0, 0 }, { OP_NONE,    0, 0 } },
-    { "SORT",                        2, { OP_SORT,       0, 0 }, { OP_NONE,    0, 0 } },
-    { "MIRROR",                      2, { OP_MIRROR,     0, 0 }, { OP_NONE,    0, 0 } },
-    { "CAESAR_SHIFT_1",              2, { OP_CAESAR,     1, 0 }, { OP_NONE,    0, 0 } },
-    { "CAESAR_SHIFT_2",              2, { OP_CAESAR,     2, 0 }, { OP_NONE,    0, 0 } },
-    /* complexity 3 — two chunk reversals and the four composites              */
-    { "REVERSE_CHUNKS_2",            3, { OP_CHUNKS,     2, 0 }, { OP_NONE,    0, 0 } },
-    { "REVERSE_CHUNKS_3",            3, { OP_CHUNKS,     3, 0 }, { OP_NONE,    0, 0 } },
-    { "REVERSE_THEN_ROTATE_LEFT_1",  3, { OP_REVERSE,    0, 0 }, { OP_ROT,     1, 0 } },
-    { "SWAP_PAIRS_THEN_REVERSE",     3, { OP_SWAP_PAIRS, 0, 0 }, { OP_REVERSE, 0, 0 } },
-    { "DROP_FIRST_1_THEN_REVERSE",   3, { OP_DROP,       1, 0 }, { OP_REVERSE, 0, 0 } },
-    { "CAESAR_SHIFT_1_THEN_REVERSE", 3, { OP_CAESAR,     1, 0 }, { OP_REVERSE, 0, 0 } }
+    /* complexity 1 — twenty; signatures n (7), n-1 (4), n-2 (5), 2n (4)       */
+    { "REVERSE",                              1, IN_REV,        IN_NONE     },
+    { "ROTATE_LEFT_1",                        1, IN_ROT(1),     IN_NONE     },
+    { "ROTATE_LEFT_2",                        1, IN_ROT(2),     IN_NONE     },
+    { "ROTATE_RIGHT_1",                       1, IN_ROT(-1),    IN_NONE     },
+    { "ROTATE_RIGHT_2",                       1, IN_ROT(-2),    IN_NONE     },
+    { "DROP_FIRST_1",                         1, IN_DROPF(1),   IN_NONE     },
+    { "DROP_FIRST_2",                         1, IN_DROPF(2),   IN_NONE     },
+    { "DROP_LAST_1",                          1, IN_DROPL(1),   IN_NONE     },
+    { "DROP_LAST_2",                          1, IN_DROPL(2),   IN_NONE     },
+    { "DUPLICATE_EACH",                       1, IN_DUP,        IN_NONE     },
+    { "ROTATE_LEFT_3",                        1, IN_ROT(3),     IN_NONE     },
+    { "ROTATE_RIGHT_3",                       1, IN_ROT(-3),    IN_NONE     },
+    { "DROP_FIRST_1_THEN_ROTATE_LEFT_1",      1, IN_DROPF(1),   IN_ROT(1)   },
+    { "DROP_LAST_1_THEN_ROTATE_LEFT_1",       1, IN_DROPL(1),   IN_ROT(1)   },
+    { "DROP_FIRST_1_THEN_DROP_LAST_1",        1, IN_DROPF(1),   IN_DROPL(1) },
+    { "DROP_FIRST_2_THEN_ROTATE_LEFT_1",      1, IN_DROPF(2),   IN_ROT(1)   },
+    { "DROP_LAST_2_THEN_ROTATE_LEFT_1",       1, IN_DROPL(2),   IN_ROT(1)   },
+    { "DUPLICATE_EACH_THEN_REVERSE",          1, IN_DUP,        IN_REV      },
+    { "DUPLICATE_EACH_THEN_ROTATE_LEFT_1",    1, IN_DUP,        IN_ROT(1)   },
+    { "DUPLICATE_EACH_THEN_ROTATE_RIGHT_1",   1, IN_DUP,        IN_ROT(-1)  },
+    /* complexity 2 — twenty; n (7), ceil n/2 (3), floor n/2 (3), ceil n/3 (3),
+     * ~n (2), 2n (2). Two is the floor and these two sit on it: measured over
+     * the spans, class sizes are 7/5/4/4 at difficulty 1, 14/6/5/4/3/3/3/2 at
+     * difficulty 2 and 16/3/3/3/3/2/2 at difficulty 3, the twos being
+     * REMOVE_CONSECUTIVE_DUPS' pair and, at difficulty 3 where the
+     * complexity-1 doublers are out of reach, MIRROR's                        */
+    { "EVERY_2_FROM_0",                       2, IN_EVERY(2,0), IN_NONE     },
+    { "EVERY_2_FROM_1",                       2, IN_EVERY(2,1), IN_NONE     },
+    { "EVERY_3_FROM_0",                       2, IN_EVERY(3,0), IN_NONE     },
+    { "INTERLEAVE_HALVES",                    2, IN_ZIP,        IN_NONE     },
+    { "SWAP_PAIRS",                           2, IN_SWAP,       IN_NONE     },
+    { "REMOVE_CONSECUTIVE_DUPS",              2, IN_DEDUP,      IN_NONE     },
+    { "SORT",                                 2, IN_SORT,       IN_NONE     },
+    { "MIRROR",                               2, IN_MIRROR,     IN_NONE     },
+    { "CAESAR_SHIFT_1",                       2, IN_CAESAR(1),  IN_NONE     },
+    { "CAESAR_SHIFT_2",                       2, IN_CAESAR(2),  IN_NONE     },
+    { "SORT_THEN_REVERSE",                    2, IN_SORT,       IN_REV      },
+    { "INTERLEAVE_HALVES_THEN_REVERSE",       2, IN_ZIP,        IN_REV      },
+    { "EVERY_2_FROM_0_THEN_REVERSE",          2, IN_EVERY(2,0), IN_REV      },
+    { "EVERY_2_FROM_0_THEN_CAESAR_SHIFT_1",   2, IN_EVERY(2,0), IN_CAESAR(1)},
+    { "EVERY_2_FROM_1_THEN_REVERSE",          2, IN_EVERY(2,1), IN_REV      },
+    { "EVERY_2_FROM_1_THEN_CAESAR_SHIFT_1",   2, IN_EVERY(2,1), IN_CAESAR(1)},
+    { "EVERY_3_FROM_0_THEN_REVERSE",          2, IN_EVERY(3,0), IN_REV      },
+    { "EVERY_3_FROM_0_THEN_CAESAR_SHIFT_1",   2, IN_EVERY(3,0), IN_CAESAR(1)},
+    { "REMOVE_CONSECUTIVE_DUPS_THEN_REVERSE", 2, IN_DEDUP,      IN_REV      },
+    { "REVERSE_THEN_MIRROR",                  2, IN_REV,        IN_MIRROR   },
+    /* complexity 3 — twelve; n (9), n-1 (3)                                   */
+    { "REVERSE_CHUNKS_2",                     3, IN_CHUNKS(2),  IN_NONE     },
+    { "REVERSE_CHUNKS_3",                     3, IN_CHUNKS(3),  IN_NONE     },
+    { "REVERSE_THEN_ROTATE_LEFT_1",           3, IN_REV,        IN_ROT(1)   },
+    { "SWAP_PAIRS_THEN_REVERSE",              3, IN_SWAP,       IN_REV      },
+    { "DROP_FIRST_1_THEN_REVERSE",            3, IN_DROPF(1),   IN_REV      },
+    { "CAESAR_SHIFT_1_THEN_REVERSE",          3, IN_CAESAR(1),  IN_REV      },
+    { "REVERSE_CHUNKS_4",                     3, IN_CHUNKS(4),  IN_NONE     },
+    { "REVERSE_CHUNKS_3_THEN_CAESAR_SHIFT_1", 3, IN_CHUNKS(3),  IN_CAESAR(1)},
+    { "SWAP_PAIRS_THEN_CAESAR_SHIFT_1",       3, IN_SWAP,       IN_CAESAR(1)},
+    { "SORT_THEN_ROTATE_LEFT_1",              3, IN_SORT,       IN_ROT(1)   },
+    { "DROP_LAST_1_THEN_REVERSE",             3, IN_DROPL(1),   IN_REV      },
+    { "DROP_FIRST_1_THEN_SWAP_PAIRS",         3, IN_DROPF(1),   IN_SWAP     }
 };
+
+#undef IN_NONE
+#undef IN_REV
+#undef IN_ROT
+#undef IN_DROPF
+#undef IN_DROPL
+#undef IN_EVERY
+#undef IN_ZIP
+#undef IN_SWAP
+#undef IN_DUP
+#undef IN_DEDUP
+#undef IN_SORT
+#undef IN_MIRROR
+#undef IN_CAESAR
+#undef IN_CHUNKS
+/* clang-format on */
+
+/* The pools are offsets into that table, so a row in the wrong pool is a rule
+ * drawn at the wrong difficulty and nothing louder. This is the one place the
+ * two halves of that arrangement can be checked against each other, and C99 has
+ * no _Static_assert, so the negative-size array is the check. */
+typedef char inducto_rulebook_is_the_size_the_pools_claim
+    [(sizeof INDUCTO_RULES / sizeof INDUCTO_RULES[0] == IN_RULES) ? 1 : -1];
 
 /* The three pools are contiguous runs of that table, in the generator's own
  * order, so a pool is a first index and a count. Row 0 is unused: complexity is
@@ -113,17 +261,22 @@ static const inducto_rule INDUCTO_RULES[] = {
  *
  * AND THE DRAW IS NOT UNIFORM OVER RULES AT LEVEL 3, which is the .py's own
  * shape and is kept: inducto_mint picks the COMPLEXITY first, half and half,
- * and only then a rule inside a pool of ten or a pool of six, so a complexity-3
- * rule arrives with probability 1/12 and a complexity-2 rule with 1/20. Levels
- * 1 and 2 are uniform over their rules (one pool of ten; two of ten mixed
- * evenly) and level 3 is not, five to three. It matters outside this file: a
- * client that has to bet among rules consistent with the shots is betting
- * against THIS distribution, so uniform is not its ceiling — the review found
- * four documents claiming it was, and arcade/synthlab.c now measures the
- * draw-weighted one instead of asserting either. */
-static const int IN_POOL[4][2]   = { { 0, 0 }, { 0, 10 }, { 10, 10 }, { 20, 6 } };
+ * and only then a rule inside a pool of twenty or a pool of twelve, so a
+ * complexity-3 rule arrives with probability 1/24 and a complexity-2 rule with
+ * 1/40. Levels 1 and 2 are uniform over their rules (one pool of twenty; two of
+ * twenty mixed evenly) and level 3 is not, five to three — the same five to
+ * three the published 10/10/6 gives, which is why the pools were doubled in
+ * proportion rather than filled to a round number. It matters outside this
+ * file: a client that has to bet among rules consistent with the shots is
+ * betting against THIS distribution, so uniform is not its ceiling, and
+ * arcade/synthlab.c measures the draw-weighted one instead of asserting it. */
+static const int IN_POOL[4][2]   = { { 0, 0 },
+                                     { 0, IN_POOL_1 },
+                                     { IN_POOL_1, IN_POOL_2 },
+                                     { IN_POOL_1 + IN_POOL_2, IN_POOL_3 } };
 static const int IN_PRESET[3][4] = { { 4, 6, 1, 1 }, { 2, 4, 1, 2 }, { 1, 3, 2, 2 } };
 
+/* clang-format off */
 static const oe_field INDUCTO_ACTION[] = {
     { "answer", OE_F_STR, "\"\"",
       "The transformed query sequence, space-separated: `A I E D E G`. An absent field "
@@ -151,7 +304,7 @@ static const oe_field INDUCTO_OBS[] = {
 
 /* splitmix64, the arcade's generator, one copy per file rather than a shared
  * header: six lines are cheaper to read than an include, and every seed
- * including zero is a good one. Bounded draws are `% n` with n never above 26
+ * including zero is a good one. Bounded draws are `% n` with n never above 52
  * here, where the modulo bias is under one part in 2^52 — said once, for the
  * file, as CHARTER §1 asks. */
 typedef struct {
@@ -296,8 +449,13 @@ static int inducto_op_apply(const inducto_op *op, const char *in, int n, char *o
     return m;
 }
 
-/* rule2.apply(rule1.apply(seq)) — first half first. No composite in the
- * inventory has a doubling half, so the intermediate fits IN_OUT_MAX. */
+/* rule2.apply(rule1.apply(seq)) — first half first. FOUR COMPOSITES NOW HAVE A
+ * DOUBLING HALF (the three DUPLICATE_EACH_THEN_ rows and REVERSE_THEN_MIRROR),
+ * which the comment here used to say none did, so the bound is worth stating
+ * rather than assuming: a doubler is only ever ONE of the two halves, and
+ * 2 * IN_LEN_MAX is IN_OUT_MAX exactly, so the intermediate is at worst full and
+ * never over. Nothing in the table doubles twice, and OP_DUP and OP_MIRROR stop
+ * at IN_OUT_MAX in any case. */
 static int inducto_apply(const inducto_rule *r, const char *in, int n, char *out)
 {
     char mid[IN_OUT_MAX];
@@ -311,7 +469,14 @@ static int inducto_apply(const inducto_rule *r, const char *in, int n, char *out
 }
 
 /* A length in [4, 12], then that many letters of A..J — the two draws in the
- * generator's own order, so a task has the shape the dataset's rows have. */
+ * generator's own order, so a task has the shape the dataset's rows have, and
+ * every example draws its own length independently. That spread is what feeds
+ * the length reader, and it is deliberately NOT narrowed: a published row's
+ * examples are 82.1% distinct lengths on average and one of these is 88.8%,
+ * higher only because a preset shows 1-6 shots where the published rows show
+ * 2-8 and a short list repeats itself less often. Flattening the lengths would
+ * blunt the exploit by hiding evidence from the agent as well, which is the
+ * wrong repair; closing the length classes is the right one, and it is above. */
 static int inducto_seq(rng *r, char *out)
 {
     int n = IN_LEN_MIN + (int) (rng_next(r) % (uint64_t) (IN_LEN_MAX - IN_LEN_MIN + 1));
@@ -359,7 +524,29 @@ static size_t inducto_put_seq(char *buf, size_t n, const char *seq, int len)
  * answer it will grade against. The text is the .py's own EVALUATION form: the
  * dataset's train rows carry `-> [answer]` inline because that is a pretraining
  * format, and an environment that shows the answer is not a task, so the text
- * stops at `->` and the answer rides in the session instead. */
+ * stops at `->` and the answer rides in the session instead.
+ *
+ * THE DRAW IS NOT REJECTED AND NOT RESAMPLED, which is a decision the length
+ * repair made tempting and the trainer forbids. It would be easy to redraw
+ * until the shots pin the rule down to exactly one and call the result fair;
+ * the shots would then always be sufficient, and the family's own sentence —
+ * they are not guaranteed to pin it down, that gap IS the task — would be a
+ * lie, and arcade/synthlab.c, which learns to BET among the survivors and plots
+ * only the tasks where survivors disagree, would have nothing left to plot.
+ * Ties are the point. The closure above widens them a little and honestly: at
+ * difficulty 3 they run 3.1% of tasks against 1.9% before — 60,000 tasks through
+ * arcade/synthlab.c and 2,000 through the battery, which agree to the decimal —
+ * because a rule now has twins that agree on short evidence.
+ *
+ * AND THE SHOT FLOOR STAYS THE .py's OWN 1-3, which CHARTER §2d first
+ * pre-registered a raise of and amendment 4 declined, in writing, on this
+ * measurement: 33.6% of difficulty-3 tasks show one shot, 8.05% of those leave
+ * the survivors disagreeing against 0.89% at two shots and 0.30% at three — so
+ * eleven of every twelve ties in the wing's one learning curve are the one-shot
+ * draws. Raising the floor would round the shot range toward the corpus's 2-8
+ * and delete the only decision arcade/synthlab.c ever makes. The residue is
+ * printed instead: the battery's AMBIGUOUS row, bounded at 5%, with the 1-shot
+ * share beside it, and the README carries the same sentence. */
 static void inducto_mint(inducto *in, uint64_t seed, int difficulty)
 {
     const int *p = IN_PRESET[difficulty - 1];
@@ -469,8 +656,10 @@ static void inducto_observe(const inducto *in, oe_obs *out)
 /* RESET IS THE GENERATOR, which is this whole wing's commission. `difficulty`
  * rides the same door `seed` does and is read the same way: absent, wrong-typed,
  * 0, 4 and -9 all mean 1, because task_inducto.py's
- * `difficulty_configs.get(level, configs[1])` does. The spec is copied, warts
- * kept — an env that improved on it would be a different distribution. */
+ * `difficulty_configs.get(level, configs[1])` does. The spec is copied warts
+ * and all except where §2d says otherwise, and where it says otherwise the
+ * departure is the rulebook above and nothing else: same grammar, same shot
+ * presets, same complexity ladder, same reward. */
 static oe_err inducto_reset(void *self, const oe_json *params, oe_obs *out)
 {
     inducto *in = (inducto *) self;
@@ -530,7 +719,7 @@ static const oe_env INDUCTO = {
     .name        = "InductoEnvironment",
     .description =
         "In-context rule induction, the environment version of ericflo/inducto-50M. "
-        "A hidden transformation is drawn from a fixed inventory of 26 rules in three "
+        "A hidden transformation is drawn from a fixed inventory of 52 rules in three "
         "complexity pools — REVERSE, ROTATE_LEFT_2, EVERY_3_FROM_0, CAESAR_SHIFT_1, "
         "REVERSE_CHUNKS_3, DROP_FIRST_1_THEN_REVERSE and kin — and applied to a few "
         "sequences of 4 to 12 letters from A..J, shown as `Ex1: [B A] -> [A B]` and "
@@ -538,10 +727,13 @@ static const oe_env INDUCTO = {
         "transformed the same way, space-separated. reset {\"seed\": N, \"difficulty\": "
         "1|2|3} mints a fresh task: 1 is 4-6 examples of a complexity-1 rule, 2 is 2-4 "
         "of complexity 1-2, 3 is 1-3 of complexity 2-3, and anything else is 1. The "
-        "shots are not guaranteed to pin the rule down — that gap is the task. The "
-        "environment computes the answer when it draws the task and pays 1 for an exact "
-        "match once whitespace is normalised, 0 otherwise; the episode is one step, and "
-        "`rule` names the secret once it is over.",
+        "inventory is the published 26 plus 26 length twins, so no rule can be named "
+        "from the LENGTHS of the example outputs alone — the letters are the evidence, "
+        "though length plus one letter at each end still names most of them "
+        "— while the shots are still not guaranteed to pin the rule down, and that gap "
+        "is the task. The environment computes the answer when it draws the task and "
+        "pays 1 for an exact match once whitespace is normalised, 0 otherwise; the "
+        "episode is one step, and `rule` names the secret once it is over.",
     .task_env_name = "inducto",
 
     .action_fields      = INDUCTO_ACTION,

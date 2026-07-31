@@ -98,7 +98,7 @@ Q-learning at all.
 | File | Environment | Port | Action | The interesting part |
 |------|-------------|------|--------|----------------------|
 | [`dyna.c`](dyna.c) | `DynaEnvironment` | 8821 | `{"answer": "B"}` | state tracking: the answer is in no part of the text, only in the replay |
-| [`inducto.c`](inducto.c) | `InductoEnvironment` | 8822 | `{"answer": "A B C"}` | twenty-six hidden rules, and shots that may not pin one down |
+| [`inducto.c`](inducto.c) | `InductoEnvironment` | 8822 | `{"answer": "A B C"}` | fifty-two hidden rules in lookalike pairs, and shots that may not pin one down |
 | [`logic.c`](logic.c) | `LogicEnvironment` | 8823 | `{"answer": "1"}` | a boolean circuit, and a reward you can re-derive with a pencil |
 | [`filtro.c`](filtro.c) | `FiltroEnvironment` | 8824 | `{"answer": "alpha"}` | two interleaved graphs over disjoint vocabularies; walk one, ignore the other |
 
@@ -115,8 +115,11 @@ instead of an environment where we could generate infinite data.* A dataset is
 a frozen sample; an environment is the distribution. So `reset {"seed": N,
 "difficulty": 1|2|3}` mints a task no file has ever held, the env computes the
 answer it will grade against in the same call, and the episode is one step
-long: text in, answer out, `reward` 1 on exact match and 0 otherwise, `done`
-true. The recorded run opens by measuring that — a thousand seeds, a thousand
+long — text in, answer out, `reward` 1 on exact match and 0 otherwise, `done`
+true — for three of the four. `dyna` is the exception and takes three steps,
+because its training rows ask three questions of one arrangement and an
+environment can ask them one at a time instead of printing the answers inline.
+The recorded run opens by measuring the faucet — a thousand seeds, a thousand
 distinct `input_text` values, zero repeats, judged by a 64-bit FNV-1a hash —
 and the same seed twice comes back byte-identical.
 
@@ -132,21 +135,98 @@ and a seed is not a row id.
 **The difficulty knob is real here, and in the published files it was not.**
 Each `task_*.py` defines three presets, and each of these four implements the
 ones its own `generate_dataset` names — dyna 5-7/8-12/13-20 elements over
-5-10/10-20/20-50 operations, logic 3-4/4-5/5-6 inputs at depth 2-3/3-5/5-8 with
-XOR probability .10/.30/.50, filtro 5-8/8-12/10-15 nodes at 1-2/2-4/4-8 hops,
-inducto 4-6/2-4/1-3 shots over rule complexity {1}/{1,2}/{2,3}. The frozen
+20-30/25-40/40-60 operations (the op column is raised, and the section below
+says by how much and why), logic 3-4/4-5/5-6 inputs at cone depth 2-3/3-5/5-8
+with XOR probability .10/.30/.50, filtro 5-8/8-12/10-15 nodes, inducto
+4-6/2-4/1-3 shots over rule complexity {1}/{1,2}/{2,3}. The frozen
 datasets carry a `difficulty` column, but their generator called
 `generate_sample()` with no arguments, so every published row drew its knobs
 from the default ranges whatever its label said. Here `{"difficulty": 3}`
 actually moves them.
 
-The warts are copied rather than improved, which is what implementing somebody
-else's specification means: a difficulty that is not 1, 2 or 3 reads as 1,
-because the Python does `difficulty_configs.get(level, configs[1])`; the shots
-inducto shows are not deduplicated and may leave a rule ambiguous; and `POST
-/reset` still validates only `seed >= 0`, so `difficulty` rides the same door
-`seed` does. What a reset parameter *means* is the environment's business,
-which is `legal_actions`' lesson pointed the other way.
+The warts of the *interface* are copied rather than improved, which is what
+implementing somebody else's specification means: a difficulty that is not 1, 2
+or 3 reads as 1, because the Python does
+`difficulty_configs.get(level, configs[1])`; the shots inducto shows are not
+deduplicated and may leave a rule ambiguous; and `POST /reset` still validates
+only `seed >= 0`, so `difficulty` rides the same door `seed` does. What a reset
+parameter *means* is the environment's business, which is `legal_actions`'
+lesson pointed the other way.
+
+That inducto wart has a number, and it is printed rather than left qualitative.
+The shot range is `task_inducto.py`'s own, 1-3 at difficulty 3, so this is the
+only population that ever shows a one-shot prompt — 33.6% of difficulty-3 tasks
+— and on 3.1% of difficulty-3 tasks the rules still consistent with every
+example disagree about the query. The answer is never in doubt (the environment
+applies the rule it drew), and a solver that keeps every consistent rule and
+bets among them caps at 98.3% there. That residue is deliberate: it is the tie mass
+`arcade/synthlab.c` learns to price, eleven of every twelve of those ties come
+from the one-shot draws, and `CHARTER.md` §2d records the pre-registered
+alternative — a 2-3 floor — and why it was not shipped.
+
+## Where these four deliberately leave the datasets, and what it bought
+
+Parity says our text parses the way a published row does. It says nothing about
+whether the text is worth parsing — and `interop/exploit_battery.py` went
+looking, running named cheap solvers over 2,000 fresh tasks per family per
+difficulty and over 100 published rows per family, with every real row first
+stripped to its own `task_*.py` evaluation form. Where the original design paid
+those solvers, the generator here was re-cut. One sentence each, and the
+measurement that made the case; `make record-arcade` prints all four tables and
+grades the charter's pre-registered bars, and a named reader more than four
+points above the sharpest cheap baseline turns the run red.
+
+- **filtro.** The -50M rows print stream A's cycle in walk order — the A-links
+  chain end-to-start on 100.0% of published rows — so `hops=k` collapses into
+  "read k edges further down the list" and a positional reader that never
+  separates the streams scores 100.0% without doing the task. This env shuffles
+  each stream's emission order and draws `hops` uniform on 1..n-1 instead of
+  from a preset window, and the same reader scores 18.4% at difficulty 3
+  against 19.4% for a guesser that reads nothing but the hop count.
+- **logic.** Every gate's truth table is lopsided — AND answers 1 on one row in
+  four, OR on three — so a circuit whose input bits are drawn before its answer
+  hands the queried gate its operator's bias, and reading ONE token, the name of
+  the last gate defined, pays 66.0% on the published rows against a coin. This
+  env draws the answer bit first and the inputs last, uniformly among the
+  assignments that produce it, and redraws a queried gate no input bit can move
+  — 17.0% of published rows, 0.0% of ours: the same reader pays 51.4%, 49.9% and
+  48.7% here. The same construction also draws the cone first and pads outward
+  under a cap, so the printed circuit is at least 70% cone at every difficulty —
+  73.8% at difficulty 3 against 55.7% for the published rows at difficulty 3,
+  58.6% across all of them.
+- **dyna.** The -50M training rows ask three queries of one arrangement and
+  print every answer inline, which is a pretraining format an environment may
+  not reproduce. This env asks the same three one step at a time with no answer
+  in any prompt, no two of them naming the same place in the final arrangement,
+  and grades each on its own step, so a task pays 0 to 3. The reader that inline
+  format feeds — copy the previous answer — pays 7.5% on the published rows and
+  0.0% here; distinct questions buy that zero and cost +0.9 points to the
+  guesser that inverts it, which the battery prints as `uniform-minus-previous`.
+  And the operation counts are raised — 20-30/25-40/40-60 against the spec's
+  5-10/10-20/20-50 — because a short run of permutations does not mix: summing
+  the rotations while ignoring SWAP and REVERSE outright is O(1) arithmetic on
+  numbers already in the prompt, and it pays 16.0% against 12.1% chance on the
+  published rows and 28.4% against 17.0% at the spec's own difficulty 1. At the
+  counts shipped here it pays 16.4%, 9.8% and 6.3% against chance of 17.0%,
+  10.2% and 6.2%. And the pair of queries that is one question read from both
+  ends — a position and the element standing at it — is 40.0% of published
+  episodes and 0.0% here.
+- **inducto.** The -50M inventory's output lengths pin the rule outright on
+  16.0% of published rows, because some length classes have a single member.
+  This env declares fifty-two rules where the datasets have twenty-six — every
+  published rule kept, and one more added for each, placed so that every output
+  length in every pool has at least two producers, the tightest class holding
+  exactly two — so identification by length alone falls to 0.0%, and the twins
+  raise the tie rate the wing's one learner is trained on to 3.1% of tasks at
+  difficulty 3.
+
+The added names — ten, ten and six, one per published rule in each pool — are
+this repository's own and are spelled the way the published ones are; no document here passes them off as the dataset's. And
+one collision is inherited rather than introduced: `SWAP_PAIRS` and
+`REVERSE_CHUNKS_2` are the same function under two of the dataset's own names,
+which is why a constant guess of that shape is worth more than one rule's draw
+mass. Dropping either name would have been dodging the task rather than
+hardening it.
 
 ## Every one of them obeys the same five rules
 
@@ -254,13 +334,15 @@ Then, per family, the honest artifact and nothing more:
 
 - `dyna`, `logic` and `filtro` print a **sweep**, one row per preset, with the
   knob ranges beside the result: the programmed solver's exact-match count, a
-  seeded guess of the right shape beside it, and the rate. The solver's bar is
-  pre-registered at five hundred out of five hundred per preset — both it and
-  the environment implement one specification, so any daylight between them is
-  a defect to fix, never a result to publish. Their run header's second line
-  reads `learns    nothing`, in those words, and no document here softens it.
+  seeded guess of the right shape beside it, and the rate. The columns count
+  ANSWERS and not episodes, which is why dyna's read 1500 where logic's and
+  filtro's read 500 — three questions a task. The solver's bar is
+  pre-registered at every answer of every preset — both it and the environment
+  implement one specification, so any daylight between them is a defect to fix,
+  never a result to publish. Their run header's second line reads
+  `learns    nothing`, in those words, and no document here softens it.
 - `inducto` prints a **curve**, and it is the wing's only one. The consistency
-  filter is programmed — apply all twenty-six rules to every shown example,
+  filter is programmed — apply all fifty-two rules to every shown example,
   keep the ones that match — and what is learned is which survivor to bet on
   when they disagree, from reward alone. The x axis is those ties rather than
   the tasks, because a task with a single survivor carries no decision. Its
@@ -271,18 +353,19 @@ Then, per family, the honest artifact and nothing more:
 The ceiling is Bayes' and the claim never exceeds it — **and uniform is not the
 ceiling**, which is what this paragraph used to say. The generator does not draw
 uniformly at difficulty 3: it picks a complexity from {2, 3} half and half and
-only then a rule uniformly inside that pool, and the pools are ten rules and
-six, so a complexity-3 rule arrives 5/3 as often as a complexity-2 one. The
-Bayes tie-break is therefore the *draw-weighted* argmax over the survivors'
-answers, not the uniform one. So the run measures the ceiling on its own ties
-instead of asserting it: the finale's second line scores three oracles over the
-same 1126 ties — a uniform draw among survivors pays 45.7%, a plurality of them
-48.6%, and the draw-weighted argmax 71.7%. That last is the ceiling; the curve's
-last bucket is 66.1%, below it, which is honest headroom and not an
-embarrassment. Two things are learnable, and the prior finds both from reward
-alone: the *pool* — the ten simplest rules the hardest preset never draws, which
-fit a short example list anyway and lose, priced at 0.03 — and the *ratio*, that
-a complexity-3 survivor is the better bet. The oracles never touch the learner;
+only then a rule uniformly inside that pool, and the pools are twenty rules and
+twelve — the published ten and six, each doubled by the lookalikes above — so a
+complexity-3 rule arrives 5/3 as often as a complexity-2 one, which is the
+published ratio kept. The Bayes tie-break is therefore the *draw-weighted*
+argmax over the survivors' answers, not the uniform one. So the run measures the
+ceiling on its own ties instead of asserting it: the finale's second line scores
+three oracles over the same 1890 ties — a uniform draw among survivors pays
+45.3%, a plurality of them 46.1%, and the draw-weighted argmax 68.0%. That last
+is the ceiling; the curve's last bucket is 64.0%, below it, which is honest
+headroom and not an embarrassment. Two things are learnable, and the prior finds
+both from reward alone: the *pool* — the twenty simplest rules the hardest
+preset never draws, which fit a short example list anyway and lose, priced at
+0.19 — and the *ratio*, that a complexity-3 survivor is the better bet. The oracles never touch the learner;
 they read the revealed answer only to score, which is the same licence the maze
 trainer's shortest-path line has.
 
@@ -303,7 +386,7 @@ therefore move. The whole run takes well under a minute, and no single server
 out-spends 2048's twelve seconds: a plate is a demonstration, not a vigil. The
 four task servers cost under two seconds between them.
 
-Three sections at the end have a judge that is not this file's. `openenv
+Four sections at the end have a judge that is not this file's. `openenv
 validate`, the reference project's own conformance suite, is run against three
 of the games over the network — connect four is one of them on purpose, because
 a server whose observation carries a field the protocol never heard of is
@@ -311,13 +394,20 @@ exactly the one worth handing to upstream's judge. The synth lab's four are
 parsed under the grammar of the datasets they replicate, over the hundred saved
 rows per family and a thousand fresh resets, which needs the owner's generator
 and therefore skips on a clone that does not have it — `reference/` is
-gitignored, and `make check` has to pass on a stranger's clone. And
+gitignored, and `make check` has to pass on a stranger's clone. Those same four
+are then run against
+[`../interop/exploit_battery.py`](../interop/exploit_battery.py), the cheap
+solvers of the section above, with the published rows scored beside them and the
+charter's pre-registered bars graded at the end: a battery that cannot
+re-derive its own answers stops the recording with nothing written, and a failed
+bar is recorded and carried out in the exit status, because a transcript that
+shows its own red rows is worth more than a missing one. And
 [`../interop/bandit_env.py`](../interop/bandit_env.py) is `bandit.c` ported onto
 the reference's own server — their `create_app`, their pydantic validation,
 under uvicorn — so the same trainer at the same seed can be pointed at two
 implementations of one game. Both must print the same curve before a throughput
 ratio is printed at all; the recorder diffs them and says so either way. All
-three sections skip, in writing, when what they need is absent.
+four sections skip, in writing, when what they need is absent.
 
 ## What this directory is not
 
