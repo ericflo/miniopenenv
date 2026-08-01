@@ -219,8 +219,8 @@ their recordings pin down and writes the manifest every adapter below reads:
 ```console
 $ make arcade
 arcade: 25 binaries in build/rel/bin — algebra bandit blackjack cartpole chance change connect4 discrete dyna evidence filtro g2048 inducto kuhn logic mathlab maze measure pong reason snake space synthlab train wordle
-        plus oe_probe for poking them by hand
-        try: make train-bandit   (or run one by hand: build/rel/bin/bandit --port 8801 &)
+        plus oe_probe for byte-level inspection
+        any running server works with: build/rel/bin/openenv_cli connect URL
 
 $ make arcade-up
 arcade-up: bandit    http://127.0.0.1:8801

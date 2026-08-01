@@ -110,6 +110,7 @@ else
              "$STAGE$PREFIX/include/openenv/embed.h" \
              "$PC" \
              "$STAGE$PREFIX/bin/openenv-counter" \
+             "$STAGE$PREFIX/bin/openenv" \
              "$STAGE$PREFIX/bin/openenv-probe"; do
         [ -f "$f" ] || missing="$missing$f
 "
@@ -118,7 +119,7 @@ else
         fail 'install puts the files where it said' \
              'a path the recipe claims to write is not there' "$missing"
     else
-        ok 'install: archive, both headers, openenv.pc, renamed binaries'
+        ok 'install: archive, both headers, openenv.pc, canonical CLI, renamed binaries'
     fi
 
     # NOTHING from tour/ may be installed. tour/01_minimal.c's banner says it
@@ -218,6 +219,38 @@ else
     else
         ok 'uninstall removes exactly what install wrote'
     fi
+fi
+
+# The client-only path is the ordinary developer install. It must write one
+# executable, that executable must run from the staged prefix, and its inverse
+# must leave no file behind. The full install above cannot prove any of those
+# three facts separately because it writes the same command among ten others.
+if ! $MAKE install-cli DESTDIR="$ABS_STAGE" PREFIX="$PREFIX" \
+         > "$OUT/install-cli.log" 2>&1; then
+    fail 'make install-cli' 'the CLI-only install recipe failed' \
+         "$(cat "$OUT/install-cli.log")"
+elif [ ! -x "$STAGE$PREFIX/bin/openenv" ]; then
+    fail 'install-cli writes one runnable command' \
+         'the installed openenv executable is missing'
+elif ! "$STAGE$PREFIX/bin/openenv" --version > "$OUT/cli-version.log" 2>&1; then
+    fail 'install-cli writes one runnable command' \
+         'the installed command did not run' "$(cat "$OUT/cli-version.log")"
+elif [ "$(find "$STAGE" -type f | wc -l | tr -d ' ')" != 1 ]; then
+    fail 'install-cli writes one runnable command' \
+         'the CLI-only target wrote more than one file' "$(find "$STAGE" -type f)"
+else
+    ok 'install-cli writes only openenv, and the command runs'
+fi
+
+if ! $MAKE uninstall-cli DESTDIR="$ABS_STAGE" PREFIX="$PREFIX" \
+         > "$OUT/uninstall-cli.log" 2>&1; then
+    fail 'make uninstall-cli' 'the CLI-only uninstall recipe failed' \
+         "$(cat "$OUT/uninstall-cli.log")"
+elif [ -n "$(find "$STAGE" -type f 2>/dev/null)" ]; then
+    fail 'uninstall-cli removes its one path' \
+         'a file survived the CLI-only uninstall' "$(find "$STAGE" -type f)"
+else
+    ok 'uninstall-cli removes its one path'
 fi
 
 # =============================================================================

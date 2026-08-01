@@ -169,6 +169,11 @@ ALL_H     = $(sort $(wildcard include/openenv/*.h) $(wildcard src/*/*.h) \
 all: $(LIB) $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(ARCADE_BIN) $(TEST_BIN)
 	@echo "built: $(VARIANT)  lib=$(if $(LIB),$(LIB),<none yet>)  programs=$(words $(ENV_BIN) $(TOUR_BIN) $(EX_BIN) $(ARCADE_BIN) $(TEST_BIN))"
 
+.PHONY: cli
+cli: $(OBJDIR)/bin/openenv_cli
+	@echo "cli: $(OBJDIR)/bin/openenv_cli"
+	@echo "     $(OBJDIR)/bin/openenv_cli connect http://host:port"
+
 # --- The flag stamp ----------------------------------------------------------
 # THE BLIND SPOT: $(OBJDIR) keys on VARIANT alone (rel/dbg/san), so it partitions
 # the three flag sets this Makefile itself chooses — and NOTHING ELSE. A build
@@ -320,6 +325,7 @@ test-run: $(TEST_BIN)
 .PHONY: check
 check: all
 	@CC="$(CC)" sh tools/check.sh
+	@$(OBJDIR)/bin/openenv_cli --self-test
 	@$(MAKE) --no-print-directory test
 
 # This target is what makes "C99, no extensions, no flags of ours" true rather
@@ -609,8 +615,8 @@ PORT ?=
 .PHONY: arcade
 arcade: $(ARCADE_BIN) $(OBJDIR)/bin/oe_probe
 	@echo "arcade: $(words $(ARCADE_BIN)) binaries in $(OBJDIR)/bin — $(notdir $(ARCADE_BIN))"
-	@echo "        plus $(notdir $(OBJDIR)/bin/oe_probe) for poking them by hand"
-	@echo "        try: make train-bandit   (or run one by hand: $(OBJDIR)/bin/bandit --port $(ARCADE_PORT_bandit) &)"
+	@echo "        plus oe_probe for byte-level inspection"
+	@echo "        any running server works with: $(OBJDIR)/bin/openenv_cli connect URL"
 
 # One target per game, and they are LISTED rather than pattern-matched into
 # existence, so `make train-tetris` is an error a reader can act on rather than
@@ -976,7 +982,7 @@ PUBLIC_HDR = $(sort $(wildcard include/openenv/*.h))
 
 # WHAT GOES INTO $(BINDIR), AND WHAT DOES NOT.
 #
-# The environments and the two examples: they are programs, and a program that
+# The environments and the examples: they are programs, and a program that
 # is only useful from a build directory is a program nobody runs twice.
 #
 # NOT tour/. `tour/01_minimal.c` opens with a banner saying it has no length
@@ -995,6 +1001,22 @@ PUBLIC_HDR = $(sort $(wildcard include/openenv/*.h))
 # rather than in the build so that the names inside the tree stay the names the
 # documentation uses.
 INSTALL_BIN = $(ENV_BIN) $(EX_BIN)
+
+# The small install for somebody who wants the client command and none of the
+# example servers. This is deliberately separate from `install`: installing a
+# generic client must not quietly put every repository environment on PATH.
+.PHONY: install-cli uninstall-cli
+install-cli: $(OBJDIR)/bin/openenv_cli
+	@mkdir -p '$(DESTDIR)$(BINDIR)'
+	@chmod 755 '$(DESTDIR)$(BINDIR)'
+	@rm -f '$(DESTDIR)$(BINDIR)/openenv'
+	@cp '$(OBJDIR)/bin/openenv_cli' '$(DESTDIR)$(BINDIR)/openenv'
+	@chmod 755 '$(DESTDIR)$(BINDIR)/openenv'
+	@echo "install-cli: $(DESTDIR)$(BINDIR)/openenv"
+
+uninstall-cli:
+	@rm -f '$(DESTDIR)$(BINDIR)/openenv'
+	@echo "uninstall-cli: removed $(DESTDIR)$(BINDIR)/openenv"
 
 # `install(1)` is not in POSIX and the BSD one has no -D, so this uses mkdir,
 # cp and chmod — three utilities that are. `rm -f` before every cp because
@@ -1033,7 +1055,9 @@ install: all
 	@chmod 644 '$(DESTDIR)$(PKGCONFIGDIR)/openenv.pc'
 	@echo "  $(DESTDIR)$(PKGCONFIGDIR)/openenv.pc"
 	@for b in $(INSTALL_BIN); do \
-	    n=openenv-`basename $$b | sed 's/^oe_//'`; \
+	    base=`basename $$b`; \
+	    if [ "$$base" = openenv_cli ]; then n=openenv; \
+	    else n=openenv-`printf '%s' "$$base" | sed 's/^oe_//'`; fi; \
 	    rm -f "$(DESTDIR)$(BINDIR)/$$n"; \
 	    cp "$$b" "$(DESTDIR)$(BINDIR)/$$n" || exit 1; \
 	    chmod 755 "$(DESTDIR)$(BINDIR)/$$n"; \
@@ -1057,7 +1081,10 @@ uninstall:
 	done
 	@rmdir '$(DESTDIR)$(INCLUDEDIR)/openenv' 2>/dev/null || true
 	@for b in $(INSTALL_BIN); do \
-	    rm -f "$(DESTDIR)$(BINDIR)/openenv-`basename $$b | sed 's/^oe_//'`"; \
+	    base=`basename $$b`; \
+	    if [ "$$base" = openenv_cli ]; then n=openenv; \
+	    else n=openenv-`printf '%s' "$$base" | sed 's/^oe_//'`; fi; \
+	    rm -f "$(DESTDIR)$(BINDIR)/$$n"; \
 	done
 	@echo "uninstall: openenv removed from $(DESTDIR)$(PREFIX)"
 
@@ -1195,6 +1222,8 @@ help:
 	@echo '  arcade              twenty-two environment servers and three clients'
 	@echo '                      (built by `make` already; this target names them and'
 	@echo '                      where they are)'
+	@echo '  cli                 build the generic URL-driven OpenEnv CLI'
+	@echo '  install-cli         install only that CLI as $(PREFIX)/bin/openenv'
 	@echo '  train-<game>        start one game on its pinned port, train against it'
 	@echo '                      over a real WebSocket, print the curve, stop it:'
 	@echo '                      bandit cartpole snake g2048 wordle blackjack maze'

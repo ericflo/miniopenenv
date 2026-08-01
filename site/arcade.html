@@ -128,6 +128,14 @@ recording printed.</p>
 <div class="kicker"><span class="k">RUN ONE</span><i></i><a class="up" href="#index">index</a></div>
 <h2 id="run-one">Three commands</h2>
 
+<p>The repository also ships one generic, URL-driven CLI. Point
+<code>build/rel/bin/openenv_cli connect URL</code> at any server on this page—or
+at an OpenEnv server outside this repository. Its controls come from the
+server's action schema; there is no arcade registry and no branch for an
+individual environment. Add <code>-vv</code> to see decoded OpenEnv messages
+and learn the protocol while interacting. The <a href="docs/CLI.html">CLI
+guide</a> covers guided forms, exact JSON, and scripted runs.</p>
+
 <p>These servers are ordinary targets of the ordinary build, so there is nothing
 to install and nothing to configure. Build, start one, point a client at it:</p>
 

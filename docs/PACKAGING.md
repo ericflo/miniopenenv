@@ -5,6 +5,7 @@ ship it as a container. Four ways to consume it and one way to ship it, all of
 them tested by something that runs:
 
 ```sh
+make install-cli PREFIX=$HOME/.local  # only ~/.local/bin/openenv
 make install PREFIX=/usr/local   # and uninstall, both honouring DESTDIR
 make check-embed                 # three third-party consumers, each really built and run
 make docker                      # FROM scratch, then prove the container contract
@@ -25,6 +26,19 @@ be measured here, it says so instead of guessing.
 
 ## 1. `make install`
 
+If all you want is the generic client command, use the smaller target:
+
+```console
+$ make install-cli PREFIX=$HOME/.local
+install-cli: /home/you/.local/bin/openenv
+$ openenv --version
+openenv 0.1.0
+```
+
+It writes that one executable and nothing else. `uninstall-cli` removes that
+one path. The full install below is for consumers that also need the library,
+headers, example servers, and diagnostics.
+
 ```console
 $ make install PREFIX=$TMP/opt
   $TMP/opt/lib/libopenenv.a
@@ -33,21 +47,25 @@ $ make install PREFIX=$TMP/opt
   $TMP/opt/lib/pkgconfig/openenv.pc
   $TMP/opt/bin/openenv-counter
   $TMP/opt/bin/openenv-echo
+  $TMP/opt/bin/openenv-echo_tools
   $TMP/opt/bin/openenv-rewards
   $TMP/opt/bin/openenv-agent
   $TMP/opt/bin/openenv-probe
+  $TMP/opt/bin/openenv
 install: openenv 0.1.0 -> $TMP/opt
 ```
 
-Nine files. One archive, two headers, one `.pc`, five programs.
+Eleven files. One archive, two headers, one `.pc`, seven programs.
 
 **The binaries are renamed, and that is not cosmetic.** `envs/echo.c` builds a
 program called `echo`. Copying that to `/usr/local/bin/echo` is how you find out
 which of `/usr/local/bin` and `/bin` comes first in your `PATH` — at two in the
-morning, from a shell script that has stopped working. Everything installed is
-`openenv-*`, and the examples' leading `oe_` is dropped so the prefix is not
-spelled twice. The rename happens in the install recipe rather than in the
-build, so the names inside the tree stay the names the documentation uses.
+morning, from a shell script that has stopped working. Environment servers and
+the diagnostic examples are installed as `openenv-*`, and the examples'
+leading `oe_` is dropped so the prefix is not spelled twice. The interactive
+CLI gets the command people should remember: `openenv`. These renames happen in
+the install recipe rather than in the build, so names inside the tree stay the
+names the documentation uses.
 
 **Nothing from `tour/` is installed.** `tour/01_minimal.c` opens with a banner
 saying it has no length caps, no timeouts and no depth limit and must not be
@@ -56,7 +74,7 @@ loudest warning. `tools/embed.sh` asserts the absence, and derives the list from
 the directory rather than naming files, so a tour program added next year is
 covered on the day it lands.
 
-`make uninstall` removes exactly those nine paths and then `rmdir`s
+`make uninstall` removes exactly those eleven paths and then `rmdir`s
 `$(INCLUDEDIR)/openenv`, the one directory this project owns outright. It does
 not remove `bin`, `lib` or `include`, because it did not create them:
 
@@ -178,11 +196,13 @@ embed.sh — three consumers, three routes
         <stage>/usr/local/lib/pkgconfig/openenv.pc
         <stage>/usr/local/bin/openenv-counter
         <stage>/usr/local/bin/openenv-echo
+        <stage>/usr/local/bin/openenv-echo_tools
         <stage>/usr/local/bin/openenv-rewards
         <stage>/usr/local/bin/openenv-agent
         <stage>/usr/local/bin/openenv-probe
+        <stage>/usr/local/bin/openenv
       install: openenv 0.1.0 -> <stage>/usr/local
-ok    install: archive, both headers, openenv.pc, renamed binaries
+ok    install: archive, both headers, openenv.pc, canonical CLI, renamed binaries
 ok    tour/ is not installed (its banners say do not expose it)
 ok    openenv.pc records PREFIX and not DESTDIR
       pkg-config --modversion openenv -> 0.1.0
@@ -196,10 +216,12 @@ ok    openenv.pc records PREFIX and not DESTDIR
       consumer[pkg-config]: OK
 ok    a consumer builds and runs from pkg-config alone
 ok    uninstall removes exactly what install wrote
+ok    install-cli writes only openenv, and the command runs
+ok    uninstall-cli removes its one path
 
 --- (b) vendored sources, compiled with a hostile flag set ---
       their flags:  cc -std=gnu17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -D_FORTIFY_SOURCE=2 -DNDEBUG -funsigned-char -fvisibility=hidden -fno-common
-      our flags:    none. 33 of our .c files on that same line.
+      our flags:    none. 34 of our .c files on that same line.
       consumer[vendored]: openenv 0.1.0
         ok    GET /health
         ok    WS reset

@@ -6,16 +6,50 @@ grep -rn 'proto/\|client/' examples/oe_probe.c                      # -> nothing
 ```
 
 `envs/` is what an environment author writes. This directory is what somebody
-*driving* an environment writes, and the two programs here take deliberately
-opposite approaches to the same conversation.
+*driving* an environment writes. The three programs choose three useful levels:
+an inviting terminal, a public-API agent, and the literal wire.
 
 | | Uses | Shows you |
 |---|---|---|
+| `openenv_cli.c` | the installed public API | a joyful human interface for any OpenEnv: interactive sessions, forms, exact JSON, scripts, and optional protocol teaching |
 | `oe_probe.c` | `src/wire/` **only** — sockets, HTTP, RFC 6455, JSON | the wire, byte by byte, with the rule behind each byte printed beside it |
 | `oe_agent.c` | `<openenv/openenv.h>` and `<openenv/embed.h>` **only** | what a consumer writes after `make install` — no wire at all |
 
-Neither is built on the other, and neither knows anything about any
-environment.
+None is built on another, and none knows anything about any environment.
+
+---
+
+## `openenv` — the human door
+
+Build it, then point it at an OpenEnv URL:
+
+```console
+$ make cli
+$ build/rel/bin/openenv_cli connect http://127.0.0.1:8000
+```
+
+Or point the CLI at any running OpenEnv server:
+
+```console
+$ build/rel/bin/openenv_cli describe :8000
+$ build/rel/bin/openenv_cli exec :8000 --step '{"message":"hello"}' -v
+$ build/rel/bin/openenv_cli doctor :8000
+```
+
+After installation the executable is simply `openenv`.
+
+The interface comes from `GET /metadata` and `GET /schema`. A single field gets
+a compact prompt; multiple fields get a guided `:form`; exact JSON is always
+one command away. If an integer field describes values such as `0 up, 1 right`,
+those words become arrow and WASD controls. That is why Snake feels like a game
+without one line of Snake knowledge in the client.
+
+The quiet mode is for the environment. `-v` shows decoded messages and `-vv`
+teaches the protocol a rule at a time. It does not pretend those decoded values
+are raw bytes: `oe_probe` below owns that job.
+
+The full guide is [`../docs/CLI.md`](../docs/CLI.md), including session commands,
+scripted steps, terminal safety, limits, and the exact fallback rules.
 
 ---
 

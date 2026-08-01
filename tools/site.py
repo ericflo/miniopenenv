@@ -116,6 +116,8 @@ INDEX = [
          "to keep true"),
     ]),
     ("Shipping it, and breaking it", [
+        ("docs/CLI.md",
+         "the human door into an OpenEnv environment"),
         ("docs/PACKAGING.md",
          "install, pkg-config, vendoring, embedding, and the container"),
         ("docs/FUZZING.md",

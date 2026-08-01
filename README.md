@@ -40,6 +40,12 @@ bytes observed on a socket.
   [`examples/oe_probe.c`](examples/oe_probe.c) connects to *any* OpenEnv server and
   annotates every byte in both directions: the handshake, the frame headers, the rule
   each field obeys. `make && build/rel/bin/oe_probe http://your-server --episode`.
+- **You want to step inside an environment** — the C99 [`openenv` CLI](docs/CLI.md)
+  turns any server's metadata and schema into an interactive terminal, a guided form,
+  or an exact-JSON client. `make cli`, then point
+  `build/rel/bin/openenv_cli connect` at any OpenEnv URL. Add `-vv` to teach the
+  protocol while you interact. The server's schema—not a built-in registry—creates
+  the controls.
 - **You want the smallest possible OpenEnv server** — a complete conforming
   environment is [45 statements of C](#write-an-environment-45-statements) and ships
   as a [211 kB container](#the-container-contract-is-two-sentences). The Python base
@@ -91,7 +97,7 @@ the port is one file.)
 ```console
 $ git clone https://github.com/ericflo/miniopenenv && cd miniopenenv
 $ make
-built: rel  lib=build/rel/libopenenv.a  programs=59
+built: rel  lib=build/rel/libopenenv.a  programs=60
 
 $ ./build/rel/bin/echo --port 8010 &
 openenv info   listening on: 0.0.0.0:8010  max_sessions=8 max_connections=64
@@ -102,6 +108,11 @@ $ curl -s localhost:8010/health
 $ curl -s -X POST localhost:8010/step -H 'content-type: application/json' \
       -d '{"action":{"message":"hello"}}'
 {"observation":{"metadata":{},"echoed":"hello"},"reward":null,"done":false,"metadata":null}
+
+$ build/rel/bin/openenv_cli localhost:8010
+openenv connect  ·  EchoEnvironment
+Action reference
+  message  <string>  required
 
 $ kill %1
 ```
@@ -716,6 +727,7 @@ places the Autobahn oracle was wrong and the code was right.
 | the protocol/library boundary, per symbol | [`docs/BOUNDARY.md`](docs/BOUNDARY.md) *(generated)* |
 | the memory model in one rule | [`docs/MEMORY.md`](docs/MEMORY.md) |
 | threat model and every cap | [`docs/SECURITY.md`](docs/SECURITY.md) |
+| connect, describe, script, and diagnose any environment | [`docs/CLI.md`](docs/CLI.md) |
 | install, vendor, embed, containerize | [`docs/PACKAGING.md`](docs/PACKAGING.md) |
 | porting off POSIX | [`docs/PORTING.md`](docs/PORTING.md) — rewrite one file |
 | games, synthesis tasks, and eight math environments | [`arcade/README.md`](arcade/README.md) — built *on* the protocol, not part of the teaching core |
@@ -732,13 +744,14 @@ Build targets, each of which knows how to fail:
 
 | | |
 |---|---|
-| `make` / `make test` | library + 59 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
+| `make` / `make test` | library + 60 programs; 11,200 checks, run twice — as built, then under ASan+UBSan — and `make test` asserts that number against this line |
 | `make check` | 52 structural rules: layer boundaries, banned functions, doc staleness, link rot |
 | `make demo-stateless` | the four-curl lesson above, asserted |
 | `make demo-two-readers` | one recorded observation read the right way and the plausible-but-wrong way, plus the corpus census under it (MUST 8.B.12) |
 | `make interop` | the fifteen live oracles (`sh interop/setup.sh` first; skips loudly without it) |
 | `make lines` / `make docs` | the size ledger; regenerate the three generated docs |
-| `make arcade` / `make train-snake` / `make task-dyna` | all twenty-two arcade servers and their three clients; the `train-` and `task-` targets drive the recorded fourteen-server gallery over a real WebSocket. `make record-arcade` re-runs that gallery into `arcade/recordings.txt` |
+| `make cli` / `make install-cli PREFIX=$HOME/.local` | build the generic URL-driven client or install only it as `openenv`; use `connect URL`, `describe URL`, `exec URL`, or `doctor URL` against any OpenEnv server |
+| `make arcade` / `make train-snake` / `make task-dyna` | build and drive all twenty-two arcade servers and their three specialist clients. `make record-arcade` re-runs the fourteen-server gallery into `arcade/recordings.txt` |
 | `make arcade-up` / `make adapters` | start all fourteen and leave them running, with a manifest naming where each one is; then drive the shipped training adapters against them with no GPU and no model. `make arcade-down` stops exactly those |
 | `make math` / `make math-measure` / `make record-math` | eight text-first math servers and `mathlab`, the independent client that solves from the prompt, rejects a wrong answer, repeats the seed, and checks terminal freezing |
 | `make math-up` / `make math-down` | leave the eight math servers running with their own manifest and pidfile, or stop exactly that group |
