@@ -86,8 +86,8 @@ the question, [`GAPS.md`](GAPS.md) says so at the line that had to choose anyway
 | `starlette` | 1.3.1 |
 | `pydantic` | 2.13.4 |
 | `uvicorn` | 0.51.0 |
-| `mcp` | 1.28.1 |
-| `fastmcp` | 3.4.4 |
+| `mcp` | 1.30.0 |
+| `fastmcp` | 3.4.10 |
 | `websockets` | 16.1.1 — *the one row `captured_with` does not record* |
 
 The revision, the Python version and every row above except `websockets` are
@@ -97,6 +97,11 @@ a venv, or an `interop/requirements.txt`, that does not match them. `websockets`
 produced RFC 6455 framing through uvicorn during the capture, and
 `interop/recapture.py` did not write it into the manifest. So that one row rests
 on this table alone; recording it belongs to the next capture.
+
+The December security refresh recaptured all six servers at this same revision.
+For an identical HTTP status phrase and header casing, use CPython 3.13.7 and
+install `httptools==0.9.0` in the capture environment before starting Uvicorn.
+The historical transcripts below retain their original package versions.
 
 The library versions matter more than they look. `pydantic` owns the exact
 wording of eighteen validation messages this project reproduces. `fastmcp`
