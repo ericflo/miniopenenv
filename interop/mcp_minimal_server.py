@@ -177,7 +177,7 @@ def observation(obs):
 
 
 def handle_ws(sock, key):
-    acc = base64.b64encode(hashlib.sha1(key.encode() + GUID).digest()).decode()
+    acc = base64.b64encode(hashlib.sha1(key.encode() + GUID, usedforsecurity=False).digest()).decode()
     sock.sendall(("HTTP/1.1 101 Switching Protocols\r\n"
                   "Upgrade: websocket\r\nConnection: Upgrade\r\n"
                   f"Sec-WebSocket-Accept: {acc}\r\n\r\n").encode())

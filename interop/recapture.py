@@ -160,7 +160,7 @@ class WS:
         self.handshake_request = req.decode()
         self.handshake_response = buf.split(b"\r\n\r\n")[0].decode()
         self.expected_accept = _b64.b64encode(
-            _hashlib.sha1(key + GUID).digest()).decode()
+            _hashlib.sha1(key + GUID, usedforsecurity=False).digest()).decode()
 
     def send(self, text):
         p = text.encode()

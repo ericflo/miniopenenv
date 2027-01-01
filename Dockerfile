@@ -83,7 +83,8 @@
 # on an empty filesystem. A glibc -static build works too, and then warns that
 # getaddrinfo needs the shared libraries of the glibc version it was built
 # against — which is exactly the file that is not going to be there.
-FROM alpine:3.22 AS build
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f AS build
+RUN apk upgrade --no-cache
 
 RUN apk add --no-cache build-base
 

@@ -37,7 +37,8 @@
 # Alpine because musl links a genuinely static binary that runs on an empty
 # filesystem. build-base brings the C toolchain and make; busybox already has
 # the wget ADD uses and the tar that unpacks the pinned tree.
-FROM alpine:3.22 AS build
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f AS build
+RUN apk upgrade --no-cache
 
 RUN apk add --no-cache build-base
 

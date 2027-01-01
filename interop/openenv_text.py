@@ -500,7 +500,7 @@ class _WS:
         if "101" not in head.splitlines()[0]:
             raise ConnectionError("%s: no upgrade: %s"
                                   % (base_url, head.splitlines()[0]))
-        want = base64.b64encode(hashlib.sha1(key + _GUID).digest()).decode()
+        want = base64.b64encode(hashlib.sha1(key + _GUID, usedforsecurity=False).digest()).decode()
         if want.lower() not in head.lower():
             raise ConnectionError("%s: Sec-WebSocket-Accept mismatch" % base_url)
         self._rest = buf.split(b"\r\n\r\n", 1)[1]
